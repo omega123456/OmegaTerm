@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::slice;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -182,7 +183,7 @@ impl Stage {
             instant: self.now,
             clock: SystemTime::UNIX_EPOCH,
         };
-        let update = self.tracker.update(&[self.facts.clone()], moment);
+        let update = self.tracker.update(slice::from_ref(&self.facts), moment);
         self.keep(update);
     }
 
