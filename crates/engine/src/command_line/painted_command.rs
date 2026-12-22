@@ -5,6 +5,8 @@ use crate::contract::snapshot::{Cell, CellColour, CellStyle, CellWidth, Snapshot
 use crate::terminal::styled_text::StyledText;
 
 const LINE_BREAK: char = '\n';
+const TAB: char = '\t';
+const SHOWN_TAB: &str = "    ";
 
 #[derive(Clone, Copy, Debug)]
 pub struct StyledCharacter {
@@ -108,6 +110,9 @@ fn is_suggestion(drawn: &StyledCharacter) -> bool {
 fn shown_text(character: char) -> String {
     if character == LINE_BREAK {
         return "\r\n".into();
+    }
+    if character == TAB {
+        return SHOWN_TAB.into();
     }
     if character.is_control() {
         return " ".into();

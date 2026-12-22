@@ -5,13 +5,16 @@ use std::time::{Duration, Instant};
 
 use omegaterm_engine::contract::activity::{FinishedCommand, PaneActivity};
 use omegaterm_engine::contract::agents::PaneFacts;
+use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey};
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
-use omegaterm_engine::contract::snapshot::{CellWidth, PaneSize, PaneSnapshot, SnapshotRow};
+use omegaterm_engine::contract::snapshot::{
+    CellColour, CellWidth, CompletionList, PaneSize, PaneSnapshot, SnapshotRow,
+};
 use omegaterm_engine::engine::{Engine, EngineSetup};
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
@@ -203,9 +206,51 @@ impl PaneTester {
         });
     }
 
+    pub fn ask_text(&self, text: &str) {
+        self.ask(PaneRequest::TypeText(text.into()));
+    }
+
+    pub fn pane_file(&self, name: &str) -> String {
+        let folder = PersonalFolders::in_home(&self.home).pane_messages(self.pane);
+        fs::read_to_string(folder.join(name)).unwrap()
+    }
+
+    pub fn has_command_line_colour(&self, text: &str, role: &str) -> bool {
+        let snapshot = self.snapshot();
+        let Some(line) = &snapshot.command_line else {
+            return false;
+        };
+        line.rows
+            .iter()
+            .any(|row| has_coloured_text(row, text, role))
+    }
+
     pub fn enter(&self, command: &str) {
-        self.ask(PaneRequest::TypeText(command.into()));
+        self.ask_text(command);
         self.press_named(NamedKey::Enter);
+    }
+
+    pub fn press_tab_until_completed(&self, expected: &str) {
+        self.wait_for_command_line();
+        self.press_named(NamedKey::Tab);
+        self.wait_until(&format!("{expected:?} is offered"), |tester| {
+            tester.offers(expected) || tester.command_line().contains(expected.trim_end())
+        });
+    }
+
+    fn offers(&self, expected: &str) -> bool {
+        self.completions()
+            .entries
+            .iter()
+            .any(|completion| completion.text.eq_ignore_ascii_case(expected))
+    }
+
+    pub fn completions(&self) -> CompletionList {
+        self.snapshot()
+            .command_line
+            .as_ref()
+            .and_then(|line| line.completions.clone())
+            .unwrap_or_default()
     }
 
     pub fn run(&self, command: &str) -> FinishedCommand {
@@ -263,4 +308,15 @@ pub fn rows_text(rows: &[Arc<SnapshotRow>]) -> String {
     rows.iter()
         .map(|row| row_text(row) + "\n")
         .collect::<String>()
+}
+
+pub fn has_coloured_text(row: &SnapshotRow, text: &str, role: &str) -> bool {
+    let wanted = CellColour::Role(ColourRole::from_name(role).unwrap());
+    let coloured: String = row
+        .cells
+        .iter()
+        .filter(|cell| cell.style.foreground == wanted)
+        .map(|cell| cell.character)
+        .collect();
+    coloured.contains(text)
 }
