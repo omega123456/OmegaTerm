@@ -1,0 +1,106 @@
+use toml_edit::{Item, Value};
+
+use crate::contract::settings::{
+    AlertSound, CursorShape, NumberLimits, OptionKey, RightClick, TabRows, ThemeName, UpdateChecks,
+};
+use crate::contract::shells::{Platform, ShellId};
+
+use super::unreadable_lines::is_stand_in;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum AcceptedValues {
+    Switch,
+    Text,
+    Choice(Vec<&'static str>),
+    Shell(Platform),
+    Number(NumberLimits),
+    WholeNumber(NumberLimits),
+    Count,
+}
+
+macro_rules! names_of {
+    ($Choice:ident) => {
+        AcceptedValues::Choice($Choice::ALL.iter().map(|choice| choice.name()).collect())
+    };
+}
+
+impl AcceptedValues {
+    pub fn of_setting(name: &str) -> Self {
+        match name {
+            "theme" => names_of!(ThemeName),
+            "cursor" => names_of!(CursorShape),
+            "tab_rows" => names_of!(TabRows),
+            "update_checks" => names_of!(UpdateChecks),
+            "option_key" => names_of!(OptionKey),
+            "right_click" => names_of!(RightClick),
+            "sound" => names_of!(AlertSound),
+            "shell_mac" => Self::Shell(Platform::Mac),
+            "shell_windows" => Self::Shell(Platform::Windows),
+            "font_family" => Self::Text,
+            "font_size" => Self::Number(NumberLimits::FONT_SIZE),
+            "line_height" => Self::Number(NumberLimits::LINE_HEIGHT),
+            "opacity" => Self::WholeNumber(NumberLimits::OPACITY),
+            "pane_padding" => Self::WholeNumber(NumberLimits::PANE_PADDING),
+            "scrollback_lines" => Self::Count,
+            _ => Self::Switch,
+        }
+    }
+
+    pub fn accept(&self, item: &Item) -> Option<Value> {
+        match self {
+            Self::Switch => item.as_bool().map(Value::from),
+            Self::Text => accepted_text(item, |text| !text.trim().is_empty()),
+            Self::Choice(names) => accepted_text(item, |text| names.contains(&text)),
+            Self::Shell(platform) => accepted_text(item, |text| is_shell_on(*platform, text)),
+            Self::Number(limits) => number_in(item)
+                .filter(|number| limits.allows(*number))
+                .map(Value::from),
+            Self::WholeNumber(limits) => item
+                .as_integer()
+                .filter(|_| number_in(item).is_some_and(|number| limits.allows(number)))
+                .map(Value::from),
+            Self::Count => item
+                .as_integer()
+                .filter(|count| !count.is_negative())
+                .map(Value::from),
+        }
+    }
+
+    pub fn description(&self) -> String {
+        match self {
+            Self::Switch => "true or false".into(),
+            Self::Text => "a name in quotes".into(),
+            Self::Choice(names) => names.join(", "),
+            Self::Shell(Platform::Mac) => "zsh, bash, fish".into(),
+            Self::Shell(Platform::Windows) => {
+                "powershell, pwsh, cmd, git_bash, or wsl: followed by a distribution".into()
+            }
+            Self::Number(limits) => {
+                format!("a number from {} to {}", limits.minimum, limits.maximum)
+            }
+            Self::WholeNumber(limits) => format!(
+                "a whole number from {} to {}",
+                limits.minimum, limits.maximum
+            ),
+            Self::Count => "a whole number, 0 or more".into(),
+        }
+    }
+}
+
+fn accepted_text(item: &Item, is_accepted: impl Fn(&str) -> bool) -> Option<Value> {
+    item.as_str()
+        .filter(|text| !is_stand_in(text) && is_accepted(text))
+        .map(Value::from)
+}
+
+fn is_shell_on(platform: Platform, name: &str) -> bool {
+    ShellId::try_from(name.to_owned()).is_ok_and(|shell| shell.platform() == platform)
+}
+
+fn number_in(item: &Item) -> Option<f64> {
+    let whole_number = item
+        .as_integer()
+        .and_then(|number| i32::try_from(number).ok())
+        .map(f64::from);
+    item.as_float().or(whole_number)
+}

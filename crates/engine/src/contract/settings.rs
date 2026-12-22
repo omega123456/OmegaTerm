@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use super::colour_roles::ColourRole;
 use super::colours::{Colour, ColourChanges};
+use super::layout::OwnColours;
 use super::shells::{Platform, ShellId};
 use super::shortcuts::{KeyCombination, ShortcutAction, ShortcutChanges};
 
@@ -297,5 +298,8 @@ pub struct ColourChange {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingsRequest {
     Change(SettingChange),
+    ChooseTheme(ThemeName),
+    RestoreShortcuts(Platform),
+    RememberOwnColours(OwnColours),
     Undo,
 }

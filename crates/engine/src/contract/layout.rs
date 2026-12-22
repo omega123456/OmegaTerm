@@ -110,6 +110,18 @@ pub struct Tab {
     pub splits: SplitTree,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum ColourOwner {
+    Group(GroupId),
+    Tab(TabId),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OwnColours {
+    pub owner: ColourOwner,
+    pub colours: ColourChanges,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SplitTree {
