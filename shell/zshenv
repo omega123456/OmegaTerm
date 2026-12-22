@@ -1,0 +1,10 @@
+omegaterm_folder=$OMEGATERM_FOLDER
+omegaterm_secret=$OMEGATERM_SECRET
+omegaterm_start_folder=$ZDOTDIR
+omegaterm_user_folder=${OMEGATERM_USER_ZDOTDIR:-$HOME}
+unset OMEGATERM_FOLDER OMEGATERM_SECRET OMEGATERM_USER_ZDOTDIR
+
+ZDOTDIR=$omegaterm_user_folder
+[[ -f $ZDOTDIR/.zshenv ]] && source $ZDOTDIR/.zshenv
+omegaterm_user_folder=${ZDOTDIR:-$HOME}
+ZDOTDIR=$omegaterm_start_folder

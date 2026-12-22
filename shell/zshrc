@@ -1,0 +1,4 @@
+[[ $HISTFILE == $omegaterm_start_folder/* ]] && HISTFILE=$omegaterm_user_folder/.zsh_history
+ZDOTDIR=$omegaterm_user_folder
+[[ -f $ZDOTDIR/.zshrc ]] && source $ZDOTDIR/.zshrc
+source $omegaterm_start_folder/hooks.zsh
