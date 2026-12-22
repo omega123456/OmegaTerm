@@ -1,0 +1,69 @@
+use std::env;
+use std::io;
+
+use portable_pty::CommandBuilder;
+
+use super::adapter::ShellSetup;
+use crate::command_line::fish_files::write_private;
+
+pub const SECRET_VARIABLE: &str = "OMEGATERM_SECRET";
+pub const FOLDER_VARIABLE: &str = "OMEGATERM_FOLDER";
+const SECRET_FILE: &str = "secret";
+const TERMINAL_TYPE: &str = "xterm-256color";
+const FULL_COLOUR: &str = "truecolor";
+const PROGRAM_NAME: &str = "omegaTerm";
+const USUAL_LANGUAGE: &str = "en_US.UTF-8";
+const LANGUAGE_VARIABLES: [&str; 3] = ["LC_ALL", "LC_CTYPE", "LANG"];
+const VARIABLES_OF_OTHER_TERMINALS: [&str; 4] = [
+    "TERM_SESSION_ID",
+    "ITERM_SESSION_ID",
+    "ITERM_PROFILE",
+    "WT_SESSION",
+];
+
+pub fn shell_command(setup: &ShellSetup) -> CommandBuilder {
+    let mut command = CommandBuilder::new(&setup.shell.program);
+    command.cwd(&setup.folder);
+    describe_terminal(&mut command);
+    describe_home(&mut command, setup);
+    command
+}
+
+#[cfg(unix)]
+fn describe_home(command: &mut CommandBuilder, setup: &ShellSetup) {
+    command.env("HOME", &setup.home);
+    command.env("SHELL", &setup.shell.program);
+}
+
+#[cfg(windows)]
+fn describe_home(command: &mut CommandBuilder, setup: &ShellSetup) {
+    command.env("USERPROFILE", &setup.home);
+}
+
+pub fn give_secret(command: &mut CommandBuilder, setup: &ShellSetup) {
+    command.env(SECRET_VARIABLE, &setup.secret);
+    command.env(FOLDER_VARIABLE, &setup.messages);
+}
+
+pub fn give_secret_in_file(command: &mut CommandBuilder, setup: &ShellSetup) -> io::Result<()> {
+    let secret = format!("{}\n", setup.secret);
+    write_private(&setup.messages.join(SECRET_FILE), &secret)?;
+    command.env(FOLDER_VARIABLE, &setup.messages);
+    Ok(())
+}
+
+pub fn describe_terminal(command: &mut CommandBuilder) {
+    for variable in VARIABLES_OF_OTHER_TERMINALS {
+        command.env_remove(variable);
+    }
+    command.env("TERM", TERMINAL_TYPE);
+    command.env("COLORTERM", FULL_COLOUR);
+    command.env("TERM_PROGRAM", PROGRAM_NAME);
+    command.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
+    let has_language = LANGUAGE_VARIABLES
+        .iter()
+        .any(|variable| env::var_os(variable).is_some_and(|value| !value.is_empty()));
+    if !has_language {
+        command.env("LANG", USUAL_LANGUAGE);
+    }
+}

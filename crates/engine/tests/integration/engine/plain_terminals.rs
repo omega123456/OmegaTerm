@@ -1,0 +1,202 @@
+use std::fs;
+
+use omegaterm_engine::contract::activity::PaneActivity;
+use omegaterm_engine::contract::events::{Event, PaneEvent};
+use omegaterm_engine::contract::input::{
+    Modifiers, MouseAction, MouseInput, NamedKey, Paste, PasteStyle,
+};
+use omegaterm_engine::contract::problems::Problem;
+use omegaterm_engine::contract::requests::PaneRequest;
+use omegaterm_engine::contract::shells::ShellId;
+use omegaterm_engine::contract::snapshot::{FilePosition, GridPoint, Link, LinkTarget, TextArea};
+
+use super::pane_tester::PaneTester;
+use super::stand_in;
+
+const PLAIN_SHELL: &str = "#!/bin/bash\nexec /bin/bash --norc --noprofile -i\n";
+const SHOW_KEYS: &str = "#!/usr/bin/python3
+import os, tty
+tty.setraw(0)
+os.write(1, b'\\x1b[?1049h\\x1b[?1007h\\x1b[?1004h\\x1b[?2004hready\\r\\n')
+while True:
+    os.write(1, repr(os.read(0, 100)).encode() + b'\\r\\n')
+";
+
+fn waiting_terminal() -> PaneTester {
+    let tester = stand_in::start_program(ShellId::GitBash, PLAIN_SHELL);
+    tester.wait_for_output("$");
+    tester
+}
+
+fn link_in(tester: &PaneTester, text: &str) -> Option<Link> {
+    let output = tester.output();
+    let rows: Vec<&str> = output.lines().collect();
+    let row = rows.iter().rposition(|row| row.contains(text)).unwrap();
+    let column = rows[row].find(text).unwrap();
+    let answers = |tester: &PaneTester| {
+        let events = tester.pane_events();
+        let links = events.into_iter().filter_map(|event| match event {
+            PaneEvent::LinkFound(link) => Some(link),
+            _ => None,
+        });
+        links.collect::<Vec<_>>()
+    };
+    let answered_before = answers(tester).len();
+    tester.ask(PaneRequest::FindLink(GridPoint {
+        area: TextArea::Output,
+        visible_row: row,
+        column,
+    }));
+    tester.wait_until("the link is answered", |tester| {
+        answers(tester).len() > answered_before
+    });
+    answers(tester).pop().unwrap()
+}
+
+fn target_in(tester: &PaneTester, text: &str) -> Option<LinkTarget> {
+    link_in(tester, text).map(|link| link.target)
+}
+
+#[test]
+fn a_plain_terminal_runs_while_its_shell_has_programs() {
+    let tester = waiting_terminal();
+    assert!(tester.snapshot().command_line.is_none());
+    assert_eq!(tester.activity(), PaneActivity::WaitingForCommand);
+    tester.enter("sleep 0.6");
+    tester.wait_until("the program is noticed", |tester| {
+        tester.activity().is_running()
+    });
+    tester.wait_until("its end is noticed", |tester| {
+        tester.activity() == PaneActivity::WaitingForCommand
+    });
+}
+
+#[test]
+fn the_facts_of_a_plain_terminal_follow_its_programs() {
+    let tester = waiting_terminal();
+    fs::write(
+        tester.home.join("agent.sh"),
+        "printf '\\033]2;agent title\\007\\033]9;4;1;40\\007'; sleep 0.6\n",
+    )
+    .unwrap();
+    tester.enter("bash agent.sh");
+    tester.wait_until("the program is noticed", |tester| {
+        tester.facts().command.running_since.is_some()
+    });
+    let screen = tester.facts().screen;
+    assert_eq!(screen.title, "agent title");
+    assert_eq!(screen.progress_code, "4;1;40");
+    tester.wait_until("its end is noticed", |tester| {
+        tester.facts().command.running_since.is_none()
+    });
+    tester.enter("true");
+    tester.wait_until("the title is forgotten", |tester| {
+        let screen = tester.facts().screen;
+        screen.title.is_empty() && screen.progress_code.is_empty()
+    });
+}
+
+#[test]
+fn programs_get_focus_wheel_and_marked_pastes() {
+    let tester = stand_in::start_program(ShellId::GitBash, SHOW_KEYS);
+    tester.wait_for_output("ready");
+    tester.ask(PaneRequest::ChangeFocus { is_focused: false });
+    tester.wait_for_output(r"\x1b[O");
+    tester.ask(PaneRequest::ChangeFocus { is_focused: true });
+    tester.wait_for_output(r"\x1b[I");
+    tester.ask(PaneRequest::Paste(Paste {
+        text: "a\nb".into(),
+        style: PasteStyle::KeepLines,
+    }));
+    tester.wait_for_output(r"\x1b[200~a\rb\x1b[201~");
+    tester.ask(PaneRequest::UseMouse(MouseInput {
+        action: MouseAction::ScrollDown,
+        point: GridPoint {
+            area: TextArea::Output,
+            visible_row: 0,
+            column: 0,
+        },
+        modifiers: Modifiers::default(),
+    }));
+    tester.wait_until("three steps down have arrived", |tester| {
+        tester.output().matches(r"\x1b[B").count() == 3
+    });
+}
+
+#[test]
+fn links_set_by_programs_and_long_paths_are_found() {
+    let tester = waiting_terminal();
+    let folder = tester
+        .home
+        .join("a-folder-with-a-long-name/and-another-folder-with-a-long-name");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(folder.join("main.rs"), "").unwrap();
+    fs::write(tester.home.join("own.txt"), "").unwrap();
+    let file = folder.join("main.rs");
+    let script = format!(
+        "printf '\\033]8;;https://example.com/docs\\033\\\\the docs\\033]8;;\\033\\\\ end\\n'\n\
+         printf '\\033]8;;file://{own}\\033\\\\a file\\033]8;;\\033\\\\\\n'\n\
+         printf '\\033]8;;javascript:x\\033\\\\a trick\\033]8;;\\033\\\\\\n'\n\
+         echo 'at {file}(12,7)'\n\
+         echo 'in ~/own.txt:3 and (own.txt)'\n\
+         echo 'all printed'\n",
+        own = tester.home.join("own.txt").display(),
+        file = file.display(),
+    );
+    fs::write(tester.home.join("print.sh"), script).unwrap();
+    tester.enter("clear; . ./print.sh");
+    tester.wait_for_output("\nall printed\n");
+
+    let own_file = |position| {
+        Some(LinkTarget::File {
+            path: tester.home.join("own.txt"),
+            position,
+        })
+    };
+    let docs = link_in(&tester, "docs").unwrap();
+    let address = LinkTarget::Address("https://example.com/docs".into());
+    assert_eq!(docs.target, address);
+    assert_eq!((docs.range.first.column, docs.range.last.column), (0, 7));
+    assert_eq!(target_in(&tester, "a file"), own_file(None));
+    assert_eq!(target_in(&tester, "a trick"), None);
+    let third_line = FilePosition {
+        line: 3,
+        column: None,
+    };
+    assert_eq!(target_in(&tester, "own.txt:3"), own_file(Some(third_line)));
+    assert_eq!(target_in(&tester, "own.txt)"), own_file(None));
+
+    let position = FilePosition {
+        line: 12,
+        column: Some(7),
+    };
+    let expected = LinkTarget::File {
+        path: file,
+        position: Some(position),
+    };
+    assert_eq!(target_in(&tester, "a-folder"), Some(expected));
+}
+
+#[test]
+fn a_shell_that_cannot_start_says_why() {
+    let tester = waiting_terminal();
+    fs::rename(tester.home.join("stand-in"), tester.home.join("moved")).unwrap();
+    tester.enter("kill -9 $$");
+    tester.wait_for_output("Press Enter to start it again.");
+    tester.press_named(NamedKey::Enter);
+    tester.wait_for_output("is missing. Press Enter");
+    tester.wait_until("the pane has ended", |tester| {
+        matches!(tester.activity(), PaneActivity::Ended(_))
+    });
+    tester.wait_for_output("Press Enter to start it again.");
+    fs::rename(tester.home.join("moved"), tester.home.join("stand-in")).unwrap();
+    tester.press_named(NamedKey::Enter);
+    tester.wait_until("the shell runs again", |tester| {
+        tester.activity() == PaneActivity::WaitingForCommand
+    });
+    let has_problem = tester
+        .events()
+        .iter()
+        .any(|event| matches!(event, Event::ProblemFound(Problem::ShellNotStarted { .. })));
+    assert!(has_problem, "{}", tester.output());
+}

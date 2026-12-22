@@ -1,0 +1,443 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use crossbeam_channel::{Sender, bounded};
+use omegaterm_engine::command_line::session::PaneInput;
+use omegaterm_engine::contract::activity::{FinishedCommand, PaneActivity};
+use omegaterm_engine::contract::agents::PaneFacts;
+use omegaterm_engine::contract::colour_roles::ColourRole;
+use omegaterm_engine::contract::events::{Event, PaneEvent};
+use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey};
+use omegaterm_engine::contract::problems::Problem;
+use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::settings::Settings;
+use omegaterm_engine::contract::shells::{PaneLaunch, Platform, ShellId};
+use omegaterm_engine::contract::snapshot::{
+    CellColour, CellWidth, CompletionList, PaneSize, PaneSnapshot, SnapshotRow,
+};
+use omegaterm_engine::engine::{Engine, EngineSetup};
+use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
+use tempfile::TempDir;
+
+const LONGEST_WAIT: Duration = Duration::from_secs(8);
+const QUIET_TIME: Duration = Duration::from_millis(40);
+const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(1);
+
+#[derive(Default)]
+pub struct Seen {
+    events: Vec<Event>,
+    snapshot: Arc<PaneSnapshot>,
+    activity: PaneActivity,
+    last_event: Option<Instant>,
+}
+
+pub struct PaneTester {
+    pub home: PathBuf,
+    pub pane: PaneId,
+    pub engine: Engine,
+    pub direct_inputs: Option<Sender<PaneInput>>,
+    pub seen: Arc<Mutex<Seen>>,
+    pub _files: TempDir,
+}
+
+pub struct Plan {
+    pub shell: ShellId,
+    pub settings: Settings,
+    pub size: PaneSize,
+    pub first_command: Option<String>,
+    pub prepare_home: fn(&Path),
+}
+
+impl Plan {
+    pub fn for_shell(shell: ShellId) -> Self {
+        Self {
+            shell,
+            settings: Settings::default(),
+            size: PaneSize {
+                columns: 100,
+                rows: 30,
+            },
+            first_command: None,
+            prepare_home: |_| {},
+        }
+    }
+}
+
+impl PaneTester {
+    pub fn start(plan: Plan) -> Self {
+        let files = TempDir::new().unwrap();
+        let home = full_path(files.path());
+        (plan.prepare_home)(&home);
+        let seen = Arc::new(Mutex::new(Seen::default()));
+        let receiver = Arc::clone(&seen);
+        let engine = Engine::start(EngineSetup {
+            folders: PersonalFolders::in_home(&home),
+            bundled: BundledFolders::of_current_program().unwrap(),
+            settings: plan.settings,
+            send_event: Arc::new(move |event| receiver.lock().unwrap().take(event)),
+        })
+        .unwrap();
+        let pane = PaneId::unique();
+        engine.request(Request::OpenPane {
+            launch: PaneLaunch {
+                pane,
+                shell: plan.shell,
+                folder: home.clone(),
+                first_command: plan.first_command,
+            },
+            size: plan.size,
+        });
+        Self {
+            home,
+            pane,
+            engine,
+            direct_inputs: None,
+            seen,
+            _files: files,
+        }
+    }
+
+    #[cfg(unix)]
+    pub fn tell_session(&self, input: PaneInput) {
+        self.direct_inputs.as_ref().unwrap().send(input).unwrap();
+    }
+
+    pub fn ask(&self, request: PaneRequest) {
+        if let Some(inputs) = &self.direct_inputs {
+            inputs.send(PaneInput::Request(request)).unwrap();
+            return;
+        }
+        self.engine.request(Request::Pane {
+            pane: self.pane,
+            request,
+        });
+    }
+
+    pub fn press(&self, press: KeyPress) {
+        self.ask(PaneRequest::PressKey(press));
+    }
+
+    pub fn press_named(&self, key: NamedKey) {
+        self.press(named(key, Modifiers::default()));
+    }
+
+    pub fn press_control(&self, letter: char) {
+        self.press(KeyPress {
+            key: Key::Character(letter),
+            modifiers: Modifiers {
+                control: true,
+                ..Modifiers::default()
+            },
+            produced_text: None,
+            action: KeyAction::Press,
+        });
+    }
+
+    pub fn type_text(&self, text: &str) {
+        for character in text.chars() {
+            self.press(KeyPress {
+                key: Key::Character(character),
+                modifiers: Modifiers::default(),
+                produced_text: Some(character.into()),
+                action: KeyAction::Press,
+            });
+        }
+    }
+
+    pub fn snapshot(&self) -> Arc<PaneSnapshot> {
+        Arc::clone(&self.seen.lock().unwrap().snapshot)
+    }
+
+    pub fn activity(&self) -> PaneActivity {
+        self.seen.lock().unwrap().activity.clone()
+    }
+
+    pub fn events(&self) -> Vec<Event> {
+        self.seen.lock().unwrap().events.clone()
+    }
+
+    fn problems(&self) -> Vec<Problem> {
+        self.events()
+            .into_iter()
+            .filter_map(|event| match event {
+                Event::ProblemFound(problem) => Some(problem),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn pane_events(&self) -> Vec<PaneEvent> {
+        self.events()
+            .into_iter()
+            .filter_map(|event| match event {
+                Event::Pane { event, .. } => Some(event),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn finished_commands(&self) -> Vec<FinishedCommand> {
+        self.pane_events()
+            .into_iter()
+            .filter_map(|event| match event {
+                PaneEvent::CommandFinished(command) => Some(command),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn facts(&self) -> PaneFacts {
+        if let Some(inputs) = &self.direct_inputs {
+            let (sender, answers) = bounded(1);
+            inputs.send(PaneInput::ReportFacts(sender)).unwrap();
+            return answers.recv_timeout(LONGEST_WAIT).unwrap();
+        }
+        self.engine.pane_facts().remove(0)
+    }
+
+    pub fn output(&self) -> String {
+        rows_text(&self.snapshot().output_rows)
+    }
+
+    pub fn command_line(&self) -> String {
+        self.snapshot()
+            .command_line
+            .as_ref()
+            .map(|line| rows_text(&line.rows))
+            .unwrap_or_default()
+    }
+
+    pub fn wait_until(&self, what: &str, is_true: impl Fn(&Self) -> bool) {
+        let give_up = Instant::now() + LONGEST_WAIT;
+        while !is_true(self) {
+            assert!(
+                Instant::now() < give_up,
+                "waited in vain until {what}\nproblems: {:?}\nactivity: {:?}\noutput:\n{}\ncommand line:\n{}\n",
+                self.problems(),
+                self.activity(),
+                self.output(),
+                self.command_line()
+            );
+            std::thread::sleep(TIME_BETWEEN_LOOKS);
+        }
+    }
+
+    pub fn wait_for_command_line(&self) {
+        self.wait_until("the command line is ready", |tester| {
+            let is_waiting = tester.activity() == PaneActivity::WaitingForCommand;
+            is_waiting && tester.snapshot().command_line.is_some()
+        });
+    }
+
+    pub fn is_program_in_front(&self) -> bool {
+        let processes = self.facts().processes;
+        let is_shell_in_front = processes.foreground_group == processes.shell;
+        let is_in_front = !is_shell_in_front || cfg!(windows);
+        self.activity().is_running() && is_in_front
+    }
+
+    pub fn wait_until_quiet(&self) {
+        let asked = Instant::now();
+        while self.last_event().max(Some(asked)).unwrap().elapsed() < QUIET_TIME {
+            std::thread::sleep(TIME_BETWEEN_LOOKS);
+        }
+    }
+
+    fn last_event(&self) -> Option<Instant> {
+        self.seen.lock().unwrap().last_event
+    }
+
+    pub fn wait_for_command_or_scrolled_output(&self) {
+        self.wait_until("the pane is drawn again", |tester| {
+            !tester.snapshot().output_rows.is_empty()
+        });
+    }
+
+    pub fn wait_for_output(&self, text: &str) {
+        self.wait_until(&format!("the output has {text:?}"), |tester| {
+            tester.output().contains(text)
+        });
+    }
+
+    pub fn wait_for_typed(&self, text: &str) {
+        self.wait_until(&format!("the command line has {text:?}"), |tester| {
+            tester.command_line().contains(text)
+        });
+    }
+
+    pub fn ask_text(&self, text: &str) {
+        self.ask(PaneRequest::TypeText(text.into()));
+    }
+
+    #[cfg(unix)]
+    pub fn pane_file(&self, name: &str) -> String {
+        let folder = PersonalFolders::in_home(&self.home).pane_messages(self.pane);
+        fs::read_to_string(folder.join(name)).unwrap()
+    }
+
+    pub fn has_output_colour(&self, text: &str, role: &str) -> bool {
+        self.snapshot()
+            .output_rows
+            .iter()
+            .any(|row| has_coloured_text(row, text, role))
+    }
+
+    pub fn has_command_line_colour(&self, text: &str, role: &str) -> bool {
+        let snapshot = self.snapshot();
+        let Some(line) = &snapshot.command_line else {
+            return false;
+        };
+        line.rows
+            .iter()
+            .any(|row| has_coloured_text(row, text, role))
+    }
+
+    #[cfg(unix)]
+    pub fn command_line_rows(&self) -> usize {
+        self.snapshot()
+            .command_line
+            .as_ref()
+            .map_or(0, |line| line.rows.len())
+    }
+
+    #[cfg(unix)]
+    pub fn command_line_cursor_column(&self) -> Option<usize> {
+        let snapshot = self.snapshot();
+        let cursor = snapshot.command_line.as_ref()?.cursor?;
+        Some(cursor.column)
+    }
+
+    pub fn enter(&self, command: &str) {
+        self.ask_text(command);
+        self.press_named(NamedKey::Enter);
+    }
+
+    pub fn press_tab_until_completed(&self, expected: &str) {
+        self.wait_for_command_line();
+        self.press_named(NamedKey::Tab);
+        self.wait_until(&format!("{expected:?} is offered"), |tester| {
+            tester.offers(expected) || tester.command_line().contains(expected.trim_end())
+        });
+    }
+
+    fn offers(&self, expected: &str) -> bool {
+        self.completions()
+            .entries
+            .iter()
+            .any(|completion| completion.text.eq_ignore_ascii_case(expected))
+    }
+
+    pub fn completions(&self) -> CompletionList {
+        self.snapshot()
+            .command_line
+            .as_ref()
+            .and_then(|line| line.completions.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn run(&self, command: &str) -> FinishedCommand {
+        self.wait_for_command_line();
+        let finished_before = self.finished_commands().len();
+        self.enter(command);
+        self.wait_until(&format!("{command:?} has finished"), |tester| {
+            tester.finished_commands().len() > finished_before
+        });
+        self.wait_for_command_line();
+        self.finished_commands().remove(finished_before)
+    }
+}
+
+impl Seen {
+    pub fn take(&mut self, event: Event) {
+        if let Event::Pane { event, .. } = &event {
+            self.note(event);
+        }
+        self.last_event = Some(Instant::now());
+        self.events.push(event);
+    }
+
+    fn note(&mut self, event: &PaneEvent) {
+        match event {
+            PaneEvent::ScreenChanged(snapshot) => self.snapshot = Arc::clone(snapshot),
+            PaneEvent::ActivityChanged(activity) => {
+                self.activity = activity.clone();
+                self.snapshot = Arc::default();
+            }
+            _ => {}
+        }
+    }
+}
+
+pub fn default_shell() -> ShellId {
+    ShellId::system_default(Platform::current())
+}
+
+pub fn waiting_pane() -> PaneTester {
+    let tester = PaneTester::start(Plan::for_shell(default_shell()));
+    tester.wait_for_command_line();
+    tester
+}
+
+#[cfg(unix)]
+fn full_path(folder: &Path) -> PathBuf {
+    fs::canonicalize(folder).unwrap()
+}
+
+#[cfg(windows)]
+fn full_path(folder: &Path) -> PathBuf {
+    let path = fs::canonicalize(folder).unwrap();
+    let path = path.to_str().unwrap();
+    path.strip_prefix(r"\\?\").unwrap_or(path).into()
+}
+
+pub fn named(key: NamedKey, modifiers: Modifiers) -> KeyPress {
+    KeyPress {
+        key: Key::Named(key),
+        modifiers,
+        produced_text: None,
+        action: KeyAction::Press,
+    }
+}
+
+pub fn character_with(
+    character: char,
+    modifiers: Modifiers,
+    produced_text: Option<&str>,
+) -> KeyPress {
+    KeyPress {
+        key: Key::Character(character),
+        modifiers,
+        produced_text: produced_text.map(Into::into),
+        action: KeyAction::Press,
+    }
+}
+
+pub fn row_text(row: &SnapshotRow) -> String {
+    let text: String = row
+        .cells
+        .iter()
+        .filter(|cell| cell.width != CellWidth::CoveredByPrevious)
+        .map(|cell| cell.character)
+        .collect();
+    text.trim_end().into()
+}
+
+pub fn rows_text(rows: &[Arc<SnapshotRow>]) -> String {
+    rows.iter()
+        .map(|row| row_text(row) + "\n")
+        .collect::<String>()
+}
+
+pub fn has_coloured_text(row: &SnapshotRow, text: &str, role: &str) -> bool {
+    let wanted = CellColour::Role(ColourRole::from_name(role).unwrap());
+    let coloured: String = row
+        .cells
+        .iter()
+        .filter(|cell| cell.style.foreground == wanted)
+        .map(|cell| cell.character)
+        .collect();
+    coloured.contains(text)
+}

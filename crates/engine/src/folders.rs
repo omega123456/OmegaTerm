@@ -56,6 +56,14 @@ impl PersonalFolders {
         fs::remove_dir_all(self.pane_messages(pane))
     }
 
+    pub fn remove_all_pane_messages(&self) -> io::Result<()> {
+        let folder = self.all_pane_messages();
+        if !folder.exists() {
+            return Ok(());
+        }
+        fs::remove_dir_all(folder)
+    }
+
     pub fn root(&self) -> &Path {
         &self.root
     }

@@ -1,0 +1,365 @@
+use std::ops::Range;
+use std::sync::Arc;
+use std::time::Instant;
+
+use alacritty_terminal::Term;
+use alacritty_terminal::event::{Event as TerminalEvent, EventListener, WindowSize};
+use alacritty_terminal::grid::{Dimensions, Scroll};
+use alacritty_terminal::index::{Column, Line, Point};
+use alacritty_terminal::term::cell::{Cell as TerminalCell, Flags};
+use alacritty_terminal::term::{Config, Osc52, TermMode};
+use alacritty_terminal::vte::ansi::{CursorShape as RequestedShape, CursorStyle, Processor, Rgb};
+use crossbeam_channel::{Receiver, Sender, unbounded};
+
+use super::colour_marks::numbered_colour;
+use super::rows::{SharedRows, is_blank, snapshot_row};
+use crate::contract::colour_roles::ColourRole;
+use crate::contract::colours::{Colour, ColourPalette};
+use crate::contract::settings::CursorShape;
+use crate::contract::snapshot::{Cursor, MouseReporting, PaneSize, ProgramModes, SnapshotRow};
+
+const NO_REQUESTED_SHAPE: CursorStyle = CursorStyle {
+    shape: RequestedShape::Hidden,
+    blinking: false,
+};
+const ONE_LINE: Scroll = Scroll::Delta(1);
+const UNKNOWN_CELL_PIXELS: u16 = 0;
+const BACKGROUND_NUMBER: usize = 257;
+const CURSOR_NUMBER: usize = 258;
+
+#[derive(Clone)]
+pub struct EventCollector(Sender<TerminalEvent>);
+
+impl EventListener for EventCollector {
+    fn send_event(&self, event: TerminalEvent) {
+        let _ = self.0.send(event);
+    }
+}
+
+struct GridSize(PaneSize);
+
+impl Dimensions for GridSize {
+    fn total_lines(&self) -> usize {
+        self.screen_lines()
+    }
+
+    fn screen_lines(&self) -> usize {
+        self.0.rows.into()
+    }
+
+    fn columns(&self) -> usize {
+        self.0.columns.into()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct EmulatorSetup {
+    pub size: PaneSize,
+    pub scrollback_lines: usize,
+    pub palette: Arc<ColourPalette>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Reaction {
+    pub replies: String,
+    pub title: Option<String>,
+    pub has_rung: bool,
+    pub scrolled_lines: usize,
+}
+
+pub struct Emulator {
+    term: Term<EventCollector>,
+    processor: Processor,
+    events: Receiver<TerminalEvent>,
+    size: PaneSize,
+    palette: Arc<ColourPalette>,
+    shared_rows: SharedRows,
+    version: u64,
+}
+
+impl Emulator {
+    pub fn new(setup: EmulatorSetup) -> Self {
+        let (sender, events) = unbounded();
+        let settings = terminal_settings(setup.scrollback_lines);
+        Self {
+            term: Term::new(settings, &GridSize(setup.size), EventCollector(sender)),
+            processor: Processor::new(),
+            events,
+            size: setup.size,
+            palette: setup.palette,
+            shared_rows: SharedRows::default(),
+            version: 0,
+        }
+    }
+
+    pub fn show(&mut self, bytes: &[u8]) -> Reaction {
+        self.change(|processor, term| processor.advance(term, bytes))
+    }
+
+    pub fn unfinished_update_ends(&self) -> Option<Instant> {
+        self.processor.sync_timeout().sync_timeout()
+    }
+
+    pub fn finish_update(&mut self) -> Reaction {
+        self.change(Processor::stop_sync)
+    }
+
+    fn change(
+        &mut self,
+        change: impl FnOnce(&mut Processor, &mut Term<EventCollector>),
+    ) -> Reaction {
+        self.version += 1;
+        self.term.grid_mut().scroll_display(ONE_LINE);
+        let position_before = self.term.grid().display_offset();
+        change(&mut self.processor, &mut self.term);
+        let scrolled_lines = self.lines_scrolled_since(position_before);
+        self.term.grid_mut().scroll_display(Scroll::Bottom);
+        self.collect_reaction(scrolled_lines)
+    }
+
+    fn lines_scrolled_since(&self, position_before: usize) -> usize {
+        let had_no_history = position_before == 0;
+        if had_no_history {
+            return self.history_lines();
+        }
+        let position = self.term.grid().display_offset();
+        position.saturating_sub(position_before)
+    }
+
+    fn collect_reaction(&self, scrolled_lines: usize) -> Reaction {
+        let mut reaction = Reaction {
+            scrolled_lines,
+            ..Reaction::default()
+        };
+        for event in self.events.try_iter() {
+            self.react(event, &mut reaction);
+        }
+        reaction
+    }
+
+    fn react(&self, event: TerminalEvent, reaction: &mut Reaction) {
+        match event {
+            TerminalEvent::PtyWrite(reply) => reaction.replies.push_str(&reply),
+            TerminalEvent::Title(title) => reaction.title = Some(title),
+            TerminalEvent::ResetTitle => reaction.title = Some(String::new()),
+            TerminalEvent::Bell => reaction.has_rung = true,
+            TerminalEvent::ColorRequest(number, reply) => {
+                reaction
+                    .replies
+                    .push_str(&reply(self.colour_numbered(number)));
+            }
+            TerminalEvent::TextAreaSizeRequest(reply) => {
+                reaction.replies.push_str(&reply(self.window_size()));
+            }
+            _ => {}
+        }
+    }
+
+    fn colour_numbered(&self, number: usize) -> Rgb {
+        if let Some(changed) = self.term.colors()[number] {
+            return changed;
+        }
+        let colour = u8::try_from(number).map_or_else(
+            |_| self.palette.colour(role_numbered(number)),
+            |number| numbered_colour(number, &self.palette),
+        );
+        rgb(colour)
+    }
+
+    const fn window_size(&self) -> WindowSize {
+        WindowSize {
+            num_lines: self.size.rows,
+            num_cols: self.size.columns,
+            cell_width: UNKNOWN_CELL_PIXELS,
+            cell_height: UNKNOWN_CELL_PIXELS,
+        }
+    }
+
+    pub fn resize(&mut self, size: PaneSize) {
+        self.version += 1;
+        self.size = size;
+        self.term.resize(GridSize(size));
+    }
+
+    pub fn use_palette(&mut self, palette: Arc<ColourPalette>) {
+        self.palette = palette;
+    }
+
+    pub fn keep_scrollback_lines(&mut self, lines: usize) {
+        self.version += 1;
+        self.term.set_options(terminal_settings(lines));
+        while self.events.try_recv().is_ok() {}
+    }
+
+    pub const fn version(&self) -> u64 {
+        self.version
+    }
+
+    pub fn modes(&self) -> TermMode {
+        *self.term.mode()
+    }
+
+    pub fn program_modes(&self) -> ProgramModes {
+        let modes = self.modes();
+        ProgramModes {
+            has_bracketed_paste: modes.contains(TermMode::BRACKETED_PASTE),
+            has_alternate_screen: self.has_alternate_screen(),
+            mouse: mouse_reporting(modes),
+        }
+    }
+
+    pub fn has_alternate_screen(&self) -> bool {
+        self.modes().contains(TermMode::ALT_SCREEN)
+    }
+
+    pub fn history_lines(&self) -> usize {
+        self.term.grid().history_size()
+    }
+
+    pub fn cursor_position(&self) -> Point {
+        self.term.grid().cursor.point
+    }
+
+    pub fn is_cursor_at_line_start(&self) -> bool {
+        self.cursor_position().column == Column(0)
+    }
+
+    pub fn cursor_row(&self) -> usize {
+        row_number(self.cursor_position().line)
+    }
+
+    pub fn shown_cursor(&self) -> Option<Cursor> {
+        let is_shown = self.modes().contains(TermMode::SHOW_CURSOR);
+        is_shown.then(|| Cursor {
+            visible_row: self.cursor_row(),
+            column: self.cursor_position().column.0,
+            requested_shape: requested_shape(self.term.cursor_style().shape),
+        })
+    }
+
+    pub fn rows_with_content(&self) -> usize {
+        let grid = self.term.grid();
+        (0..grid.screen_lines())
+            .rev()
+            .find(|row| !is_blank(&grid[line_at(*row)]))
+            .map_or(0, |row| row + 1)
+    }
+
+    pub fn first_row_of_cursor_line(&self) -> usize {
+        let mut row = self.cursor_row();
+        while row > 0 && self.is_continued(line_at(row - 1)) {
+            row -= 1;
+        }
+        row
+    }
+
+    pub fn is_continued(&self, line: Line) -> bool {
+        let last_cell = &self.term.grid()[line][self.term.last_column()];
+        last_cell.flags.contains(Flags::WRAPLINE)
+    }
+
+    pub fn rows(&mut self, lines: Range<i32>) -> Vec<Arc<SnapshotRow>> {
+        let grid = self.term.grid();
+        let colours = self.term.colors();
+        let rows: Vec<_> = lines
+            .map(|line| {
+                self.shared_rows
+                    .share(snapshot_row(&grid[Line(line)], colours))
+            })
+            .collect();
+        self.shared_rows.remember(&rows);
+        rows
+    }
+
+    pub fn row_text(&self, line: Line) -> String {
+        let row = &self.term.grid()[line];
+        let text: String = row[..]
+            .iter()
+            .filter(|cell| is_text_cell(cell))
+            .flat_map(cell_characters)
+            .collect();
+        text.trim_end().into()
+    }
+
+    pub fn live_text(&self) -> Vec<String> {
+        (0..self.term.screen_lines())
+            .map(|row| self.row_text(line_at(row)))
+            .collect()
+    }
+
+    pub const fn term(&self) -> &Term<EventCollector> {
+        &self.term
+    }
+
+    pub const fn term_mut(&mut self) -> &mut Term<EventCollector> {
+        &mut self.term
+    }
+}
+
+fn terminal_settings(scrollback_lines: usize) -> Config {
+    Config {
+        scrolling_history: scrollback_lines,
+        default_cursor_style: NO_REQUESTED_SHAPE,
+        kitty_keyboard: true,
+        osc52: Osc52::Disabled,
+        ..Config::default()
+    }
+}
+
+pub fn is_text_cell(cell: &TerminalCell) -> bool {
+    !cell
+        .flags
+        .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+}
+
+fn cell_characters(cell: &TerminalCell) -> impl Iterator<Item = char> {
+    let combining_characters = cell.zerowidth().unwrap_or_default();
+    std::iter::once(cell.c).chain(combining_characters.iter().copied())
+}
+
+pub fn line_at(row: usize) -> Line {
+    Line(i32::try_from(row).unwrap_or(i32::MAX))
+}
+
+pub fn row_number(line: Line) -> usize {
+    usize::try_from(line.0).unwrap_or_default()
+}
+
+const fn role_numbered(number: usize) -> ColourRole {
+    match number {
+        BACKGROUND_NUMBER => ColourRole::Background,
+        CURSOR_NUMBER => ColourRole::Cursor,
+        _ => ColourRole::Foreground,
+    }
+}
+
+const fn rgb(colour: Colour) -> Rgb {
+    Rgb {
+        r: colour.red,
+        g: colour.green,
+        b: colour.blue,
+    }
+}
+
+const fn mouse_reporting(modes: TermMode) -> MouseReporting {
+    if modes.contains(TermMode::MOUSE_MOTION) {
+        return MouseReporting::Everything;
+    }
+    if modes.contains(TermMode::MOUSE_DRAG) {
+        return MouseReporting::ClicksAndDrags;
+    }
+    if modes.contains(TermMode::MOUSE_REPORT_CLICK) {
+        return MouseReporting::Clicks;
+    }
+    MouseReporting::Off
+}
+
+const fn requested_shape(shape: RequestedShape) -> Option<CursorShape> {
+    match shape {
+        RequestedShape::Block => Some(CursorShape::Block),
+        RequestedShape::Underline => Some(CursorShape::Underline),
+        RequestedShape::Beam => Some(CursorShape::Bar),
+        RequestedShape::HollowBlock => Some(CursorShape::Hollow),
+        RequestedShape::Hidden => None,
+    }
+}

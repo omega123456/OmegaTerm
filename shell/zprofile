@@ -1,0 +1,4 @@
+ZDOTDIR=$omegaterm_user_folder
+[[ -f $ZDOTDIR/.zprofile ]] && source $ZDOTDIR/.zprofile
+omegaterm_user_folder=${ZDOTDIR:-$HOME}
+ZDOTDIR=$omegaterm_start_folder
