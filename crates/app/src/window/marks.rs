@@ -1,0 +1,68 @@
+use gpui::{
+    Div, FontWeight, ParentElement as _, Styled as _, Svg, Transformation, div, percentage, px,
+};
+use omegaterm_engine::contract::agents::{AgentDescription, AgentStatus, Percentage};
+
+use crate::appearance::WindowColours;
+use crate::application::arc_turn::ArcTurn;
+use crate::application::pane_state::PaneState;
+use crate::icons::{progress_ring, status_mark};
+
+const AGENT_MARK_CORNER: f32 = 6.0;
+const AGENT_MARK_TEXT: f32 = 11.0;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    pub status: AgentStatus,
+    pub percentage: Option<Percentage>,
+    pub turn: ArcTurn,
+}
+
+impl Mark {
+    pub fn of(pane: &PaneState, turn: ArcTurn) -> Self {
+        Self {
+            status: pane.status(),
+            percentage: pane.percentage(),
+            turn,
+        }
+    }
+
+    pub const fn plain(status: AgentStatus) -> Self {
+        Self {
+            status,
+            percentage: None,
+            turn: ArcTurn::STILL,
+        }
+    }
+
+    pub fn drawn(self, colours: &WindowColours) -> Svg {
+        self.shape().flex_none().text_color(colours.mark(self.status))
+    }
+
+    fn shape(self) -> Svg {
+        if let Some(percentage) = self.percentage {
+            return progress_ring(percentage);
+        }
+        let mark = status_mark(self.status);
+        if self.status != AgentStatus::Working {
+            return mark;
+        }
+        let turned = percentage(self.turn.share_of_turn());
+        mark.with_transformation(Transformation::rotate(turned))
+    }
+}
+
+pub fn agent_mark(agent: &AgentDescription, size: f32, colours: &WindowColours) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(size))
+        .rounded(px(AGENT_MARK_CORNER))
+        .bg(colours.ink)
+        .text_color(colours.terminal)
+        .text_size(px(AGENT_MARK_TEXT))
+        .font_weight(FontWeight::BOLD)
+        .child(agent.mark.clone())
+}
