@@ -2,3 +2,4 @@
 ZDOTDIR=$omegaterm_user_folder
 [[ -f $ZDOTDIR/.zshrc ]] && source $ZDOTDIR/.zshrc
 source $omegaterm_start_folder/hooks.zsh
+[[ $ZDOTDIR == $HOME ]] && unset ZDOTDIR

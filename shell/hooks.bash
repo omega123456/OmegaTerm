@@ -44,7 +44,7 @@ omegaterm_print_names() {
 }
 
 omegaterm_send_names() {
-    { compgen -a; compgen -A function; } >|"$omegaterm_folder/command-names"
+    { compgen -a; compgen -b; compgen -A function; } >|"$omegaterm_folder/command-names"
     compgen -e >|"$omegaterm_folder/variable-names"
     omegaterm_print_names >|"$omegaterm_folder/names"
     omegaterm_message names
@@ -76,7 +76,7 @@ omegaterm_remember_status() {
 }
 
 omegaterm_forget_silencing() {
-    [ "$BASH_SILENCE_DEPRECATION_WARNING" = omegaterm ] && unset BASH_SILENCE_DEPRECATION_WARNING
+    [ -n "$OMEGATERM_SILENCES_BASH" ] && unset BASH_SILENCE_DEPRECATION_WARNING OMEGATERM_SILENCES_BASH
 }
 
 omegaterm_ready() {

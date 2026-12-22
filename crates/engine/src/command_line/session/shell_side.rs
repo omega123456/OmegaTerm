@@ -1,0 +1,364 @@
+use std::io;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use super::stages::{ReadyShell, Stage};
+use super::{OutputSource, PaneInput, PaneOutput, PaneSession, SessionLinks, SessionSetup};
+use crate::command_line::echo::EchoFilter;
+use crate::command_line::fish_files::FishFiles;
+use crate::contract::activity::ExitStatus;
+use crate::contract::colour_roles::ColourRole;
+use crate::contract::events::PaneEvent;
+use crate::contract::shells::ShellId;
+use crate::contract::snapshot::PaneSize;
+use crate::shells::adapter::{ShellAdapter, ShellSetup, adapter_for};
+use crate::shells::names::ShellNames;
+use crate::shells::power_shell::LinkMessage;
+use crate::terminal::emulator::{Emulator, EmulatorSetup, Reaction};
+use crate::terminal::messages::{Message, Scanner, StandardMessage, StreamPiece};
+use crate::terminal::pseudo_terminal::{OutputReceiver, PseudoTerminal};
+use crate::terminal::styled_text::StyledText;
+
+const TIME_FOR_A_LEAVING_KEY: Duration = Duration::from_secs(2);
+
+pub struct ShellSide {
+    pub adapter: Box<dyn ShellAdapter>,
+    pub emulator: Emulator,
+    pub echo: EchoFilter,
+    pub started: Instant,
+    terminal: Option<PseudoTerminal>,
+    scanner: Scanner,
+}
+
+impl ShellSide {
+    pub fn new(setup: &SessionSetup) -> Self {
+        let adapter = adapter_for(shell_setup(setup, PathBuf::new(), String::new()));
+        Self {
+            echo: EchoFilter::new(adapter.echo_end()),
+            adapter,
+            emulator: Emulator::new(EmulatorSetup {
+                size: setup.size,
+                scrollback_lines: setup.options.scrollback_lines,
+                palette: Arc::clone(&setup.palette),
+            }),
+            started: Instant::now(),
+            terminal: None,
+            scanner: Scanner::new(String::new()),
+        }
+    }
+
+    pub fn write(&self, bytes: impl Into<Vec<u8>>) {
+        let bytes = bytes.into();
+        if let Some(terminal) = self.terminal.as_ref().filter(|_| !bytes.is_empty()) {
+            terminal.write(bytes);
+        }
+    }
+
+    pub fn resize(&mut self, size: PaneSize) {
+        self.emulator.resize(size);
+        if let Some(terminal) = &self.terminal {
+            terminal.resize(size);
+        }
+    }
+
+    pub fn stop(&mut self) {
+        self.terminal = None;
+    }
+
+    pub fn program(&self) -> Option<u32> {
+        self.terminal.as_ref()?.program()
+    }
+
+    pub fn foreground_group(&self) -> Option<u32> {
+        self.terminal.as_ref()?.foreground_group()
+    }
+
+    pub fn has_running_program(&self) -> bool {
+        self.terminal
+            .as_ref()
+            .is_some_and(PseudoTerminal::has_running_program)
+    }
+
+    pub fn due(&self) -> Option<Instant> {
+        let update_ends = self.emulator.unfinished_update_ends();
+        self.echo.release_due().into_iter().chain(update_ends).min()
+    }
+
+    pub fn is_echo_over(&self, now: Instant) -> bool {
+        self.echo.release_due().is_some_and(|due| due <= now)
+    }
+}
+
+fn shell_setup(setup: &SessionSetup, messages: PathBuf, secret: String) -> ShellSetup {
+    let inputs = setup.links.inputs.clone();
+    ShellSetup {
+        shell: setup.shell.clone(),
+        folder: setup.launch.folder.clone(),
+        home: setup.places.home.clone(),
+        messages,
+        scripts: setup.places.bundled.shell_scripts(),
+        secret,
+        receive_link: Arc::new(move |message| {
+            let _ = inputs.send(PaneInput::Link(message));
+        }),
+    }
+}
+
+pub fn send_output_of(source: OutputSource, links: &SessionLinks) -> OutputReceiver {
+    let outputs = links.outputs.clone();
+    Arc::new(move |output| {
+        let _ = outputs.send(PaneOutput { source, output });
+    })
+}
+
+impl PaneSession {
+    pub(super) fn start_shell(&mut self) {
+        let has_folder = self.facts.folder.is_dir();
+        if has_folder {
+            self.setup.launch.folder.clone_from(&self.facts.folder);
+        }
+        let setup = shell_setup(&self.setup, self.messages.clone(), self.secret.clone());
+        self.shell.adapter = adapter_for(setup);
+        self.shell.scanner = Scanner::new(self.secret.clone());
+        self.shell.echo = EchoFilter::new(self.shell.adapter.echo_end());
+        self.shell.started = Instant::now();
+        self.ask_for_shell_prompt();
+        self.stage = self.first_stage();
+        match self.launch_shell() {
+            Ok(terminal) => self.shell.terminal = Some(terminal),
+            Err(error) => self.show_not_started(&error),
+        }
+        self.events.activity_changed(&self.stage.activity());
+        self.note_change();
+    }
+
+    const fn first_stage(&self) -> Stage {
+        if self.fish.is_none() {
+            return Stage::Typing;
+        }
+        Stage::Starting
+    }
+
+    fn launch_shell(&mut self) -> io::Result<PseudoTerminal> {
+        let command = self.shell.adapter.launch()?;
+        let send_output = send_output_of(OutputSource::Shell, &self.setup.links);
+        PseudoTerminal::start(command, self.setup.size, send_output).map_err(io::Error::other)
+    }
+
+    fn show_not_started(&mut self, error: &io::Error) {
+        self.stage = Stage::Ended(ExitStatus(1));
+        self.report_not_started(error.to_string());
+        self.show_last_line(&format!("could not be started: {error}."));
+    }
+
+    pub(super) fn ask_for_shell_prompt(&self) {
+        let Some(fish) = &self.fish else { return };
+        let marker = fish.files().shell_prompt_marker();
+        let changed = match self.setup.options.shows_shell_prompt {
+            true => std::fs::write(marker, ""),
+            false => std::fs::remove_file(marker),
+        };
+        let is_expected = changed
+            .as_ref()
+            .is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
+        if changed.is_err() && !is_expected {
+            log::warn!("the choice of prompt could not be passed to a shell");
+        }
+    }
+
+    pub(super) fn take_shell_output(&mut self, bytes: &[u8]) {
+        for piece in self.shell.scanner.split(bytes) {
+            match piece {
+                StreamPiece::Screen(bytes) => self.show_without_echo(bytes),
+                StreamPiece::Message(message) => self.take_shell_message(&message),
+                StreamPiece::Standard(message) => self.take_standard_message(message),
+            }
+        }
+        self.expect_program_change();
+    }
+
+    fn show_without_echo(&mut self, bytes: Vec<u8>) {
+        let shown = self.shell.echo.pass(bytes, Instant::now());
+        self.show_output(&shown);
+    }
+
+    pub(super) fn show_output(&mut self, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
+        let reaction = self.shell.emulator.show(bytes);
+        self.facts.last_output = Some(Instant::now());
+        self.react_to_output(reaction);
+    }
+
+    pub(super) fn react_to_output(&mut self, reaction: Reaction) {
+        self.shell.write(reaction.replies);
+        self.view.note_output(reaction.scrolled_lines);
+        if let Some(title) = reaction.title {
+            self.use_title(title);
+        }
+        if reaction.has_rung {
+            self.events.send(PaneEvent::BellRang);
+        }
+        self.note_change();
+    }
+
+    fn take_shell_message(&mut self, message: &Message) {
+        match message.kind.as_str() {
+            "ready" => self.shell_is_ready(ready_shell(message)),
+            "prompt" => self.take_cmd_prompt(&message.body),
+            "entered" => self.shell.echo.entered(Instant::now()),
+            "running" => self.shell_is_running(),
+            "unfinished" => self.shell_is_unfinished(),
+            "names" => self.read_names(),
+            _ => {}
+        }
+    }
+
+    fn take_cmd_prompt(&mut self, folder: &str) {
+        let folder = PathBuf::from(folder);
+        let is_expected = matches!(self.stage, Stage::Starting | Stage::Running(_));
+        if !is_expected || !folder.is_dir() {
+            return;
+        }
+        let is_first = matches!(self.stage, Stage::Starting);
+        if is_first {
+            self.know_cmd_names();
+        }
+        self.shell_is_ready(ReadyShell {
+            status: None,
+            folder,
+            shell_prompt: String::new(),
+        });
+    }
+
+    fn shell_is_running(&mut self) {
+        let is_submitted = matches!(self.stage, Stage::Submitted(_));
+        if is_submitted {
+            self.begin_running();
+        }
+    }
+
+    fn read_names(&mut self) {
+        let file = FishFiles::of_folder(&self.messages).names();
+        match std::fs::read(file) {
+            Ok(records) => {
+                self.know_names(ShellNames::from_records(&String::from_utf8_lossy(&records)));
+            }
+            Err(error) => log::warn!("the names of a shell could not be read: {error}"),
+        }
+    }
+
+    pub(super) fn know_names(&mut self, names: ShellNames) {
+        if let Some(fish) = &mut self.fish {
+            fish.know(names);
+        }
+    }
+
+    pub(super) fn take_link_message(&mut self, message: LinkMessage) {
+        match message {
+            LinkMessage::Unfinished => self.power_shell_is_unfinished(),
+            LinkMessage::Names(names) => self.know_windows_names(names.into_shell_names()),
+            LinkMessage::Completions(answer) => self.take_power_shell_completions(answer),
+        }
+    }
+
+    fn power_shell_is_unfinished(&mut self) {
+        let Stage::Submitted(submission) = &self.stage else {
+            return;
+        };
+        let text = submission.command.text.clone();
+        self.shell.echo.release();
+        self.continue_typing(text);
+    }
+
+    fn take_standard_message(&mut self, message: StandardMessage) {
+        if let StandardMessage::Progress(report) = message {
+            self.use_progress(report);
+            return;
+        }
+        if self.fish.is_some() {
+            return;
+        }
+        match message {
+            StandardMessage::Folder(folder) => self.use_folder(folder),
+            StandardMessage::CommandStarted(text) => {
+                self.facts.reports_commands = true;
+                self.note_plain_command(true, text);
+            }
+            StandardMessage::CommandFinished(status) => self.finish_plain_command(status),
+            StandardMessage::PromptStarted
+            | StandardMessage::PromptEnded
+            | StandardMessage::Progress(_) => {}
+        }
+    }
+
+    pub(super) fn finish_late_updates(&mut self, now: Instant) {
+        let is_shell_late = self
+            .shell
+            .emulator
+            .unfinished_update_ends()
+            .is_some_and(|end| end <= now);
+        if is_shell_late {
+            let reaction = self.shell.emulator.finish_update();
+            self.react_to_output(reaction);
+        }
+        let is_fish_late = self.fish_update_ends().is_some_and(|end| end <= now);
+        if let Some(fish) = self.fish.as_mut().filter(|_| is_fish_late) {
+            fish.finish_update();
+            self.note_change();
+        }
+    }
+
+    pub(super) fn shell_ended(&mut self, status: ExitStatus) {
+        let held_output = self.shell.echo.release();
+        self.show_output(&held_output);
+        let has_ended_normally = status.is_success() || self.was_asked_to_leave();
+        self.stage = Stage::Ended(status);
+        self.held_input.clear();
+        self.shell.stop();
+        if has_ended_normally {
+            self.end_session(Some(status));
+            return;
+        }
+        self.show_last_line(&format!("stopped with exit status {}.", status.0));
+        self.events.activity_changed(&self.stage.activity());
+        self.note_change();
+    }
+
+    fn was_asked_to_leave(&self) -> bool {
+        let has_pressed_key = self
+            .facts
+            .last_leaving_key
+            .is_some_and(|pressed| pressed.elapsed() < TIME_FOR_A_LEAVING_KEY);
+        self.stage.is_leaving() || has_pressed_key
+    }
+
+    fn show_last_line(&mut self, happening: &str) {
+        let shell = self.setup.shell.id.label();
+        let line_break = if self.shell.emulator.is_cursor_at_line_start() {
+            ""
+        } else {
+            "\r\n"
+        };
+        let mut text = StyledText::default();
+        text.add_coloured(&format!("{shell} {happening}"), ColourRole::Red);
+        text.add_coloured(" Press Enter to start it again.", ColourRole::Foreground);
+        self.show_output(format!("{line_break}{}\r\n", text.finish()).as_bytes());
+    }
+
+    pub(super) fn is_wsl(&self) -> bool {
+        matches!(self.setup.shell.id, ShellId::Wsl(_))
+    }
+}
+
+fn ready_shell(message: &Message) -> ReadyShell {
+    let mut values = message.values().into_iter();
+    let status = values.next().and_then(|status| status.parse().ok());
+    ReadyShell {
+        status: status.map(ExitStatus),
+        folder: PathBuf::from(values.next().unwrap_or_default()),
+        shell_prompt: values.next().unwrap_or_default(),
+    }
+}

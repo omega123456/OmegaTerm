@@ -12,7 +12,8 @@ const CLEAR_LINE: char = '\x15';
 const TAKE_NEXT_AS_TEXT: char = '\x16';
 const ENTER: char = '\r';
 const SILENCE_VARIABLE: &str = "BASH_SILENCE_DEPRECATION_WARNING";
-const SILENCED_BY_OMEGATERM: &str = "omegaterm";
+const SILENCED_BY_OMEGATERM_VARIABLE: &str = "OMEGATERM_SILENCES_BASH";
+const YES: &str = "1";
 
 pub struct Bash {
     setup: ShellSetup,
@@ -32,7 +33,8 @@ impl ShellAdapter for Bash {
         command.arg("-i");
         give_secret(&mut command, &self.setup);
         if command.get_env(SILENCE_VARIABLE).is_none() {
-            command.env(SILENCE_VARIABLE, SILENCED_BY_OMEGATERM);
+            command.env(SILENCE_VARIABLE, YES);
+            command.env(SILENCED_BY_OMEGATERM_VARIABLE, YES);
         }
         Ok(command)
     }

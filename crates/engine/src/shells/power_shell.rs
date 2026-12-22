@@ -15,6 +15,8 @@ use super::adapter::{
 use super::environment::{give_secret, shell_command};
 use super::names::ShellNames;
 use super::posix_paths::posix_path;
+use crate::command_line::completions::{FoundCompletions, MOST_COMPLETIONS};
+use crate::contract::snapshot::Completion;
 
 const HOOKS_FILE: &str = "host.ps1";
 const PIPE_VARIABLE: &str = "OMEGATERM_PIPE";
@@ -76,6 +78,47 @@ impl PowerShellNames {
         }
         names
     }
+}
+
+impl PowerShellCompletions {
+    pub fn into_found(self, text: &str) -> FoundCompletions {
+        let start = characters_before(text, self.start);
+        let end = characters_before(text, self.start + self.length);
+        FoundCompletions {
+            start,
+            length: end - start,
+            items: self
+                .items
+                .into_iter()
+                .take(MOST_COMPLETIONS)
+                .map(PowerShellCompletion::into_completion)
+                .collect(),
+        }
+    }
+}
+
+impl PowerShellCompletion {
+    fn into_completion(self) -> Completion {
+        let description = self.tip.filter(|tip| !tip.is_empty() && *tip != self.text);
+        Completion {
+            text: self.text,
+            description,
+        }
+    }
+}
+
+fn characters_before(text: &str, position: usize) -> usize {
+    let mut units = 0;
+    text.chars()
+        .take_while(|character| {
+            units += character.len_utf16();
+            units <= position
+        })
+        .count()
+}
+
+fn position_in_units(text: &str, characters: usize) -> usize {
+    text.chars().take(characters).map(char::len_utf16).sum()
 }
 
 pub fn add_windows_variable(names: &mut ShellNames, name: &str, value: &str) {
@@ -167,7 +210,7 @@ impl ShellAdapter for PowerShell {
         let request = LinkRequest::Complete {
             number: question.number,
             text: question.text.into(),
-            cursor: question.cursor,
+            cursor: position_in_units(question.text, question.cursor),
         };
         if let Err(error) = self.send(&request) {
             log::warn!("PowerShell could not be asked for completions: {error}");

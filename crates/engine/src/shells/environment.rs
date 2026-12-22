@@ -3,7 +3,6 @@ use std::env;
 use portable_pty::CommandBuilder;
 
 use super::adapter::ShellSetup;
-use super::posix_paths::path_for_fish;
 
 pub const SECRET_VARIABLE: &str = "OMEGATERM_SECRET";
 pub const FOLDER_VARIABLE: &str = "OMEGATERM_FOLDER";
@@ -50,8 +49,4 @@ pub fn describe_terminal(command: &mut CommandBuilder) {
     if !has_language {
         command.env("LANG", USUAL_LANGUAGE);
     }
-}
-
-pub fn folder_for_fish(setup: &ShellSetup) -> String {
-    path_for_fish(&setup.messages)
 }

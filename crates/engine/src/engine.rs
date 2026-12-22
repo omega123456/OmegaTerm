@@ -1,1 +1,321 @@
+use std::collections::HashMap;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
+use crossbeam_channel::{Receiver, Sender, bounded, never, select_biased, unbounded};
+
+use crate::command_line::history_import::{self, HistoryPlaces};
+use crate::command_line::session::{
+    PaneInput, PaneOutput, PaneSession, SessionLinks, SessionOptions, SessionPlaces, SessionSetup,
+};
+use crate::contract::agents::PaneFacts;
+use crate::contract::colours::ColourPalette;
+use crate::contract::events::{Event, EventReceiver, PaneEvent};
+use crate::contract::identifiers::PaneId;
+use crate::contract::input::KeyboardLayout;
+use crate::contract::problems::Problem;
+use crate::contract::requests::Request;
+use crate::contract::settings::Settings;
+use crate::contract::shells::{PaneLaunch, Platform};
+use crate::contract::snapshot::PaneSize;
+use crate::folders::{BundledFolders, PersonalFolders};
+use crate::shells::catalogue::PlacesToLook;
+
+const WAITING_OUTPUTS: usize = 4;
+const LONGEST_WAIT_FOR_FACTS: Duration = Duration::from_millis(200);
+
+pub struct EngineSetup {
+    pub folders: PersonalFolders,
+    pub bundled: BundledFolders,
+    pub settings: Settings,
+    pub send_event: EventReceiver,
+}
+
+pub struct Engine {
+    places: SessionPlaces,
+    send_event: EventReceiver,
+    state: Mutex<EngineState>,
+}
+
+struct EngineState {
+    settings: Settings,
+    keyboard_layout: Option<KeyboardLayout>,
+    panes: HashMap<PaneId, OpenPane>,
+}
+
+struct OpenPane {
+    inputs: Sender<PaneInput>,
+    thread: JoinHandle<()>,
+}
+
+impl EngineState {
+    fn options(&self) -> SessionOptions {
+        SessionOptions::new(&self.settings, self.keyboard_layout.clone())
+    }
+
+    fn tell_all(&self, input: &PaneInput) {
+        for pane in self.panes.values() {
+            let _ = pane.inputs.send(input.clone());
+        }
+    }
+
+    fn all_inputs(&self) -> Vec<Sender<PaneInput>> {
+        self.panes
+            .values()
+            .map(|pane| pane.inputs.clone())
+            .collect()
+    }
+
+    fn forget_finished_panes(&mut self) {
+        self.panes.retain(|_, pane| !pane.thread.is_finished());
+    }
+}
+
+impl Engine {
+    pub fn start(setup: EngineSetup) -> io::Result<Self> {
+        setup.folders.remove_all_pane_messages()?;
+        setup.folders.create()?;
+        setup.bundled.make_runtime_libraries_findable()?;
+        let home = setup
+            .folders
+            .root()
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        Ok(Self {
+            places: SessionPlaces {
+                folders: setup.folders,
+                bundled: setup.bundled,
+                home,
+            },
+            send_event: setup.send_event,
+            state: Mutex::new(EngineState {
+                settings: setup.settings,
+                keyboard_layout: None,
+                panes: HashMap::new(),
+            }),
+        })
+    }
+
+    pub fn request(&self, request: Request) {
+        match request {
+            Request::OpenPane { launch, size } => self.open_pane(launch, size),
+            Request::ClosePane(pane) => self.tell(pane, PaneInput::Close),
+            Request::StopAllPanes => self.stop_all_panes(),
+            Request::Pane { pane, request } => self.tell(pane, PaneInput::Request(request)),
+            Request::UseKeyboardLayout(layout) => self.use_keyboard_layout(layout),
+            Request::FindShells => self.find_shells(),
+            Request::ImportHistory => self.import_history(),
+            Request::ReportVisiblePanes(_)
+            | Request::Settings(_)
+            | Request::Notices(_)
+            | Request::Remember(_) => {
+                log::debug!("a request has no receiver in the engine yet");
+            }
+        }
+    }
+
+    pub fn use_settings(&self, settings: Settings) {
+        let mut state = self.state();
+        state.settings = settings;
+        state.tell_all(&PaneInput::UseOptions(state.options()));
+    }
+
+    pub fn pane_facts(&self) -> Vec<PaneFacts> {
+        let (sender, answers) = unbounded();
+        self.state().tell_all(&PaneInput::ReportFacts(sender));
+        let give_up = Instant::now() + LONGEST_WAIT_FOR_FACTS;
+        std::iter::from_fn(|| answers.recv_deadline(give_up).ok()).collect()
+    }
+
+    fn state(&self) -> MutexGuard<'_, EngineState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn tell(&self, pane: PaneId, input: PaneInput) {
+        if let Some(pane) = self.state().panes.get(&pane) {
+            let _ = pane.inputs.send(input);
+        }
+    }
+
+    fn use_keyboard_layout(&self, layout: KeyboardLayout) {
+        let mut state = self.state();
+        state.keyboard_layout = Some(layout);
+        state.tell_all(&PaneInput::UseOptions(state.options()));
+    }
+
+    fn open_pane(&self, launch: PaneLaunch, size: PaneSize) {
+        let (inputs, waiting_inputs) = unbounded();
+        let (outputs, waiting_outputs) = bounded(WAITING_OUTPUTS);
+        let mut state = self.state();
+        state.forget_finished_panes();
+        let plan = PanePlan {
+            pane: launch.pane,
+            launch,
+            size,
+            options: state.options(),
+            palette: Arc::new(ColourPalette::default().with_changes(&state.settings.colors)),
+            places: self.places.clone(),
+            links: SessionLinks {
+                send_event: Arc::clone(&self.send_event),
+                inputs: inputs.clone(),
+                outputs,
+            },
+        };
+        let pane = plan.pane;
+        let thread = thread::spawn(move || {
+            let run = |session| run_pane(session, &waiting_inputs, &waiting_outputs);
+            let _ = plan.start().map(run);
+        });
+        state.panes.insert(pane, OpenPane { inputs, thread });
+    }
+
+    fn stop_all_panes(&self) {
+        let panes = self.take_panes();
+        let send_event = Arc::clone(&self.send_event);
+        thread::spawn(move || {
+            wait_for_end_of(panes);
+            send_event(Event::AllPanesStopped);
+        });
+    }
+
+    fn take_panes(&self) -> Vec<OpenPane> {
+        let mut state = self.state();
+        state.tell_all(&PaneInput::Close);
+        std::mem::take(&mut state.panes).into_values().collect()
+    }
+
+    fn find_shells(&self) {
+        let send_event = Arc::clone(&self.send_event);
+        thread::spawn(move || {
+            let shells = PlacesToLook::on_this_computer().shells(Platform::current());
+            send_event(Event::ShellsFound(shells));
+        });
+    }
+
+    fn import_history(&self) {
+        let send_event = Arc::clone(&self.send_event);
+        let places = HistoryPlaces {
+            home: self.places.home.clone(),
+            fish_data: self.places.folders.fish_data(),
+        };
+        let panes = self.state().all_inputs();
+        thread::spawn(move || match history_import::import(&places) {
+            Ok(entries) => {
+                merge_history_in(&panes);
+                send_event(Event::HistoryImported { entries });
+            }
+            Err(error) => send_event(Event::ProblemFound(Problem::HistoryNotImported {
+                reason: error.to_string(),
+            })),
+        });
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        wait_for_end_of(self.take_panes());
+    }
+}
+
+fn merge_history_in(panes: &[Sender<PaneInput>]) {
+    for pane in panes {
+        let _ = pane.send(PaneInput::MergeHistory);
+    }
+}
+
+fn wait_for_end_of(panes: Vec<OpenPane>) {
+    for pane in panes {
+        if pane.thread.join().is_err() {
+            log::warn!("a pane stopped with a mistake");
+        }
+    }
+}
+
+struct PanePlan {
+    pane: PaneId,
+    launch: PaneLaunch,
+    size: PaneSize,
+    options: SessionOptions,
+    palette: Arc<ColourPalette>,
+    places: SessionPlaces,
+    links: SessionLinks,
+}
+
+impl PanePlan {
+    fn start(self) -> Option<PaneSession> {
+        let pane = self.pane;
+        let send_event = Arc::clone(&self.links.send_event);
+        let started = self.session_setup().and_then(PaneSession::start);
+        started
+            .inspect_err(|error| {
+                send_event(Event::ProblemFound(Problem::ShellNotStarted {
+                    pane,
+                    reason: error.to_string(),
+                }));
+                send_event(Event::Pane {
+                    pane,
+                    event: PaneEvent::Closed,
+                });
+            })
+            .ok()
+    }
+
+    fn session_setup(self) -> io::Result<SessionSetup> {
+        let wanted = &self.launch.shell;
+        let shell = PlacesToLook::on_this_computer()
+            .find(wanted)
+            .filter(|_| wanted.platform() == Platform::current())
+            .ok_or_else(|| {
+                let name = wanted.label();
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("{name} is not installed on this computer"),
+                )
+            })?;
+        Ok(SessionSetup {
+            launch: PaneLaunch {
+                folder: existing_folder(self.launch.folder, &self.places.home),
+                ..self.launch
+            },
+            shell,
+            size: self.size,
+            palette: self.palette,
+            options: self.options,
+            places: self.places,
+            links: self.links,
+        })
+    }
+}
+
+fn existing_folder(folder: PathBuf, home: &Path) -> PathBuf {
+    if folder.is_dir() {
+        return folder;
+    }
+    home.into()
+}
+
+fn run_pane(
+    mut session: PaneSession,
+    inputs: &Receiver<PaneInput>,
+    outputs: &Receiver<PaneOutput>,
+) {
+    while !session.is_closed() {
+        let deadline = session
+            .next_deadline()
+            .map_or_else(never, crossbeam_channel::at);
+        select_biased! {
+            recv(inputs) -> input => session.take_input(input.unwrap_or(PaneInput::Close)),
+            recv(deadline) -> _ => {}
+            recv(outputs) -> output => {
+                if let Ok(output) = output {
+                    session.take_output(output);
+                }
+            }
+        }
+        session.act_on_time(Instant::now());
+    }
+}

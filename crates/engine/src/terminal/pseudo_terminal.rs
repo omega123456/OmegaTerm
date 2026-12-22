@@ -84,6 +84,18 @@ impl PseudoTerminal {
     pub const fn foreground_group(&self) -> Option<u32> {
         None
     }
+
+    #[cfg(unix)]
+    pub fn has_running_program(&self) -> bool {
+        self.foreground_group() != self.program
+    }
+
+    #[cfg(windows)]
+    pub fn has_running_program(&self) -> bool {
+        self.started_programs
+            .as_ref()
+            .is_some_and(StartedPrograms::has_more_than_shell)
+    }
 }
 
 impl Drop for PseudoTerminal {

@@ -1,0 +1,266 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use omegaterm_engine::contract::activity::{FinishedCommand, PaneActivity};
+use omegaterm_engine::contract::agents::PaneFacts;
+use omegaterm_engine::contract::events::{Event, PaneEvent};
+use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey};
+use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::settings::Settings;
+use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
+use omegaterm_engine::contract::snapshot::{CellWidth, PaneSize, PaneSnapshot, SnapshotRow};
+use omegaterm_engine::engine::{Engine, EngineSetup};
+use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
+use tempfile::TempDir;
+
+const LONGEST_WAIT: Duration = Duration::from_secs(8);
+const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(1);
+
+#[derive(Default)]
+struct Seen {
+    events: Vec<Event>,
+    snapshot: Arc<PaneSnapshot>,
+    activity: PaneActivity,
+}
+
+pub struct PaneTester {
+    pub home: PathBuf,
+    pub pane: PaneId,
+    pub engine: Engine,
+    seen: Arc<Mutex<Seen>>,
+    _files: TempDir,
+}
+
+pub struct Plan {
+    pub shell: ShellId,
+    pub settings: Settings,
+    pub size: PaneSize,
+    pub first_command: Option<String>,
+    pub prepare_home: fn(&Path),
+}
+
+impl Plan {
+    pub fn for_shell(shell: ShellId) -> Self {
+        Self {
+            shell,
+            settings: Settings::default(),
+            size: PaneSize {
+                columns: 100,
+                rows: 30,
+            },
+            first_command: None,
+            prepare_home: |_| {},
+        }
+    }
+}
+
+impl PaneTester {
+    pub fn start(plan: Plan) -> Self {
+        let files = TempDir::new().unwrap();
+        let home = fs::canonicalize(files.path()).unwrap();
+        (plan.prepare_home)(&home);
+        let seen = Arc::new(Mutex::new(Seen::default()));
+        let receiver = Arc::clone(&seen);
+        let engine = Engine::start(EngineSetup {
+            folders: PersonalFolders::in_home(&home),
+            bundled: BundledFolders::of_current_program().unwrap(),
+            settings: plan.settings,
+            send_event: Arc::new(move |event| receiver.lock().unwrap().take(event)),
+        })
+        .unwrap();
+        let pane = PaneId::unique();
+        engine.request(Request::OpenPane {
+            launch: PaneLaunch {
+                pane,
+                shell: plan.shell,
+                folder: home.clone(),
+                first_command: plan.first_command,
+            },
+            size: plan.size,
+        });
+        Self {
+            home,
+            pane,
+            engine,
+            seen,
+            _files: files,
+        }
+    }
+
+    pub fn ask(&self, request: PaneRequest) {
+        self.engine.request(Request::Pane {
+            pane: self.pane,
+            request,
+        });
+    }
+
+    pub fn press(&self, press: KeyPress) {
+        self.ask(PaneRequest::PressKey(press));
+    }
+
+    pub fn press_named(&self, key: NamedKey) {
+        self.press(named(key, Modifiers::default()));
+    }
+
+    pub fn press_control(&self, letter: char) {
+        self.press(KeyPress {
+            key: Key::Character(letter),
+            modifiers: Modifiers {
+                control: true,
+                ..Modifiers::default()
+            },
+            produced_text: None,
+            action: KeyAction::Press,
+        });
+    }
+
+    pub fn type_text(&self, text: &str) {
+        for character in text.chars() {
+            self.press(KeyPress {
+                key: Key::Character(character),
+                modifiers: Modifiers::default(),
+                produced_text: Some(character.into()),
+                action: KeyAction::Press,
+            });
+        }
+    }
+
+    pub fn snapshot(&self) -> Arc<PaneSnapshot> {
+        Arc::clone(&self.seen.lock().unwrap().snapshot)
+    }
+
+    pub fn activity(&self) -> PaneActivity {
+        self.seen.lock().unwrap().activity.clone()
+    }
+
+    pub fn events(&self) -> Vec<Event> {
+        self.seen.lock().unwrap().events.clone()
+    }
+
+    pub fn pane_events(&self) -> Vec<PaneEvent> {
+        self.events()
+            .into_iter()
+            .filter_map(|event| match event {
+                Event::Pane { event, .. } => Some(event),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn finished_commands(&self) -> Vec<FinishedCommand> {
+        self.pane_events()
+            .into_iter()
+            .filter_map(|event| match event {
+                PaneEvent::CommandFinished(command) => Some(command),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn facts(&self) -> PaneFacts {
+        self.engine.pane_facts().remove(0)
+    }
+
+    pub fn output(&self) -> String {
+        rows_text(&self.snapshot().output_rows)
+    }
+
+    pub fn command_line(&self) -> String {
+        self.snapshot()
+            .command_line
+            .as_ref()
+            .map(|line| rows_text(&line.rows))
+            .unwrap_or_default()
+    }
+
+    pub fn wait_until(&self, what: &str, is_true: impl Fn(&Self) -> bool) {
+        let give_up = Instant::now() + LONGEST_WAIT;
+        while !is_true(self) {
+            assert!(
+                Instant::now() < give_up,
+                "waited in vain until {what}\nactivity: {:?}\noutput:\n{}\ncommand line:\n{}\n",
+                self.activity(),
+                self.output(),
+                self.command_line()
+            );
+            std::thread::sleep(TIME_BETWEEN_LOOKS);
+        }
+    }
+
+    pub fn wait_for_command_line(&self) {
+        self.wait_until("the command line is ready", |tester| {
+            let is_waiting = tester.activity() == PaneActivity::WaitingForCommand;
+            is_waiting && tester.snapshot().command_line.is_some()
+        });
+    }
+
+    pub fn wait_for_output(&self, text: &str) {
+        self.wait_until(&format!("the output has {text:?}"), |tester| {
+            tester.output().contains(text)
+        });
+    }
+
+    pub fn enter(&self, command: &str) {
+        self.ask(PaneRequest::TypeText(command.into()));
+        self.press_named(NamedKey::Enter);
+    }
+
+    pub fn run(&self, command: &str) -> FinishedCommand {
+        self.wait_for_command_line();
+        let finished_before = self.finished_commands().len();
+        self.enter(command);
+        self.wait_until(&format!("{command:?} has finished"), |tester| {
+            tester.finished_commands().len() > finished_before
+        });
+        self.wait_for_command_line();
+        self.finished_commands().remove(finished_before)
+    }
+}
+
+impl Seen {
+    fn take(&mut self, event: Event) {
+        if let Event::Pane { event, .. } = &event {
+            self.note(event);
+        }
+        self.events.push(event);
+    }
+
+    fn note(&mut self, event: &PaneEvent) {
+        match event {
+            PaneEvent::ScreenChanged(snapshot) => self.snapshot = Arc::clone(snapshot),
+            PaneEvent::ActivityChanged(activity) => {
+                self.activity = activity.clone();
+                self.snapshot = Arc::default();
+            }
+            _ => {}
+        }
+    }
+}
+
+pub fn named(key: NamedKey, modifiers: Modifiers) -> KeyPress {
+    KeyPress {
+        key: Key::Named(key),
+        modifiers,
+        produced_text: None,
+        action: KeyAction::Press,
+    }
+}
+
+pub fn row_text(row: &SnapshotRow) -> String {
+    let text: String = row
+        .cells
+        .iter()
+        .filter(|cell| cell.width != CellWidth::CoveredByPrevious)
+        .map(|cell| cell.character)
+        .collect();
+    text.trim_end().into()
+}
+
+pub fn rows_text(rows: &[Arc<SnapshotRow>]) -> String {
+    rows.iter()
+        .map(|row| row_text(row) + "\n")
+        .collect::<String>()
+}

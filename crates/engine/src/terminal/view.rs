@@ -63,11 +63,6 @@ impl Window {
         self.first_line..self.first_line + signed(self.output_rows)
     }
 
-    pub fn line_of(&self, visible_row: usize) -> Line {
-        let last_row = self.output_rows.saturating_sub(1);
-        Line(self.first_line + signed(visible_row.min(last_row)))
-    }
-
     pub fn output_cursor(&self, cursor: Cursor) -> Option<Cursor> {
         let row = signed(cursor.visible_row) - self.first_line;
         let visible_row = usize::try_from(row).ok()?;
@@ -92,6 +87,11 @@ pub struct VisibleLines {
 }
 
 impl VisibleLines {
+    pub fn line_of(&self, visible_row: usize) -> Line {
+        let last_row = self.rows.saturating_sub(1);
+        Line(self.first_line + signed(visible_row.min(last_row)))
+    }
+
     pub fn cells(&self, found: &RangeInclusive<Point>) -> Option<CellRange> {
         let top = Line(self.first_line);
         let bottom = Line(self.first_line + signed(self.rows) - 1);

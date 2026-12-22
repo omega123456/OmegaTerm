@@ -9,7 +9,7 @@ set -g fish_greeting
 set -e OMEGATERM_SECRET OMEGATERM_FOLDER OMEGATERM_INPUT_FISH OMEGATERM_DRAWS_LIST
 
 function fish_prompt
-    printf %s $omegaterm_prompt
+    printf '%s\n' $omegaterm_prompt
 end
 
 function fish_title
@@ -69,6 +69,7 @@ end
 function omegaterm_add_name --argument-names name
     builtin -q -- $name; and return
     functions -q -- $name; and return
+    command -q -- $name; and return
     function $name --description omegaterm
     end
     set -ga omegaterm_added_names $name

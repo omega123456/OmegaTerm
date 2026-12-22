@@ -20,7 +20,7 @@ omegaterm_collect_names() {
     local name
     local -a exported records
     exported=(${(k)parameters[(R)*export*]})
-    records=(n${(k)aliases} n${${(k)functions}:#omegaterm_*})
+    records=(n${(k)aliases} n${(k)builtins} n${${(k)functions}:#(omegaterm_*|_*)})
     for name in $exported; do
         records+=("v$name=${(P)name}")
     done
@@ -89,4 +89,6 @@ omegaterm_bind_run_key() {
 precmd_functions+=(omegaterm_ready)
 preexec_functions+=(omegaterm_running)
 setopt interactive_comments
+unsetopt prompt_cr prompt_sp
+typeset -gH omegaterm_secret omegaterm_prompt PROMPT PROMPT2 POSTEDIT
 omegaterm_bind_run_key
