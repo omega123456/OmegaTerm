@@ -1,4 +1,5 @@
 use std::fs;
+use std::time::{Duration, Instant};
 
 use omegaterm_engine::command_line::session::PaneInput;
 use omegaterm_engine::contract::activity::PaneActivity;
@@ -16,6 +17,7 @@ const STAND_IN_FOR_CMD: &str = r#"#!/bin/bash
 secret=${PROMPT#*;}
 secret=${secret%%;*}
 printf 'Stand-in for cmd\n'
+trap : INT
 while printf '\n%s>\033]9278;%s;prompt;%s\007' "$PWD" "$secret" "$PWD" && IFS= read -r line; do
     case $line in
         cls) printf '\033[H\033[2J' ;;
@@ -62,6 +64,18 @@ fn commands_on_several_lines_run_one_after_another() {
     assert!(tester.output().contains("\none\n"));
     assert!(tester.output().contains("\ntwo\n"));
     assert_eq!(finished.text.as_deref(), Some("echo one\necho two"));
+}
+
+#[test]
+fn control_c_waits_until_the_shell_has_begun_the_command() {
+    let tester = waiting_pane();
+    tester.enter("sleep 5; read -r answer; echo got $answer");
+    tester.wait_until("the command runs", |tester| tester.activity().is_running());
+    let pressed = Instant::now();
+    tester.press_control('c');
+    tester.enter("next");
+    tester.wait_for_output("got next");
+    assert!(pressed.elapsed() > Duration::from_millis(100));
 }
 
 #[test]

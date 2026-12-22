@@ -55,6 +55,15 @@ fn requests_travel_as_one_line_each() {
 }
 
 #[test]
+fn every_kind_of_single_quote_in_a_folder_is_doubled() {
+    let shell = PowerShell::new(setup_for(ShellId::PowerShell, Path::new("/scripts")));
+    assert_eq!(
+        shell.change_folder(Path::new("a'b’c")),
+        "Set-Location -LiteralPath 'a''b’’c'"
+    );
+}
+
+#[test]
 fn a_missing_link_is_an_error_instead_of_a_lost_command() {
     let mut shell = PowerShell::new(setup_for(ShellId::PowerShell7, Path::new("/scripts")));
     assert!(shell.submit(&ShellCommand::default()).is_err());

@@ -7,10 +7,10 @@ use super::stages::Stage;
 use crate::command_line::outbox::FishMessage;
 use crate::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey, Paste, PasteStyle};
 use crate::contract::shells::Platform;
-use crate::terminal::keys::{KeyEncoding, is_interrupt, option_key};
+use crate::terminal::keys::{KeyEncoding, is_control_c, is_interrupt, option_key};
 use crate::terminal::paste;
 
-const PATIENCE_WITH_STARTING_SHELL: Duration = Duration::from_secs(2);
+const TIME_BEFORE_A_QUESTION_IS_ANSWERED: Duration = Duration::from_millis(500);
 const LINE_BREAKS: [char; 2] = ['\r', '\n'];
 const FOCUS_GAINED: &[u8] = b"\x1b[I";
 const FOCUS_LOST: &[u8] = b"\x1b[O";
@@ -39,12 +39,36 @@ enum Destination {
     Nowhere,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct CommandBeginning {
+    began: Instant,
+    interrupt_due: Option<Instant>,
+}
+
+impl CommandBeginning {
+    pub fn now() -> Self {
+        Self {
+            began: Instant::now(),
+            interrupt_due: None,
+        }
+    }
+
+    pub const fn interrupt_due(&self) -> Option<Instant> {
+        self.interrupt_due
+    }
+
+    const fn is_holding_interrupt(&self) -> bool {
+        self.interrupt_due.is_some()
+    }
+}
+
 impl PaneSession {
     fn destination(&self) -> Destination {
         match &self.stage {
-            Stage::Starting if self.has_lost_patience(Instant::now()) => Destination::Shell,
+            Stage::Starting if self.starting_shell_asks(Instant::now()) => Destination::Shell,
             Stage::Starting | Stage::Submitted(_) => Destination::Held,
             Stage::Typing => self.typing_destination(),
+            Stage::Running(_) if self.command_beginning.is_holding_interrupt() => Destination::Held,
             Stage::Running(_) => Destination::Shell,
             Stage::Ended(_) => Destination::Nowhere,
         }
@@ -110,9 +134,32 @@ impl PaneSession {
     fn deliver(&mut self, input: HeldInput) {
         match self.destination() {
             Destination::Fish => self.give_to_fish(input),
+            Destination::Shell if self.interrupts_too_early(&input) => self.hold_interrupt(input),
             Destination::Shell => self.give_to_shell(input),
             Destination::Held => self.held_input.push(input),
             Destination::Nowhere => {}
+        }
+    }
+
+    fn interrupts_too_early(&self, input: &HeldInput) -> bool {
+        let is_control_c = matches!(input, HeldInput::Key(press) if is_control_c(press));
+        is_control_c && self.control_c_works_from() > Instant::now()
+    }
+
+    fn control_c_works_from(&self) -> Instant {
+        self.command_beginning.began + self.shell.adapter.time_until_control_c_works()
+    }
+
+    fn hold_interrupt(&mut self, input: HeldInput) {
+        self.command_beginning.interrupt_due = Some(self.control_c_works_from());
+        self.held_input.push(input);
+    }
+
+    pub(super) fn send_early_interrupt(&mut self, now: Instant) {
+        let is_due = |due: Instant| due <= now;
+        if self.command_beginning.interrupt_due.is_some_and(is_due) {
+            self.command_beginning.interrupt_due = None;
+            self.release_held_input();
         }
     }
 
@@ -197,17 +244,23 @@ impl PaneSession {
         self.shell.write(focus_message(is_focused));
     }
 
-    fn has_lost_patience(&self, now: Instant) -> bool {
-        self.shell.started + PATIENCE_WITH_STARTING_SHELL <= now
+    fn starting_shell_asks(&self, now: Instant) -> bool {
+        let is_line_open = !self.shell.emulator.is_cursor_at_line_start();
+        is_line_open && self.question_is_answered_from() <= now
     }
 
-    pub(super) fn patience_ends(&self) -> Option<Instant> {
-        let is_waiting = matches!(self.stage, Stage::Starting) && !self.held_input.is_empty();
-        is_waiting.then(|| self.shell.started + PATIENCE_WITH_STARTING_SHELL)
+    fn question_is_answered_from(&self) -> Instant {
+        self.shell.started + TIME_BEFORE_A_QUESTION_IS_ANSWERED
     }
 
-    pub(super) fn stop_waiting_for_shell(&mut self, now: Instant) {
-        if self.patience_ends().is_some_and(|end| end <= now) {
+    pub(super) fn answer_due(&self) -> Option<Instant> {
+        let is_starting = matches!(self.stage, Stage::Starting) && !self.held_input.is_empty();
+        let is_line_open = !self.shell.emulator.is_cursor_at_line_start();
+        (is_starting && is_line_open).then(|| self.question_is_answered_from())
+    }
+
+    pub(super) fn answer_starting_shell(&mut self, now: Instant) {
+        if self.answer_due().is_some_and(|due| due <= now) {
             self.release_held_input();
         }
     }

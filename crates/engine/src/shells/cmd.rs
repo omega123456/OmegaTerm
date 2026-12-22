@@ -1,10 +1,13 @@
 use std::collections::VecDeque;
 use std::io;
 use std::path::Path;
+use std::time::Duration;
 
 use portable_pty::CommandBuilder;
 
-use super::adapter::{CompletionSource, ShellAdapter, ShellCommand, ShellSetup};
+use super::adapter::{
+    CompletionSource, ShellAdapter, ShellCommand, ShellSetup, TIME_FOR_A_WINDOWS_SHELL_TO_BEGIN,
+};
 use super::environment::shell_command;
 
 const PROMPT_VARIABLE: &str = "PROMPT";
@@ -78,6 +81,10 @@ impl ShellAdapter for Cmd {
 
     fn completions(&self) -> CompletionSource {
         CompletionSource::Files
+    }
+
+    fn time_until_control_c_works(&self) -> Duration {
+        TIME_FOR_A_WINDOWS_SHELL_TO_BEGIN
     }
 
     fn clear_screen_command(&self) -> Option<&'static str> {

@@ -22,7 +22,7 @@ use self::facts::KnownFacts;
 use self::fish_side::FishRestarts;
 use self::shell_side::ShellSide;
 use self::stages::Stage;
-use self::typing::HeldInput;
+use self::typing::{CommandBeginning, HeldInput};
 use super::completions::FoundCompletions;
 use super::hidden_fish::HiddenFish;
 use super::outbox::FishMessage;
@@ -135,6 +135,7 @@ pub struct PaneSession {
     completing: CompletionState,
     last_names_number: u64,
     held_input: Vec<HeldInput>,
+    command_beginning: CommandBeginning,
     is_closed: bool,
 }
 
@@ -161,6 +162,7 @@ impl PaneSession {
             stage: Stage::Starting,
             facts,
             held_input: Vec::new(),
+            command_beginning: CommandBeginning::now(),
             is_closed: false,
         };
         if session.has_hidden_fish() {
@@ -279,7 +281,8 @@ impl PaneSession {
             self.shell.due(),
             self.fish_update_ends(),
             self.fish_repeat_due(),
-            self.patience_ends(),
+            self.answer_due(),
+            self.command_beginning.interrupt_due(),
             self.facts.next_program_check(),
         ]
         .into_iter()
@@ -293,7 +296,8 @@ impl PaneSession {
         }
         self.finish_late_updates(now);
         self.repeat_unanswered_message(now);
-        self.stop_waiting_for_shell(now);
+        self.answer_starting_shell(now);
+        self.send_early_interrupt(now);
         self.check_programs(now);
         self.search_again_when_due(now);
         self.draw_when_due(now);

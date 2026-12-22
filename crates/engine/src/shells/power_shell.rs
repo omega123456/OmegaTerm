@@ -3,6 +3,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use crossbeam_channel::{Sender, unbounded};
 use portable_pty::CommandBuilder;
@@ -10,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::adapter::{
     CommandPainter, CompletionQuestion, CompletionSource, LinkReceiver, ShellAdapter, ShellCommand,
-    ShellSetup,
+    ShellSetup, TIME_FOR_A_WINDOWS_SHELL_TO_BEGIN,
 };
 use super::environment::{give_secret, shell_command};
 use super::names::ShellNames;
@@ -22,6 +23,7 @@ const HOOKS_FILE: &str = "host.ps1";
 const PIPE_VARIABLE: &str = "OMEGATERM_PIPE";
 const PATH_VARIABLE: &str = "PATH";
 const WINDOWS_PATH_SEPARATOR: char = ';';
+const SINGLE_QUOTES: [char; 5] = ['\'', '‘', '’', '‚', '‛'];
 const FISH_PATH_SEPARATOR: &str = ":";
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -105,6 +107,16 @@ impl PowerShellCompletion {
             description,
         }
     }
+}
+
+fn quoted_for_power_shell(text: &str) -> String {
+    let mut quoted = String::from("'");
+    for character in text.chars() {
+        quoted.push(character);
+        quoted.extend(SINGLE_QUOTES.contains(&character).then_some(character));
+    }
+    quoted.push('\'');
+    quoted
 }
 
 fn characters_before(text: &str, position: usize) -> usize {
@@ -194,8 +206,8 @@ impl ShellAdapter for PowerShell {
     }
 
     fn change_folder(&self, folder: &Path) -> String {
-        let folder = folder.to_string_lossy().replace('\'', "''");
-        format!("Set-Location -LiteralPath '{folder}'")
+        let folder = quoted_for_power_shell(&folder.to_string_lossy());
+        format!("Set-Location -LiteralPath {folder}")
     }
 
     fn painter(&self) -> CommandPainter {
@@ -215,6 +227,10 @@ impl ShellAdapter for PowerShell {
         if let Err(error) = self.send(&request) {
             log::warn!("PowerShell could not be asked for completions: {error}");
         }
+    }
+
+    fn time_until_control_c_works(&self) -> Duration {
+        TIME_FOR_A_WINDOWS_SHELL_TO_BEGIN
     }
 
     fn clears_its_screen(&mut self) -> bool {

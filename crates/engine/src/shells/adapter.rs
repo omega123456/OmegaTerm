@@ -1,6 +1,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use portable_pty::CommandBuilder;
 
@@ -58,6 +59,8 @@ pub struct CompletionQuestion<'text> {
     pub cursor: usize,
 }
 
+pub const TIME_FOR_A_WINDOWS_SHELL_TO_BEGIN: Duration = Duration::from_millis(150);
+
 pub trait ShellAdapter: Send {
     fn launch(&mut self) -> io::Result<CommandBuilder>;
 
@@ -88,6 +91,10 @@ pub trait ShellAdapter: Send {
     }
 
     fn ask_for_completions(&mut self, _question: CompletionQuestion<'_>) {}
+
+    fn time_until_control_c_works(&self) -> Duration {
+        Duration::ZERO
+    }
 
     fn clear_screen_command(&self) -> Option<&'static str> {
         None

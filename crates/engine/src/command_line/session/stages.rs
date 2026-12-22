@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use super::PaneSession;
+use super::typing::CommandBeginning;
 use crate::command_line::completions::TypedText;
 use crate::command_line::outbox::FishMessage;
 use crate::command_line::prompt::PromptFacts;
@@ -173,6 +174,7 @@ impl PaneSession {
         };
         let submission = submission.clone();
         let is_from_person = submission.origin == CommandOrigin::Person;
+        self.command_beginning = CommandBeginning::now();
         self.stage = Stage::Running(StartedCommand {
             text: is_from_person.then(|| submission.command.text.clone()),
             origin: submission.origin,
