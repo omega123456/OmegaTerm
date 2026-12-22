@@ -17,6 +17,7 @@
     "check:engine-dependencies": "node scripts/check-engine-dependencies.mjs",
     "check:licences": "node scripts/run-cargo.mjs deny --locked check licenses bans sources",
     "check": "pnpm format && pnpm lint && pnpm check:else && pnpm check:engine-dependencies && pnpm check:licences",
+    "agents:sync": "node scripts/sync-agent-rules.mjs",
     "runtime:fetch": "node scripts/fetch-runtime.mjs",
     "runtime:check": "node scripts/check-runtime.mjs"
   },

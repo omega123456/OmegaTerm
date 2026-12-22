@@ -1,0 +1,1 @@
+{"files":{"claude.toml":"id = \"claude\"\nversion = \"2099.1\"\n[[rules]]\nid = \"any\"\nstate = \"blocked\"\nregex = [\".\"]\n"}}

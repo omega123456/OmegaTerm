@@ -1,0 +1,141 @@
+name: Agent rules
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'agents/rules/**'
+
+permissions: {}
+
+concurrency:
+  group: agent-rules-${{ github.event_name == 'push' && 'publish' || 'compare' }}
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    name: Compare with herdr
+    if: github.event_name != 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install the script's dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Copy new rules
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/sync-agent-rules.mjs > "$RUNNER_TEMP/summary.md"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: update-agent-rules
+          TITLE: Update the agent rules from herdr
+        run: |
+          git add agents
+          if git diff --cached --quiet; then
+            echo 'There are no new rules'
+            exit 0
+          fi
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --create "$BRANCH"
+          git commit --message "$TITLE"
+          git push --force origin "$BRANCH"
+
+          printf '\n\nRun `pnpm test:engine` before merging. Merging signs these rules and publishes them to everyone.\n' >> "$RUNNER_TEMP/summary.md"
+          open_request="$(gh pr list --head "$BRANCH" --state open --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number')"
+          if [ -n "$open_request" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$open_request" --field "body=@$RUNNER_TEMP/summary.md" --silent
+            exit 0
+          fi
+          gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/summary.md"
+
+  sign:
+    name: Sign the rules
+    if: github.event_name == 'push'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install the script's dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the pinned Rust version
+        run: rustup toolchain install
+
+      - name: Install the signing program
+        run: cargo install cargo-packager --version 0.11.8 --locked
+
+      - name: Bundle the rules
+        run: node scripts/bundle-agent-rules.mjs --folder "$RUNNER_TEMP/agent-rules"
+
+      - name: Sign the bundle
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD }}
+        run: cargo packager signer sign "$RUNNER_TEMP/agent-rules/agent-rules.json"
+
+      - name: Check the signature with the project's key
+        run: node scripts/check-agent-rules-signature.mjs --folder "$RUNNER_TEMP/agent-rules"
+
+      - name: Keep the signed rules
+        uses: actions/upload-artifact@v7
+        with:
+          name: agent-rules
+          path: ${{ runner.temp }}/agent-rules
+          if-no-files-found: error
+
+  publish:
+    name: Publish the rules
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: agent-rules
+          path: agent-rules
+
+      - name: Replace the files of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE: agent-rules
+        run: |
+          if ! gh release view "$RELEASE" > /dev/null; then
+            gh release create "$RELEASE" --prerelease --latest=false --target "$GITHUB_SHA" --title 'Agent rules' --notes 'Signed rules that omegaTerm downloads daily to recognise what AI agents are doing. This is not a version of omegaTerm'
+          fi
+          gh release upload "$RELEASE" agent-rules/agent-rules.json agent-rules/agent-rules.json.sig --clobber

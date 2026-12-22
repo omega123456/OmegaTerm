@@ -67,7 +67,10 @@ fn sleeping_command() -> Command {
 
 fn is_sleeping_program(program: &RunningProgram) -> bool {
     let has_its_name = program.name.to_lowercase().starts_with(SLEEPING_PROGRAM);
-    has_its_name && program.arguments.ends_with(&SLEEPING_ARGUMENTS.map(str::to_owned))
+    has_its_name
+        && program
+            .arguments
+            .ends_with(&SLEEPING_ARGUMENTS.map(str::to_owned))
 }
 
 #[test]
