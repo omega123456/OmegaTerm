@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - first-release
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_NET_RETRY: 10
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  code:
+    name: Code (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: mac
+            runner: macos-latest
+          - system: windows
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare
+        with:
+          cache-name: code-${{ matrix.system }}
+          tools: cargo-deny@0.22.3
+      - name: Formatting
+        run: pnpm format
+      - name: Lints
+        run: pnpm lint
+      - name: No else
+        run: pnpm check:else
+      - name: No GPUI in the engine
+        run: pnpm check:engine-dependencies
+      - name: Licences
+        run: pnpm check:licences
+
+  tests:
+    name: Tests (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: mac
+            runner: macos-latest
+          - system: windows
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare
+        with:
+          cache-name: tests-${{ matrix.system }}
+          tools: cargo-nextest@0.9.133,cargo-llvm-cov@0.8.6
+      - name: Fetch the bundled programs
+        run: pnpm runtime:fetch
+      - name: Run the bundled fish on its own
+        run: pnpm runtime:check
+      - name: Tests
+        if: ${{ !cancelled() }}
+        run: pnpm test
+      - name: Keep the test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.system }}
+          path: test-results/
+
+  build:
+    name: Build (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: mac
+            runner: macos-latest
+            program: target/release/omegaterm
+          - system: windows
+            runner: windows-latest
+            program: target/release/omegaterm.exe
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/prepare
+        with:
+          cache-name: build-${{ matrix.system }}
+      - name: Build the app
+        run: pnpm build
+      - name: Keep the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: omegaterm-${{ matrix.system }}
+          path: ${{ matrix.program }}
+          if-no-files-found: error

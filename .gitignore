@@ -2,3 +2,7 @@
 .claude
 design
 spikes
+/target/
+/node_modules/
+/runtime/
+/test-results/

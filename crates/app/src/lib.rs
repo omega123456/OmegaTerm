@@ -1,0 +1,13 @@
+pub mod actions;
+pub mod alerts;
+pub mod appearance;
+pub mod application;
+pub mod bundled_assets;
+pub mod icons;
+pub mod main_window;
+pub mod panes;
+pub mod settings_panel;
+pub mod tab_bar;
+pub mod terminal_pane;
+pub mod updates;
+pub mod window;

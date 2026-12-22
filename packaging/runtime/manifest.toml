@@ -1,0 +1,266 @@
+[[mac.downloads]]
+name = "fish"
+version = "4.10.0"
+licence = "GPL-2.0-only"
+url = "https://github.com/fish-shell/fish-shell/releases/download/4.10.0/fish-4.10.0.app.zip"
+sha256 = "4d57140838d1f05701c67bce1282c8dde1fc7d1f6ba5693e9dfe8ac14229ceb1"
+architecture = "arm64"
+files = [
+    { from = "fish-4.10.0.app/Contents/Resources/base/usr/local/bin/fish", to = "fish" },
+]
+
+[[windows.downloads]]
+name = "Microsoft.Windows.Console.ConPTY"
+version = "1.25.261218001"
+licence = "MIT"
+url = "https://api.nuget.org/v3-flatcontainer/microsoft.windows.console.conpty/1.25.261218001/microsoft.windows.console.conpty.1.25.261218001.nupkg"
+sha256 = "86e2d70f26646b6d717471d31d3c66651de9c2d96fd3e893a798e1682c9054ed"
+files = [
+    { from = "runtimes/win-x64/native/conpty.dll", to = "conpty.dll" },
+    { from = "build/native/runtimes/x64/OpenConsole.exe", to = "OpenConsole.exe" },
+]
+
+[[windows.downloads]]
+name = "gcc-libs"
+version = "16.2.0-1"
+licence = "LGPL-2.1-or-later AND GPL-3.0-or-later WITH GCC-exception-3.1"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/gcc-libs-16.2.0-1-x86_64.pkg.tar.zst"
+sha256 = "50e1bbbb1b4186ba1ed8c08cdbb5c0a8c2343e4b5747bace24273e26fb148471"
+folder = "fish"
+include = ["usr/bin/*.dll"]
+
+[[windows.downloads]]
+name = "libpcre2_8"
+version = "10.50-1"
+licence = "BSD-3-Clause"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/libpcre2_8-10.50-1-x86_64.pkg.tar.zst"
+sha256 = "10333060022fc7108797756c741ef81c101ac736bf9c55a17452733b8ccbb137"
+folder = "fish"
+include = ["usr/bin/*.dll"]
+
+[[windows.downloads]]
+name = "libpcre2_32"
+version = "10.50-1"
+licence = "BSD-3-Clause"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/libpcre2_32-10.50-1-x86_64.pkg.tar.zst"
+sha256 = "277c006a61d42fffdfa973fa867ad8992f3207ec882a49ec7a89d3c87579a190"
+folder = "fish"
+include = ["usr/bin/*.dll"]
+
+[[windows.downloads]]
+name = "gmp"
+version = "6.3.0-2"
+licence = "LGPL-3.0-or-later OR GPL-2.0-or-later"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/gmp-6.3.0-2-x86_64.pkg.tar.zst"
+sha256 = "f84536138e618d47a1df2da83916cfebbd449f159ffad52f994a71060a41cf34"
+folder = "fish"
+include = ["usr/bin/*.dll"]
+
+[[windows.downloads]]
+name = "mpfr"
+version = "4.2.2-2"
+licence = "LGPL-3.0-or-later"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/mpfr-4.2.2-2-x86_64.pkg.tar.zst"
+sha256 = "438f338e686cb2e20b805ffd74385f0d23ff9dc72026f4fd425fc15c8128491d"
+folder = "fish"
+include = ["usr/bin/*.dll"]
+
+[[windows.downloads]]
+name = "libreadline"
+version = "8.3.006-2"
+licence = "GPL-3.0-or-later"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/libreadline-8.3.006-2-x86_64.pkg.tar.zst"
+sha256 = "e6c44cca4dcfd3821a4bcfca36bfef244af184e6963076bfcb15727001bfe8d2"
+folder = "fish"
+include = ["usr/bin/*.dll"]
+
+[[windows.downloads]]
+name = "ncurses"
+version = "6.6-2"
+licence = "MIT"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/ncurses-6.6-2-x86_64.pkg.tar.zst"
+sha256 = "828c92f09b17f00d3b49362fcfa4affa58e5e50e238f290ea36eb7a690da3acb"
+folder = "fish"
+include = ["usr/bin/*.dll"]
+
+[[windows.downloads]]
+name = "libintl"
+version = "0.22.5-1"
+licence = "LGPL-2.1-or-later"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/libintl-0.22.5-1-x86_64.pkg.tar.zst"
+sha256 = "336d66b9d95cf9c1804958f8e260762a3e83bf158ed5981f783bc772a31073cf"
+folder = "fish"
+include = ["usr/bin/*.dll"]
+
+[[windows.downloads]]
+name = "libiconv"
+version = "1.19.1-1"
+licence = "LGPL-2.1-only"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/libiconv-1.19.1-1-x86_64.pkg.tar.zst"
+sha256 = "74efd2897aab2c68e465c6554e615d40c3c83d2e0a51a87309851030ca794cb9"
+folder = "fish"
+include = ["usr/bin/*.dll"]
+
+[[windows.downloads]]
+name = "fish"
+version = "4.9.3-2"
+licence = "GPL-2.0-only"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/fish-4.9.3-2-x86_64.pkg.tar.zst"
+sha256 = "457ae0568622ac3845e8ce3442a3596b85b89e7c9798ab1ef770c3bcb2d53556"
+folder = "fish"
+include = ["usr/bin/fish.exe", "usr/share/fish/**"]
+files = [{ from = "usr/bin/fish.exe", to = "fish/usr/bin/fish_key_reader.exe" }]
+
+[[windows.downloads]]
+name = "coreutils"
+version = "9.0-1"
+licence = "GPL-3.0-or-later"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/coreutils-9.0-1-x86_64.pkg.tar.zst"
+sha256 = "5f7a90dcd42b9c01f254c87312e731344d84c46be495ac0432d674dab3ba2442"
+folder = "fish"
+include = [
+    "usr/bin/basename.exe",
+    "usr/bin/cat.exe",
+    "usr/bin/cut.exe",
+    "usr/bin/dirname.exe",
+    "usr/bin/head.exe",
+    "usr/bin/ls.exe",
+    "usr/bin/mkdir.exe",
+    "usr/bin/mktemp.exe",
+    "usr/bin/sort.exe",
+    "usr/bin/tail.exe",
+    "usr/bin/tee.exe",
+    "usr/bin/tr.exe",
+    "usr/bin/uname.exe",
+    "usr/bin/uniq.exe",
+    "usr/bin/wc.exe",
+]
+
+[[windows.downloads]]
+name = "sed"
+version = "4.10-1"
+licence = "GPL-3.0-or-later"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/sed-4.10-1-x86_64.pkg.tar.zst"
+sha256 = "8f3403c0e52dd8deb91ef0700075e190cfcd020d25913f7bffc36b61ad53da33"
+folder = "fish"
+include = ["usr/bin/sed.exe"]
+
+[[windows.downloads]]
+name = "gawk"
+version = "5.4.2-1"
+licence = "GPL-3.0-or-later"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/gawk-5.4.2-1-x86_64.pkg.tar.zst"
+sha256 = "50d9bac1ff74bdbe2449006f38b6e06a211007287104cf18133394510b0341ee"
+folder = "fish"
+include = ["usr/bin/awk.exe"]
+files = [{ from = "usr/bin/awk.exe", to = "fish/usr/bin/gawk.exe" }]
+
+[[windows.downloads]]
+name = "grep"
+version = "1~3.12-1"
+licence = "GPL-3.0-or-later"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/grep-1.3.12-1-x86_64.pkg.tar.zst"
+sha256 = "f7e7967b01b283a394834b10e8bb52b04b0839bc38ae7b4e908a1617cbe25bc7"
+folder = "fish"
+include = ["usr/bin/grep.exe"]
+
+[windows.patched_library]
+file = "msys-2.0.dll"
+sha256 = "b95c1addb75c3793daaec161e4bf2f1933c139ec0e5eba8ca8b6019ca98be434"
+to = "fish/usr/bin/msys-2.0.dll"
+licence = "LGPL-3.0-or-later"
+source = "https://github.com/msys2/msys2-runtime"
+source_version = "3.6.12"
+source_commit = "50c44b7c03c8a3298dc838b8768973e2020b9ed6"
+patch = "wake-on-key-press.patch"
+build_script = "build-runtime.sh"
+
+[[sources]]
+name = "fish"
+version = "4.10.0"
+url = "https://github.com/fish-shell/fish-shell/releases/download/4.10.0/fish-4.10.0.tar.xz"
+sha256 = "bb9e3147840f6160f0e45c495981ae78409e699df1f99df81f93f0b408482e98"
+
+[[sources]]
+name = "msys2-runtime"
+version = "3.6.12-1"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/msys2-runtime-3.6.12-1.src.tar.zst"
+sha256 = "345868a2f280ea124152cb5f202a604e47bed90bfc9518d98a2c30ef2c61a751"
+
+[[sources]]
+name = "gcc"
+version = "16.2.0-1"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/gcc-16.2.0-1.src.tar.zst"
+sha256 = "19c927f27da78aad25a449a4e6e3bfe8650541cc09ac2e701a4ec4d7e61137b9"
+
+[[sources]]
+name = "pcre2"
+version = "10.50-1"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/pcre2-10.50-1.src.tar.zst"
+sha256 = "f7b977ef9e98cec4750d32c4f5f07c85fbc087cb0866b7434697a75229531003"
+
+[[sources]]
+name = "gmp"
+version = "6.3.0-2"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/gmp-6.3.0-2.src.tar.zst"
+sha256 = "02356ca25ce362edb883ce7c060050de2cec5f2b1227a1c56ef7c0a0f99ff667"
+
+[[sources]]
+name = "mpfr"
+version = "4.2.2-2"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/mpfr-4.2.2-2.src.tar.zst"
+sha256 = "720248e824b8137d7d89326cfa926c5f796aaca41107ec0bcfd9ed98bc78a47b"
+
+[[sources]]
+name = "readline"
+version = "8.3.006-2"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/readline-8.3.006-2.src.tar.zst"
+sha256 = "baca6acfecb24eb630f593d5cd59dd14b37114b745a70ed9ff977980a416d716"
+
+[[sources]]
+name = "ncurses"
+version = "6.6-2"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/ncurses-6.6-2.src.tar.zst"
+sha256 = "f5df12bd297e6b6930e2aa68e8014347b2193592645d93acce6774e05cbf15e6"
+
+[[sources]]
+name = "gettext"
+version = "0.22.5-1"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/gettext-0.22.5-1.src.tar.zst"
+sha256 = "e07a0b3e6716aae86dc0edd2dcdc8864731d56051345592b53659a3840ccfbd8"
+
+[[sources]]
+name = "libiconv"
+version = "1.19.1-1"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/libiconv-1.19.1-1.src.tar.zst"
+sha256 = "215b4b911198803ca9488e46c286501d3f5f5bb84099a35d4a51f7a2847be0e0"
+
+[[sources]]
+name = "fish"
+version = "4.9.3-2"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/fish-4.9.3-2.src.tar.zst"
+sha256 = "cc40f4f772977c7a37ccc953e4017265b16c8fd14865b16fb90fcfbc67d403f3"
+
+[[sources]]
+name = "coreutils"
+version = "9.0-1"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/coreutils-9.0-1.src.tar.zst"
+sha256 = "bddbcc39a8f08539f0ae34e37136155e79e2f2301c59d21239cf448a19b96fa5"
+
+[[sources]]
+name = "sed"
+version = "4.10-1"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/sed-4.10-1.src.tar.zst"
+sha256 = "e185f0f687e418979dda82cae8643b2998c1341628e7ce85b1a6f54d63186efc"
+
+[[sources]]
+name = "gawk"
+version = "5.4.2-1"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/gawk-5.4.2-1.src.tar.zst"
+sha256 = "761c111374c9eb08c6e94174d69e0998947a5456afbd7c8c8769d6d0364bc0db"
+
+[[sources]]
+name = "grep"
+version = "1~3.12-1"
+url = "https://github.com/omega123456/OmegaTerm/releases/download/runtime-1/grep-1.3.12-1.src.tar.zst"
+sha256 = "731926123f2e03d02f25cdc73a19aff6cef96e201b27ea1902fb361de00fec11"

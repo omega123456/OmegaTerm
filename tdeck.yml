@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=./node_modules/tdeck/schema/config.json
+title: omegaTerm
+outputDir: test-results
+concurrency: 1
+
+suites:
+  engine:
+    preset: nextest
+    tags: [unit]
+    presetOptions:
+      cargo: [node, scripts/run-cargo.mjs]
+      testArgs: [--locked, --package, omegaterm-engine]
+    coverage:
+      gates:
+        lines: 90
+        functions: 90
+        regions: 80
+
+  app:
+    preset: nextest
+    tags: [unit]
+    presetOptions:
+      cargo: [node, scripts/run-cargo.mjs]
+      testArgs: [--locked, --package, omegaterm-app]

@@ -1,0 +1,82 @@
+use std::sync::Arc;
+
+use super::colours::ColourPalette;
+use super::identifiers::PaneId;
+use super::input::{KeyPress, KeyboardLayout, MouseInput, Paste};
+use super::notices::NoticeRequest;
+use super::settings::SettingsRequest;
+use super::shells::PaneLaunch;
+use super::snapshot::{GridPoint, PaneSize};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+    OpenPane { launch: PaneLaunch, size: PaneSize },
+    ClosePane(PaneId),
+    StopAllPanes,
+    Pane { pane: PaneId, request: PaneRequest },
+    ReportVisiblePanes(VisiblePanes),
+    UseKeyboardLayout(KeyboardLayout),
+    FindShells,
+    ImportHistory,
+    Settings(SettingsRequest),
+    Notices(NoticeRequest),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PaneRequest {
+    PressKey(KeyPress),
+    TypeText(String),
+    Paste(Paste),
+    UseMouse(MouseInput),
+    ChangeFocus { is_focused: bool },
+    Resize(PaneSize),
+    Scroll(ScrollMove),
+    Search(SearchRequest),
+    Select(SelectionRequest),
+    CopySelection,
+    ChooseCompletion(usize),
+    FindLink(GridPoint),
+    UseColours(Arc<ColourPalette>),
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct VisiblePanes {
+    pub panes: Vec<PaneId>,
+    pub is_app_in_front: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ScrollMove {
+    LinesUp(usize),
+    LinesDown(usize),
+    PageUp,
+    PageDown,
+    ToTop,
+    ToBottom,
+    ToLinesBelow(usize),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SearchRequest {
+    Start(String),
+    GoToNext,
+    GoToPrevious,
+    Stop,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SelectionUnit {
+    Character,
+    Word,
+    Line,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SelectionRequest {
+    Start {
+        point: GridPoint,
+        unit: SelectionUnit,
+    },
+    ExtendTo(GridPoint),
+    Clear,
+}

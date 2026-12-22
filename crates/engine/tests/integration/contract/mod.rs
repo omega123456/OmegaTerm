@@ -1,0 +1,11 @@
+mod activity;
+mod agents;
+mod colours;
+mod identifiers;
+mod layout;
+mod notices;
+mod remembered_state;
+mod settings;
+mod shells;
+mod shortcuts;
+mod snapshot;

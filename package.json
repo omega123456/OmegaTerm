@@ -1,0 +1,33 @@
+{
+  "name": "omegaterm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/run-cargo.mjs dev",
+    "build": "node scripts/run-cargo.mjs build --release --locked --package omegaterm-app --no-default-features",
+    "test": "tdeck",
+    "test:engine": "tdeck --suite engine",
+    "test:app": "tdeck --suite app",
+    "test:fast": "node scripts/run-cargo.mjs nextest run --workspace",
+    "screenshots:accept": "node scripts/accept-screenshots.mjs",
+    "format": "node scripts/run-cargo.mjs fmt --all --check",
+    "format:fix": "node scripts/run-cargo.mjs fmt --all",
+    "lint": "node scripts/run-cargo.mjs clippy --workspace --all-targets --locked -- -D warnings",
+    "check:else": "node scripts/check-rust-else.mjs",
+    "check:engine-dependencies": "node scripts/check-engine-dependencies.mjs",
+    "check:licences": "node scripts/run-cargo.mjs deny --locked check licenses bans sources",
+    "check": "pnpm format && pnpm lint && pnpm check:else && pnpm check:engine-dependencies && pnpm check:licences",
+    "runtime:fetch": "node scripts/fetch-runtime.mjs",
+    "runtime:check": "node scripts/check-runtime.mjs"
+  },
+  "devDependencies": {
+    "fflate": "~0.8.4",
+    "smol-toml": "~1.9.1",
+    "tar": "~8.1.12",
+    "tdeck": "~1.2.0"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.18.0"
+}

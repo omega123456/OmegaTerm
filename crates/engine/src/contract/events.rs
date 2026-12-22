@@ -1,0 +1,41 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use super::activity::{FinishedCommand, PaneActivity};
+use super::agents::{AgentReport, Progress};
+use super::identifiers::PaneId;
+use super::notices::NoticeEvent;
+use super::problems::{Problem, SettingsProblem};
+use super::settings::Settings;
+use super::shells::ShellDescription;
+use super::snapshot::{Link, PaneSnapshot};
+
+pub type EventReceiver = Arc<dyn Fn(Event) + Send + Sync>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Pane { pane: PaneId, event: PaneEvent },
+    AllPanesStopped,
+    ShellsFound(Vec<ShellDescription>),
+    HistoryImported { entries: usize },
+    Notice(NoticeEvent),
+    SettingsChanged(Arc<Settings>),
+    SettingsProblemsChanged(Vec<SettingsProblem>),
+    ProblemFound(Problem),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PaneEvent {
+    ScreenChanged(Arc<PaneSnapshot>),
+    TitleChanged(String),
+    FolderChanged(PathBuf),
+    BranchChanged(Option<String>),
+    ActivityChanged(PaneActivity),
+    CommandFinished(FinishedCommand),
+    ProgressChanged(Option<Progress>),
+    AgentChanged(Option<AgentReport>),
+    BellRang,
+    SelectionCopied(String),
+    LinkFound(Option<Link>),
+    Closed,
+}

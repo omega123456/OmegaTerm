@@ -1,0 +1,4 @@
+[profile.default]
+fail-fast = false
+final-status-level = "slow"
+slow-timeout = { period = "2s", terminate-after = 5 }

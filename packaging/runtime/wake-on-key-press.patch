@@ -1,0 +1,35 @@
+--- a/winsup/cygwin/select.cc
++++ b/winsup/cygwin/select.cc
+@@ -1210,6 +1210,23 @@
+ 
+ static int console_startup (select_record *me, select_stuff *stuff);
+ 
++static HANDLE
++console_input_handle (select_console_info *ci)
++{
++  for (select_record *s = ci->start; (s = s->next); )
++    if (s->startup == console_startup)
++      return s->fh->get_handle ();
++  return NULL;
++}
++
++static void
++wait_for_console_input (select_console_info *ci, DWORD timeout)
++{
++  HANDLE wake_on[] = { ci->bye, console_input_handle (ci) };
++  if (WaitForMultipleObjects (2, wake_on, FALSE, timeout) == WAIT_FAILED)
++    cygwait (ci->bye, timeout);
++}
++
+ static DWORD
+ thread_console (void *arg)
+ {
+@@ -1233,7 +1250,7 @@
+ 	  }
+       if (!looping)
+ 	break;
+-      cygwait (ci->bye, sleep_time >> 3);
++      wait_for_console_input (ci, sleep_time >> 3);
+       if (sleep_time < 80)
+ 	++sleep_time;
+       if (ci->stop_thread)

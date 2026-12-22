@@ -1,0 +1,301 @@
+use serde::{Deserialize, Serialize};
+
+use super::colour_roles::ColourRole;
+use super::colours::{Colour, ColourChanges};
+use super::shells::{Platform, ShellId};
+use super::shortcuts::{KeyCombination, ShortcutAction, ShortcutChanges};
+
+const DEFAULT_FONT_FAMILY: &str = "JetBrains Mono";
+const DEFAULT_FONT_SIZE: f64 = 13.0;
+const DEFAULT_LINE_HEIGHT: f64 = 1.5;
+const DEFAULT_OPACITY: u8 = 100;
+const DEFAULT_PANE_PADDING: u8 = 12;
+const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NumberLimits {
+    pub minimum: f64,
+    pub maximum: f64,
+    pub step: f64,
+}
+
+impl NumberLimits {
+    pub const FONT_SIZE: Self = Self {
+        minimum: 9.0,
+        maximum: 24.0,
+        step: 0.5,
+    };
+    pub const LINE_HEIGHT: Self = Self {
+        minimum: 1.0,
+        maximum: 2.0,
+        step: 0.05,
+    };
+    pub const PANE_PADDING: Self = Self {
+        minimum: 0.0,
+        maximum: 32.0,
+        step: 1.0,
+    };
+    pub const OPACITY: Self = Self {
+        minimum: 40.0,
+        maximum: 100.0,
+        step: 1.0,
+    };
+
+    pub fn allows(self, value: f64) -> bool {
+        (self.minimum..=self.maximum).contains(&value)
+    }
+}
+
+named_choices! {
+    #[derive(Default)]
+    pub enum ThemeName {
+        #[default]
+        TokyoNight => "Tokyo Night",
+        Mocha => "Mocha",
+        Gruvbox => "Gruvbox",
+        Nord => "Nord",
+        Paper => "Paper",
+        HighContrast => "High contrast",
+    }
+}
+
+impl ThemeName {
+    pub const LIGHT_SYSTEM: Self = Self::Paper;
+    pub const DARK_SYSTEM: Self = Self::TokyoNight;
+}
+
+named_choices! {
+    #[derive(Default)]
+    pub enum CursorShape {
+        #[default]
+        Bar => "bar",
+        Block => "block",
+        Underline => "underline",
+        Hollow => "hollow",
+    }
+}
+
+named_choices! {
+    #[derive(Default)]
+    pub enum TabRows {
+        #[default]
+        TwoLines => "two_lines",
+        OneLine => "one_line",
+    }
+}
+
+named_choices! {
+    #[derive(Default)]
+    pub enum UpdateChecks {
+        Off => "off",
+        Hourly => "hourly",
+        FiveHours => "five_hours",
+        #[default]
+        Daily => "daily",
+        Weekly => "weekly",
+    }
+}
+
+named_choices! {
+    #[derive(Default)]
+    pub enum OptionKey {
+        #[default]
+        Automatic => "auto",
+        Alt => "alt",
+        Characters => "characters",
+    }
+}
+
+named_choices! {
+    #[derive(Default)]
+    pub enum RightClick {
+        #[default]
+        Paste => "paste",
+        Menu => "menu",
+    }
+}
+
+named_choices! {
+    #[derive(Default)]
+    pub enum AlertSound {
+        #[default]
+        Off => "off",
+        NeedsYou => "needs_you",
+        All => "all",
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct LookSettings {
+    pub theme: ThemeName,
+    pub follow_system: bool,
+    pub font_family: String,
+    pub font_size: f64,
+    pub line_height: f64,
+    pub ligatures: bool,
+    pub blur: bool,
+    pub cursor: CursorShape,
+    pub opacity: u8,
+    pub pane_padding: u8,
+    pub tab_rows: TabRows,
+}
+
+impl Default for LookSettings {
+    fn default() -> Self {
+        Self {
+            theme: ThemeName::default(),
+            follow_system: false,
+            font_family: DEFAULT_FONT_FAMILY.into(),
+            font_size: DEFAULT_FONT_SIZE,
+            line_height: DEFAULT_LINE_HEIGHT,
+            ligatures: true,
+            blur: true,
+            cursor: CursorShape::default(),
+            opacity: DEFAULT_OPACITY,
+            pane_padding: DEFAULT_PANE_PADDING,
+            tab_rows: TabRows::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub struct GeneralSettings {
+    pub shell_mac: ShellId,
+    pub shell_windows: ShellId,
+    pub shell_prompt: bool,
+    pub ask_before_stopping: bool,
+    pub update_checks: UpdateChecks,
+}
+
+impl GeneralSettings {
+    pub const fn default_shell(&self, platform: Platform) -> &ShellId {
+        match platform {
+            Platform::Mac => &self.shell_mac,
+            Platform::Windows => &self.shell_windows,
+        }
+    }
+}
+
+impl Default for GeneralSettings {
+    fn default() -> Self {
+        Self {
+            shell_mac: ShellId::system_default(Platform::Mac),
+            shell_windows: ShellId::system_default(Platform::Windows),
+            shell_prompt: false,
+            ask_before_stopping: true,
+            update_checks: UpdateChecks::default(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub struct TerminalSettings {
+    pub scrollback_lines: usize,
+    pub option_key: OptionKey,
+    pub daily_agent_rules: bool,
+}
+
+impl Default for TerminalSettings {
+    fn default() -> Self {
+        Self {
+            scrollback_lines: DEFAULT_SCROLLBACK_LINES,
+            option_key: OptionKey::default(),
+            daily_agent_rules: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub struct MouseSettings {
+    pub copy_on_select: bool,
+    pub right_click: RightClick,
+    pub ctrl_c_copies: bool,
+    pub warn_before_pasting: bool,
+}
+
+impl Default for MouseSettings {
+    fn default() -> Self {
+        Self {
+            copy_on_select: true,
+            right_click: RightClick::default(),
+            ctrl_c_copies: true,
+            warn_before_pasting: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
+pub struct AlertSettings {
+    pub sound: AlertSound,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Settings {
+    pub look: LookSettings,
+    pub general: GeneralSettings,
+    pub terminal: TerminalSettings,
+    pub mouse: MouseSettings,
+    pub alerts: AlertSettings,
+    pub shortcuts: ShortcutChanges,
+    pub colors: ColourChanges,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SettingChange {
+    Theme(ThemeName),
+    FollowSystem(bool),
+    FontFamily(String),
+    FontSize(f64),
+    LineHeight(f64),
+    Ligatures(bool),
+    Blur(bool),
+    Cursor(CursorShape),
+    Opacity(u8),
+    PanePadding(u8),
+    TabRows(TabRows),
+    DefaultShell(ShellId),
+    ShellPrompt(bool),
+    AskBeforeStopping(bool),
+    UpdateChecks(UpdateChecks),
+    ScrollbackLines(usize),
+    OptionKey(OptionKey),
+    DailyAgentRules(bool),
+    CopyOnSelect(bool),
+    RightClick(RightClick),
+    CtrlCCopies(bool),
+    WarnBeforePasting(bool),
+    Sound(AlertSound),
+    Shortcut(ShortcutChange),
+    Colour(ColourChange),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ShortcutKeys {
+    Default,
+    Removed,
+    Changed(KeyCombination),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ShortcutChange {
+    pub platform: Platform,
+    pub action: ShortcutAction,
+    pub keys: ShortcutKeys,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ColourChange {
+    pub role: ColourRole,
+    pub colour: Option<Colour>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SettingsRequest {
+    Change(SettingChange),
+    Undo,
+}

@@ -1,0 +1,13 @@
+mod actions;
+mod alerts;
+mod appearance;
+mod application;
+mod bundled_assets;
+mod icons;
+mod main_window;
+mod panes;
+mod settings_panel;
+mod tab_bar;
+mod terminal_pane;
+mod updates;
+mod window;

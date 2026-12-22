@@ -1,0 +1,50 @@
+use std::collections::BTreeMap;
+
+use enum_map::EnumMap;
+
+use super::input::{Key, Modifiers};
+use super::shells::Platform;
+
+pub type ShortcutChanges = EnumMap<Platform, BTreeMap<ShortcutAction, Option<KeyCombination>>>;
+
+named_choices! {
+    pub enum ShortcutAction {
+        SplitRight => "split_right",
+        SplitDown => "split_down",
+        DuplicatePane => "duplicate_pane",
+        ClosePane => "close_pane",
+        Zoom => "zoom",
+        EqualPanes => "equal_panes",
+        FocusLeft => "focus_left",
+        FocusRight => "focus_right",
+        FocusUp => "focus_up",
+        FocusDown => "focus_down",
+        ResizeLeft => "resize_left",
+        ResizeRight => "resize_right",
+        ResizeUp => "resize_up",
+        ResizeDown => "resize_down",
+        NewTerminal => "new_terminal",
+        DuplicateTab => "duplicate_tab",
+        CloseTab => "close_tab",
+        ReopenClosed => "reopen_closed",
+        NextTab => "next_tab",
+        PreviousTab => "previous_tab",
+        RenameTab => "rename_tab",
+        Sidebar => "sidebar",
+        NewAgent => "new_agent",
+        NextWaiting => "next_waiting",
+        Notifications => "notifications",
+        Copy => "copy",
+        Paste => "paste",
+        Find => "find",
+        BiggerText => "bigger_text",
+        SmallerText => "smaller_text",
+        Settings => "settings",
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct KeyCombination {
+    pub modifiers: Modifiers,
+    pub key: Key,
+}
