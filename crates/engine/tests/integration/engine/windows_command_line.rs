@@ -143,8 +143,10 @@ fn escape_and_typing_close_the_list() {
 
     tester.press_tab_until_completed("listed-one");
     tester.type_text("t");
-    wait_for_typed(&tester, "cat listed-t");
-    assert!(tester.completions().entries.is_empty());
+    tester.wait_until("the list is closed by typing", |tester| {
+        let is_closed = tester.completions().entries.is_empty();
+        is_closed && tester.command_line_cursor_column() == Some("cat listed-t".len())
+    });
 }
 
 #[test]

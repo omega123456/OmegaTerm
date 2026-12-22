@@ -195,10 +195,6 @@ impl Emulator {
         self.version
     }
 
-    pub const fn size(&self) -> PaneSize {
-        self.size
-    }
-
     pub fn modes(&self) -> TermMode {
         *self.term.mode()
     }

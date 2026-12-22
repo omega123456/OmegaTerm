@@ -13,11 +13,12 @@ use crate::contract::events::PaneEvent;
 use crate::contract::shells::ShellId;
 use crate::contract::snapshot::PaneSize;
 use crate::shells::adapter::{ShellAdapter, ShellSetup, adapter_for};
+use crate::shells::catalogue::is_installed;
 use crate::shells::names::ShellNames;
 use crate::shells::power_shell::LinkMessage;
 use crate::terminal::emulator::{Emulator, EmulatorSetup, Reaction};
 use crate::terminal::messages::{Message, Scanner, StandardMessage, StreamPiece};
-use crate::terminal::pseudo_terminal::{OutputReceiver, PseudoTerminal};
+use crate::terminal::pseudo_terminal::{OutputReceiver, ProgramEnd, PseudoTerminal};
 use crate::terminal::styled_text::StyledText;
 
 const TIME_FOR_A_LEAVING_KEY: Duration = Duration::from_secs(2);
@@ -141,6 +142,11 @@ impl PaneSession {
     }
 
     fn launch_shell(&mut self) -> io::Result<PseudoTerminal> {
+        let program = &self.setup.shell.program;
+        if !is_installed(program) {
+            let reason = format!("{} is missing", program.display());
+            return Err(io::Error::new(io::ErrorKind::NotFound, reason));
+        }
         let command = self.shell.adapter.launch()?;
         let send_output = send_output_of(OutputSource::Shell, &self.setup.links);
         PseudoTerminal::start(command, self.setup.size, send_output).map_err(io::Error::other)
@@ -311,10 +317,12 @@ impl PaneSession {
         }
     }
 
-    pub(super) fn shell_ended(&mut self, status: ExitStatus) {
+    pub(super) fn shell_ended(&mut self, end: &ProgramEnd) {
+        let status = end.exit_status;
         let held_output = self.shell.echo.release();
         self.show_output(&held_output);
-        let has_ended_normally = status.is_success() || self.was_asked_to_leave();
+        let was_asked_to_leave = end.signal.is_none() && self.was_asked_to_leave();
+        let has_ended_normally = status.is_success() || was_asked_to_leave;
         self.stage = Stage::Ended(status);
         self.held_input.clear();
         self.shell.stop();
@@ -322,7 +330,7 @@ impl PaneSession {
             self.end_session(Some(status));
             return;
         }
-        self.show_last_line(&format!("stopped with exit status {}.", status.0));
+        self.show_last_line(&happening(end));
         self.events.activity_changed(&self.stage.activity());
         self.note_change();
     }
@@ -351,6 +359,13 @@ impl PaneSession {
     pub(super) fn is_wsl(&self) -> bool {
         matches!(self.setup.shell.id, ShellId::Wsl(_))
     }
+}
+
+fn happening(end: &ProgramEnd) -> String {
+    end.signal.as_ref().map_or_else(
+        || format!("stopped with exit status {}.", end.exit_status.0),
+        |signal| format!("was stopped by a signal ({signal})."),
+    )
 }
 
 fn ready_shell(message: &Message) -> ReadyShell {

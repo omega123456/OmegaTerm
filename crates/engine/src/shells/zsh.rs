@@ -68,8 +68,4 @@ impl ShellAdapter for Zsh {
     fn painter(&self) -> CommandPainter {
         CommandPainter::Engine
     }
-
-    fn announces_running(&self) -> bool {
-        true
-    }
 }

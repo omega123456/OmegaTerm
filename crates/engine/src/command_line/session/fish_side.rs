@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::shell_side::send_output_of;
 use super::{OutputSource, PaneSession};
@@ -7,8 +7,23 @@ use crate::contract::activity::ExitStatus;
 use crate::shells::adapter::CompletionSource;
 use crate::terminal::messages::StreamPiece;
 
-const MOST_RESTARTS: u32 = 3;
+const MOST_QUICK_RESTARTS: usize = 3;
+const QUICK_RESTART_TIME: Duration = Duration::from_secs(60);
 const CLEAR_SCREEN: &[u8] = b"\x1b[H\x1b[2J";
+
+#[derive(Default)]
+pub struct FishRestarts {
+    recent: Vec<Instant>,
+}
+
+impl FishRestarts {
+    fn allows_another(&mut self, now: Instant) -> bool {
+        self.recent
+            .retain(|restart| now.duration_since(*restart) < QUICK_RESTART_TIME);
+        self.recent.push(now);
+        self.recent.len() <= MOST_QUICK_RESTARTS
+    }
+}
 
 impl PaneSession {
     pub(super) fn start_fish(&mut self) {
@@ -34,9 +49,9 @@ impl PaneSession {
     }
 
     pub(super) fn fish_ended(&mut self, status: ExitStatus) {
-        self.fish_restarts += 1;
         self.fish = None;
-        if self.fish_restarts > MOST_RESTARTS {
+        self.note_change();
+        if !self.fish_restarts.allows_another(Instant::now()) {
             let reason = format!("the command line stopped with exit status {}", status.0);
             self.report_not_started(reason);
             return;

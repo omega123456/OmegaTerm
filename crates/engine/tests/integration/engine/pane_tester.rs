@@ -11,7 +11,7 @@ use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey};
-use omegaterm_engine::contract::requests::{PaneRequest, Request, ScrollMove};
+use omegaterm_engine::contract::requests::{PaneRequest, Request};
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::{
@@ -39,7 +39,7 @@ pub struct PaneTester {
     pub engine: Engine,
     pub direct_inputs: Option<Sender<PaneInput>>,
     pub seen: Arc<Mutex<Seen>>,
-    pub files: TempDir,
+    pub _files: TempDir,
 }
 
 pub struct Plan {
@@ -95,7 +95,7 @@ impl PaneTester {
             engine,
             direct_inputs: None,
             seen,
-            files,
+            _files: files,
         }
     }
 
@@ -239,20 +239,6 @@ impl PaneTester {
         });
     }
 
-    #[cfg(unix)]
-    pub fn whole_output(&self) -> String {
-        self.ask(PaneRequest::Scroll(ScrollMove::ToTop));
-        self.wait_until_quiet();
-        let mut text = self.output();
-        let page = usize::from(self.snapshot().size.rows);
-        while self.snapshot().scroll.lines_below > 0 {
-            self.ask(PaneRequest::Scroll(ScrollMove::LinesDown(page)));
-            self.wait_until_quiet();
-            text.push_str(&self.output());
-        }
-        text
-    }
-
     pub fn wait_for_output(&self, text: &str) {
         self.wait_until(&format!("the output has {text:?}"), |tester| {
             tester.output().contains(text)
@@ -286,6 +272,7 @@ impl PaneTester {
             .any(|row| has_coloured_text(row, text, role))
     }
 
+    #[cfg(unix)]
     pub fn command_line_cursor_column(&self) -> Option<usize> {
         let snapshot = self.snapshot();
         let cursor = snapshot.command_line.as_ref()?.cursor?;

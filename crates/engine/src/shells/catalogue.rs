@@ -1,5 +1,6 @@
 use std::env;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use crate::contract::shells::{Platform, ShellDescription, ShellId};
 
@@ -115,7 +116,11 @@ impl PlacesToLook {
 }
 
 fn existing(program: PathBuf) -> Option<PathBuf> {
-    program.is_file().then_some(program)
+    is_installed(&program).then_some(program)
+}
+
+pub fn is_installed(program: &Path) -> bool {
+    fs::symlink_metadata(program).is_ok_and(|details| !details.is_dir())
 }
 
 fn described(id: ShellId, program: Option<PathBuf>) -> Option<ShellDescription> {

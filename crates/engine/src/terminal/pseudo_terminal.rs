@@ -13,12 +13,31 @@ use crate::contract::snapshot::PaneSize;
 
 const READ_BUFFER_BYTES: usize = 65_536;
 const LONGEST_WAIT_FOR_LAST_OUTPUT: Duration = Duration::from_millis(100);
-const UNKNOWN_FAILURE: ExitStatus = ExitStatus(1);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TerminalOutput {
     Bytes(Vec<u8>),
-    Ended(ExitStatus),
+    Ended(ProgramEnd),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProgramEnd {
+    pub exit_status: ExitStatus,
+    pub signal: Option<String>,
+}
+
+impl ProgramEnd {
+    const UNKNOWN: Self = Self {
+        exit_status: ExitStatus(1),
+        signal: None,
+    };
+
+    fn from_system(status: &portable_pty::ExitStatus) -> Self {
+        Self {
+            exit_status: ExitStatus(i32::from_ne_bytes(status.exit_code().to_ne_bytes())),
+            signal: status.signal().map(Into::into),
+        }
+    }
 }
 
 pub type OutputReceiver = Arc<dyn Fn(TerminalOutput) + Send + Sync>;
@@ -155,14 +174,10 @@ fn report_end_in_background(
     send_output: OutputReceiver,
 ) {
     thread::spawn(move || {
-        let status = child
-            .wait()
-            .map_or(UNKNOWN_FAILURE, |status| exit_status(&status));
+        let end = child.wait().map_or(ProgramEnd::UNKNOWN, |status| {
+            ProgramEnd::from_system(&status)
+        });
         let _ = last_output.recv_timeout(LONGEST_WAIT_FOR_LAST_OUTPUT);
-        send_output(TerminalOutput::Ended(status));
+        send_output(TerminalOutput::Ended(end));
     });
-}
-
-fn exit_status(status: &portable_pty::ExitStatus) -> ExitStatus {
-    ExitStatus(i32::from_ne_bytes(status.exit_code().to_ne_bytes()))
 }

@@ -1,6 +1,7 @@
 use std::fs;
 
 use omegaterm_engine::contract::events::PaneEvent;
+use omegaterm_engine::contract::input::{Modifiers, MouseAction, MouseInput};
 use omegaterm_engine::contract::requests::{
     PaneRequest, ScrollMove, SearchRequest, SelectionRequest, SelectionUnit,
 };
@@ -128,6 +129,34 @@ fn new_output_does_not_move_the_lines_being_read() {
 }
 
 #[test]
+fn pages_and_the_wheel_move_through_the_output() {
+    let tester = pane_with_numbers();
+    let scroll_to = |scroll, lines_below| {
+        tester.ask(PaneRequest::Scroll(scroll));
+        tester.wait_until("the view has moved", |tester| {
+            tester.snapshot().scroll.lines_below == lines_below
+        });
+    };
+    scroll_to(ScrollMove::PageUp, 29);
+    scroll_to(ScrollMove::PageUp, 58);
+    scroll_to(ScrollMove::PageDown, 29);
+    scroll_to(ScrollMove::ToBottom, 0);
+    let turn = |action| {
+        tester.ask(PaneRequest::UseMouse(MouseInput {
+            action,
+            point: output_point(3, 3),
+            modifiers: Modifiers::default(),
+        }));
+    };
+    turn(MouseAction::ScrollUp);
+    turn(MouseAction::ScrollUp);
+    turn(MouseAction::ScrollDown);
+    tester.wait_until("the wheel has moved the view", |tester| {
+        tester.snapshot().scroll.lines_below == 3
+    });
+}
+
+#[test]
 fn searching_counts_matches_and_moves_between_them() {
     let tester = pane_with_numbers();
     tester.ask(PaneRequest::Search(SearchRequest::Start("9".into())));
@@ -236,6 +265,40 @@ fn text_in_the_command_line_can_be_selected() {
         unit: SelectionUnit::Word,
     }));
     assert_eq!(copied_text(&tester), "typed");
+}
+
+#[test]
+fn a_selection_stays_in_the_part_where_it_began() {
+    let tester = waiting_pane();
+    tester.run("echo first words");
+    tester.ask_text("typed text");
+    tester.wait_until("the text is typed", |tester| {
+        tester.command_line().contains("typed text")
+    });
+    let row = row_of(&tester, "first words");
+    let typed_point = GridPoint {
+        area: TextArea::CommandLine,
+        visible_row: 1,
+        column: 4,
+    };
+    let select = |start, end| {
+        let unit = SelectionUnit::Character;
+        tester.ask(PaneRequest::Select(SelectionRequest::Start {
+            point: start,
+            unit,
+        }));
+        tester.ask(PaneRequest::Select(SelectionRequest::ExtendTo(end)));
+    };
+    select(output_point(row, 6), typed_point);
+    assert_eq!(copied_text(&tester).trim_end(), "words");
+    select(typed_point, output_point(row, 0));
+    assert!(copied_text(&tester).ends_with("\ntyped"));
+    tester.wait_until("the selection is drawn", |tester| {
+        tester
+            .snapshot()
+            .selection
+            .is_some_and(|cells| cells.first.area == TextArea::CommandLine)
+    });
 }
 
 #[test]

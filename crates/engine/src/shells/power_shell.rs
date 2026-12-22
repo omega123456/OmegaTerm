@@ -220,10 +220,6 @@ impl ShellAdapter for PowerShell {
     fn clears_its_screen(&mut self) -> bool {
         self.send(&LinkRequest::Clear).is_ok()
     }
-
-    fn announces_running(&self) -> bool {
-        true
-    }
 }
 
 #[cfg(windows)]

@@ -100,10 +100,6 @@ pub trait ShellAdapter: Send {
     fn shows_prompt_line(&self) -> bool {
         false
     }
-
-    fn announces_running(&self) -> bool {
-        false
-    }
 }
 
 pub fn adapter_for(setup: ShellSetup) -> Box<dyn ShellAdapter> {

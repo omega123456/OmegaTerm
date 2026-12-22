@@ -21,6 +21,7 @@ const PATH_VARIABLE: &str = "PATH";
 
 pub struct CompletionState {
     git_commands: Arc<str>,
+    is_tab_the_last_key: bool,
     question: Option<Question>,
     menu: Option<CompletionMenu>,
     last_number: u64,
@@ -36,6 +37,7 @@ impl CompletionState {
         let git_commands = fs::read_to_string(bundled.assets().join(GIT_COMMANDS_FILE));
         Self {
             git_commands: git_commands.unwrap_or_default().into(),
+            is_tab_the_last_key: false,
             question: None,
             menu: None,
             last_number: 0,
@@ -46,7 +48,13 @@ impl CompletionState {
         self.menu.as_ref()
     }
 
+    pub fn note_key(&mut self, press: &KeyPress) {
+        self.close();
+        self.is_tab_the_last_key = press.key == Key::Named(NamedKey::Tab);
+    }
+
     pub fn close(&mut self) {
+        self.is_tab_the_last_key = false;
         self.question = None;
         self.menu = None;
     }
@@ -70,6 +78,9 @@ impl CompletionState {
 
 impl PaneSession {
     pub(super) fn look_for_completions(&mut self, typed: TypedText) {
+        if !self.completing.is_tab_the_last_key {
+            return;
+        }
         let before_cursor = typed.before_cursor();
         let number = self.completing.ask(typed);
         let source = self.shell.adapter.completions();

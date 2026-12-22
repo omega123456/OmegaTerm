@@ -8,6 +8,8 @@ mod own_fish;
 mod pane_tester;
 mod panes;
 #[cfg(unix)]
+mod plain_terminals;
+#[cfg(unix)]
 mod privacy;
 #[cfg(unix)]
 mod programs;

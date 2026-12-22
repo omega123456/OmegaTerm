@@ -135,7 +135,7 @@ impl PaneSession {
             return;
         }
         if let Some(keys) = self.key_encoding().encode_for_fish(press) {
-            self.completing.close();
+            self.completing.note_key(press);
             self.press_in_fish(keys);
         }
     }

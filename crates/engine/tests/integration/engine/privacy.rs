@@ -49,7 +49,7 @@ fn no_secret_or_variable_value_is_shown_or_logged() {
     log::logger().flush();
     drop(running_log);
     let log_text = text_of_files_in(&folders.logs());
-    let whole_text = tester.whole_output();
+    let whole_text = whole_output(&tester);
     assert!(whole_text.contains("199\n200\n"));
     for hidden in [secret.as_str(), "9278"] {
         assert!(!whole_text.contains(hidden), "{hidden} is shown");
@@ -64,7 +64,7 @@ fn passing_a_value_to_the_command_line_does_not_show_it() {
     let tester = start_planted_pane();
     tester.wait_for_command_line();
     tester.run("echo done");
-    let shown = tester.whole_output() + &tester.command_line();
+    let shown = whole_output(&tester) + &tester.command_line();
     assert!(!shown.contains(PLANTED_VALUE));
 }
 
@@ -97,4 +97,17 @@ fn text_of_files_in(folder: &Path) -> String {
         .unwrap()
         .map(|file| fs::read_to_string(file.unwrap().path()).unwrap())
         .collect()
+}
+
+fn whole_output(tester: &PaneTester) -> String {
+    tester.ask(PaneRequest::Scroll(ScrollMove::ToTop));
+    tester.wait_until_quiet();
+    let mut text = tester.output();
+    let page = usize::from(tester.snapshot().size.rows);
+    while tester.snapshot().scroll.lines_below > 0 {
+        tester.ask(PaneRequest::Scroll(ScrollMove::LinesDown(page)));
+        tester.wait_until_quiet();
+        text.push_str(&tester.output());
+    }
+    text
 }

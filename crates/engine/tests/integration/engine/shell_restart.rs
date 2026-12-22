@@ -13,7 +13,8 @@ fn a_killed_shell_starts_again_on_enter() {
     tester.wait_until("the pane says that its shell ended", |tester| {
         matches!(tester.activity(), PaneActivity::Ended(status) if status != ExitStatus::SUCCESS)
     });
-    tester.wait_for_output("zsh stopped with exit status 1. Press Enter to start it again.");
+    tester
+        .wait_for_output("zsh was stopped by a signal (Killed: 9). Press Enter to start it again.");
     assert!(!tester.pane_events().contains(&PaneEvent::Closed));
 
     tester.press_named(NamedKey::Enter);

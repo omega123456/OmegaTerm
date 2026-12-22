@@ -19,6 +19,7 @@ use self::completing::CompletionState;
 use self::drawing::PaneView;
 use self::events::PaneEvents;
 use self::facts::KnownFacts;
+use self::fish_side::FishRestarts;
 use self::shell_side::ShellSide;
 use self::stages::Stage;
 use self::typing::HeldInput;
@@ -120,7 +121,7 @@ pub struct PaneSession {
     events: PaneEvents,
     shell: ShellSide,
     fish: Option<HiddenFish>,
-    fish_restarts: u32,
+    fish_restarts: FishRestarts,
     stage: Stage,
     view: PaneView,
     facts: KnownFacts,
@@ -147,7 +148,7 @@ impl PaneSession {
             secret,
             events,
             fish: None,
-            fish_restarts: 0,
+            fish_restarts: FishRestarts::default(),
             stage: Stage::Starting,
             facts,
             held_input: Vec::new(),
@@ -222,9 +223,9 @@ impl PaneSession {
         let Ok(output) = output else { return };
         match (output.source, output.output) {
             (OutputSource::Shell, TerminalOutput::Bytes(bytes)) => self.take_shell_output(&bytes),
-            (OutputSource::Shell, TerminalOutput::Ended(status)) => self.shell_ended(status),
+            (OutputSource::Shell, TerminalOutput::Ended(end)) => self.shell_ended(&end),
             (OutputSource::Fish, TerminalOutput::Bytes(bytes)) => self.take_fish_output(&bytes),
-            (OutputSource::Fish, TerminalOutput::Ended(status)) => self.fish_ended(status),
+            (OutputSource::Fish, TerminalOutput::Ended(end)) => self.fish_ended(end.exit_status),
         }
     }
 

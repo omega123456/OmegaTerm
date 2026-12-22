@@ -1,7 +1,9 @@
 use std::fs;
 
 use omegaterm_engine::contract::activity::PaneActivity;
+use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::input::{KeyboardLayout, Modifiers, NamedKey, Paste, PasteStyle};
+use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
 use omegaterm_engine::contract::shells::{Platform, ShellId};
 
@@ -211,6 +213,42 @@ fn own_bindings_from_input_fish_are_loaded() {
     tester.wait_for_command_line();
     tester.enter("greeting");
     tester.wait_for_output("echo expanded\nexpanded\n");
+}
+
+#[test]
+fn a_command_line_that_stops_starts_again() {
+    let tester = PaneTester::start(Plan {
+        prepare_home: |home| {
+            fs::create_dir_all(home.join(".omegaterm")).unwrap();
+            let bindings = "bind ctrl-x 'kill -9 $fish_pid'\n";
+            fs::write(home.join(".omegaterm/input.fish"), bindings).unwrap();
+        },
+        ..Plan::for_shell(default_shell())
+    });
+    tester.wait_for_command_line();
+    tester.ask_text("echo lost");
+    wait_for_typed(&tester, "echo lost");
+    tester.press_control('x');
+    tester.wait_until("a new command line is there", |tester| {
+        tester.command_line().trim() == "~"
+    });
+    tester.run("echo works");
+    assert!(tester.output().contains("\nworks\n"));
+
+    for _ in 0..3 {
+        tester.ask_text("echo lost");
+        wait_for_typed(&tester, "echo lost");
+        tester.press_control('x');
+        tester.wait_until("the command line has stopped", |tester| {
+            !tester.command_line().contains("echo lost")
+        });
+    }
+    tester.wait_until("the problem is reported", |tester| {
+        tester.events().iter().any(|event| {
+            matches!(event, Event::ProblemFound(Problem::ShellNotStarted { reason, .. })
+                if reason.starts_with("the command line stopped"))
+        })
+    });
 }
 
 #[test]

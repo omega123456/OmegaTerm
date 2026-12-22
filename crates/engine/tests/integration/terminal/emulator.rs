@@ -7,6 +7,7 @@ use omegaterm_engine::contract::snapshot::{
     Cell, CellColour, CellWidth, MouseReporting, PaneSize, UnderlineShape,
 };
 use omegaterm_engine::terminal::emulator::{Emulator, EmulatorSetup};
+use omegaterm_engine::terminal::styled_text::StyledText;
 
 const SIZE: PaneSize = PaneSize {
     columns: 20,
@@ -32,6 +33,17 @@ const fn role(role: ColourRole) -> CellColour {
 }
 
 #[test]
+fn painted_text_shows_the_same_styles_again() {
+    let text = "\x1b[1;31;44ma\x1b[0;2;3;9;4:3;58;5;2mb\x1b[0;38;5;110;48;2;1;2;3mc\x1b[0;4:2md\x1b[0;4:4me\x1b[0;4:5mf\x1b[0;4mg";
+    let cells = cells_after(text);
+    let mut painted = StyledText::default();
+    for cell in &cells {
+        painted.add(&cell.character.to_string(), cell.style);
+    }
+    assert_eq!(cells_after(&painted.finish()), cells);
+}
+
+#[test]
 fn colours_become_roles_numbers_or_exact_values() {
     let cells = cells_after("\x1b[31ma\x1b[38;5;9mb\x1b[38;5;110mc\x1b[38;2;1;2;3md\x1b[0;42me");
     assert_eq!(cells[0].style.foreground, role(ColourRole::Red));
@@ -41,6 +53,28 @@ fn colours_become_roles_numbers_or_exact_values() {
     assert_eq!(cells[3].style.foreground, exact);
     assert_eq!(cells[4].style.background, role(ColourRole::Green));
     assert_eq!(cells[5], Cell::default());
+}
+
+#[test]
+fn all_sixteen_usual_colours_have_their_role() {
+    let names = [
+        "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+    ];
+    for (number, name) in names.into_iter().enumerate() {
+        let cells = cells_after(&format!("\x1b[3{number}ma\x1b[9{number}mb"));
+        let normal = ColourRole::from_name(name).unwrap();
+        let bright = ColourRole::from_name(&format!("bright_{name}")).unwrap();
+        assert_eq!(cells[0].style.foreground, role(normal));
+        assert_eq!(cells[1].style.foreground, role(bright));
+    }
+}
+
+#[test]
+fn a_shorter_scrollback_forgets_old_lines() {
+    let mut emulator = emulator();
+    emulator.show("line\r\n".repeat(40).as_bytes());
+    emulator.keep_scrollback_lines(10);
+    assert_eq!(emulator.history_lines(), 10);
 }
 
 #[test]

@@ -73,6 +73,6 @@ pub fn start_program(shell: ShellId, script: &str) -> PaneTester {
         engine,
         direct_inputs: Some(inputs),
         seen,
-        files,
+        _files: files,
     }
 }
