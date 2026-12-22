@@ -38,7 +38,7 @@ jobs:
       matrix:
         include:
           - system: macos-arm
-            runner: macos-latest
+            runner: macos-15
             program: target/release/omegaterm
           - system: windows
             runner: windows-latest
