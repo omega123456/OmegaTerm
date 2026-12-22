@@ -1,1 +1,12 @@
-
+mod any_sequence_keeps_every_pane;
+mod arranging_panes;
+mod closing_questions;
+mod groups;
+mod layout_file;
+mod reopening;
+mod restoring;
+mod shares;
+mod support;
+mod tabs;
+mod urgency;
+mod window_state;

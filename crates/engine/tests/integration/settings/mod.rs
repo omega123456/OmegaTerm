@@ -1,1 +1,13 @@
-
+mod colour_sections;
+mod every_change_reaches_the_file;
+mod file_changes_apply;
+mod key_text;
+mod problems_in_the_file;
+mod readable_colours;
+mod remembered_state;
+mod replacing_files;
+mod shortcuts;
+mod support;
+mod themes;
+mod undo;
+mod unreadable_lines;

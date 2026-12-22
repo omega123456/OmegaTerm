@@ -1,1 +1,21 @@
-
+pub mod accepted_values;
+pub mod change_kinds;
+pub mod changes;
+pub mod colour_sections;
+pub mod contrast;
+pub mod entries;
+pub mod key_text;
+pub mod nearest_name;
+pub mod reading;
+pub mod remembered_state_file;
+pub mod replace_file;
+pub mod settings_keeper;
+pub mod shortcut_details;
+pub mod shortcuts;
+pub mod store;
+pub mod text_format;
+pub mod themes;
+pub mod undo_steps;
+pub mod unreadable_lines;
+pub mod watching;
+pub mod writing;
