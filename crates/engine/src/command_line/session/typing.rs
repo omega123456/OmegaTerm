@@ -194,8 +194,7 @@ impl PaneSession {
         if !wants_focus || self.destination() != Destination::Shell {
             return;
         }
-        let message = if is_focused { FOCUS_GAINED } else { FOCUS_LOST };
-        self.shell.write(message);
+        self.shell.write(focus_message(is_focused));
     }
 
     fn has_lost_patience(&self, now: Instant) -> bool {
@@ -212,6 +211,13 @@ impl PaneSession {
             self.release_held_input();
         }
     }
+}
+
+const fn focus_message(is_focused: bool) -> &'static [u8] {
+    if is_focused {
+        return FOCUS_GAINED;
+    }
+    FOCUS_LOST
 }
 
 fn is_leaving_key(press: &KeyPress) -> bool {

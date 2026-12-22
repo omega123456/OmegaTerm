@@ -83,8 +83,10 @@ struct Position {
 
 impl Position {
     fn in_long_form(&self, button: u8, action: MouseAction) -> Vec<u8> {
-        let is_release = matches!(action, MouseAction::Release(_));
-        let ending = if is_release { 'm' } else { 'M' };
+        let ending = match action {
+            MouseAction::Release(_) => 'm',
+            _ => 'M',
+        };
         let Self { column, row } = self;
         format!("\x1b[<{button};{column};{row}{ending}").into_bytes()
     }

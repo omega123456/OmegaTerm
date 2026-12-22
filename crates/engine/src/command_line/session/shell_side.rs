@@ -340,15 +340,17 @@ impl PaneSession {
 
     fn show_last_line(&mut self, happening: &str) {
         let shell = self.setup.shell.id.label();
-        let line_break = if self.shell.emulator.is_cursor_at_line_start() {
-            ""
-        } else {
-            "\r\n"
-        };
+        self.finish_open_line();
         let mut text = StyledText::default();
         text.add_coloured(&format!("{shell} {happening}"), ColourRole::Red);
         text.add_coloured(" Press Enter to start it again.", ColourRole::Foreground);
-        self.show_output(format!("{line_break}{}\r\n", text.finish()).as_bytes());
+        self.show_output(format!("{}\r\n", text.finish()).as_bytes());
+    }
+
+    pub(super) fn finish_open_line(&mut self) {
+        if !self.shell.emulator.is_cursor_at_line_start() {
+            self.show_output(b"\r\n");
+        }
     }
 
     pub(super) fn is_wsl(&self) -> bool {

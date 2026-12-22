@@ -89,25 +89,36 @@ const fn cell_width(flags: Flags) -> CellWidth {
 }
 
 fn cell_style(cell: &TerminalCell, changed_colours: &Colors) -> CellStyle {
-    let foreground = snapshot_colour(cell.fg, changed_colours);
-    let background = snapshot_colour(cell.bg, changed_colours);
-    let is_inverse = cell.flags.contains(Flags::INVERSE);
-    let shown_foreground = if is_inverse { background } else { foreground };
-    let shown_background = if is_inverse { foreground } else { background };
-    let is_hidden = cell.flags.contains(Flags::HIDDEN);
+    let colours = shown_colours(cell, changed_colours);
     CellStyle {
-        foreground: if is_hidden {
-            shown_background
-        } else {
-            shown_foreground
-        },
-        background: shown_background,
+        foreground: colours.foreground,
+        background: colours.background,
         is_bold: cell.flags.contains(Flags::BOLD),
         is_faint: cell.flags.contains(Flags::DIM) || is_dim_colour(cell.fg),
         is_italic: cell.flags.contains(Flags::ITALIC),
         is_struck_through: cell.flags.contains(Flags::STRIKEOUT),
         underline: underline(cell, changed_colours),
     }
+}
+
+#[derive(Clone, Copy)]
+struct ShownColours {
+    foreground: CellColour,
+    background: CellColour,
+}
+
+fn shown_colours(cell: &TerminalCell, changed_colours: &Colors) -> ShownColours {
+    let mut colours = ShownColours {
+        foreground: snapshot_colour(cell.fg, changed_colours),
+        background: snapshot_colour(cell.bg, changed_colours),
+    };
+    if cell.flags.contains(Flags::INVERSE) {
+        std::mem::swap(&mut colours.foreground, &mut colours.background);
+    }
+    if cell.flags.contains(Flags::HIDDEN) {
+        colours.foreground = colours.background;
+    }
+    colours
 }
 
 fn underline(cell: &TerminalCell, changed_colours: &Colors) -> Option<Underline> {

@@ -94,14 +94,17 @@ pub fn colour_script() -> String {
     let mut script = String::from("set -g fish_term24bit 1\n");
     for role in fish_roles {
         let colour = format!("{:06x}", mark_of(*role).to_hex());
-        let option = if is_background(*role) {
-            "--background="
-        } else {
-            ""
-        };
+        let option = colour_option(*role);
         let _ = writeln!(script, "set -g {} {option}{colour}", role.name());
     }
     script
+}
+
+const fn colour_option(role: ColourRole) -> &'static str {
+    if is_background(role) {
+        return "--background=";
+    }
+    ""
 }
 
 const fn is_background(role: ColourRole) -> bool {

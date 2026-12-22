@@ -299,7 +299,10 @@ impl PaneSession {
     fn finish_command(&mut self, status: Option<ExitStatus>) {
         let held_output = self.shell.echo.release();
         self.show_output(&held_output);
-        self.finish_last_line();
+        let is_engine_painting = self.shell.adapter.painter() == CommandPainter::Engine;
+        if is_engine_painting {
+            self.finish_open_line();
+        }
         let Stage::Running(command) = &self.stage else {
             return;
         };
@@ -320,14 +323,6 @@ impl PaneSession {
             duration: command.started.elapsed(),
         };
         self.events.send(PaneEvent::CommandFinished(finished));
-    }
-
-    fn finish_last_line(&mut self) {
-        let is_engine_painting = self.shell.adapter.painter() == CommandPainter::Engine;
-        let is_line_open = !self.shell.emulator.is_cursor_at_line_start();
-        if is_engine_painting && is_line_open {
-            self.show_output(b"\r\n");
-        }
     }
 
     pub(super) fn refresh_prompt(&mut self) {

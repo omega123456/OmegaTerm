@@ -12,6 +12,13 @@ use omegaterm_engine::contract::snapshot::{
 
 use super::pane_tester::{PaneTester, Plan};
 
+const fn on_this_system(windows: &'static str, mac: &'static str) -> &'static str {
+    if cfg!(windows) {
+        return windows;
+    }
+    mac
+}
+
 fn waiting_pane() -> PaneTester {
     let shell = ShellId::system_default(Platform::current());
     let tester = PaneTester::start(Plan::for_shell(shell));
@@ -21,7 +28,7 @@ fn waiting_pane() -> PaneTester {
 
 fn pane_with_numbers() -> PaneTester {
     let tester = waiting_pane();
-    tester.run(if cfg!(windows) { "1..100" } else { "seq 100" });
+    tester.run(on_this_system("1..100", "seq 100"));
     tester
 }
 
@@ -109,12 +116,10 @@ fn scrolling_shows_earlier_lines_and_typing_returns() {
 #[test]
 fn new_output_does_not_move_the_lines_being_read() {
     let tester = pane_with_numbers();
-    let wait = if cfg!(windows) {
-        "Start-Sleep -Milliseconds 300; 1..50"
-    } else {
-        "sleep 0.3; seq 50"
-    };
-    tester.enter(wait);
+    tester.enter(on_this_system(
+        "Start-Sleep -Milliseconds 300; 1..50",
+        "sleep 0.3; seq 50",
+    ));
     tester.wait_until("the command runs", |tester| tester.activity().is_running());
     tester.ask(PaneRequest::Scroll(ScrollMove::ToLinesBelow(40)));
     tester.wait_until("older lines are shown", |tester| {

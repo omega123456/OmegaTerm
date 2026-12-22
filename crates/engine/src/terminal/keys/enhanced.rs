@@ -86,20 +86,21 @@ impl Encoder<'_> {
 
     fn letter_sequence(&self, letter: char) -> String {
         let details = self.details();
-        let number = if details.is_empty() { "" } else { "1" };
-        format!("\x1b[{number}{details}{letter}")
+        if details.is_empty() {
+            return format!("\x1b[{letter}");
+        }
+        format!("\x1b[1{details}{letter}")
     }
 
     fn character_sequence(&self) -> Option<String> {
         let code = self.key_code()?;
         let shifted = self.shifted_key(code);
         let text = self.reported_text();
-        let details = self.details();
-        let details = if details.is_empty() && !text.is_empty() {
-            ";"
-        } else {
-            &details
-        };
+        let mut details = self.details();
+        let has_text_without_details = details.is_empty() && !text.is_empty();
+        if has_text_without_details {
+            details.push(';');
+        }
         Some(format!("\x1b[{code}{shifted}{details}{text}u"))
     }
 
