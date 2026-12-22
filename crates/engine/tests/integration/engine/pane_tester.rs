@@ -9,7 +9,7 @@ use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey};
-use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::requests::{PaneRequest, Request, ScrollMove};
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::{
@@ -20,6 +20,7 @@ use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(8);
+const QUIET_TIME: Duration = Duration::from_millis(40);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(1);
 
 #[derive(Default)]
@@ -27,6 +28,7 @@ struct Seen {
     events: Vec<Event>,
     snapshot: Arc<PaneSnapshot>,
     activity: PaneActivity,
+    last_event: Option<Instant>,
 }
 
 pub struct PaneTester {
@@ -200,6 +202,43 @@ impl PaneTester {
         });
     }
 
+    pub fn is_program_in_front(&self) -> bool {
+        let processes = self.facts().processes;
+        let is_shell_in_front = processes.foreground_group == processes.shell;
+        let is_in_front = !is_shell_in_front || cfg!(windows);
+        self.activity().is_running() && is_in_front
+    }
+
+    pub fn wait_until_quiet(&self) {
+        let asked = Instant::now();
+        while self.last_event().max(Some(asked)).unwrap().elapsed() < QUIET_TIME {
+            std::thread::sleep(TIME_BETWEEN_LOOKS);
+        }
+    }
+
+    fn last_event(&self) -> Option<Instant> {
+        self.seen.lock().unwrap().last_event
+    }
+
+    pub fn wait_for_command_or_scrolled_output(&self) {
+        self.wait_until("the pane is drawn again", |tester| {
+            !tester.snapshot().output_rows.is_empty()
+        });
+    }
+
+    pub fn whole_output(&self) -> String {
+        self.ask(PaneRequest::Scroll(ScrollMove::ToTop));
+        self.wait_until_quiet();
+        let mut text = self.output();
+        let page = usize::from(self.snapshot().size.rows);
+        while self.snapshot().scroll.lines_below > 0 {
+            self.ask(PaneRequest::Scroll(ScrollMove::LinesDown(page)));
+            self.wait_until_quiet();
+            text.push_str(&self.output());
+        }
+        text
+    }
+
     pub fn wait_for_output(&self, text: &str) {
         self.wait_until(&format!("the output has {text:?}"), |tester| {
             tester.output().contains(text)
@@ -213,6 +252,13 @@ impl PaneTester {
     pub fn pane_file(&self, name: &str) -> String {
         let folder = PersonalFolders::in_home(&self.home).pane_messages(self.pane);
         fs::read_to_string(folder.join(name)).unwrap()
+    }
+
+    pub fn has_output_colour(&self, text: &str, role: &str) -> bool {
+        self.snapshot()
+            .output_rows
+            .iter()
+            .any(|row| has_coloured_text(row, text, role))
     }
 
     pub fn has_command_line_colour(&self, text: &str, role: &str) -> bool {
@@ -270,6 +316,7 @@ impl Seen {
         if let Event::Pane { event, .. } = &event {
             self.note(event);
         }
+        self.last_event = Some(Instant::now());
         self.events.push(event);
     }
 
@@ -290,6 +337,19 @@ pub fn named(key: NamedKey, modifiers: Modifiers) -> KeyPress {
         key: Key::Named(key),
         modifiers,
         produced_text: None,
+        action: KeyAction::Press,
+    }
+}
+
+pub fn character_with(
+    character: char,
+    modifiers: Modifiers,
+    produced_text: Option<&str>,
+) -> KeyPress {
+    KeyPress {
+        key: Key::Character(character),
+        modifiers,
+        produced_text: produced_text.map(Into::into),
         action: KeyAction::Press,
     }
 }

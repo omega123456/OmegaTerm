@@ -29,7 +29,7 @@ pub struct Window {
 pub struct WindowPlace {
     pub visible_rows: usize,
     pub history_lines: usize,
-    pub lines_below: usize,
+    pub reading_from: Option<i32>,
 }
 
 impl Window {
@@ -37,8 +37,12 @@ impl Window {
         let content_rows = content.output_rows + content.command_line_rows;
         let live_rows = content_rows.max(place.visible_rows);
         let total_lines = place.history_lines + live_rows;
-        let lines_below = place.lines_below.min(total_lines - place.visible_rows);
-        let lines_above = total_lines - place.visible_rows - lines_below;
+        let most_lines_above = total_lines - place.visible_rows;
+        let lines_above = place
+            .reading_from
+            .map(|line| line.saturating_add(signed(place.history_lines)))
+            .map_or(most_lines_above, |line| usize::try_from(line).unwrap_or(0))
+            .min(most_lines_above);
 
         let output_end = place.history_lines + content.output_rows;
         let window_end = lines_above + place.visible_rows;
@@ -54,9 +58,19 @@ impl Window {
             command_line_rows: command_line_end.saturating_sub(first_command_line_row),
             scroll: ScrollPosition {
                 total_lines,
-                lines_below,
+                lines_below: most_lines_above - lines_above,
             },
         }
+    }
+
+    pub fn line_with_lines_below(&self, lines_below: usize) -> Option<i32> {
+        if lines_below == 0 {
+            return None;
+        }
+        let bottom = self
+            .first_line
+            .saturating_add(signed(self.scroll.lines_below));
+        Some(bottom.saturating_sub(signed(lines_below)))
     }
 
     pub fn output_lines(&self) -> std::ops::Range<i32> {

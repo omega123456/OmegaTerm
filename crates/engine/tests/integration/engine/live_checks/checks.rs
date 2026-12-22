@@ -150,19 +150,12 @@ pub fn runs_a_very_long_line(commands: &Commands) {
     );
 }
 
-pub fn is_program_in_front(tester: &PaneTester) -> bool {
-    let processes = tester.facts().processes;
-    let is_shell_in_front = processes.foreground_group == processes.shell;
-    let is_in_front = !is_shell_in_front || cfg!(windows);
-    tester.activity().is_running() && is_in_front
-}
-
 pub fn stops_with_control_c(commands: &Commands) {
     let Some(tester) = start(commands) else {
         return;
     };
     tester.enter(commands.wait);
-    tester.wait_until("the command is in front", is_program_in_front);
+    tester.wait_until("the command is in front", PaneTester::is_program_in_front);
     tester.press_control('c');
     tester.wait_for_command_line();
     let finished = tester.finished_commands().remove(0);

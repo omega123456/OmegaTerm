@@ -18,7 +18,7 @@ const RUN_TYPED_COMMAND: &[u8] = b"\r";
 #[derive(Default)]
 pub struct PaneView {
     pub prompt: String,
-    pub lines_below: usize,
+    pub reading_from: Option<i32>,
     pub window: Window,
     pub search: Option<Search>,
     pub selected_area: Option<TextArea>,
@@ -41,9 +41,8 @@ impl PaneView {
     }
 
     pub fn note_output(&mut self, scrolled_lines: usize) {
-        if self.lines_below > 0 {
-            self.lines_below += scrolled_lines;
-        }
+        let scrolled = i32::try_from(scrolled_lines).unwrap_or(i32::MAX);
+        self.reading_from = self.reading_from.map(|line| line.saturating_sub(scrolled));
         if let Some(search) = &mut self.search {
             search.note_output(scrolled_lines);
         }
@@ -119,13 +118,9 @@ impl PaneSession {
 
     fn snapshot(&mut self) -> PaneSnapshot {
         let mut command_line = self.command_line();
-        let content = ContentHeight {
-            output_rows: self.output_height(command_line.is_some()),
-            command_line_rows: command_line.as_ref().map_or(0, |line| line.rows.len()),
-        };
-        let window = self.window(content);
+        let window = self.window(command_line.as_ref());
         self.view.window = window;
-        self.view.lines_below = window.scroll.lines_below;
+        self.view.reading_from = window.line_with_lines_below(window.scroll.lines_below);
         if let Some(command_line) = &mut command_line {
             keep_visible_rows(command_line, &window);
         }
@@ -151,11 +146,20 @@ impl PaneSession {
         }
     }
 
-    fn window(&self, content: ContentHeight) -> Window {
+    pub(super) fn refresh_window(&mut self) {
+        let command_line = self.command_line();
+        self.view.window = self.window(command_line.as_ref());
+    }
+
+    fn window(&self, command_line: Option<&CommandLineSnapshot>) -> Window {
+        let content = ContentHeight {
+            output_rows: self.output_height(command_line.is_some()),
+            command_line_rows: command_line.map_or(0, |line| line.rows.len()),
+        };
         let place = WindowPlace {
             visible_rows: self.setup.size.rows.into(),
             history_lines: self.shell.emulator.history_lines(),
-            lines_below: self.view.lines_below,
+            reading_from: self.view.reading_from,
         };
         Window::new(&place, content)
     }

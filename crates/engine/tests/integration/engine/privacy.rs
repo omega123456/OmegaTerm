@@ -1,0 +1,112 @@
+use std::fs;
+use std::path::Path;
+
+use omegaterm_engine::contract::requests::{PaneRequest, ScrollMove};
+use omegaterm_engine::contract::shells::{Platform, ShellId};
+use omegaterm_engine::folders::PersonalFolders;
+use omegaterm_engine::logging;
+
+use super::pane_tester::{PaneTester, Plan};
+
+const PLANTED_VALUE: &str = "planted-secret-value-90210";
+
+fn plant_value(home: &Path) {
+    let text = format!("export PLANTED={PLANTED_VALUE}\n");
+    fs::write(home.join(".zshrc"), &text).unwrap();
+}
+
+fn start_planted_pane() -> PaneTester {
+    PaneTester::start(Plan {
+        prepare_home: plant_value,
+        ..Plan::for_shell(ShellId::system_default(Platform::current()))
+    })
+}
+
+fn secret_in(script: &str) -> String {
+    let start = script.find("9278;").unwrap() + "9278;".len();
+    script[start..].split(';').next().unwrap().into()
+}
+
+#[cfg(unix)]
+#[test]
+fn no_secret_or_variable_value_is_shown_or_logged() {
+    let tester = start_planted_pane();
+    let folders = PersonalFolders::in_home(&tester.home);
+    folders.create().unwrap();
+    let running_log = logging::start(&folders).unwrap();
+
+    tester.wait_for_command_line();
+    tester.run("print -rn -- $PROMPT > prompt.txt");
+    let secret = secret_in(&fs::read_to_string(tester.home.join("prompt.txt")).unwrap());
+    assert_eq!(secret.len(), 32);
+    tester.run("env; set | grep -v PLANTED; seq 200");
+    tester.run("env | grep -c OMEGATERM");
+    tester.ask(PaneRequest::Scroll(ScrollMove::ToTop));
+    tester.wait_until("the top is shown", |tester| {
+        let scroll = tester.snapshot().scroll;
+        scroll.lines_below + 30 == scroll.total_lines
+    });
+
+    log::logger().flush();
+    drop(running_log);
+    let log_text = text_of_files_in(&folders.logs());
+    let whole_text = tester.whole_output();
+    assert!(whole_text.contains("199\n200\n"));
+    for hidden in [secret.as_str(), "9278"] {
+        assert!(!whole_text.contains(hidden), "{hidden} is shown");
+        assert!(!log_text.contains(hidden));
+    }
+    assert!(!log_text.contains(PLANTED_VALUE));
+    assert_eq!(whole_text.matches(PLANTED_VALUE).count(), 1);
+}
+
+#[test]
+fn passing_a_value_to_the_command_line_does_not_show_it() {
+    let tester = start_planted_pane();
+    tester.wait_for_command_line();
+    tester.run("echo done");
+    let shown = tester.whole_output() + &tester.command_line();
+    assert!(!shown.contains(PLANTED_VALUE));
+}
+
+#[cfg(unix)]
+#[test]
+fn only_the_person_can_read_the_message_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    const EVERYONE_ELSE: u32 = 0o077;
+    let tester = start_planted_pane();
+    tester.wait_for_command_line();
+    let folder = PersonalFolders::in_home(&tester.home).pane_messages(tester.pane);
+    for file in [
+        "names",
+        "names.fish",
+        "message",
+        "command",
+        "colours.fish",
+        ".",
+    ] {
+        let mode = fs::metadata(folder.join(file))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & EVERYONE_ELSE, 0, "{file}");
+    }
+}
+
+#[test]
+fn message_files_are_removed_with_the_pane() {
+    let tester = start_planted_pane();
+    tester.wait_for_command_line();
+    let folder = PersonalFolders::in_home(&tester.home).pane_messages(tester.pane);
+    assert!(folder.exists());
+    tester.enter("exit");
+    tester.wait_until("the files are gone", |_| !folder.exists());
+}
+
+fn text_of_files_in(folder: &Path) -> String {
+    fs::read_dir(folder)
+        .unwrap()
+        .map(|file| fs::read_to_string(file.unwrap().path()).unwrap())
+        .collect()
+}

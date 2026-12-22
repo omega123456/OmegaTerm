@@ -67,10 +67,12 @@ omegaterm_ready() {
     own_prompt=$REPLY
     omegaterm_hide_prompt "ready;$exit_code;$folder;$own_prompt"
     omegaterm_stay_last
+    REPLY=
 }
 
 omegaterm_running() {
     omegaterm_tell running
+    REPLY=
 }
 
 omegaterm_run() {
@@ -90,5 +92,5 @@ precmd_functions+=(omegaterm_ready)
 preexec_functions+=(omegaterm_running)
 setopt interactive_comments
 unsetopt prompt_cr prompt_sp
-typeset -gH omegaterm_secret omegaterm_prompt PROMPT PROMPT2 POSTEDIT
+typeset -gH omegaterm_secret omegaterm_prompt PROMPT PROMPT2 PS1 PS2 prompt POSTEDIT
 omegaterm_bind_run_key

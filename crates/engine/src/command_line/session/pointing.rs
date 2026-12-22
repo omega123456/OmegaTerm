@@ -22,17 +22,18 @@ const LINES_PER_WHEEL_STEP: usize = 3;
 impl PaneSession {
     pub(super) fn show_latest_output(&mut self) {
         let is_selected = self.view.selected_area.is_some();
-        if self.view.lines_below == 0 && !is_selected {
+        if self.view.reading_from.is_none() && !is_selected {
             return;
         }
-        self.view.lines_below = 0;
+        self.view.reading_from = None;
         self.clear_selection();
         self.note_change();
     }
 
     pub(super) fn scroll(&mut self, scroll: ScrollMove) {
+        self.refresh_window();
         let page = usize::from(self.setup.size.rows).saturating_sub(1).max(1);
-        let lines_below = self.view.lines_below;
+        let lines_below = self.view.window.scroll.lines_below;
         let target = match scroll {
             ScrollMove::LinesUp(lines) => lines_below.saturating_add(lines),
             ScrollMove::LinesDown(lines) => lines_below.saturating_sub(lines),
@@ -42,7 +43,7 @@ impl PaneSession {
             ScrollMove::ToBottom => 0,
             ScrollMove::ToLinesBelow(lines) => lines,
         };
-        self.view.lines_below = target.min(self.shell.emulator.history_lines() + page);
+        self.view.reading_from = self.view.window.line_with_lines_below(target);
         self.note_change();
     }
 
@@ -109,9 +110,7 @@ impl PaneSession {
             return;
         }
         let middle = i32::from(self.setup.size.rows) / 2;
-        let wanted_first_line = line - middle;
-        let bottom = window.first_line + i32::try_from(self.view.lines_below).unwrap_or_default();
-        self.view.lines_below = usize::try_from(bottom - wanted_first_line).unwrap_or_default();
+        self.view.reading_from = Some(line - middle);
     }
 
     pub(super) fn search_again_when_due(&mut self, now: Instant) {
