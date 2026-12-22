@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use omegaterm_engine::contract::settings::{Settings, ShortcutChange, ShortcutKeys};
 use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::{KeyCombination, ShortcutAction, ShortcutChanges};
@@ -154,4 +156,22 @@ fn every_action_belongs_to_one_group_of_the_keys_page() {
     assert_eq!(counts, [14, 8, 3, 5, 1]);
     assert_eq!(counts.iter().sum::<usize>(), ShortcutAction::ALL.len());
     assert_eq!(ShortcutGroup::Agents.label(), "Agents");
+}
+
+#[test]
+fn every_action_has_its_own_label() {
+    let labels: BTreeSet<&str> = ShortcutAction::ALL
+        .iter()
+        .map(|action| action.label())
+        .collect();
+
+    assert_eq!(labels.len(), ShortcutAction::ALL.len());
+    assert!(labels.iter().all(|label| !label.is_empty()));
+}
+
+#[test]
+fn every_group_has_its_own_label() {
+    let labels = ShortcutGroup::ALL.map(ShortcutGroup::label);
+
+    assert_eq!(labels, ["Panes", "Tabs", "Agents", "Text", "Window"]);
 }

@@ -11,7 +11,7 @@ const PAUSE_BETWEEN_RETRIES: Duration = Duration::from_millis(25);
 
 pub fn replace_file(file: &Path, text: &str) -> io::Result<()> {
     let target = real_file(file);
-    let folder = target.parent().unwrap_or_else(|| Path::new(""));
+    let folder = target.parent().unwrap_or(Path::new(""));
     let mut new_file = tempfile::Builder::new()
         .prefix(NEW_FILE_PREFIX)
         .suffix(NEW_FILE_SUFFIX)

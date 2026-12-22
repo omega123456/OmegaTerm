@@ -192,3 +192,17 @@ fn whole_and_decimal_numbers_are_both_fine() {
     assert!(has_same_number(read.settings.look.font_size, 15.0));
     assert!(has_same_number(read.settings.look.line_height, 2.0));
 }
+
+#[test]
+fn misspelled_colours_and_shortcuts_get_suggestions_too() {
+    assert_eq!(
+        messages_of(
+            "[colors]\nacent = \"#000000\"\n[shortcuts.mac]\nsplit_rihgt = \"Cmd+M\"\n[shortcuts.windows]\nzoom = \"M\"\n"
+        ),
+        [
+            "2: There is no colour called \"acent\". Did you mean \"accent\"?",
+            "4: There is no shortcut called \"split_rihgt\". Did you mean \"split_right\"?",
+            "6: \"zoom\" needs keys like \"Ctrl+Shift+Enter\". It keeps its last value.",
+        ]
+    );
+}

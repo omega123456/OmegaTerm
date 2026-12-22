@@ -178,3 +178,15 @@ fn a_linked_settings_file_is_watched_where_it_really_is() {
 
     open.wait_for_settings(|settings| settings.look.theme == ThemeName::Paper);
 }
+
+#[test]
+fn settings_still_work_when_their_folder_is_missing() {
+    let home = Home::new();
+    fs::remove_dir_all(home.folders.root()).unwrap();
+    let open = home.open_store();
+
+    open.wait_for(|event| matches!(event, Event::ProblemFound(Problem::SettingsNotSaved { .. })));
+    open.change(SettingChange::Blur(false));
+
+    open.wait_for_settings(|settings| !settings.look.blur);
+}
