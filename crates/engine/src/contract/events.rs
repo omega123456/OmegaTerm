@@ -6,6 +6,7 @@ use super::agents::{AgentReport, Progress};
 use super::identifiers::PaneId;
 use super::notices::NoticeEvent;
 use super::problems::{Problem, SettingsProblem};
+use super::remembered_state::RememberedState;
 use super::settings::Settings;
 use super::shells::ShellDescription;
 use super::snapshot::{Link, PaneSnapshot};
@@ -20,6 +21,7 @@ pub enum Event {
     HistoryImported { entries: usize },
     Notice(NoticeEvent),
     SettingsChanged(Arc<Settings>),
+    RememberedStateChanged(RememberedState),
     SettingsProblemsChanged(Vec<SettingsProblem>),
     ProblemFound(Problem),
 }

@@ -1,5 +1,6 @@
 [alias]
 dev = "run --package omegaterm-app"
+release-app = "build --release --locked --package omegaterm-app --no-default-features"
 test-engine = "nextest run --package omegaterm-engine"
 test-app = "nextest run --package omegaterm-app"
 coverage-engine = "llvm-cov nextest --package omegaterm-engine --fail-under-lines 90 --fail-under-functions 90 --fail-under-regions 80"

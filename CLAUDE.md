@@ -68,6 +68,10 @@ Lints are clean everywhere, with no warnings and no suppressions. This includes 
 - Name test files and tests after the behaviour they check.
 - **Look at every new or changed screenshot** before accepting it. Never raise the allowed difference to get a test through.
 
+## Checks run locally
+
+The GitHub build only compiles the release app on both systems, which keeps the build cache warm for releases. It runs no tests, lints or licence checks. Run `pnpm check` and `pnpm test` on your own computer before every push, and say which system you ran them on. A green GitHub build shows only that the code compiles there.
+
 ## Commands
 
 | Command | Purpose |

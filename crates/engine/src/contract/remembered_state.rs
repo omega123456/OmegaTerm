@@ -20,3 +20,11 @@ pub struct RememberedState {
     pub notifications_declined: bool,
     pub last_settings_page: SettingsPage,
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RememberRequest {
+    HistoryImported,
+    TipsShown,
+    NotificationsDeclined,
+    LastSettingsPage(SettingsPage),
+}

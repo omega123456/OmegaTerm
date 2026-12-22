@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/run-cargo.mjs dev",
-    "build": "node scripts/run-cargo.mjs build --release --locked --package omegaterm-app --no-default-features",
+    "build": "node scripts/run-cargo.mjs release-app",
     "test": "tdeck",
     "test:engine": "tdeck --suite engine",
     "test:app": "tdeck --suite app",

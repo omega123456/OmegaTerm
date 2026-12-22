@@ -4,6 +4,7 @@ use super::colours::ColourPalette;
 use super::identifiers::PaneId;
 use super::input::{KeyPress, KeyboardLayout, MouseInput, Paste};
 use super::notices::NoticeRequest;
+use super::remembered_state::RememberRequest;
 use super::settings::SettingsRequest;
 use super::shells::PaneLaunch;
 use super::snapshot::{GridPoint, PaneSize};
@@ -20,6 +21,7 @@ pub enum Request {
     ImportHistory,
     Settings(SettingsRequest),
     Notices(NoticeRequest),
+    Remember(RememberRequest),
 }
 
 #[derive(Clone, Debug, PartialEq)]
