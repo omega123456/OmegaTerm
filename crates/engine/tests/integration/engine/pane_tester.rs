@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::Sender;
+use crossbeam_channel::{Sender, bounded};
 use omegaterm_engine::command_line::session::PaneInput;
 use omegaterm_engine::contract::activity::{FinishedCommand, PaneActivity};
 use omegaterm_engine::contract::agents::PaneFacts;
@@ -11,6 +11,7 @@ use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey};
+use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{PaneLaunch, Platform, ShellId};
@@ -158,6 +159,16 @@ impl PaneTester {
         self.seen.lock().unwrap().events.clone()
     }
 
+    fn problems(&self) -> Vec<Problem> {
+        self.events()
+            .into_iter()
+            .filter_map(|event| match event {
+                Event::ProblemFound(problem) => Some(problem),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn pane_events(&self) -> Vec<PaneEvent> {
         self.events()
             .into_iter()
@@ -179,6 +190,11 @@ impl PaneTester {
     }
 
     pub fn facts(&self) -> PaneFacts {
+        if let Some(inputs) = &self.direct_inputs {
+            let (sender, answers) = bounded(1);
+            inputs.send(PaneInput::ReportFacts(sender)).unwrap();
+            return answers.recv_timeout(LONGEST_WAIT).unwrap();
+        }
         self.engine.pane_facts().remove(0)
     }
 
@@ -199,7 +215,8 @@ impl PaneTester {
         while !is_true(self) {
             assert!(
                 Instant::now() < give_up,
-                "waited in vain until {what}\nactivity: {:?}\noutput:\n{}\ncommand line:\n{}\n",
+                "waited in vain until {what}\nproblems: {:?}\nactivity: {:?}\noutput:\n{}\ncommand line:\n{}\n",
+                self.problems(),
                 self.activity(),
                 self.output(),
                 self.command_line()

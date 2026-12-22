@@ -2,3 +2,11 @@
 fail-fast = false
 final-status-level = "slow"
 slow-timeout = { period = "2s", terminate-after = 5 }
+
+[test-groups]
+windows-shells = { max-threads = 4 }
+
+[[profile.default.overrides]]
+platform = "cfg(windows)"
+filter = "test(engine::)"
+test-group = "windows-shells"

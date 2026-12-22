@@ -83,6 +83,7 @@ The GitHub build only compiles the release app on both systems, which keeps the 
 | `pnpm test` | All tests, with the engine's coverage limits |
 | `pnpm test:engine`, `pnpm test:app` | The tests of one package |
 | `pnpm test:fast` | All tests without coverage |
+| `pnpm check:shells` | Live checks against every shell on this computer, listed by name |
 | `pnpm screenshots:accept` | Replace the accepted screenshots with new ones |
 | `pnpm format:fix` | Format the Rust code |
 | `pnpm build` | Release build. On a Mac it needs full Xcode |

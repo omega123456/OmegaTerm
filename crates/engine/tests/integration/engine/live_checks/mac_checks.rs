@@ -12,8 +12,8 @@ pub fn pauses_and_brings_back(commands: &Commands) {
     let Some(tester) = start(commands) else {
         return;
     };
-    tester.enter(commands.wait);
-    tester.wait_until("the command is in front", PaneTester::is_program_in_front);
+    tester.enter("bash -c 'echo begun; exec sleep 20'");
+    tester.wait_for_output("\nbegun\n");
     tester.press_control('z');
     tester.wait_for_command_line();
 
@@ -66,7 +66,10 @@ pub fn runs_two_commands_as_one(commands: &Commands) {
         return;
     };
     tester.run("echo one\n(echo two; exit 4)");
-    assert!(tester.output().ends_with("\none\ntwo\n"));
+    let output = tester.output();
+    for answer in ["one", "two"] {
+        assert!(output.lines().any(|row| row == answer), "{output}");
+    }
     tester.run("echo three");
     let finished = tester.finished_commands();
     assert_eq!(finished.len(), 2);

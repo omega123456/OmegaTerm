@@ -1,5 +1,6 @@
+use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -161,15 +162,8 @@ impl PaneSession {
     pub(super) fn ask_for_shell_prompt(&self) {
         let Some(fish) = &self.fish else { return };
         let marker = fish.files().shell_prompt_marker();
-        let changed = match self.setup.options.shows_shell_prompt {
-            true => std::fs::write(marker, ""),
-            false => std::fs::remove_file(marker),
-        };
-        let is_expected = changed
-            .as_ref()
-            .is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
-        if changed.is_err() && !is_expected {
-            log::warn!("the choice of prompt could not be passed to a shell");
+        if let Err(error) = set_marker(&marker, self.setup.options.shows_shell_prompt) {
+            log::warn!("the choice of prompt could not be passed to a shell: {error}");
         }
     }
 
@@ -250,7 +244,7 @@ impl PaneSession {
 
     fn read_names(&mut self) {
         let file = FishFiles::of_folder(&self.messages).names();
-        match std::fs::read(file) {
+        match fs::read(file) {
             Ok(records) => {
                 self.know_names(ShellNames::from_records(&String::from_utf8_lossy(&records)));
             }
@@ -293,6 +287,7 @@ impl PaneSession {
             StandardMessage::Folder(folder) => self.use_folder(folder),
             StandardMessage::CommandStarted(text) => {
                 self.facts.reports_commands = true;
+                self.forget_program_details();
                 self.note_plain_command(true, text);
             }
             StandardMessage::CommandFinished(status) => self.finish_plain_command(status),
@@ -359,6 +354,16 @@ impl PaneSession {
     pub(super) fn is_wsl(&self) -> bool {
         matches!(self.setup.shell.id, ShellId::Wsl(_))
     }
+}
+
+fn set_marker(marker: &Path, is_wanted: bool) -> io::Result<()> {
+    if is_wanted {
+        return fs::write(marker, "");
+    }
+    if marker.exists() {
+        return fs::remove_file(marker);
+    }
+    Ok(())
 }
 
 fn happening(end: &ProgramEnd) -> String {

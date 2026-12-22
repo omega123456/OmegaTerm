@@ -21,6 +21,7 @@ pub const INTERRUPTED: ExitStatus = ExitStatus(130);
 const NOT_FOUND: ExitStatus = ExitStatus(127);
 
 pub fn start(commands: &Commands) -> Option<PaneTester> {
+    show_warnings();
     let shell = (commands.shell)();
     let tester = PaneTester::start(Plan {
         prepare_home: commands.prepare_home,
@@ -35,6 +36,25 @@ pub fn start(commands: &Commands) -> Option<PaneTester> {
         return None;
     }
     Some(tester)
+}
+
+fn show_warnings() {
+    let _ = log::set_logger(&WarningPrinter);
+    log::set_max_level(log::LevelFilter::Warn);
+}
+
+struct WarningPrinter;
+
+impl log::Log for WarningPrinter {
+    fn enabled(&self, _metadata: &log::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        println!("remark: {}", record.args());
+    }
+
+    fn flush(&self) {}
 }
 
 fn is_missing(tester: &PaneTester) -> bool {
@@ -238,7 +258,7 @@ impl Interruption<'_> {
         tester.press_control('c');
         tester.wait_for_command_line();
         let time_to_stop = pressed.elapsed();
-        println!("stopped {time_to_stop:?} after Ctrl+C");
+        println!("remark: stopped {time_to_stop:?} after Ctrl+C");
         assert!(time_to_stop < LONGEST_TIME_TO_STOP);
     }
 }

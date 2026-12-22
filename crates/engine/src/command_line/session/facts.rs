@@ -15,7 +15,37 @@ use crate::git_branch::branch_of;
 use crate::terminal::messages::ProgressReport;
 
 const TIME_FOR_A_PROGRAM_TO_START: Duration = Duration::from_millis(250);
+const CHECKS_FOR_A_SLOW_START: u32 = 3;
 const TIME_BETWEEN_PROGRAM_CHECKS: Duration = Duration::from_millis(500);
+
+#[derive(Clone, Copy, Debug)]
+pub struct ProgramCheck {
+    due: Instant,
+    checks_left: u32,
+}
+
+impl ProgramCheck {
+    fn after_activity(now: Instant) -> Self {
+        Self {
+            due: now + TIME_FOR_A_PROGRAM_TO_START,
+            checks_left: CHECKS_FOR_A_SLOW_START,
+        }
+    }
+
+    const fn with_all_checks_left(self) -> Self {
+        Self {
+            checks_left: CHECKS_FOR_A_SLOW_START,
+            ..self
+        }
+    }
+
+    fn next(self, now: Instant) -> Option<Self> {
+        Some(Self {
+            due: now + TIME_BETWEEN_PROGRAM_CHECKS,
+            checks_left: self.checks_left.checked_sub(1)?,
+        })
+    }
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct KnownFacts {
@@ -30,7 +60,7 @@ pub struct KnownFacts {
     pub last_interrupt_key: Option<Instant>,
     pub last_leaving_key: Option<Instant>,
     pub reports_commands: bool,
-    pub program_check: Option<Instant>,
+    pub program_check: Option<ProgramCheck>,
 }
 
 impl KnownFacts {
@@ -42,8 +72,8 @@ impl KnownFacts {
         }
     }
 
-    pub const fn next_program_check(&self) -> Option<Instant> {
-        self.program_check
+    pub fn next_program_check(&self) -> Option<Instant> {
+        self.program_check.map(|check| check.due)
     }
 }
 
@@ -118,22 +148,24 @@ impl PaneSession {
     pub(super) fn expect_program_change(&mut self) {
         let is_linux = matches!(self.setup.shell.id, ShellId::Wsl(_));
         let has_hooks = self.setup.shell.id.command_line() == CommandLineKind::HiddenFish;
-        let is_known = self.facts.reports_commands || self.facts.program_check.is_some();
-        if is_linux || has_hooks || is_known {
+        if is_linux || has_hooks || self.facts.reports_commands {
             return;
         }
-        self.facts.program_check = Some(Instant::now() + TIME_FOR_A_PROGRAM_TO_START);
+        let check = self.facts.program_check.map_or_else(
+            || ProgramCheck::after_activity(Instant::now()),
+            ProgramCheck::with_all_checks_left,
+        );
+        self.facts.program_check = Some(check);
     }
 
     pub(super) fn check_programs(&mut self, now: Instant) {
-        let is_due = self.facts.program_check.is_some_and(|check| check <= now);
-        if !is_due {
+        let Some(check) = self.facts.program_check.filter(|check| check.due <= now) else {
             return;
-        }
-        self.facts.program_check = None;
+        };
+        self.facts.program_check = check.next(now);
         let is_running = self.shell.has_running_program();
         if is_running {
-            self.facts.program_check = Some(now + TIME_BETWEEN_PROGRAM_CHECKS);
+            self.facts.program_check = check.with_all_checks_left().next(now);
         }
         let has_changed = is_running != self.stage.is_running();
         if has_changed && !self.facts.reports_commands {
@@ -156,9 +188,6 @@ impl PaneSession {
     }
 
     pub(super) fn note_plain_command(&mut self, is_running: bool, text: Option<String>) {
-        if is_running {
-            self.forget_program_details();
-        }
         self.stage = Stage::for_plain_terminal(is_running, text);
         self.events.activity_changed(&self.stage.activity());
         self.note_change();

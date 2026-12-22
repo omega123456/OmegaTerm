@@ -55,14 +55,12 @@ impl<'file> GitCompletions<'file> {
         let subcommand = command[..command.len() - typed.len()]
             .split_whitespace()
             .nth(1);
-        let items: Vec<_> = subcommand
-            .map_or_else(
-                || self.command_names(),
-                |subcommand| match typed.starts_with(OPTION_START) {
-                    true => self.options_of(subcommand),
-                    false => branches_for(subcommand, folder),
-                },
-            )
+        let candidates = match subcommand {
+            None => self.command_names(),
+            Some(subcommand) if typed.starts_with(OPTION_START) => self.options_of(subcommand),
+            Some(subcommand) => branches_for(subcommand, folder),
+        };
+        let items: Vec<_> = candidates
             .into_iter()
             .filter(|candidate| candidate.text.starts_with(typed))
             .take(MOST_COMPLETIONS)

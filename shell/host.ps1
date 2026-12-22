@@ -5,6 +5,7 @@ $null = New-Module -Name OmegaTerm -ScriptBlock {
     $script:pipeName = $env:OMEGATERM_PIPE
     Remove-Item -Path Env:OMEGATERM_SECRET, Env:OMEGATERM_FOLDER, Env:OMEGATERM_PIPE -ErrorAction Ignore
 
+    $script:ErrorActionPreference = 'Continue'
     $script:connectionLimit = 5000
     $script:completionLimit = 200
     $script:tipLimit = 80
@@ -58,10 +59,10 @@ $null = New-Module -Name OmegaTerm -ScriptBlock {
     function Send-Names {
         Update-CmdletNames
         $aliases = @(Get-ChildItem -Path Alias:) | ForEach-Object { $_.Name }
-        $functions = @(Get-ChildItem -Path Function:) | Where-Object { $_.ModuleName -ne 'OmegaTerm' } | ForEach-Object { $_.Name }
+        $functions = @(Get-ChildItem -Path Function:) | Where-Object { $_.ScriptBlock.Module.Name -ne 'OmegaTerm' } | ForEach-Object { $_.Name }
         $commands = @($script:cmdletNames) + @($aliases) + @($functions) | Sort-Object -Unique
         $variables = Get-VariableTable
-        $values = $variables.Keys | Sort-Object | ForEach-Object { "$_=$($variables[$_])" }
+        $values = $variables.GetEnumerator() | Sort-Object -Property Name | ForEach-Object { "$($_.Name)=$($_.Value)" }
         $names = (@($commands) + @($values)) -join "`n"
         if ($names -ceq $script:knownNames) { return }
         $script:knownNames = $names
@@ -155,8 +156,8 @@ $null = New-Module -Name OmegaTerm -ScriptBlock {
     function Read-Command {
         $Host.UI.RawUI.FlushInputBuffer()
         Install-Prompt
-        Send-Names
         Send-Ready
+        Send-Names
         while ($null -ne ($line = $script:requests.ReadLine())) {
             $request = ConvertFrom-Json $line
             if ($request.kind -eq 'complete') { Send-Completions $request; continue }

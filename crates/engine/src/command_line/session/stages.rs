@@ -279,6 +279,7 @@ impl PaneSession {
         if let Some(fish) = &mut self.fish {
             fish.forget_prompt();
         }
+        self.forget_program_details();
         self.stage = Stage::Running(StartedCommand {
             text: None,
             origin: CommandOrigin::Person,

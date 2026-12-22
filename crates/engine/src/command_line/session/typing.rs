@@ -11,6 +11,7 @@ use crate::terminal::keys::{KeyEncoding, is_interrupt, option_key};
 use crate::terminal::paste;
 
 const PATIENCE_WITH_STARTING_SHELL: Duration = Duration::from_secs(2);
+const LINE_BREAKS: [char; 2] = ['\r', '\n'];
 const FOCUS_GAINED: &[u8] = b"\x1b[I";
 const FOCUS_LOST: &[u8] = b"\x1b[O";
 
@@ -19,6 +20,15 @@ pub enum HeldInput {
     Key(KeyPress),
     Text(String),
     Paste(String),
+}
+
+impl HeldInput {
+    fn enters_a_line(&self) -> bool {
+        match self {
+            Self::Key(press) => press.key == Key::Named(NamedKey::Enter),
+            Self::Text(text) | Self::Paste(text) => text.contains(LINE_BREAKS),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -147,6 +157,7 @@ impl PaneSession {
     }
 
     fn give_to_shell(&mut self, input: HeldInput) {
+        self.expect_plain_command(&input);
         let modes = self.shell.emulator.program_modes();
         let bytes = match input {
             HeldInput::Key(press) => self.key_encoding().encode(&press).unwrap_or_default(),
@@ -157,6 +168,13 @@ impl PaneSession {
         };
         self.shell.write(bytes);
         self.expect_program_change();
+    }
+
+    fn expect_plain_command(&mut self, input: &HeldInput) {
+        let is_waiting = matches!(self.stage, Stage::Typing);
+        if is_waiting && input.enters_a_line() {
+            self.forget_program_details();
+        }
     }
 
     fn key_encoding(&self) -> KeyEncoding {

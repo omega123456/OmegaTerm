@@ -72,6 +72,31 @@ fn a_plain_terminal_runs_while_its_shell_has_programs() {
 }
 
 #[test]
+fn the_facts_of_a_plain_terminal_follow_its_programs() {
+    let tester = waiting_terminal();
+    fs::write(
+        tester.home.join("agent.sh"),
+        "printf '\\033]2;agent title\\007\\033]9;4;1;40\\007'; sleep 0.6\n",
+    )
+    .unwrap();
+    tester.enter("bash agent.sh");
+    tester.wait_until("the program is noticed", |tester| {
+        tester.facts().command.running_since.is_some()
+    });
+    let screen = tester.facts().screen;
+    assert_eq!(screen.title, "agent title");
+    assert_eq!(screen.progress_code, "4;1;40");
+    tester.wait_until("its end is noticed", |tester| {
+        tester.facts().command.running_since.is_none()
+    });
+    tester.enter("true");
+    tester.wait_until("the title is forgotten", |tester| {
+        let screen = tester.facts().screen;
+        screen.title.is_empty() && screen.progress_code.is_empty()
+    });
+}
+
+#[test]
 fn programs_get_focus_wheel_and_marked_pastes() {
     let tester = stand_in::start_program(ShellId::GitBash, SHOW_KEYS);
     tester.wait_for_output("ready");
