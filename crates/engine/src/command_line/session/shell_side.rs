@@ -243,7 +243,9 @@ impl PaneSession {
         let is_submitted = matches!(self.stage, Stage::Submitted(_));
         if is_submitted {
             self.begin_running();
+            return;
         }
+        self.follow_unasked_command();
     }
 
     fn read_names(&mut self) {

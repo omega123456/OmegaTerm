@@ -9,6 +9,8 @@ use omegaterm_engine::contract::shells::{Platform, ShellId};
 
 use super::pane_tester::{PaneTester, Plan, character_with, named};
 
+#[cfg(unix)]
+const ROWS_WITHOUT_LIST: usize = 2;
 const PRINTABLE_CHARACTERS_OF_LAYOUTS: [&str; 6] = [
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
     "`~!@#$%^&*()-_=+[]{}\\|;:'\",.<>/?£¬¦€",
@@ -133,16 +135,79 @@ fn finished_commands_come_back_from_the_history() {
     });
 }
 
+#[cfg(unix)]
+#[test]
+fn a_command_typed_ahead_moves_the_command_line_along() {
+    for shell in [ShellId::Zsh, ShellId::Bash] {
+        let tester = PaneTester::start(Plan::for_shell(shell));
+        tester.wait_for_command_line();
+        tester.enter("sleep 0.2");
+        tester.wait_until("the command is in front", PaneTester::is_program_in_front);
+        tester.enter("cd /usr");
+        tester.wait_until("the folder has changed", |tester| {
+            tester.command_line().trim() == "/usr"
+        });
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn choosing_from_a_list_does_not_run_the_command() {
+    let tester = waiting_pane();
+    for file in ["listed-one", "listed-two"] {
+        fs::write(tester.home.join(file), "").unwrap();
+    }
+    tester.ask_text("echo li");
+    wait_for_typed(&tester, "echo li");
+    tester.press_named(NamedKey::Tab);
+    tester.wait_until("the list is open", |tester| {
+        tester.command_line_rows() > ROWS_WITHOUT_LIST
+    });
+    tester.press_named(NamedKey::Tab);
+    tester.wait_until("the first entry is chosen", |tester| {
+        tester.command_line().contains("echo listed-one\n")
+    });
+    tester.press_named(NamedKey::Enter);
+    tester.wait_until("the list is closed", |tester| {
+        tester.command_line_rows() == ROWS_WITHOUT_LIST
+    });
+    assert!(tester.command_line().contains("echo listed-one\n"));
+    assert!(tester.finished_commands().is_empty());
+    tester.press_named(NamedKey::Enter);
+    tester.wait_for_output("\nlisted-one\n");
+}
+
+#[test]
+fn the_history_search_fills_in_a_command() {
+    let tester = waiting_pane();
+    tester.run("echo needle");
+    tester.run("echo other");
+    tester.press_control('r');
+    tester.wait_until("the search is open", |tester| {
+        tester.command_line().contains("search:")
+    });
+    tester.ask_text("needle");
+    tester.wait_until("the command is found", |tester| {
+        !tester.command_line().contains("echo other")
+    });
+    tester.press_named(NamedKey::Enter);
+    tester.wait_until("the command is filled in", |tester| {
+        let text = tester.command_line();
+        text.contains("echo needle") && !text.contains("search:")
+    });
+    assert_eq!(tester.finished_commands().len(), 2);
+}
+
 #[test]
 fn the_first_command_runs_as_if_typed() {
     let tester = PaneTester::start(Plan {
-        first_command: Some("echo typed for you".into()),
+        first_command: Some("echo 'typed for you'".into()),
         ..Plan::for_shell(default_shell())
     });
-    tester.wait_for_output("echo typed for you\ntyped for you\n");
+    tester.wait_for_output("echo 'typed for you'\ntyped for you\n");
     tester.wait_for_command_line();
     let finished = tester.finished_commands().remove(0);
-    assert_eq!(finished.text.as_deref(), Some("echo typed for you"));
+    assert_eq!(finished.text.as_deref(), Some("echo 'typed for you'"));
 }
 
 #[test]
@@ -215,6 +280,7 @@ fn own_bindings_from_input_fish_are_loaded() {
     tester.wait_for_output("echo expanded\nexpanded\n");
 }
 
+#[cfg(unix)]
 #[test]
 fn a_command_line_that_stops_starts_again() {
     let tester = PaneTester::start(Plan {

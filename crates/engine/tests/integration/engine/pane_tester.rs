@@ -273,6 +273,14 @@ impl PaneTester {
     }
 
     #[cfg(unix)]
+    pub fn command_line_rows(&self) -> usize {
+        self.snapshot()
+            .command_line
+            .as_ref()
+            .map_or(0, |line| line.rows.len())
+    }
+
+    #[cfg(unix)]
     pub fn command_line_cursor_column(&self) -> Option<usize> {
         let snapshot = self.snapshot();
         let cursor = snapshot.command_line.as_ref()?.cursor?;

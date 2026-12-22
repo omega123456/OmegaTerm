@@ -153,6 +153,7 @@ $null = New-Module -Name OmegaTerm -ScriptBlock {
     }
 
     function Read-Command {
+        $Host.UI.RawUI.FlushInputBuffer()
         Install-Prompt
         Send-Names
         Send-Ready

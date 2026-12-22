@@ -234,8 +234,12 @@ impl PaneSession {
     pub(super) fn shell_is_ready(&mut self, ready: ReadyShell) {
         match &self.stage {
             Stage::Ended(_) => return,
-            Stage::Typing => {
+            Stage::Typing if self.shell.echo.is_discarding() => {
                 self.finish_cancelling();
+                return;
+            }
+            Stage::Typing => {
+                self.follow_unasked_change(ready);
                 return;
             }
             Stage::Submitted(_) if self.shell.echo.is_hiding() => return,
@@ -257,10 +261,34 @@ impl PaneSession {
         self.note_change();
     }
 
-    fn finish_cancelling(&mut self) {
-        if !self.shell.echo.is_discarding() {
+    fn follow_unasked_change(&mut self, ready: ReadyShell) {
+        if ready.folder == self.facts.folder {
             return;
         }
+        self.facts.last_status = ready.status;
+        self.use_folder(ready.folder);
+        self.refresh_prompt();
+        self.note_change();
+    }
+
+    pub(super) fn follow_unasked_command(&mut self) {
+        let is_waiting = matches!(self.stage, Stage::Typing) && !self.shell.echo.is_discarding();
+        if !is_waiting {
+            return;
+        }
+        if let Some(fish) = &mut self.fish {
+            fish.forget_prompt();
+        }
+        self.stage = Stage::Running(StartedCommand {
+            text: None,
+            origin: CommandOrigin::Person,
+            started: Instant::now(),
+        });
+        self.events.activity_changed(&self.stage.activity());
+        self.note_change();
+    }
+
+    fn finish_cancelling(&mut self) {
         self.shell.echo.release();
         if let Some(submission) = self.view.waiting_submission.take() {
             self.send_to_shell(submission);

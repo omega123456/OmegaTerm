@@ -209,7 +209,7 @@ fn a_search_follows_new_output() {
 #[test]
 fn dragging_selects_and_copies_text() {
     let tester = waiting_pane();
-    tester.run("echo several words here");
+    tester.run("echo 'several words here'");
     let row = row_of(&tester, "several words here");
     tester.ask(PaneRequest::Select(SelectionRequest::Start {
         point: output_point(row, 12),
@@ -230,7 +230,7 @@ fn dragging_selects_and_copies_text() {
 #[test]
 fn words_and_lines_can_be_selected_at_once() {
     let tester = waiting_pane();
-    tester.run("echo several words here");
+    tester.run("echo 'several words here'");
     let row = row_of(&tester, "several words here");
     tester.ask(PaneRequest::Select(SelectionRequest::Start {
         point: output_point(row, 10),
@@ -270,7 +270,7 @@ fn text_in_the_command_line_can_be_selected() {
 #[test]
 fn a_selection_stays_in_the_part_where_it_began() {
     let tester = waiting_pane();
-    tester.run("echo first words");
+    tester.run("echo 'first words'");
     tester.ask_text("typed text");
     tester.wait_until("the text is typed", |tester| {
         tester.command_line().contains("typed text")
