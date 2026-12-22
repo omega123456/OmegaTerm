@@ -1,0 +1,106 @@
+#[cfg(target_os = "macos")]
+#[path = "mac.rs"]
+mod pane_members;
+
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod pane_members;
+
+use std::ffi::OsStr;
+
+use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+
+use crate::contract::agents::PaneProcesses;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RunningProgram {
+    pub name: String,
+    pub arguments: Vec<String>,
+}
+
+pub trait ProgramSource: Send {
+    fn programs_in(&mut self, panes: &[PaneProcesses]) -> Vec<Vec<RunningProgram>>;
+}
+
+pub struct SystemPrograms {
+    system: System,
+    members_before: Vec<Pid>,
+}
+
+impl SystemPrograms {
+    pub fn new() -> Result<Self, sysinfo::Error> {
+        Ok(Self {
+            system: System::new()?,
+            members_before: Vec::new(),
+        })
+    }
+
+    fn read_command_lines(&mut self, members: &[Pid]) {
+        if !self.must_read_again(members) {
+            return;
+        }
+        let with_ended_members = [members, &self.members_before].concat();
+        self.system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&with_ended_members),
+            true,
+            ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+        );
+        self.members_before = members.to_vec();
+    }
+
+    fn must_read_again(&self, members: &[Pid]) -> bool {
+        let is_unknown = |member: &Pid| self.system.process(*member).is_none();
+        pane_members::CAN_CHANGE_COMMAND_LINE || members.iter().any(is_unknown)
+    }
+
+    fn programs_of(&self, members: &PaneMembers) -> Vec<RunningProgram> {
+        let shell_started = members
+            .shell
+            .and_then(|shell| self.system.process(shell))
+            .map_or(0, Process::start_time);
+        members
+            .programs
+            .iter()
+            .filter_map(|member| self.system.process(*member))
+            .filter(|process| process.start_time() >= shell_started)
+            .map(RunningProgram::from)
+            .collect()
+    }
+}
+
+impl ProgramSource for SystemPrograms {
+    fn programs_in(&mut self, panes: &[PaneProcesses]) -> Vec<Vec<RunningProgram>> {
+        let members = pane_members::find(panes);
+        let all_members: Vec<Pid> = members.iter().flat_map(PaneMembers::all).collect();
+        self.read_command_lines(&all_members);
+        members
+            .iter()
+            .map(|members| self.programs_of(members))
+            .collect()
+    }
+}
+
+struct PaneMembers {
+    shell: Option<Pid>,
+    programs: Vec<Pid>,
+}
+
+impl PaneMembers {
+    fn all(&self) -> impl Iterator<Item = Pid> {
+        self.shell.into_iter().chain(self.programs.iter().copied())
+    }
+}
+
+impl From<&Process> for RunningProgram {
+    fn from(process: &Process) -> Self {
+        let to_text = |text: &OsStr| text.to_string_lossy().into_owned();
+        Self {
+            name: to_text(process.name()),
+            arguments: process
+                .cmd()
+                .iter()
+                .map(|argument| to_text(argument))
+                .collect(),
+        }
+    }
+}

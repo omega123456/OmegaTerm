@@ -1,0 +1,7 @@
+ Choose a colour for this session
+
+   Blue
+   Green
+   Yellow
+
+ Press a letter to choose

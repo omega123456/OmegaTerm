@@ -1,0 +1,75 @@
+use std::collections::HashMap;
+
+use sysinfo::Pid;
+use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
+
+use super::PaneMembers;
+use crate::contract::agents::PaneProcesses;
+
+pub(super) const CAN_CHANGE_COMMAND_LINE: bool = false;
+
+const EVERY_PROGRAM: u32 = 0;
+
+type ChildrenByParent = HashMap<Pid, Vec<Pid>>;
+
+pub(super) fn find(panes: &[PaneProcesses]) -> Vec<PaneMembers> {
+    let mut children = children_of_all_programs();
+    panes
+        .iter()
+        .map(|pane| pane.shell.map(Pid::from_u32))
+        .map(|shell| PaneMembers {
+            shell,
+            programs: descendants(shell, &mut children),
+        })
+        .collect()
+}
+
+fn descendants(shell: Option<Pid>, children: &mut ChildrenByParent) -> Vec<Pid> {
+    let mut found = shell
+        .and_then(|shell| children.remove(&shell))
+        .unwrap_or_default();
+    let mut examined_count = 0;
+    while let Some(program) = found.get(examined_count) {
+        let own_children = children.remove(program).unwrap_or_default();
+        found.extend(own_children);
+        examined_count += 1;
+    }
+    found
+}
+
+fn children_of_all_programs() -> ChildrenByParent {
+    let mut children = ChildrenByParent::new();
+    for entry in program_entries() {
+        children
+            .entry(Pid::from_u32(entry.th32ParentProcessID))
+            .or_default()
+            .push(Pid::from_u32(entry.th32ProcessID));
+    }
+    children
+}
+
+fn program_entries() -> Vec<PROCESSENTRY32W> {
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, EVERY_PROGRAM) })
+    else {
+        return Vec::new();
+    };
+    let mut entries = Vec::new();
+    let mut entry = empty_entry();
+    let mut has_entry = unsafe { Process32FirstW(snapshot, &raw mut entry) }.is_ok();
+    while has_entry {
+        entries.push(entry);
+        has_entry = unsafe { Process32NextW(snapshot, &raw mut entry) }.is_ok();
+    }
+    let _ = unsafe { CloseHandle(snapshot) };
+    entries
+}
+
+fn empty_entry() -> PROCESSENTRY32W {
+    PROCESSENTRY32W {
+        dwSize: u32::try_from(size_of::<PROCESSENTRY32W>()).unwrap_or_default(),
+        ..PROCESSENTRY32W::default()
+    }
+}
