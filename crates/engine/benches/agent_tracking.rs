@@ -18,6 +18,8 @@ const PANE_COUNT: u32 = 20;
 const TIME_BETWEEN_OUTPUTS: Duration = Duration::from_millis(50);
 const OUTPUTS_PER_SECOND: u32 = 20;
 const LINES_ABOVE_THE_AGENT: usize = 40;
+const LONGEST_START: Duration = Duration::from_secs(10);
+const TIME_BETWEEN_START_CHECKS: Duration = Duration::from_millis(20);
 const LARGEST_TIME_PER_SECOND: Duration = Duration::from_millis(5);
 
 const SCREENS: [&str; 3] = [
@@ -127,13 +129,13 @@ impl Simulation {
         let catalogue = Arc::new(Catalogue::load(&bundled.agents())?);
         let library = RuleLibrary::load(&catalogue, &RuleFolders::new(&bundled, &nobody));
         let agents = catalogue.descriptions().map(|agent| agent.id.0.clone());
-        let programs = ProgramsThatPoseAsAgents {
-            system: SystemPrograms::new()?,
-            agents: agents.take(usize::try_from(PANE_COUNT)?).collect(),
-        };
         let panes: Vec<RunningPane> = (0..PANE_COUNT)
             .map(|_| RunningPane::start())
             .collect::<Result<_, _>>()?;
+        let programs = ProgramsThatPoseAsAgents {
+            system: programs_once_all_run(&panes)?,
+            agents: agents.take(panes.len()).collect(),
+        };
         let now = Instant::now();
         Ok(Self {
             tracker: AgentTracker::new(AgentKnowledge { catalogue, library }, Box::new(programs)),
@@ -164,6 +166,19 @@ impl Simulation {
         };
         black_box(self.tracker.update(&self.facts, moment));
     }
+}
+
+fn programs_once_all_run(panes: &[RunningPane]) -> Result<SystemPrograms, Box<dyn Error>> {
+    let processes: Vec<PaneProcesses> = panes.iter().map(RunningPane::processes).collect();
+    let mut programs = SystemPrograms::new()?;
+    let deadline = Instant::now() + LONGEST_START;
+    while programs.programs_in(&processes).iter().any(Vec::is_empty) {
+        if Instant::now() > deadline {
+            return Err("the programs in the panes did not start".into());
+        }
+        thread::sleep(TIME_BETWEEN_START_CHECKS);
+    }
+    Ok(programs)
 }
 
 fn facts_about(pane: &RunningPane, now: Instant) -> PaneFacts {
