@@ -1,5 +1,7 @@
 use super::checks::{INTERRUPTED, expect_answer, start};
 use super::commands::{ALIAS, ALIAS_ANSWER, Commands, EXPORTED_VALUE, EXPORTED_VARIABLE};
+use omegaterm_engine::contract::activity::ExitStatus;
+
 use crate::engine::pane_tester::PaneTester;
 
 pub fn runs_an_alias(commands: &Commands) {
@@ -23,6 +25,52 @@ pub fn pauses_and_brings_back(commands: &Commands) {
         tester.finished_commands().last().unwrap().exit_status,
         INTERRUPTED
     );
+}
+
+pub fn works_with_strict_shell_options(commands: &Commands) {
+    let Some(tester) = start(commands) else {
+        return;
+    };
+    for option in ["set -u", "set -e"] {
+        tester.run(option);
+        tester.run("echo still works");
+        assert!(tester.output().ends_with("\nstill works\n"), "{option}");
+    }
+}
+
+pub fn keeps_what_the_last_command_left_behind(commands: &Commands) {
+    let Some(tester) = start(commands) else {
+        return;
+    };
+    tester.run("false | true | (exit 3)");
+    tester.run("echo $? ${PIPESTATUS[@]}");
+    assert!(tester.output().ends_with("\n3 1 0 3\n"));
+    tester.run("echo left behind");
+    tester.run("echo $_");
+    assert!(tester.output().ends_with("\nbehind\n"));
+}
+
+pub fn leaves_the_persons_debug_trap_alone(commands: &Commands) {
+    let Some(tester) = start(commands) else {
+        return;
+    };
+    tester.run("trap 'echo mine' DEBUG");
+    tester.run("echo still works");
+    assert!(tester.output().contains("\nmine\nstill works\n"));
+    tester.run("trap -p DEBUG");
+    assert!(tester.output().contains("trap -- 'echo mine' DEBUG"));
+}
+
+pub fn runs_two_commands_as_one(commands: &Commands) {
+    let Some(tester) = start(commands) else {
+        return;
+    };
+    tester.run("echo one\n(echo two; exit 4)");
+    assert!(tester.output().ends_with("\none\ntwo\n"));
+    tester.run("echo three");
+    let finished = tester.finished_commands();
+    assert_eq!(finished.len(), 2);
+    assert_eq!(finished[0].exit_status, ExitStatus(4));
 }
 
 pub fn knows_names_and_variables(commands: &Commands) {

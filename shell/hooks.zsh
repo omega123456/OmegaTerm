@@ -59,6 +59,7 @@ omegaterm_stay_last() {
 
 omegaterm_ready() {
     local exit_code=$? folder own_prompt
+    setopt local_options no_xtrace no_err_exit no_err_return
     omegaterm_send_names
     omegaterm_encode $PWD
     folder=$REPLY
@@ -71,6 +72,7 @@ omegaterm_ready() {
 }
 
 omegaterm_running() {
+    setopt local_options no_xtrace no_err_exit no_err_return
     omegaterm_tell running
     REPLY=
 }

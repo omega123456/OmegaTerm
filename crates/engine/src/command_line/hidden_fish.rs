@@ -17,7 +17,7 @@ use crate::shells::environment::{FOLDER_VARIABLE, SECRET_VARIABLE, describe_term
 use crate::shells::names::{ShellNames, quoted_for_fish};
 use crate::shells::posix_paths::{path_for_fish, path_from_fish};
 use crate::terminal::emulator::{Emulator, EmulatorSetup, Reaction};
-use crate::terminal::messages::{Message, Scanner, StandardMessage, StreamPiece};
+use crate::terminal::messages::{Message, Scanner, StreamPiece};
 use crate::terminal::pseudo_terminal::{NotStarted, OutputReceiver, PseudoTerminal};
 
 const READ_MESSAGE_KEY: &[u8] = b"\x1b[24;8~";
@@ -178,10 +178,7 @@ impl HiddenFish {
                 self.show(&bytes);
                 None
             }
-            StreamPiece::Standard(message) => {
-                self.note_prompt(&message);
-                None
-            }
+            StreamPiece::Standard(_) => None,
             StreamPiece::Message(message) => self.answer(&message),
         }
     }
@@ -204,24 +201,20 @@ impl HiddenFish {
         self.drawn_prompt.move_up(scrolled);
     }
 
-    fn note_prompt(&mut self, message: &StandardMessage) {
+    fn note_prompt_start(&mut self) {
+        self.drawn_prompt = DrawnPrompt {
+            line: self.emulator.cursor_position().line.0,
+            command_start: None,
+        };
+    }
+
+    fn note_prompt_end(&mut self) {
         let cursor = self.emulator.cursor_position();
-        match message {
-            StandardMessage::PromptStarted => {
-                self.drawn_prompt = DrawnPrompt {
-                    line: cursor.line.0,
-                    command_start: None,
-                };
-            }
-            StandardMessage::PromptEnded => {
-                self.drawn_prompt.command_start = Some(LinePosition {
-                    line: cursor.line.0,
-                    column: cursor.column.0,
-                });
-                self.prompt = self.prompt.after_drawing();
-            }
-            _ => {}
-        }
+        self.drawn_prompt.command_start = Some(LinePosition {
+            line: cursor.line.0,
+            column: cursor.column.0,
+        });
+        self.prompt = self.prompt.after_drawing();
     }
 
     fn answer(&mut self, message: &Message) -> Option<FishRequest> {
@@ -234,6 +227,14 @@ impl HiddenFish {
             }
             "received" => {
                 self.note_received();
+                None
+            }
+            "prompt_started" => {
+                self.note_prompt_start();
+                None
+            }
+            "prompt_ended" => {
+                self.note_prompt_end();
                 None
             }
             "submit" => values.next().map(FishRequest::Submit),

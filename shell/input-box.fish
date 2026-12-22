@@ -9,7 +9,10 @@ set -g fish_greeting
 set -e OMEGATERM_SECRET OMEGATERM_FOLDER OMEGATERM_INPUT_FISH OMEGATERM_DRAWS_LIST
 
 function fish_prompt
-    printf '%s\n' $omegaterm_prompt
+    omegaterm_tell prompt_started
+    printf %s $omegaterm_prompt
+    omegaterm_tell prompt_ended
+    echo
 end
 
 function fish_title

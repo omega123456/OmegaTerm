@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use crate::shells::adapter::EchoEnd;
 
-const TIME_FOR_AN_UNFINISHED_MESSAGE: Duration = Duration::from_millis(20);
+const TIME_FOR_AN_UNFINISHED_MESSAGE: Duration = Duration::from_millis(100);
 const LINE_BREAK: u8 = b'\n';
 
 #[derive(Debug, Default)]

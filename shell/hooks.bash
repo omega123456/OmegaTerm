@@ -1,6 +1,6 @@
 omegaterm_folder=$OMEGATERM_FOLDER
-omegaterm_secret=$OMEGATERM_SECRET
-unset OMEGATERM_FOLDER OMEGATERM_SECRET
+omegaterm_silences_bash=$OMEGATERM_SILENCES_BASH
+unset OMEGATERM_FOLDER OMEGATERM_SILENCES_BASH
 
 [ -f /etc/profile ] && . /etc/profile
 if [ -f ~/.bash_profile ]; then
@@ -28,8 +28,10 @@ omegaterm_encode() {
     REPLY=$encoded
 }
 
-omegaterm_message() {
-    REPLY="\e]9278;$omegaterm_secret;$1\a"
+omegaterm_tell() {
+    local secret
+    IFS= read -r secret <"$omegaterm_folder/secret"
+    printf '\e]9278;%s;%s\a' "$secret" "$1"
 }
 
 omegaterm_print_names() {
@@ -39,7 +41,7 @@ omegaterm_print_names() {
         printf 'n%s\0' "$name"
     done <"$omegaterm_folder/command-names"
     while IFS= read -r name; do
-        printf 'v%s=%s\0' "$name" "${!name}"
+        printf 'v%s=%s\0' "$name" "${!name-}"
     done <"$omegaterm_folder/variable-names"
 }
 
@@ -47,36 +49,66 @@ omegaterm_send_names() {
     { compgen -a; compgen -b; compgen -A function; } >|"$omegaterm_folder/command-names"
     compgen -e >|"$omegaterm_folder/variable-names"
     omegaterm_print_names >|"$omegaterm_folder/names"
-    omegaterm_message names
-    printf "$REPLY"
+    omegaterm_tell names
 }
 
-omegaterm_can_expand_prompts() {
+omegaterm_is_bash_4_4() {
     ((BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4)))
 }
 
 omegaterm_expand_own_prompt() {
     REPLY=
-    [ "$PS1" != "$omegaterm_prompt" ] && omegaterm_own_prompt=$PS1
-    [ -e "$omegaterm_folder/shell-prompt" ] && omegaterm_can_expand_prompts || return 0
+    [ "$PS1" = "$omegaterm_prompt" ] || omegaterm_own_prompt=$PS1
+    [ -e "$omegaterm_folder/shell-prompt" ] && omegaterm_is_bash_4_4 || return 0
     eval 'REPLY=${omegaterm_own_prompt@P}'
 }
 
 omegaterm_hide_prompt() {
-    omegaterm_message "$1"
-    omegaterm_prompt="\[$REPLY\]"
+    shopt -s promptvars
     PS1=$omegaterm_prompt
-    omegaterm_message unfinished
-    PS2="\[$REPLY\]"
+    PS2='\[$(omegaterm_tell unfinished 2>/dev/null)\]'
 }
 
-omegaterm_remember_status() {
-    omegaterm_exit_code=$?
+omegaterm_remember_statuses() {
+    omegaterm_exit_code=$? omegaterm_pipe_statuses=("${PIPESTATUS[@]}")
     return $omegaterm_exit_code
 }
 
+omegaterm_command_starts() {
+    omegaterm_tell running
+    return $omegaterm_exit_code
+}
+
+omegaterm_repeat_pipeline() {
+    printf -v REPLY ' | (exit %s)' "${omegaterm_pipe_statuses[@]}"
+    REPLY=${REPLY# | }
+}
+
+omegaterm_steps_before_command() {
+    local forgive= steps='omegaterm_last_argument=$_; trap - DEBUG; omegaterm_command_starts "$omegaterm_last_argument"'
+    [ "$omegaterm_exit_code" = 0 ] || forgive=' && :'
+    steps+=$forgive
+    if [ ${#omegaterm_pipe_statuses[@]} -gt 1 ]; then
+        omegaterm_repeat_pipeline
+        steps+="; $REPLY$forgive"
+    fi
+    REPLY="{ $steps; } 2>/dev/null"
+}
+
+omegaterm_has_free_debug_trap() {
+    ! shopt -q extdebug && [ -z "$(trap -p DEBUG)" ]
+}
+
+omegaterm_watch_for_command() {
+    omegaterm_is_bash_4_4 && return
+    omegaterm_has_free_debug_trap || return
+    omegaterm_steps_before_command
+    trap "$REPLY" DEBUG
+}
+
 omegaterm_forget_silencing() {
-    [ -n "$OMEGATERM_SILENCES_BASH" ] && unset BASH_SILENCE_DEPRECATION_WARNING OMEGATERM_SILENCES_BASH
+    [ -z "$omegaterm_silences_bash" ] || unset BASH_SILENCE_DEPRECATION_WARNING
+    omegaterm_silences_bash=
 }
 
 omegaterm_ready() {
@@ -87,17 +119,23 @@ omegaterm_ready() {
     folder=$REPLY
     omegaterm_expand_own_prompt
     omegaterm_encode "$REPLY"
-    omegaterm_hide_prompt "ready;$omegaterm_exit_code;$folder;$REPLY"
-    return $omegaterm_exit_code
+    omegaterm_ready_message="ready;$omegaterm_exit_code;$folder;$REPLY"
+    omegaterm_hide_prompt
+    omegaterm_watch_for_command
 }
 
 omegaterm_install() {
+    local first='{ omegaterm_remember_statuses; } 2>/dev/null && :'
+    local last='{ omegaterm_ready; } 2>/dev/null || :'
+    omegaterm_own_prompt=
+    omegaterm_prompt='\[$(omegaterm_tell "$omegaterm_ready_message" 2>/dev/null)\]'
+    omegaterm_is_bash_4_4 && PS0='$(omegaterm_tell running 2>/dev/null)'$PS0
     bind 'set horizontal-scroll-mode on'
     if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == 'declare -a'* ]]; then
-        PROMPT_COMMAND=(omegaterm_remember_status "${PROMPT_COMMAND[@]}" omegaterm_ready)
+        PROMPT_COMMAND=("$first" "${PROMPT_COMMAND[@]}" "$last")
         return
     fi
-    PROMPT_COMMAND="omegaterm_remember_status${PROMPT_COMMAND:+; $PROMPT_COMMAND}; omegaterm_ready"
+    PROMPT_COMMAND="$first${PROMPT_COMMAND:+; $PROMPT_COMMAND}; $last"
 }
 
 omegaterm_install

@@ -4,7 +4,7 @@ use std::path::Path;
 use portable_pty::CommandBuilder;
 
 use super::adapter::{CommandPainter, EchoEnd, ShellAdapter, ShellCommand, ShellSetup};
-use super::environment::{give_secret, shell_command};
+use super::environment::{give_secret_in_file, shell_command};
 use super::names::quoted_for_posix;
 
 const HOOKS_FILE: &str = "hooks.bash";
@@ -31,7 +31,7 @@ impl ShellAdapter for Bash {
         command.arg("--rcfile");
         command.arg(self.setup.scripts.join(HOOKS_FILE));
         command.arg("-i");
-        give_secret(&mut command, &self.setup);
+        give_secret_in_file(&mut command, &self.setup)?;
         if command.get_env(SILENCE_VARIABLE).is_none() {
             command.env(SILENCE_VARIABLE, YES);
             command.env(SILENCED_BY_OMEGATERM_VARIABLE, YES);

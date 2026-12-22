@@ -1,4 +1,5 @@
 use std::ffi::OsStr;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -68,12 +69,28 @@ fn zsh_starts_with_a_folder_that_leads_to_the_persons_own_files() {
 }
 
 #[test]
+fn bash_finds_its_secret_in_a_file_and_not_among_its_variables() {
+    let messages = TempDir::new().unwrap();
+    let mut setup = setup_for(ShellId::Bash, &scripts());
+    setup.messages = messages.path().into();
+    let command = adapter_for(setup).launch().unwrap();
+    assert_eq!(command.get_env("OMEGATERM_SECRET"), None);
+    assert_eq!(
+        command.get_env("OMEGATERM_FOLDER"),
+        Some(messages.path().as_os_str())
+    );
+    let secret = fs::read_to_string(messages.path().join("secret")).unwrap();
+    assert_eq!(secret, "s3cret\n");
+    let hooks = command.get_argv()[2].to_string_lossy();
+    assert!(hooks.ends_with("hooks.bash"));
+}
+
+#[test]
 fn bash_gets_control_characters_as_text() {
     let mut bash = adapter_for(setup_for(ShellId::Bash, &scripts()));
     let typed = bash.submit(&command_of("a\n\tb")).unwrap();
     assert_eq!(typed, b"\x15a\x16\n\x16\tb\r");
     assert_eq!(bash.painter(), CommandPainter::Engine);
-    assert!(arguments_of(ShellId::Bash)[1].ends_with("hooks.bash"));
 }
 
 #[test]

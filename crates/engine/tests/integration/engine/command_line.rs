@@ -1,16 +1,11 @@
 use std::fs;
 
 use omegaterm_engine::contract::activity::PaneActivity;
-use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::input::{KeyboardLayout, Modifiers, NamedKey, Paste, PasteStyle};
-use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
-use omegaterm_engine::contract::shells::{Platform, ShellId};
 
-use super::pane_tester::{PaneTester, Plan, character_with, named};
+use super::pane_tester::{PaneTester, Plan, character_with, default_shell, named, waiting_pane};
 
-#[cfg(unix)]
-const ROWS_WITHOUT_LIST: usize = 2;
 const PRINTABLE_CHARACTERS_OF_LAYOUTS: [&str; 6] = [
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
     "`~!@#$%^&*()-_=+[]{}\\|;:'\",.<>/?£¬¦€",
@@ -20,29 +15,13 @@ const PRINTABLE_CHARACTERS_OF_LAYOUTS: [&str; 6] = [
     "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ",
 ];
 
-fn default_shell() -> ShellId {
-    ShellId::system_default(Platform::current())
-}
-
-fn waiting_pane() -> PaneTester {
-    let tester = PaneTester::start(Plan::for_shell(default_shell()));
-    tester.wait_for_command_line();
-    tester
-}
-
-fn wait_for_typed(tester: &PaneTester, text: &str) {
-    tester.wait_until(&format!("the command line has {text:?}"), |tester| {
-        tester.command_line().contains(text)
-    });
-}
-
 #[test]
 fn every_character_of_common_keyboards_arrives_unchanged() {
     let tester = waiting_pane();
     for characters in PRINTABLE_CHARACTERS_OF_LAYOUTS {
         tester.type_text("'");
         tester.type_text(characters);
-        wait_for_typed(&tester, characters);
+        tester.wait_for_typed(characters);
         tester.press_control('u');
         tester.wait_until("the line is empty", |tester| {
             !tester.command_line().contains(characters)
@@ -61,7 +40,7 @@ fn a_character_typed_with_control_and_alt_stays_text() {
     tester.type_text("'a");
     tester.press(character_with('q', control_and_alt, Some("@")));
     tester.type_text("b");
-    wait_for_typed(&tester, "'a@b");
+    tester.wait_for_typed("'a@b");
 }
 
 #[test]
@@ -80,7 +59,7 @@ fn shift_and_alt_with_enter_add_a_line() {
     tester.ask_text("echo two");
     tester.press(named(NamedKey::Enter, alt));
     tester.ask_text("echo three");
-    wait_for_typed(&tester, "echo one\necho two\necho three\n");
+    tester.wait_for_typed("echo one\necho two\necho three\n");
     assert_eq!(tester.activity(), PaneActivity::WaitingForCommand);
     tester.press_named(NamedKey::Enter);
     tester.wait_for_output("one\ntwo\nthree\n");
@@ -93,7 +72,7 @@ fn pasted_lines_wait_for_enter() {
         text: "echo pasted\r\necho \x1b[31mlines\n".into(),
         style: PasteStyle::KeepLines,
     }));
-    wait_for_typed(&tester, "echo pasted\necho [31mlines\n");
+    tester.wait_for_typed("echo pasted\necho [31mlines\n");
     assert!(tester.finished_commands().is_empty());
 }
 
@@ -127,54 +106,12 @@ fn finished_commands_come_back_from_the_history() {
     tester.run("echo remembered");
     tester.run(" echo private");
     tester.press_named(NamedKey::Up);
-    wait_for_typed(&tester, "echo remembered");
+    tester.wait_for_typed("echo remembered");
     tester.press_control('c');
     tester.ask_text("echo rem");
     tester.wait_until("the rest is suggested", |tester| {
         tester.has_command_line_colour("embered", "fish_color_autosuggestion")
     });
-}
-
-#[cfg(unix)]
-#[test]
-fn a_command_typed_ahead_moves_the_command_line_along() {
-    for shell in [ShellId::Zsh, ShellId::Bash] {
-        let tester = PaneTester::start(Plan::for_shell(shell));
-        tester.wait_for_command_line();
-        tester.enter("sleep 0.2");
-        tester.wait_until("the command is in front", PaneTester::is_program_in_front);
-        tester.enter("cd /usr");
-        tester.wait_until("the folder has changed", |tester| {
-            tester.command_line().trim() == "/usr"
-        });
-    }
-}
-
-#[cfg(unix)]
-#[test]
-fn choosing_from_a_list_does_not_run_the_command() {
-    let tester = waiting_pane();
-    for file in ["listed-one", "listed-two"] {
-        fs::write(tester.home.join(file), "").unwrap();
-    }
-    tester.ask_text("echo li");
-    wait_for_typed(&tester, "echo li");
-    tester.press_named(NamedKey::Tab);
-    tester.wait_until("the list is open", |tester| {
-        tester.command_line_rows() > ROWS_WITHOUT_LIST
-    });
-    tester.press_named(NamedKey::Tab);
-    tester.wait_until("the first entry is chosen", |tester| {
-        tester.command_line().contains("echo listed-one\n")
-    });
-    tester.press_named(NamedKey::Enter);
-    tester.wait_until("the list is closed", |tester| {
-        tester.command_line_rows() == ROWS_WITHOUT_LIST
-    });
-    assert!(tester.command_line().contains("echo listed-one\n"));
-    assert!(tester.finished_commands().is_empty());
-    tester.press_named(NamedKey::Enter);
-    tester.wait_for_output("\nlisted-one\n");
 }
 
 #[test]
@@ -222,7 +159,7 @@ fn clearing_the_screen_keeps_the_typed_text() {
     let tester = waiting_pane();
     tester.run("echo before");
     tester.ask_text("echo kept");
-    wait_for_typed(&tester, "echo kept");
+    tester.wait_for_typed("echo kept");
     tester.press_control('l');
     tester.wait_until("the output is gone", |tester| tester.output().is_empty());
     assert!(tester.command_line().contains("echo kept"));
@@ -280,43 +217,6 @@ fn own_bindings_from_input_fish_are_loaded() {
     tester.wait_for_output("echo expanded\nexpanded\n");
 }
 
-#[cfg(unix)]
-#[test]
-fn a_command_line_that_stops_starts_again() {
-    let tester = PaneTester::start(Plan {
-        prepare_home: |home| {
-            fs::create_dir_all(home.join(".omegaterm")).unwrap();
-            let bindings = "bind ctrl-x 'kill -9 $fish_pid'\n";
-            fs::write(home.join(".omegaterm/input.fish"), bindings).unwrap();
-        },
-        ..Plan::for_shell(default_shell())
-    });
-    tester.wait_for_command_line();
-    tester.ask_text("echo lost");
-    wait_for_typed(&tester, "echo lost");
-    tester.press_control('x');
-    tester.wait_until("a new command line is there", |tester| {
-        tester.command_line().trim() == "~"
-    });
-    tester.run("echo works");
-    assert!(tester.output().contains("\nworks\n"));
-
-    for _ in 0..3 {
-        tester.ask_text("echo lost");
-        wait_for_typed(&tester, "echo lost");
-        tester.press_control('x');
-        tester.wait_until("the command line has stopped", |tester| {
-            !tester.command_line().contains("echo lost")
-        });
-    }
-    tester.wait_until("the problem is reported", |tester| {
-        tester.events().iter().any(|event| {
-            matches!(event, Event::ProblemFound(Problem::ShellNotStarted { reason, .. })
-                if reason.starts_with("the command line stopped"))
-        })
-    });
-}
-
 #[test]
 fn a_known_keyboard_makes_option_act_as_alt() {
     let tester = waiting_pane();
@@ -326,7 +226,7 @@ fn a_known_keyboard_makes_option_act_as_alt() {
             system_name: "com.apple.keylayout.US".into(),
         }));
     tester.ask_text("echo first second");
-    wait_for_typed(&tester, "first second");
+    tester.wait_for_typed("first second");
     let alt = Modifiers {
         alt: true,
         ..Modifiers::default()
@@ -334,5 +234,5 @@ fn a_known_keyboard_makes_option_act_as_alt() {
     let option_character = cfg!(unix).then_some("∫");
     tester.press(character_with('b', alt, option_character));
     tester.type_text("X");
-    wait_for_typed(&tester, "first Xsecond");
+    tester.wait_for_typed("first Xsecond");
 }

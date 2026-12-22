@@ -13,7 +13,7 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey};
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
 use omegaterm_engine::contract::settings::Settings;
-use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
+use omegaterm_engine::contract::shells::{PaneLaunch, Platform, ShellId};
 use omegaterm_engine::contract::snapshot::{
     CellColour, CellWidth, CompletionList, PaneSize, PaneSnapshot, SnapshotRow,
 };
@@ -68,7 +68,7 @@ impl Plan {
 impl PaneTester {
     pub fn start(plan: Plan) -> Self {
         let files = TempDir::new().unwrap();
-        let home = fs::canonicalize(files.path()).unwrap();
+        let home = full_path(files.path());
         (plan.prepare_home)(&home);
         let seen = Arc::new(Mutex::new(Seen::default()));
         let receiver = Arc::clone(&seen);
@@ -245,6 +245,12 @@ impl PaneTester {
         });
     }
 
+    pub fn wait_for_typed(&self, text: &str) {
+        self.wait_until(&format!("the command line has {text:?}"), |tester| {
+            tester.command_line().contains(text)
+        });
+    }
+
     pub fn ask_text(&self, text: &str) {
         self.ask(PaneRequest::TypeText(text.into()));
     }
@@ -346,6 +352,28 @@ impl Seen {
             _ => {}
         }
     }
+}
+
+pub fn default_shell() -> ShellId {
+    ShellId::system_default(Platform::current())
+}
+
+pub fn waiting_pane() -> PaneTester {
+    let tester = PaneTester::start(Plan::for_shell(default_shell()));
+    tester.wait_for_command_line();
+    tester
+}
+
+#[cfg(unix)]
+fn full_path(folder: &Path) -> PathBuf {
+    fs::canonicalize(folder).unwrap()
+}
+
+#[cfg(windows)]
+fn full_path(folder: &Path) -> PathBuf {
+    let path = fs::canonicalize(folder).unwrap();
+    let path = path.to_str().unwrap();
+    path.strip_prefix(r"\\?\").unwrap_or(path).into()
 }
 
 pub fn named(key: NamedKey, modifiers: Modifiers) -> KeyPress {

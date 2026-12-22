@@ -33,4 +33,8 @@ live_checks! {
     runs_an_alias,
     pauses_and_brings_back,
     knows_names_and_variables,
+    works_with_strict_shell_options,
+    keeps_what_the_last_command_left_behind,
+    leaves_the_persons_debug_trap_alone,
+    runs_two_commands_as_one,
 }

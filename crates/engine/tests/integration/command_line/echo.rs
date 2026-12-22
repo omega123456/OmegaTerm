@@ -36,7 +36,7 @@ fn the_first_line_break_ends_the_echo_of_bash() {
     assert!(filter.is_hiding());
     assert_eq!(pass(&mut filter, "hi\r\nhi\r\n"), "");
     let due = filter.release_due().unwrap();
-    assert!(due <= Instant::now() + Duration::from_millis(20));
+    assert!(due <= Instant::now() + Duration::from_millis(100));
     assert_eq!(filter.release(), b"hi\r\n");
 }
 

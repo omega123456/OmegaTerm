@@ -31,12 +31,6 @@ fn waiting_pane() -> PaneTester {
     tester
 }
 
-fn wait_for_typed(tester: &PaneTester, text: &str) {
-    tester.wait_until(&format!("{text:?} is typed"), |tester| {
-        tester.command_line().contains(text)
-    });
-}
-
 fn pane_with_open_list() -> PaneTester {
     let tester = waiting_pane();
     for file in ["listed-one", "listed-two"] {
@@ -44,7 +38,7 @@ fn pane_with_open_list() -> PaneTester {
     }
     tester.ask_text("cat li");
     tester.press_tab_until_completed("listed-one");
-    wait_for_typed(&tester, "cat listed-");
+    tester.wait_for_typed("cat listed-");
     tester
 }
 
@@ -112,15 +106,15 @@ fn moving_in_the_list_changes_the_typed_text() {
     let tester = pane_with_open_list();
     assert_eq!(tester.completions().shared_prefix, "listed-");
     tester.press_named(NamedKey::Down);
-    wait_for_typed(&tester, "cat listed-one");
+    tester.wait_for_typed("cat listed-one");
     tester.press_named(NamedKey::Tab);
-    wait_for_typed(&tester, "cat listed-two");
+    tester.wait_for_typed("cat listed-two");
     let shift = Modifiers {
         shift: true,
         ..Modifiers::default()
     };
     tester.press(named(NamedKey::Tab, shift));
-    wait_for_typed(&tester, "cat listed-one");
+    tester.wait_for_typed("cat listed-one");
 
     tester.press_named(NamedKey::Enter);
     tester.wait_until("the list is closed", |tester| {
@@ -134,7 +128,7 @@ fn moving_in_the_list_changes_the_typed_text() {
 fn escape_and_typing_close_the_list() {
     let tester = pane_with_open_list();
     tester.press_named(NamedKey::Down);
-    wait_for_typed(&tester, "cat listed-one");
+    tester.wait_for_typed("cat listed-one");
     tester.press_named(NamedKey::Escape);
     tester.wait_until("the choice is undone", |tester| {
         let is_closed = tester.completions().entries.is_empty();
@@ -153,7 +147,7 @@ fn escape_and_typing_close_the_list() {
 fn a_click_accepts_an_entry() {
     let tester = pane_with_open_list();
     tester.ask(PaneRequest::ChooseCompletion(1));
-    wait_for_typed(&tester, "cat listed-two");
+    tester.wait_for_typed("cat listed-two");
     tester.wait_until("the list is closed", |tester| {
         tester.completions().entries.is_empty()
     });
@@ -163,7 +157,7 @@ fn a_click_accepts_an_entry() {
 fn power_shells_answers_open_the_same_list() {
     let tester = waiting_pane();
     tester.ask_text("xyz");
-    wait_for_typed(&tester, "xyz");
+    tester.wait_for_typed("xyz");
     tester.press_named(NamedKey::Tab);
     let item = |text: &str| PowerShellCompletion {
         text: text.into(),

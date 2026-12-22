@@ -95,8 +95,6 @@ fn folders_and_prompt_marks_are_read() {
         standard_messages(text),
         [
             StandardMessage::Folder(path_from_fish("/Users/me/a b")),
-            StandardMessage::PromptStarted,
-            StandardMessage::PromptEnded,
             StandardMessage::CommandStarted(Some("ls -l".into())),
             StandardMessage::CommandFinished(Some(ExitStatus(3))),
             StandardMessage::CommandFinished(None),

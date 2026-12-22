@@ -22,8 +22,6 @@ const FOLDER_CODE: &str = "7";
 const PROGRESS_CODE: &str = "9";
 const PROMPT_MARK_CODE: &str = "133";
 const PROGRESS_KIND: &str = "4";
-const PROMPT_STARTED_MARK: &str = "A";
-const PROMPT_ENDED_MARK: &str = "B";
 const COMMAND_TEXT_PREFIX: &str = "cmdline_url=";
 const COMMAND_STARTED_MARK: &str = "C";
 const COMMAND_FINISHED_MARK: &str = "D";
@@ -46,8 +44,6 @@ impl Message {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StandardMessage {
     Folder(PathBuf),
-    PromptStarted,
-    PromptEnded,
     CommandStarted(Option<String>),
     CommandFinished(Option<ExitStatus>),
     Progress(ProgressReport),
@@ -228,8 +224,6 @@ fn standard_message(body: &str) -> Option<StandardMessage> {
 fn prompt_mark(content: &str) -> Option<StandardMessage> {
     let mut values = content.split(SEPARATOR);
     match values.next()? {
-        PROMPT_STARTED_MARK => Some(StandardMessage::PromptStarted),
-        PROMPT_ENDED_MARK => Some(StandardMessage::PromptEnded),
         COMMAND_STARTED_MARK => Some(StandardMessage::CommandStarted(command_text(values))),
         COMMAND_FINISHED_MARK => {
             let status = values.next().and_then(|value| value.parse().ok());

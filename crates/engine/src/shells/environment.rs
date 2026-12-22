@@ -1,11 +1,14 @@
 use std::env;
+use std::io;
 
 use portable_pty::CommandBuilder;
 
 use super::adapter::ShellSetup;
+use crate::command_line::fish_files::write_private;
 
 pub const SECRET_VARIABLE: &str = "OMEGATERM_SECRET";
 pub const FOLDER_VARIABLE: &str = "OMEGATERM_FOLDER";
+const SECRET_FILE: &str = "secret";
 const TERMINAL_TYPE: &str = "xterm-256color";
 const FULL_COLOUR: &str = "truecolor";
 const PROGRAM_NAME: &str = "omegaTerm";
@@ -22,17 +25,31 @@ pub fn shell_command(setup: &ShellSetup) -> CommandBuilder {
     let mut command = CommandBuilder::new(&setup.shell.program);
     command.cwd(&setup.folder);
     describe_terminal(&mut command);
-    #[cfg(unix)]
-    {
-        command.env("HOME", &setup.home);
-        command.env("SHELL", &setup.shell.program);
-    }
+    describe_home(&mut command, setup);
     command
+}
+
+#[cfg(unix)]
+fn describe_home(command: &mut CommandBuilder, setup: &ShellSetup) {
+    command.env("HOME", &setup.home);
+    command.env("SHELL", &setup.shell.program);
+}
+
+#[cfg(windows)]
+fn describe_home(command: &mut CommandBuilder, setup: &ShellSetup) {
+    command.env("USERPROFILE", &setup.home);
 }
 
 pub fn give_secret(command: &mut CommandBuilder, setup: &ShellSetup) {
     command.env(SECRET_VARIABLE, &setup.secret);
     command.env(FOLDER_VARIABLE, &setup.messages);
+}
+
+pub fn give_secret_in_file(command: &mut CommandBuilder, setup: &ShellSetup) -> io::Result<()> {
+    let secret = format!("{}\n", setup.secret);
+    write_private(&setup.messages.join(SECRET_FILE), &secret)?;
+    command.env(FOLDER_VARIABLE, &setup.messages);
+    Ok(())
 }
 
 pub fn describe_terminal(command: &mut CommandBuilder) {

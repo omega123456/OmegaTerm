@@ -296,9 +296,7 @@ impl PaneSession {
                 self.note_plain_command(true, text);
             }
             StandardMessage::CommandFinished(status) => self.finish_plain_command(status),
-            StandardMessage::PromptStarted
-            | StandardMessage::PromptEnded
-            | StandardMessage::Progress(_) => {}
+            StandardMessage::Progress(_) => {}
         }
     }
 
