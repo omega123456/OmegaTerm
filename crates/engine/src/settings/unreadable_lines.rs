@@ -91,13 +91,18 @@ impl StandInLines {
             self.lines[position] = entry;
             return Some(());
         }
-        self.lines[position] = stand_in.as_section_or_comment();
         self.unreadable.push(UnreadableLine {
             line: position + 1,
             text: original.trim().into(),
-            is_repeated: error.message().contains(REPEATED_NAME_ERROR),
+            is_repeated: self.is_repeated_at(position),
         });
+        self.lines[position] = stand_in.as_section_or_comment();
         Some(())
+    }
+
+    fn is_repeated_at(&self, position: usize) -> bool {
+        Document::parse(self.lines[..=position].join("\n"))
+            .is_err_and(|error| error.message().contains(REPEATED_NAME_ERROR))
     }
 
     fn position_of_cause(&self, error: &TomlError) -> usize {

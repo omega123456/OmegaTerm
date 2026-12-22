@@ -6,6 +6,7 @@ const PLAIN_LINE_END: &str = "\n";
 pub struct TextFormat {
     has_byte_order_mark: bool,
     has_windows_line_ends: bool,
+    has_open_last_line: bool,
 }
 
 impl TextFormat {
@@ -13,6 +14,7 @@ impl TextFormat {
         Self {
             has_byte_order_mark: text.starts_with(BYTE_ORDER_MARK),
             has_windows_line_ends: text.contains(WINDOWS_LINE_END),
+            has_open_last_line: !text.is_empty() && !text.ends_with(PLAIN_LINE_END),
         }
     }
 
@@ -22,7 +24,17 @@ impl TextFormat {
     }
 
     pub fn apply_to(self, plain_text: &str) -> String {
+        let plain_text = self.with_same_last_line(plain_text);
         self.with_byte_order_mark(self.with_line_ends(plain_text))
+    }
+
+    fn with_same_last_line(self, plain_text: &str) -> &str {
+        if !self.has_open_last_line {
+            return plain_text;
+        }
+        plain_text
+            .strip_suffix(PLAIN_LINE_END)
+            .unwrap_or(plain_text)
     }
 
     fn with_line_ends(self, plain_text: &str) -> String {

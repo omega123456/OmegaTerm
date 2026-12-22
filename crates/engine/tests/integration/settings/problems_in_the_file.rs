@@ -1,0 +1,194 @@
+use omegaterm_engine::contract::colour_roles::ColourRole;
+use omegaterm_engine::contract::colours::Colour;
+use omegaterm_engine::contract::problems::SettingsProblem;
+use omegaterm_engine::contract::settings::{CursorShape, Settings, ThemeName};
+use omegaterm_engine::contract::shells::Platform;
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
+
+use super::support::{has_same_number, read, read_after};
+
+const FOUR_MISTAKES: &str = r##"theme = "Nord"
+# The next line has a typing mistake.
+fontsize = 15
+ligatures = "yes"
+opacity = 80
+
+[colors]
+accent = "#7dcfff"
+fish_color_error = "red"
+
+[shortcuts.mac]
+split_right = "D"
+zoom = "Cmd+Shift+M"
+"##;
+
+fn problem(line: usize, message: &str) -> SettingsProblem {
+    SettingsProblem {
+        line: Some(line),
+        message: message.into(),
+    }
+}
+
+fn messages_of(text: &str) -> Vec<String> {
+    read(text)
+        .problems
+        .iter()
+        .map(|problem| format!("{}: {}", problem.line.unwrap_or_default(), problem.message))
+        .collect()
+}
+
+#[test]
+fn four_mistakes_give_four_problems_on_their_lines() {
+    assert_eq!(
+        read(FOUR_MISTAKES).problems,
+        [
+            problem(
+                3,
+                "There is no setting called \"fontsize\". Did you mean \"font_size\"?"
+            ),
+            problem(4, "\"ligatures\" can be true or false. It stays true."),
+            problem(
+                9,
+                "\"fish_color_error\" needs a colour like \"#7dcfff\". It keeps its last value."
+            ),
+            problem(
+                12,
+                "\"split_right\" needs keys like \"Cmd+D\". It keeps its last value."
+            ),
+        ]
+    );
+}
+
+#[test]
+fn every_line_without_a_mistake_applies() {
+    let settings = read(FOUR_MISTAKES).settings;
+
+    assert_eq!(settings.look.theme, ThemeName::Nord);
+    assert_eq!(settings.look.opacity, 80);
+    assert_eq!(
+        settings.colors.get(&ColourRole::Accent),
+        Some(&Colour::from_hex(0x7dcfff))
+    );
+    assert!(settings.shortcuts[Platform::Mac].contains_key(&ShortcutAction::Zoom));
+}
+
+#[test]
+fn a_wrong_line_keeps_the_last_working_value() {
+    let working = read(
+        "cursor = \"hollow\"\nfont_size = 18\n[colors]\naccent = \"#010203\"\n[shortcuts.mac]\nzoom = \"\"\n",
+    )
+    .settings;
+
+    let mistaken = read_after(
+        "cursor = \"round\"\nfont_size = 99\n[colors]\naccent = 5\n[shortcuts.mac]\nzoom = \"Cmd\"\n",
+        &working,
+    );
+
+    assert_eq!(mistaken.settings, working);
+    assert_eq!(mistaken.problems.len(), 4);
+}
+
+#[test]
+fn a_removed_line_brings_the_default_back() {
+    let working = read("cursor = \"hollow\"\n[colors]\naccent = \"#010203\"\n").settings;
+
+    assert_eq!(read_after("", &working).settings, Settings::default());
+}
+
+#[test]
+fn a_wrong_choice_names_the_possible_ones() {
+    assert_eq!(
+        messages_of(
+            "cursor = \"round\"\nfont_size = 99\nopacity = 5.5\nfont_family = \"\"\n[general]\nshell_mac = \"cmd\"\nshell_windows = \"zsh\"\n[terminal]\nscrollback_lines = -1\n"
+        ),
+        [
+            "1: \"cursor\" can be bar, block, underline, hollow. It stays \"bar\".",
+            "2: \"font_size\" can be a number from 9 to 24. It stays 13.",
+            "3: \"opacity\" can be a whole number from 40 to 100. It stays 100.",
+            "4: \"font_family\" can be a name in quotes. It stays \"JetBrains Mono\".",
+            "6: \"shell_mac\" can be zsh, bash, fish. It stays \"zsh\".",
+            "7: \"shell_windows\" can be powershell, pwsh, cmd, git_bash, or wsl: followed by a distribution. It stays \"powershell\".",
+            "9: \"scrollback_lines\" can be a whole number, 0 or more. It stays 10000.",
+        ]
+    );
+}
+
+#[test]
+fn lines_that_are_no_toml_are_reported_and_the_others_apply() {
+    let read = read(
+        "theme = Nord\nwhat is this\ncursor = \"block\"\ncursor = \"bar\"\n[mouse\ncopy_on_select = false\n",
+    );
+    let messages: Vec<&str> = read
+        .problems
+        .iter()
+        .map(|problem| problem.message.as_str())
+        .collect();
+
+    assert_eq!(
+        messages,
+        [
+            "The value of \"theme\" can't be read. Put text in quotes. It stays \"Tokyo Night\".",
+            "\"what is this\" isn't a setting. Write it as name = value.",
+            "\"cursor\" is already set above.",
+            "\"[mouse\" isn't a section. Write it as [name].",
+        ]
+    );
+    assert_eq!(
+        read.problems
+            .iter()
+            .filter_map(|problem| problem.line)
+            .collect::<Vec<_>>(),
+        [1, 2, 4, 5]
+    );
+    assert_eq!(read.settings.look.cursor, CursorShape::Block);
+}
+
+#[test]
+fn sections_with_a_wrong_name_or_place_are_reported() {
+    assert_eq!(
+        messages_of(
+            "general = 5\n[colours]\naccent = \"#000000\"\n[shortcuts]\nzoom = \"Cmd+M\"\n[mouse]\n[mouse]\n"
+        ),
+        [
+            "1: \"general\" is a section. Write it as [general].",
+            "2: There is no section called \"colours\". Did you mean \"colors\"?",
+            "5: \"zoom\" belongs under [shortcuts.mac] or [shortcuts.windows].",
+            "7: [mouse] is already above. Put its settings there.",
+        ]
+    );
+}
+
+#[test]
+fn a_misspelled_section_does_not_reset_its_settings() {
+    let working = read("[mouse]\ncopy_on_select = false\n").settings;
+
+    let misspelled = read_after("[muose]\ncopy_on_select = false\n", &working);
+
+    assert_eq!(misspelled.settings, working);
+    assert_eq!(misspelled.problems.len(), 1);
+}
+
+#[test]
+fn an_unlikely_name_gets_no_suggestion() {
+    assert_eq!(
+        messages_of("bananas = 1\n"),
+        ["1: There is no setting called \"bananas\"."]
+    );
+}
+
+#[test]
+fn keys_used_twice_are_reported() {
+    assert_eq!(
+        messages_of("[shortcuts.mac]\nzoom = \"Cmd+D\"\n"),
+        ["2: \"Split right\" and \"Zoom pane, and back\" share Cmd+D."]
+    );
+}
+
+#[test]
+fn whole_and_decimal_numbers_are_both_fine() {
+    let read = read("font_size = 15\nline_height = 2\n");
+
+    assert!(read.problems.is_empty());
+    assert!(has_same_number(read.settings.look.font_size, 15.0));
+    assert!(has_same_number(read.settings.look.line_height, 2.0));
+}
