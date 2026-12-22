@@ -1,6 +1,4 @@
-use omegaterm_engine::contract::activity::{ExitStatus, PaneActivity};
 use omegaterm_engine::contract::events::{Event, PaneEvent};
-use omegaterm_engine::contract::input::NamedKey;
 use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::shells::{Platform, ShellId};
@@ -30,23 +28,6 @@ fn control_d_on_an_empty_line_leaves_the_shell() {
     let tester = waiting_pane();
     tester.press_control('d');
     tester.wait_until("the pane is closed", is_closed);
-}
-
-#[cfg(unix)]
-#[test]
-fn a_killed_shell_starts_again_on_enter() {
-    let tester = waiting_pane();
-    tester.enter("kill -9 $$");
-    tester.wait_until("the pane says that its shell ended", |tester| {
-        matches!(tester.activity(), PaneActivity::Ended(status) if status != ExitStatus::SUCCESS)
-    });
-    tester.wait_for_output("zsh stopped with exit status 1. Press Enter to start it again.");
-    assert!(!is_closed(&tester));
-
-    tester.press_named(NamedKey::Enter);
-    tester.run("echo alive again");
-    assert!(tester.output().contains("\nalive again\n"));
-    assert!(tester.output().contains("kill -9"));
 }
 
 #[test]

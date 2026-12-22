@@ -110,11 +110,20 @@ impl Emulator {
     ) -> Reaction {
         self.version += 1;
         self.term.grid_mut().scroll_display(ONE_LINE);
-        let before = self.term.grid().display_offset();
+        let position_before = self.term.grid().display_offset();
         change(&mut self.processor, &mut self.term);
-        let scrolled_lines = self.term.grid().display_offset().saturating_sub(before);
+        let scrolled_lines = self.lines_scrolled_since(position_before);
         self.term.grid_mut().scroll_display(Scroll::Bottom);
         self.collect_reaction(scrolled_lines)
+    }
+
+    fn lines_scrolled_since(&self, position_before: usize) -> usize {
+        let had_no_history = position_before == 0;
+        if had_no_history {
+            return self.history_lines();
+        }
+        let position = self.term.grid().display_offset();
+        position.saturating_sub(position_before)
     }
 
     fn collect_reaction(&self, scrolled_lines: usize) -> Reaction {

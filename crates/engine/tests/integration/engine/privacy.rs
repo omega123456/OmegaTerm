@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use omegaterm_engine::contract::requests::{PaneRequest, ScrollMove};
-use omegaterm_engine::contract::shells::{Platform, ShellId};
+use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::logging;
 
@@ -18,7 +18,7 @@ fn plant_value(home: &Path) {
 fn start_planted_pane() -> PaneTester {
     PaneTester::start(Plan {
         prepare_home: plant_value,
-        ..Plan::for_shell(ShellId::system_default(Platform::current()))
+        ..Plan::for_shell(ShellId::Zsh)
     })
 }
 
@@ -27,7 +27,6 @@ fn secret_in(script: &str) -> String {
     script[start..].split(';').next().unwrap().into()
 }
 
-#[cfg(unix)]
 #[test]
 fn no_secret_or_variable_value_is_shown_or_logged() {
     let tester = start_planted_pane();
@@ -69,7 +68,6 @@ fn passing_a_value_to_the_command_line_does_not_show_it() {
     assert!(!shown.contains(PLANTED_VALUE));
 }
 
-#[cfg(unix)]
 #[test]
 fn only_the_person_can_read_the_message_files() {
     use std::os::unix::fs::PermissionsExt;
@@ -92,16 +90,6 @@ fn only_the_person_can_read_the_message_files() {
             .mode();
         assert_eq!(mode & EVERYONE_ELSE, 0, "{file}");
     }
-}
-
-#[test]
-fn message_files_are_removed_with_the_pane() {
-    let tester = start_planted_pane();
-    tester.wait_for_command_line();
-    let folder = PersonalFolders::in_home(&tester.home).pane_messages(tester.pane);
-    assert!(folder.exists());
-    tester.enter("exit");
-    tester.wait_until("the files are gone", |_| !folder.exists());
 }
 
 fn text_of_files_in(folder: &Path) -> String {

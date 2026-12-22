@@ -5,11 +5,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::{Receiver, Sender, bounded, never, select_biased, unbounded};
+use crossbeam_channel::{Sender, bounded, unbounded};
 
 use crate::command_line::history_import::{self, HistoryPlaces};
 use crate::command_line::session::{
-    PaneInput, PaneOutput, PaneSession, SessionLinks, SessionOptions, SessionPlaces, SessionSetup,
+    PaneInput, PaneSession, SessionLinks, SessionOptions, SessionPlaces, SessionSetup,
 };
 use crate::contract::agents::PaneFacts;
 use crate::contract::colours::ColourPalette;
@@ -167,7 +167,7 @@ impl Engine {
         };
         let pane = plan.pane;
         let thread = thread::spawn(move || {
-            let run = |session| run_pane(session, &waiting_inputs, &waiting_outputs);
+            let run = |session: PaneSession| session.run(&waiting_inputs, &waiting_outputs);
             let _ = plan.start().map(run);
         });
         state.panes.insert(pane, OpenPane { inputs, thread });
@@ -296,26 +296,4 @@ fn existing_folder(folder: PathBuf, home: &Path) -> PathBuf {
         return folder;
     }
     home.into()
-}
-
-fn run_pane(
-    mut session: PaneSession,
-    inputs: &Receiver<PaneInput>,
-    outputs: &Receiver<PaneOutput>,
-) {
-    while !session.is_closed() {
-        let deadline = session
-            .next_deadline()
-            .map_or_else(never, crossbeam_channel::at);
-        select_biased! {
-            recv(inputs) -> input => session.take_input(input.unwrap_or(PaneInput::Close)),
-            recv(deadline) -> _ => {}
-            recv(outputs) -> output => {
-                if let Ok(output) = output {
-                    session.take_output(output);
-                }
-            }
-        }
-        session.act_on_time(Instant::now());
-    }
 }

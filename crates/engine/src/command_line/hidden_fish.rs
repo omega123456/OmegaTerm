@@ -25,7 +25,7 @@ const SCRIPT_FILE: &str = "input-box.fish";
 const GENERATED_COMPLETIONS: &str = "fish/generated_completions";
 const DRAWS_LIST_VARIABLE: &str = "OMEGATERM_DRAWS_LIST";
 const OWN_BINDINGS_VARIABLE: &str = "OMEGATERM_INPUT_FISH";
-const NO_SCROLLBACK: usize = 0;
+const LINES_FOR_LONG_COMMANDS: usize = 1000;
 
 #[derive(Clone)]
 pub struct FishSetup {
@@ -131,7 +131,7 @@ impl HiddenFish {
             scanner: Scanner::new(setup.secret.clone()),
             emulator: Emulator::new(EmulatorSetup {
                 size: setup.size,
-                scrollback_lines: NO_SCROLLBACK,
+                scrollback_lines: LINES_FOR_LONG_COMMANDS,
                 palette: Arc::clone(&setup.palette),
             }),
             files,

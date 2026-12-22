@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crossbeam_channel::Sender;
+use omegaterm_engine::command_line::session::PaneInput;
 use omegaterm_engine::contract::activity::{FinishedCommand, PaneActivity};
 use omegaterm_engine::contract::agents::PaneFacts;
 use omegaterm_engine::contract::colour_roles::ColourRole;
@@ -24,7 +26,7 @@ const QUIET_TIME: Duration = Duration::from_millis(40);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(1);
 
 #[derive(Default)]
-struct Seen {
+pub struct Seen {
     events: Vec<Event>,
     snapshot: Arc<PaneSnapshot>,
     activity: PaneActivity,
@@ -35,8 +37,9 @@ pub struct PaneTester {
     pub home: PathBuf,
     pub pane: PaneId,
     pub engine: Engine,
-    seen: Arc<Mutex<Seen>>,
-    _files: TempDir,
+    pub direct_inputs: Option<Sender<PaneInput>>,
+    pub seen: Arc<Mutex<Seen>>,
+    pub files: TempDir,
 }
 
 pub struct Plan {
@@ -90,12 +93,22 @@ impl PaneTester {
             home,
             pane,
             engine,
+            direct_inputs: None,
             seen,
-            _files: files,
+            files,
         }
     }
 
+    #[cfg(unix)]
+    pub fn tell_session(&self, input: PaneInput) {
+        self.direct_inputs.as_ref().unwrap().send(input).unwrap();
+    }
+
     pub fn ask(&self, request: PaneRequest) {
+        if let Some(inputs) = &self.direct_inputs {
+            inputs.send(PaneInput::Request(request)).unwrap();
+            return;
+        }
         self.engine.request(Request::Pane {
             pane: self.pane,
             request,
@@ -226,6 +239,7 @@ impl PaneTester {
         });
     }
 
+    #[cfg(unix)]
     pub fn whole_output(&self) -> String {
         self.ask(PaneRequest::Scroll(ScrollMove::ToTop));
         self.wait_until_quiet();
@@ -249,6 +263,7 @@ impl PaneTester {
         self.ask(PaneRequest::TypeText(text.into()));
     }
 
+    #[cfg(unix)]
     pub fn pane_file(&self, name: &str) -> String {
         let folder = PersonalFolders::in_home(&self.home).pane_messages(self.pane);
         fs::read_to_string(folder.join(name)).unwrap()
@@ -269,6 +284,12 @@ impl PaneTester {
         line.rows
             .iter()
             .any(|row| has_coloured_text(row, text, role))
+    }
+
+    pub fn command_line_cursor_column(&self) -> Option<usize> {
+        let snapshot = self.snapshot();
+        let cursor = snapshot.command_line.as_ref()?.cursor?;
+        Some(cursor.column)
     }
 
     pub fn enter(&self, command: &str) {
@@ -312,7 +333,7 @@ impl PaneTester {
 }
 
 impl Seen {
-    fn take(&mut self, event: Event) {
+    pub fn take(&mut self, event: Event) {
         if let Event::Pane { event, .. } = &event {
             self.note(event);
         }

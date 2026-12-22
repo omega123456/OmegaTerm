@@ -4,8 +4,6 @@ use omegaterm_engine::contract::shells::ShellId;
 
 pub const ALIAS: &str = "greet";
 pub const ALIAS_ANSWER: &str = "hello from an alias";
-pub const EXPORTED_VARIABLE: &str = "OMEGA_PLANTED";
-pub const EXPORTED_VALUE: &str = "planted-value-4711";
 pub const FAKED_MESSAGE_FILE: &str = "faked-message.txt";
 
 pub struct Commands {
@@ -41,7 +39,10 @@ mod on_mac {
 
     use omegaterm_engine::contract::shells::ShellId;
 
-    use super::{ALIAS, ALIAS_ANSWER, Commands, EXPORTED_VALUE, EXPORTED_VARIABLE};
+    use super::{ALIAS, ALIAS_ANSWER, Commands};
+
+    pub const EXPORTED_VARIABLE: &str = "OMEGA_PLANTED";
+    pub const EXPORTED_VALUE: &str = "planted-value-4711";
 
     pub const ZSH: Commands = Commands {
         shell: || ShellId::Zsh,
@@ -50,7 +51,7 @@ mod on_mac {
         quotes: r#"echo "it's $((40+2))" 'a  b' # a note"#,
         quotes_answer: "it's 42 a  b",
         make_alias: "alias greet='echo hello from an alias'",
-        visible_output: "while true; do echo row; sleep 0.01; done",
+        visible_output: "ping -i 0.1 127.0.0.1",
         hidden_output: "sleep 20",
         two_programs: |mark| format!("sleep {mark} & sleep {mark}"),
         numbered_rows: "for row in 1 2 3 4 5 6 7 8 9; do echo \"row $row of nine\"; done",
@@ -85,7 +86,7 @@ mod on_mac {
 }
 
 #[cfg(unix)]
-pub use on_mac::{BASH, ZSH};
+pub use on_mac::{BASH, EXPORTED_VALUE, EXPORTED_VARIABLE, ZSH};
 
 #[cfg(windows)]
 mod on_windows {

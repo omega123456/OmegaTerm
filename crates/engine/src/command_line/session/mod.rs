@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crossbeam_channel::Sender;
+use crossbeam_channel::{Receiver, RecvError, Sender, never, select_biased};
 
 use self::completing::CompletionState;
 use self::drawing::PaneView;
@@ -171,11 +171,21 @@ impl PaneSession {
         });
     }
 
-    pub const fn is_closed(&self) -> bool {
-        self.is_closed
+    pub fn run(mut self, inputs: &Receiver<PaneInput>, outputs: &Receiver<PaneOutput>) {
+        while !self.is_closed {
+            let deadline = self
+                .next_deadline()
+                .map_or_else(never, crossbeam_channel::at);
+            select_biased! {
+                recv(inputs) -> input => self.take_input(input.unwrap_or(PaneInput::Close)),
+                recv(deadline) -> _ => {}
+                recv(outputs) -> output => self.take_output(output),
+            }
+            self.act_on_time(Instant::now());
+        }
     }
 
-    pub fn take_input(&mut self, input: PaneInput) {
+    fn take_input(&mut self, input: PaneInput) {
         match input {
             PaneInput::Request(request) => self.take_request(request),
             PaneInput::UseOptions(options) => self.use_options(options),
@@ -208,7 +218,8 @@ impl PaneSession {
         }
     }
 
-    pub fn take_output(&mut self, output: PaneOutput) {
+    fn take_output(&mut self, output: Result<PaneOutput, RecvError>) {
+        let Ok(output) = output else { return };
         match (output.source, output.output) {
             (OutputSource::Shell, TerminalOutput::Bytes(bytes)) => self.take_shell_output(&bytes),
             (OutputSource::Shell, TerminalOutput::Ended(status)) => self.shell_ended(status),
@@ -252,7 +263,7 @@ impl PaneSession {
         self.note_change();
     }
 
-    pub fn next_deadline(&self) -> Option<Instant> {
+    fn next_deadline(&self) -> Option<Instant> {
         [
             self.view.due(),
             self.shell.due(),
@@ -265,7 +276,7 @@ impl PaneSession {
         .min()
     }
 
-    pub fn act_on_time(&mut self, now: Instant) {
+    fn act_on_time(&mut self, now: Instant) {
         if self.shell.is_echo_over(now) {
             self.begin_running();
         }
