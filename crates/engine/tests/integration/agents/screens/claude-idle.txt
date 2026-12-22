@@ -1,0 +1,8 @@
+❯ add a test for the parser
+
+⏺ I added two tests for empty input and they pass.
+
+────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────
+  ? for shortcuts

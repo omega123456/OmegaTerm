@@ -1,0 +1,12 @@
+The files in rules/ describe what the screens of AI agents look like. They come
+from herdr and are copied without changes.
+
+  Project:    https://github.com/herdrdev/herdr
+  Folder:     distribution/agent-detection
+  Commit:     47171967debcccb0d1997e645df6247261b3cbaa
+  Licence:    Apache License 2.0, see LICENSE in this folder
+
+The program names in catalogue.toml, and most of its package paths, follow
+src/detect/mod.rs of the same project and are under the same licence.
+
+omegaTerm reads the rules with its own engine and contains no code from herdr.

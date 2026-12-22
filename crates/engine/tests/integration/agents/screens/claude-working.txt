@@ -1,0 +1,12 @@
+❯ add a test for the parser
+
+⏺ I'll start with the existing tests.
+
+  Read 2 files (ctrl+o to expand)
+
+✻ Pondering… (12s · ↑ 1.2k tokens · esc to interrupt)
+
+────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────
+  ⏵⏵ accept edits on (shift+tab to cycle)

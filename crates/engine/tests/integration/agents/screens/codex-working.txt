@@ -1,0 +1,10 @@
+› add a test for the parser
+
+• Explored
+  └ Read parser.rs
+
+• Working (8s • esc to interrupt)
+
+› Ask Codex to do anything
+
+  ? for shortcuts

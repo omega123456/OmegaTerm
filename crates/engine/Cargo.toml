@@ -58,11 +58,16 @@ windows = { workspace = true, features = [
 
 [dev-dependencies]
 insta.workspace = true
+minisign.workspace = true
 proptest.workspace = true
 
 [[test]]
 name = "integration"
 path = "tests/integration/main.rs"
+
+[[bench]]
+name = "agent_tracking"
+harness = false
 
 [lints]
 workspace = true

@@ -1,0 +1,9 @@
+ > add a test for the parser
+
+ ✦ I will look at the existing tests first.
+
+ ⠧ Reading files (esc to cancel, 9s)
+
+╭──────────────────────────────────────────────────────────╮
+│ >   Type your message or @path/to/file                   │
+╰──────────────────────────────────────────────────────────╯

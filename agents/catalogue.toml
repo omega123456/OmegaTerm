@@ -1,0 +1,151 @@
+[[agents]]
+id = "amp"
+name = "Amp"
+mark = "Am"
+programs = ["amp", "amp-local"]
+packages = ["node_modules/@ampcode/cli", "node_modules/@sourcegraph/amp"]
+
+[[agents]]
+id = "agy"
+name = "Antigravity"
+mark = "An"
+programs = ["agy", "antigravity", "antigravity-cli"]
+
+[[agents]]
+id = "claude"
+name = "Claude Code"
+mark = "Cl"
+programs = ["claude", "claude-code"]
+packages = ["node_modules/@anthropic-ai/claude-code"]
+
+[[agents]]
+id = "cline"
+name = "Cline"
+mark = "Ci"
+programs = ["cline", ".cline"]
+packages = ["node_modules/cline"]
+
+[[agents]]
+id = "codex"
+name = "Codex"
+mark = "Cx"
+programs = ["codex"]
+packages = ["node_modules/@openai/codex"]
+
+[[agents]]
+id = "cursor"
+name = "Cursor"
+mark = "Cu"
+programs = ["cursor", "cursor-agent"]
+packages = ["cursor-agent/versions"]
+
+[[agents]]
+id = "devin"
+name = "Devin"
+mark = "De"
+programs = ["devin", "devin-cli", "devin cli"]
+
+[[agents]]
+id = "droid"
+name = "Droid"
+mark = "Dr"
+programs = ["droid"]
+packages = ["node_modules/@factory/cli", "node_modules/droid"]
+
+[[agents]]
+id = "gemini"
+name = "Gemini CLI"
+mark = "Ge"
+programs = ["gemini"]
+packages = ["node_modules/@google/gemini-cli"]
+
+[[agents]]
+id = "copilot"
+name = "GitHub Copilot"
+mark = "Co"
+programs = ["copilot", "github-copilot", "ghcs"]
+packages = ["node_modules/@github/copilot"]
+
+[[agents]]
+id = "grok"
+name = "Grok"
+mark = "Gr"
+programs = ["grok", "grok-build"]
+
+[[agents]]
+id = "hermes"
+name = "Hermes"
+mark = "He"
+programs = ["hermes", "hermes-agent"]
+python_modules = ["hermes_cli"]
+
+[[agents]]
+id = "kilo"
+name = "Kilo"
+mark = "Ki"
+programs = ["kilo", "kilo-code", "kilo code", "kilocode"]
+packages = ["node_modules/@kilocode/cli"]
+
+[[agents]]
+id = "kimi"
+name = "Kimi"
+mark = "Km"
+programs = ["kimi", "kimi-code", "kimi code"]
+packages = ["node_modules/@moonshot-ai/kimi-code"]
+
+[[agents]]
+id = "kiro"
+name = "Kiro"
+mark = "Kr"
+programs = ["kiro", "kiro-cli"]
+
+[[agents]]
+id = "letta"
+name = "Letta"
+mark = "Le"
+programs = ["letta", "letta-code", "letta code"]
+packages = ["node_modules/@letta-ai/letta-code"]
+
+[[agents]]
+id = "maki"
+name = "Maki"
+mark = "Ma"
+programs = ["maki"]
+
+[[agents]]
+id = "muse"
+name = "Muse"
+mark = "Mu"
+programs = ["muse", "muse-code", "muse-cli"]
+programs_before_version = ["muse-bin-"]
+
+[[agents]]
+id = "opencode"
+name = "OpenCode"
+mark = "Op"
+programs = ["opencode", "opencode2", "open-code"]
+packages = ["node_modules/opencode-ai"]
+
+[[agents]]
+id = "pi"
+name = "Pi"
+mark = "Pi"
+programs = ["pi"]
+packages = [
+  "node_modules/@earendil-works/pi-coding-agent",
+  "node_modules/@mariozechner/pi-coding-agent",
+]
+
+[[agents]]
+id = "qodercli"
+name = "Qoder"
+mark = "Qo"
+programs = ["qodercli", "qoderclicn", "qoder", "qodercn"]
+packages = ["node_modules/@qoder-ai/qodercli"]
+
+[[agents]]
+id = "qwen"
+name = "Qwen"
+mark = "Qw"
+programs = ["qwen", "qwen-code", "qwen code"]
+packages = ["node_modules/@qwen-code/qwen-code"]

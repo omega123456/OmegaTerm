@@ -32,6 +32,7 @@ image = { version = "~0.25.10", default-features = false, features = ["png"] }
 insta = "~1.49.0"
 libc = "~0.2.192"
 log = "~0.4.35"
+minisign = "~0.7.9"
 minisign-verify = "~0.2.5"
 notify = "~9.0.1"
 objc2 = "~0.6.5"
