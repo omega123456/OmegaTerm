@@ -6,6 +6,7 @@ pub const ALIAS: &str = "greet";
 pub const ALIAS_ANSWER: &str = "hello from an alias";
 pub const FAKED_MESSAGE_FILE: &str = "faked-message.txt";
 
+#[derive(Clone, Copy)]
 pub struct Commands {
     pub shell: fn() -> ShellId,
     pub prepare_home: fn(&Path),

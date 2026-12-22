@@ -94,7 +94,8 @@ impl PaneSession {
     }
 
     fn is_fish_showing_prompt(&self) -> bool {
-        let is_typing = matches!(self.stage, Stage::Typing);
+        let has_submitted = self.view.waiting_submission.is_some();
+        let is_typing = matches!(self.stage, Stage::Typing) && !has_submitted;
         let is_ready = |fish: &HiddenFish| fish.has_current_prompt() && fish.is_settled();
         is_typing && self.fish.as_ref().is_some_and(is_ready)
     }

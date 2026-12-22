@@ -1,3 +1,4 @@
+use std::fs;
 use std::thread;
 use std::time::Duration;
 
@@ -31,6 +32,7 @@ fn requests_for_later_parts_of_the_engine_are_harmless() {
     assert!(tester.output().contains("\nfine\n"));
 }
 
+const FOLDER_OF_AN_EARLIER_RUN: &str = ".omegaterm/data/panes/earlier";
 const IDLE_TIME: Duration = Duration::from_millis(500);
 
 #[test]
@@ -53,4 +55,17 @@ fn message_files_are_removed_with_the_pane() {
     assert!(folder.exists());
     tester.enter("exit");
     tester.wait_until("the files are gone", |_| !folder.exists());
+}
+
+#[test]
+fn message_files_of_an_earlier_run_are_removed_at_the_start() {
+    let tester = PaneTester::start(Plan {
+        prepare_home: |home| {
+            let folder = home.join(FOLDER_OF_AN_EARLIER_RUN);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("secret"), "old").unwrap();
+        },
+        ..Plan::for_shell(ShellId::system_default(Platform::current()))
+    });
+    assert!(!tester.home.join(FOLDER_OF_AN_EARLIER_RUN).exists());
 }

@@ -11,7 +11,9 @@ enum EchoState {
     Passing,
     Hiding,
     Holding(HeldOutput),
-    Discarding,
+    Discarding {
+        since: Instant,
+    },
 }
 
 #[derive(Debug)]
@@ -41,14 +43,21 @@ impl EchoFilter {
         };
     }
 
-    pub fn discard_until_released(&mut self) {
-        self.state = EchoState::Discarding;
+    pub fn discard_until_released(&mut self, now: Instant) {
+        self.state = EchoState::Discarding { since: now };
+    }
+
+    pub const fn discarding_since(&self) -> Option<Instant> {
+        match self.state {
+            EchoState::Discarding { since } => Some(since),
+            _ => None,
+        }
     }
 
     pub fn pass(&mut self, bytes: Vec<u8>, now: Instant) -> Vec<u8> {
         match &mut self.state {
             EchoState::Passing => bytes,
-            EchoState::Discarding => Vec::new(),
+            EchoState::Discarding { .. } => Vec::new(),
             EchoState::Holding(held) => {
                 held.bytes.extend(bytes);
                 Vec::new()
@@ -86,7 +95,7 @@ impl EchoFilter {
     }
 
     pub const fn is_discarding(&self) -> bool {
-        matches!(self.state, EchoState::Discarding)
+        matches!(self.state, EchoState::Discarding { .. })
     }
 
     pub fn release(&mut self) -> Vec<u8> {

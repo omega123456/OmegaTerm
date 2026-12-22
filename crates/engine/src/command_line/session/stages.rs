@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::PaneSession;
 use super::typing::CommandBeginning;
@@ -11,6 +11,7 @@ use crate::contract::events::PaneEvent;
 use crate::shells::adapter::{CommandPainter, ShellCommand};
 
 const INTERRUPT: &[u8] = b"\x03";
+const TIME_TO_CANCEL: Duration = Duration::from_millis(250);
 const LEAVING_COMMANDS: [&str; 3] = ["exit", "logout", "bye"];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -217,9 +218,24 @@ impl PaneSession {
         }
         let text = self.stage.command_text().unwrap_or_default();
         self.shell.adapter.forget_waiting_lines();
-        self.shell.echo.discard_until_released();
-        self.shell.write(INTERRUPT);
+        self.cancel_shell_input();
         self.continue_typing(text);
+    }
+
+    fn cancel_shell_input(&mut self) {
+        self.shell.echo.discard_until_released(Instant::now());
+        self.shell.write(INTERRUPT);
+    }
+
+    pub(super) fn cancel_again_due(&self) -> Option<Instant> {
+        let since = self.shell.echo.discarding_since()?;
+        Some(since + TIME_TO_CANCEL)
+    }
+
+    pub(super) fn cancel_again_when_ignored(&mut self, now: Instant) {
+        if self.cancel_again_due().is_some_and(|due| due <= now) {
+            self.cancel_shell_input();
+        }
     }
 
     pub(super) fn continue_typing(&mut self, text: String) {

@@ -282,6 +282,7 @@ impl PaneSession {
             self.fish_update_ends(),
             self.fish_repeat_due(),
             self.answer_due(),
+            self.cancel_again_due(),
             self.command_beginning.interrupt_due(),
             self.facts.next_program_check(),
         ]
@@ -297,6 +298,7 @@ impl PaneSession {
         self.finish_late_updates(now);
         self.repeat_unanswered_message(now);
         self.answer_starting_shell(now);
+        self.cancel_again_when_ignored(now);
         self.send_early_interrupt(now);
         self.check_programs(now);
         self.search_again_when_due(now);

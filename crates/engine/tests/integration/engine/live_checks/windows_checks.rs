@@ -6,7 +6,7 @@ use super::commands::Commands;
 
 const POLICY_VARIABLE: &str = "PSExecutionPolicyPreference";
 const PROFILE_FILE: &str = "Microsoft.PowerShell_profile.ps1";
-const BLOCKED_PROFILE: &str = "Write-Output 'the blocked profile ran'";
+const BLOCKED_ANSWER: &str = "the blocked profile ran";
 
 pub struct ExpectedCompletion {
     pub typed: &'static str,
@@ -31,37 +31,39 @@ pub fn completes_a_git_command(commands: &Commands) {
 
 pub fn works_with_the_restricted_policy(commands: &Commands) {
     unsafe { std::env::set_var(POLICY_VARIABLE, "Restricted") };
-    let Some(tester) = start(commands) else {
+    let commands = Commands {
+        prepare_home: write_profiles,
+        ..*commands
+    };
+    let Some(tester) = start(&commands) else {
         return;
     };
-    tester.run("Set-Content -LiteralPath profile-path.txt -Value $PROFILE -Encoding utf8");
-    let profile = fs::read_to_string(tester.home.join("profile-path.txt")).unwrap();
-    let profile = Path::new(profile.trim_start_matches('\u{feff}').trim());
-    let is_inside_test_home = profile.starts_with(&tester.home);
-    if !is_inside_test_home && !profile.exists() {
-        println!(
-            "left out: no profile exists that the policy could block, at {}",
-            profile.display()
-        );
-    }
-    if is_inside_test_home {
-        fs::create_dir_all(profile.parent().unwrap()).unwrap();
-        fs::write(profile, BLOCKED_PROFILE).unwrap();
-    }
-    let has_profile = profile.exists();
-    drop(tester);
-
-    let tester = start(commands).unwrap();
-    let first_output = tester.output().replace('\n', "");
-    assert!(first_output.contains(PROFILE_FILE) || !has_profile);
+    let first_output = tester.output();
     let policy = tester.run("Get-ExecutionPolicy");
     assert!(policy.exit_status.is_success());
+    let output = tester.output();
     assert!(
-        tester.output().contains("Restricted"),
-        "{}",
-        tester.output()
+        output.lines().any(|row| row.trim() == "Restricted"),
+        "{output}"
     );
-    assert!(!tester.output().contains("the blocked profile ran"));
     tester.run("Write-Output still-works");
     assert!(tester.output().lines().any(|row| row == "still-works"));
+
+    let has_profile = tester.run("if (-not (Test-Path $PROFILE)) { throw 'no profile' }");
+    if !has_profile.exit_status.is_success() {
+        println!("left out: there is no PowerShell profile that the policy could block");
+        return;
+    }
+    let is_named = first_output.replace('\n', "").contains(PROFILE_FILE);
+    assert!(is_named, "{first_output}");
+    assert!(!first_output.contains(BLOCKED_ANSWER), "{first_output}");
+}
+
+fn write_profiles(home: &Path) {
+    for folder in ["Documents/WindowsPowerShell", "Documents/PowerShell"] {
+        let folder = home.join(folder);
+        fs::create_dir_all(&folder).unwrap();
+        let profile = format!("Write-Output '{BLOCKED_ANSWER}'");
+        fs::write(folder.join(PROFILE_FILE), profile).unwrap();
+    }
 }

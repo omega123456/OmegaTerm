@@ -43,8 +43,10 @@ fn the_first_line_break_ends_the_echo_of_bash() {
 #[test]
 fn a_cancelled_command_shows_nothing_until_released() {
     let mut filter = EchoFilter::new(EchoEnd::AtFirstLineBreak);
-    filter.discard_until_released();
+    let now = Instant::now();
+    filter.discard_until_released(now);
     assert!(filter.is_discarding());
+    assert_eq!(filter.discarding_since(), Some(now));
     assert_eq!(pass(&mut filter, "^C\r\n"), "");
     assert!(filter.release().is_empty());
     assert_eq!(pass(&mut filter, "next"), "next");
