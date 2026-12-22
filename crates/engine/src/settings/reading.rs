@@ -130,30 +130,31 @@ impl<'file> SettingsReader<'file> {
         let Some(entries) = self.entries_in(kind.section()) else {
             return self.values_of_missing_section(last_changes);
         };
+        let named_entries: Vec<_> = entries
+            .iter()
+            .filter_map(|entry| self.named_entry(kind, entry))
+            .collect();
         let mut changes = BTreeMap::new();
-        for entry in &entries {
-            let Some(name) = self.known_name(kind, entry) else {
-                continue;
-            };
+        for named in &named_entries {
             let change = self
-                .change_in(kind, &NamedEntry { name, entry })
-                .or_else(|| last_changes.get(&name).cloned());
-            changes.extend(change.map(|change| (name, change)));
+                .change_in(kind, named)
+                .or_else(|| last_changes.get(&named.name).cloned());
+            changes.extend(change.map(|change| (named.name, change)));
         }
         changes
     }
 
-    fn known_name<Kind: ChangeKind>(
+    fn named_entry<'entry, Kind: ChangeKind>(
         &mut self,
         kind: &Kind,
-        entry: &FileEntry<'_>,
-    ) -> Option<Kind::Name> {
+        entry: &'entry FileEntry<'entry>,
+    ) -> Option<NamedEntry<'entry, Kind::Name>> {
         let name = kind.find_name(entry.name);
         if name.is_none() {
             let message = unknown_name_message(Kind::WORD, entry.name, &kind.known_names());
             self.report(entry.line, message);
         }
-        name
+        name.map(|name| NamedEntry { name, entry })
     }
 
     fn change_in<Kind: ChangeKind>(
