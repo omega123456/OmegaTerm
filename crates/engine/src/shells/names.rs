@@ -1,0 +1,122 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+const RECORD_END: char = '\0';
+const COMMAND_RECORD: char = 'n';
+const VARIABLE_RECORD: char = 'v';
+const VALUE_SEPARATOR: char = '=';
+const OWN_PREFIX: &str = "omegaterm_";
+const FISH_PREFIXES: [&str; 3] = ["fish_", "__fish", "OMEGATERM_"];
+const VARIABLES_OF_THE_COMMAND_LINE: [&str; 20] = [
+    "BASH_SILENCE_DEPRECATION_WARNING",
+    "COLORTERM",
+    "COLUMNS",
+    "FISH_VERSION",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LINES",
+    "OLDPWD",
+    "PROMPT",
+    "PWD",
+    "SHLVL",
+    "TERM",
+    "XDG_CACHE_HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "ZDOTDIR",
+    "_",
+    "history",
+    "status",
+];
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ShellNames {
+    pub commands: BTreeSet<String>,
+    pub variables: BTreeMap<String, String>,
+}
+
+impl ShellNames {
+    pub fn from_records(records: &str) -> Self {
+        let mut names = Self::default();
+        for record in records.split(RECORD_END) {
+            names.add_record(record);
+        }
+        names
+    }
+
+    fn add_record(&mut self, record: &str) {
+        if let Some(command) = record.strip_prefix(COMMAND_RECORD) {
+            self.add_command(command);
+        }
+        let variable = record
+            .strip_prefix(VARIABLE_RECORD)
+            .and_then(|variable| variable.split_once(VALUE_SEPARATOR));
+        if let Some((name, value)) = variable {
+            self.add_variable(name, value);
+        }
+    }
+
+    pub fn add_command(&mut self, name: &str) {
+        let is_ours = name.starts_with(OWN_PREFIX);
+        if !is_ours && is_command_name(name) {
+            self.commands.insert(name.into());
+        }
+    }
+
+    pub fn add_variable(&mut self, name: &str, value: &str) {
+        if is_wanted_variable(name) {
+            self.variables.insert(name.into(), value.into());
+        }
+    }
+
+    pub fn fish_script_after(&self, earlier: &Self) -> String {
+        let removed_variables = earlier
+            .variables
+            .keys()
+            .filter(|name| !self.variables.contains_key(*name))
+            .map(|name| format!("set -e {name}\n"));
+        let changed_variables = self
+            .variables
+            .iter()
+            .filter(|(name, value)| earlier.variables.get(*name) != Some(*value))
+            .map(|(name, value)| format!("set -gx {name} {}\n", quoted_for_fish(value)));
+        let removed_commands = earlier
+            .commands
+            .difference(&self.commands)
+            .map(|name| format!("omegaterm_remove_name {}\n", quoted_for_fish(name)));
+        let new_commands = self
+            .commands
+            .difference(&earlier.commands)
+            .map(|name| format!("omegaterm_add_name {}\n", quoted_for_fish(name)));
+        removed_variables
+            .chain(changed_variables)
+            .chain(removed_commands)
+            .chain(new_commands)
+            .collect()
+    }
+}
+
+fn is_command_name(name: &str) -> bool {
+    let is_readable = !name.is_empty() && !name.contains(|character: char| character.is_control());
+    let is_option_or_path = name.starts_with('-') || name.contains('/');
+    is_readable && !is_option_or_path
+}
+
+fn is_wanted_variable(name: &str) -> bool {
+    let is_for_fish = FISH_PREFIXES.iter().any(|prefix| name.starts_with(prefix));
+    let is_kept_apart = VARIABLES_OF_THE_COMMAND_LINE.contains(&name);
+    is_variable_name(name) && !is_for_fish && !is_kept_apart
+}
+
+fn is_variable_name(name: &str) -> bool {
+    let is_name_character = |character: char| character.is_ascii_alphanumeric() || character == '_';
+    !name.is_empty() && name.chars().all(is_name_character)
+}
+
+pub fn quoted_for_fish(text: &str) -> String {
+    format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
+}
+
+pub fn quoted_for_posix(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}

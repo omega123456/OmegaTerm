@@ -1,2 +1,15 @@
 pub mod colour_marks;
+pub mod drawing_pace;
+pub mod emulator;
+pub mod keys;
+pub mod links;
 pub mod messages;
+pub mod mouse;
+pub mod paste;
+pub mod programs;
+pub mod pseudo_terminal;
+pub mod rows;
+pub mod search;
+pub mod selection;
+pub mod styled_text;
+pub mod view;

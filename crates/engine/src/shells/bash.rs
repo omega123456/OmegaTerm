@@ -1,0 +1,61 @@
+use std::io;
+use std::path::Path;
+
+use portable_pty::CommandBuilder;
+
+use super::adapter::{CommandPainter, EchoEnd, ShellAdapter, ShellCommand, ShellSetup};
+use super::environment::{give_secret, shell_command};
+use super::names::quoted_for_posix;
+
+const HOOKS_FILE: &str = "hooks.bash";
+const CLEAR_LINE: char = '\x15';
+const TAKE_NEXT_AS_TEXT: char = '\x16';
+const ENTER: char = '\r';
+const SILENCE_VARIABLE: &str = "BASH_SILENCE_DEPRECATION_WARNING";
+const SILENCED_BY_OMEGATERM: &str = "omegaterm";
+
+pub struct Bash {
+    setup: ShellSetup,
+}
+
+impl Bash {
+    pub const fn new(setup: ShellSetup) -> Self {
+        Self { setup }
+    }
+}
+
+impl ShellAdapter for Bash {
+    fn launch(&mut self) -> io::Result<CommandBuilder> {
+        let mut command = shell_command(&self.setup);
+        command.arg("--rcfile");
+        command.arg(self.setup.scripts.join(HOOKS_FILE));
+        command.arg("-i");
+        give_secret(&mut command, &self.setup);
+        if command.get_env(SILENCE_VARIABLE).is_none() {
+            command.env(SILENCE_VARIABLE, SILENCED_BY_OMEGATERM);
+        }
+        Ok(command)
+    }
+
+    fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>> {
+        let mut typed = String::from(CLEAR_LINE);
+        for character in command.text.chars() {
+            typed.extend(character.is_control().then_some(TAKE_NEXT_AS_TEXT));
+            typed.push(character);
+        }
+        typed.push(ENTER);
+        Ok(typed.into_bytes())
+    }
+
+    fn change_folder(&self, folder: &Path) -> String {
+        format!("cd -- {}", quoted_for_posix(&folder.to_string_lossy()))
+    }
+
+    fn echo_end(&self) -> EchoEnd {
+        EchoEnd::AtFirstLineBreak
+    }
+
+    fn painter(&self) -> CommandPainter {
+        CommandPainter::Engine
+    }
+}

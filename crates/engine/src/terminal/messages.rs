@@ -4,6 +4,7 @@ use url::Url;
 
 use crate::contract::activity::ExitStatus;
 use crate::contract::agents::{Percentage, Progress, ProgressKind};
+use crate::shells::posix_paths::path_from_fish;
 
 const START: &[u8] = b"\x1b]";
 const ESCAPE: u8 = 0x1b;
@@ -16,11 +17,14 @@ const SEPARATOR: char = ';';
 const HEX_BASE: u32 = 16;
 const ESCAPED_BYTE_LENGTH: usize = 3;
 
-const OWN_CODE: &str = "9278";
+const OWN_START: &str = "9278;";
 const FOLDER_CODE: &str = "7";
 const PROGRESS_CODE: &str = "9";
 const PROMPT_MARK_CODE: &str = "133";
 const PROGRESS_KIND: &str = "4";
+const PROMPT_STARTED_MARK: &str = "A";
+const PROMPT_ENDED_MARK: &str = "B";
+const COMMAND_TEXT_PREFIX: &str = "cmdline_url=";
 const COMMAND_STARTED_MARK: &str = "C";
 const COMMAND_FINISHED_MARK: &str = "D";
 
@@ -42,7 +46,9 @@ impl Message {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StandardMessage {
     Folder(PathBuf),
-    CommandStarted,
+    PromptStarted,
+    PromptEnded,
+    CommandStarted(Option<String>),
     CommandFinished(Option<ExitStatus>),
     Progress(ProgressReport),
 }
@@ -63,10 +69,16 @@ pub enum StreamPiece {
 pub struct Scanner {
     secret: String,
     pending: Vec<u8>,
+    searched_bytes: usize,
+}
+
+enum Recognised {
+    Own(Option<Message>),
+    Standard(Option<StandardMessage>),
 }
 
 struct Sequence {
-    body: std::ops::Range<usize>,
+    body_end: usize,
     end: usize,
 }
 
@@ -75,6 +87,7 @@ impl Scanner {
         Self {
             secret,
             pending: Vec::new(),
+            searched_bytes: START.len(),
         }
     }
 
@@ -91,11 +104,20 @@ impl Scanner {
         if !self.pending.starts_with(START) {
             return false;
         }
-        let Some(sequence) = complete_sequence(&self.pending) else {
+        let Some(sequence) = complete_sequence(&self.pending, self.searched_bytes) else {
+            self.searched_bytes = self.pending.len().saturating_sub(1).max(START.len());
             return self.give_up_on_endless_message(pieces);
         };
+        self.searched_bytes = START.len();
         let bytes: Vec<u8> = self.pending.drain(..sequence.end).collect();
-        self.add_sequence(&bytes, sequence.body, pieces);
+        let body = String::from_utf8_lossy(&bytes[START.len()..sequence.body_end]);
+        match self.recognise(&body) {
+            Recognised::Own(message) => pieces.add(message.map(StreamPiece::Message)),
+            Recognised::Standard(message) => {
+                pieces.add_screen(&bytes);
+                pieces.add(message.map(StreamPiece::Standard));
+            }
+        }
         true
     }
 
@@ -103,19 +125,16 @@ impl Scanner {
         if self.pending.len() > LONGEST_MESSAGE {
             pieces.add_screen(&self.pending);
             self.pending.clear();
+            self.searched_bytes = START.len();
         }
         false
     }
 
-    fn add_sequence(&self, bytes: &[u8], body: std::ops::Range<usize>, pieces: &mut Pieces) {
-        let text = String::from_utf8_lossy(&bytes[body]);
-        let (code, content) = text.split_once(SEPARATOR).unwrap_or((&text, ""));
-        if code == OWN_CODE {
-            pieces.add(self.own_message(content).map(StreamPiece::Message));
-            return;
-        }
-        pieces.add_screen(bytes);
-        pieces.add(standard_message(code, content).map(StreamPiece::Standard));
+    fn recognise(&self, body: &str) -> Recognised {
+        body.strip_prefix(OWN_START).map_or_else(
+            || Recognised::Standard(standard_message(body)),
+            |content| Recognised::Own(self.own_message(content)),
+        )
     }
 
     fn own_message(&self, content: &str) -> Option<Message> {
@@ -175,16 +194,16 @@ fn sequence_start(bytes: &[u8]) -> usize {
     bytes.len()
 }
 
-fn complete_sequence(bytes: &[u8]) -> Option<Sequence> {
+fn complete_sequence(bytes: &[u8], searched_bytes: usize) -> Option<Sequence> {
     let ends_message = |byte: &u8| matches!(*byte, BELL | ESCAPE | CANCEL | SUBSTITUTE);
-    let body_end = START.len() + bytes[START.len()..].iter().position(ends_message)?;
+    let body_end = searched_bytes + bytes[searched_bytes..].iter().position(ends_message)?;
     let rest = &bytes[body_end..];
     let is_cut_off = rest.len() < STRING_TERMINATOR.len() && rest[0] == ESCAPE;
     if is_cut_off {
         return None;
     }
     Some(Sequence {
-        body: START.len()..body_end,
+        body_end,
         end: body_end + terminator_length(rest),
     })
 }
@@ -196,7 +215,8 @@ fn terminator_length(rest: &[u8]) -> usize {
     usize::from(rest[0] != ESCAPE)
 }
 
-fn standard_message(code: &str, content: &str) -> Option<StandardMessage> {
+fn standard_message(body: &str) -> Option<StandardMessage> {
+    let (code, content) = body.split_once(SEPARATOR)?;
     match code {
         FOLDER_CODE => folder_from_address(content).map(StandardMessage::Folder),
         PROMPT_MARK_CODE => prompt_mark(content),
@@ -208,13 +228,21 @@ fn standard_message(code: &str, content: &str) -> Option<StandardMessage> {
 fn prompt_mark(content: &str) -> Option<StandardMessage> {
     let mut values = content.split(SEPARATOR);
     match values.next()? {
-        COMMAND_STARTED_MARK => Some(StandardMessage::CommandStarted),
+        PROMPT_STARTED_MARK => Some(StandardMessage::PromptStarted),
+        PROMPT_ENDED_MARK => Some(StandardMessage::PromptEnded),
+        COMMAND_STARTED_MARK => Some(StandardMessage::CommandStarted(command_text(values))),
         COMMAND_FINISHED_MARK => {
             let status = values.next().and_then(|value| value.parse().ok());
             Some(StandardMessage::CommandFinished(status.map(ExitStatus)))
         }
         _ => None,
     }
+}
+
+fn command_text<'values>(mut details: impl Iterator<Item = &'values str>) -> Option<String> {
+    details
+        .find_map(|detail| detail.strip_prefix(COMMAND_TEXT_PREFIX))
+        .map(|text| decode_percent(text.as_bytes()))
 }
 
 fn progress_report(content: &str) -> Option<ProgressReport> {
@@ -251,17 +279,7 @@ fn folder_from_address(address: &str) -> Option<PathBuf> {
     let after_scheme = address.split_once("//")?.1;
     let path = &after_scheme[after_scheme.find('/')?..];
     let folder = decode_percent(path.as_bytes());
-    Some(system_path(&folder))
-}
-
-#[cfg(unix)]
-fn system_path(folder: &str) -> PathBuf {
-    PathBuf::from(folder)
-}
-
-#[cfg(windows)]
-fn system_path(folder: &str) -> PathBuf {
-    crate::shells::posix_paths::windows_path(folder)
+    Some(path_from_fish(&folder))
 }
 
 fn decode_percent(text: &[u8]) -> String {

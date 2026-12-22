@@ -1,0 +1,117 @@
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use portable_pty::CommandBuilder;
+
+use super::bash::Bash;
+use super::cmd::Cmd;
+use super::plain::PlainShell;
+use super::power_shell::{LinkMessage, PowerShell};
+use super::zsh::Zsh;
+use crate::contract::shells::{ShellDescription, ShellId};
+
+pub type LinkReceiver = Arc<dyn Fn(LinkMessage) + Send + Sync>;
+
+#[derive(Clone)]
+pub struct ShellSetup {
+    pub shell: ShellDescription,
+    pub folder: PathBuf,
+    pub home: PathBuf,
+    pub messages: PathBuf,
+    pub scripts: PathBuf,
+    pub secret: String,
+    pub receive_link: LinkReceiver,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ShellCommand {
+    pub text: String,
+    pub painted: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EchoEnd {
+    NeverHidden,
+    AtEnteredMessage,
+    AtFirstLineBreak,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CommandPainter {
+    Engine,
+    Shell,
+    Nobody,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CompletionSource {
+    Fish,
+    PowerShell,
+    Files,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CompletionQuestion<'text> {
+    pub number: u64,
+    pub text: &'text str,
+    pub cursor: usize,
+}
+
+pub trait ShellAdapter: Send {
+    fn launch(&mut self) -> io::Result<CommandBuilder>;
+
+    fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>>;
+
+    fn next_lines(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn forget_waiting_lines(&mut self) {}
+
+    fn change_folder(&self, folder: &Path) -> String;
+
+    fn is_unfinished(&self, _text: &str) -> bool {
+        false
+    }
+
+    fn echo_end(&self) -> EchoEnd {
+        EchoEnd::NeverHidden
+    }
+
+    fn painter(&self) -> CommandPainter {
+        CommandPainter::Nobody
+    }
+
+    fn completions(&self) -> CompletionSource {
+        CompletionSource::Fish
+    }
+
+    fn ask_for_completions(&mut self, _question: CompletionQuestion<'_>) {}
+
+    fn clear_screen_command(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn clears_its_screen(&mut self) -> bool {
+        false
+    }
+
+    fn shows_prompt_line(&self) -> bool {
+        false
+    }
+
+    fn announces_running(&self) -> bool {
+        false
+    }
+}
+
+pub fn adapter_for(setup: ShellSetup) -> Box<dyn ShellAdapter> {
+    match setup.shell.id {
+        ShellId::Zsh => Box::new(Zsh::new(setup)),
+        ShellId::Bash => Box::new(Bash::new(setup)),
+        ShellId::PowerShell | ShellId::PowerShell7 => Box::new(PowerShell::new(setup)),
+        ShellId::Cmd => Box::new(Cmd::new(setup)),
+        ShellId::Fish | ShellId::GitBash | ShellId::Wsl(_) => Box::new(PlainShell::new(setup)),
+    }
+}

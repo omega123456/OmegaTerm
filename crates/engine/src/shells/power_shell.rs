@@ -1,0 +1,200 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::Path;
+use std::sync::Arc;
+
+use crossbeam_channel::{Sender, unbounded};
+use portable_pty::CommandBuilder;
+use serde::{Deserialize, Serialize};
+
+use super::adapter::{
+    CommandPainter, CompletionQuestion, CompletionSource, LinkReceiver, ShellAdapter, ShellCommand,
+    ShellSetup,
+};
+use super::environment::{give_secret, shell_command};
+use super::names::ShellNames;
+use super::posix_paths::posix_path;
+
+const HOOKS_FILE: &str = "host.ps1";
+const PIPE_VARIABLE: &str = "OMEGATERM_PIPE";
+const PATH_VARIABLE: &str = "PATH";
+const WINDOWS_PATH_SEPARATOR: char = ';';
+const FISH_PATH_SEPARATOR: &str = ":";
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LinkRequest {
+    Run {
+        text: String,
+        painted: String,
+    },
+    Complete {
+        number: u64,
+        text: String,
+        cursor: usize,
+    },
+    Clear,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LinkMessage {
+    Unfinished,
+    Names(PowerShellNames),
+    Completions(PowerShellCompletions),
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
+pub struct PowerShellNames {
+    pub commands: Vec<String>,
+    pub variables: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
+pub struct PowerShellCompletions {
+    pub number: u64,
+    pub start: usize,
+    pub length: usize,
+    pub items: Vec<PowerShellCompletion>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
+pub struct PowerShellCompletion {
+    pub text: String,
+    pub tip: Option<String>,
+}
+
+impl PowerShellNames {
+    pub fn into_shell_names(self) -> ShellNames {
+        let mut names = ShellNames::default();
+        for command in &self.commands {
+            names.add_command(command);
+        }
+        for (name, value) in &self.variables {
+            add_windows_variable(&mut names, name, value);
+        }
+        names
+    }
+}
+
+pub fn add_windows_variable(names: &mut ShellNames, name: &str, value: &str) {
+    if name.eq_ignore_ascii_case(PATH_VARIABLE) {
+        names.add_variable(PATH_VARIABLE, &path_list_for_fish(value));
+        return;
+    }
+    names.add_variable(name, value);
+}
+
+fn path_list_for_fish(folders: &str) -> String {
+    folders
+        .split(WINDOWS_PATH_SEPARATOR)
+        .filter(|folder| !folder.is_empty())
+        .map(|folder| posix_path(Path::new(folder)))
+        .collect::<Vec<_>>()
+        .join(FISH_PATH_SEPARATOR)
+}
+
+pub struct PowerShell {
+    setup: ShellSetup,
+    link: Option<Sender<String>>,
+}
+
+impl PowerShell {
+    pub const fn new(setup: ShellSetup) -> Self {
+        Self { setup, link: None }
+    }
+
+    pub fn use_link(&mut self, link: Sender<String>) {
+        self.link = Some(link);
+    }
+
+    fn send(&self, request: &LinkRequest) -> io::Result<()> {
+        let line = serde_json::to_string(request)?;
+        let link = self.link.as_ref().ok_or(io::ErrorKind::NotConnected)?;
+        link.send(line)
+            .map_err(|_| io::ErrorKind::BrokenPipe.into())
+    }
+}
+
+pub fn receive_line(line: &str, receive: &LinkReceiver) {
+    match serde_json::from_str(line) {
+        Ok(message) => receive(message),
+        Err(error) => log::warn!(
+            "a message from PowerShell could not be read, at column {}",
+            error.column()
+        ),
+    }
+}
+
+impl ShellAdapter for PowerShell {
+    fn launch(&mut self) -> io::Result<CommandBuilder> {
+        let hooks = fs::read_to_string(self.setup.scripts.join(HOOKS_FILE))?;
+        let (link, requests) = unbounded();
+        let pipe = open_link(requests, Arc::clone(&self.setup.receive_link))?;
+        self.use_link(link);
+
+        let mut command = shell_command(&self.setup);
+        command.args(["-NoLogo", "-NoExit", "-Command"]);
+        command.arg(hooks);
+        give_secret(&mut command, &self.setup);
+        command.env(PIPE_VARIABLE, pipe);
+        Ok(command)
+    }
+
+    fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>> {
+        self.send(&LinkRequest::Run {
+            text: command.text.clone(),
+            painted: command.painted.clone(),
+        })?;
+        Ok(Vec::new())
+    }
+
+    fn change_folder(&self, folder: &Path) -> String {
+        let folder = folder.to_string_lossy().replace('\'', "''");
+        format!("Set-Location -LiteralPath '{folder}'")
+    }
+
+    fn painter(&self) -> CommandPainter {
+        CommandPainter::Shell
+    }
+
+    fn completions(&self) -> CompletionSource {
+        CompletionSource::PowerShell
+    }
+
+    fn ask_for_completions(&mut self, question: CompletionQuestion<'_>) {
+        let request = LinkRequest::Complete {
+            number: question.number,
+            text: question.text.into(),
+            cursor: question.cursor,
+        };
+        if let Err(error) = self.send(&request) {
+            log::warn!("PowerShell could not be asked for completions: {error}");
+        }
+    }
+
+    fn clears_its_screen(&mut self) -> bool {
+        self.send(&LinkRequest::Clear).is_ok()
+    }
+
+    fn announces_running(&self) -> bool {
+        true
+    }
+}
+
+#[cfg(windows)]
+fn open_link(
+    requests: crossbeam_channel::Receiver<String>,
+    receive: LinkReceiver,
+) -> io::Result<String> {
+    super::private_pipe::serve(requests, receive)
+}
+
+#[cfg(unix)]
+fn open_link(
+    _requests: crossbeam_channel::Receiver<String>,
+    _receive: LinkReceiver,
+) -> io::Result<String> {
+    Err(io::ErrorKind::Unsupported.into())
+}
