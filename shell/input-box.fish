@@ -103,8 +103,8 @@ function omegaterm_edit --argument-names text cursor
     commandline -C -- $cursor
 end
 
-function omegaterm_read_message
-    set -l message (string split0 <$omegaterm_folder/message)
+function omegaterm_follow_message
+    set -l message $argv
     switch $message[1]
         case prompt
             omegaterm_show_prompt $message[2] $message[3]
@@ -120,7 +120,15 @@ function omegaterm_read_message
         case merge
             history merge
     end
-    omegaterm_tell received
+end
+
+function omegaterm_read_message
+    set -l message (string split0 <$omegaterm_folder/message)
+    if test "$message[1]" != "$omegaterm_last_message"
+        set -g omegaterm_last_message $message[1]
+        omegaterm_follow_message $message[2..]
+    end
+    omegaterm_tell received $message[1]
 end
 
 function omegaterm_announce_start --on-event fish_prompt

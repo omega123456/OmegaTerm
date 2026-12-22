@@ -108,6 +108,9 @@ fn finished_commands_come_back_from_the_history() {
     tester.press_named(NamedKey::Up);
     tester.wait_for_typed("echo remembered");
     tester.press_control('c');
+    tester.wait_until("the line is empty", |tester| {
+        !tester.command_line().contains("remembered")
+    });
     tester.ask_text("echo rem");
     tester.wait_until("the rest is suggested", |tester| {
         tester.has_command_line_colour("embered", "fish_color_autosuggestion")

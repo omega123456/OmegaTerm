@@ -3,12 +3,12 @@ use std::fs;
 use std::sync::Arc;
 use std::thread;
 
-use super::{AnsweredCompletions, PaneInput, PaneSession};
+use super::{AnsweredCompletions, NumberedNames, PaneInput, PaneSession};
 use crate::command_line::completions::files::{self, FilePlaces, batch_files_in};
 use crate::command_line::completions::git::GitCompletions;
 use crate::command_line::completions::menu::{CompletionMenu, MenuMove, OpenedMenu};
 use crate::command_line::completions::{FoundCompletions, TypedText};
-use crate::command_line::hidden_fish::FishMessage;
+use crate::command_line::outbox::FishMessage;
 use crate::contract::input::{Key, KeyAction, KeyPress, NamedKey};
 use crate::folders::BundledFolders;
 use crate::shells::adapter::{CompletionQuestion, CompletionSource};
@@ -197,7 +197,7 @@ impl PaneSession {
         self.note_change();
     }
 
-    pub(super) fn know_cmd_names(&self) {
+    pub(super) fn know_cmd_names(&mut self) {
         let mut names = ShellNames::default();
         for command in BUILT_IN_COMMANDS {
             names.add_command(command);
@@ -212,11 +212,20 @@ impl PaneSession {
         self.know_windows_names(names);
     }
 
-    pub(super) fn know_windows_names(&self, names: ShellNames) {
+    pub(super) fn know_windows_names(&mut self, names: ShellNames) {
+        self.last_names_number += 1;
+        let number = self.last_names_number;
         let inputs = self.setup.links.inputs.clone();
         thread::spawn(move || {
-            let _ = inputs.send(PaneInput::KnowNames(with_batch_files(names)));
+            let names = with_batch_files(names);
+            let _ = inputs.send(PaneInput::KnowNames(NumberedNames { number, names }));
         });
+    }
+
+    pub(super) fn know_latest_names(&mut self, names: NumberedNames) {
+        if names.number == self.last_names_number {
+            self.know_names(names.names);
+        }
     }
 }
 

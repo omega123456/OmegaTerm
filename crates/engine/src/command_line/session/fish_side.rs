@@ -2,7 +2,8 @@ use std::time::{Duration, Instant};
 
 use super::shell_side::send_output_of;
 use super::{OutputSource, PaneSession};
-use crate::command_line::hidden_fish::{FishMessage, FishRequest, FishSetup, HiddenFish};
+use crate::command_line::hidden_fish::{FishRequest, FishSetup, HiddenFish};
+use crate::command_line::outbox::FishMessage;
 use crate::contract::activity::ExitStatus;
 use crate::shells::adapter::CompletionSource;
 use crate::terminal::messages::StreamPiece;
@@ -68,6 +69,16 @@ impl PaneSession {
 
     pub(super) fn fish_update_ends(&self) -> Option<Instant> {
         self.fish.as_ref()?.emulator().unfinished_update_ends()
+    }
+
+    pub(super) fn fish_repeat_due(&self) -> Option<Instant> {
+        self.fish.as_ref()?.repeat_due()
+    }
+
+    pub(super) fn repeat_unanswered_message(&mut self, now: Instant) {
+        if let Some(fish) = &mut self.fish {
+            fish.repeat_unanswered_message(now);
+        }
     }
 
     pub(super) fn take_fish_output(&mut self, bytes: &[u8]) {

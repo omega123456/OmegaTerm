@@ -4,7 +4,7 @@ use alacritty_terminal::term::TermMode;
 
 use super::PaneSession;
 use super::stages::Stage;
-use crate::command_line::hidden_fish::FishMessage;
+use crate::command_line::outbox::FishMessage;
 use crate::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey, Paste, PasteStyle};
 use crate::contract::shells::Platform;
 use crate::terminal::keys::{KeyEncoding, is_interrupt, option_key};
@@ -140,8 +140,8 @@ impl PaneSession {
         }
     }
 
-    fn press_in_fish(&self, keys: Vec<u8>) {
-        if let Some(fish) = &self.fish {
+    fn press_in_fish(&mut self, keys: Vec<u8>) {
+        if let Some(fish) = &mut self.fish {
             fish.press(keys);
         }
     }

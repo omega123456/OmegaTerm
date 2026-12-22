@@ -1,14 +1,15 @@
-use std::collections::VecDeque;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Instant;
 
 use portable_pty::CommandBuilder;
 use thiserror::Error;
 
 use super::completions::TypedText;
 use super::fish_files::FishFiles;
+use super::outbox::{Delivery, FishMessage, Outbox, OutgoingItem};
 use super::painted_command::{CommandStart, DrawnCommand};
 use crate::contract::colours::ColourPalette;
 use crate::contract::snapshot::{CommandLineSnapshot, Cursor, PaneSize};
@@ -57,31 +58,6 @@ pub enum FishRequest {
     ChangeFolder(PathBuf),
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum FishMessage {
-    Prompt { folder: PathBuf, prompt: String },
-    Edit(TypedText),
-    Insert(String),
-    Remember(String),
-    ReadNames,
-    MergeHistory,
-}
-
-impl FishMessage {
-    fn values(self) -> Vec<String> {
-        match self {
-            Self::Prompt { folder, prompt } => {
-                vec!["prompt".into(), path_for_fish(&folder), prompt]
-            }
-            Self::Edit(typed) => vec!["edit".into(), typed.text, typed.cursor.to_string()],
-            Self::Insert(text) => vec!["insert".into(), text],
-            Self::Remember(command) => vec!["remember".into(), command],
-            Self::ReadNames => vec!["names".into()],
-            Self::MergeHistory => vec!["merge".into()],
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 enum PromptState {
     #[default]
@@ -89,12 +65,6 @@ enum PromptState {
     Requested,
     Received,
     Drawn,
-}
-
-#[derive(Default)]
-struct Outbox {
-    waiting: VecDeque<FishMessage>,
-    unanswered: Option<FishMessage>,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -159,8 +129,9 @@ impl HiddenFish {
         &mut self.emulator
     }
 
-    pub fn press(&self, keys: Vec<u8>) {
-        self.terminal.write(keys);
+    pub fn press(&mut self, keys: Vec<u8>) {
+        self.outbox.add(Delivery::Keys(keys));
+        self.send_waiting();
     }
 
     pub fn resize(&mut self, size: PaneSize) {
@@ -222,11 +193,11 @@ impl HiddenFish {
         match message.kind.as_str() {
             "started" => {
                 self.is_started = true;
-                self.send_next();
+                self.send_waiting();
                 Some(FishRequest::Started)
             }
             "received" => {
-                self.note_received();
+                self.note_received(values.next()?.parse().ok()?);
                 None
             }
             "prompt_started" => {
@@ -251,37 +222,56 @@ impl HiddenFish {
         }
     }
 
-    fn note_received(&mut self) {
-        let answered = self.outbox.unanswered.take();
+    fn note_received(&mut self, number: u64) {
+        let answered = self.outbox.note_answer(number);
         let is_prompt = matches!(answered, Some(FishMessage::Prompt { .. }));
         if is_prompt && self.prompt == PromptState::Requested {
             self.prompt = PromptState::Received;
         }
-        self.send_next();
+        self.send_waiting();
     }
 
     pub fn send(&mut self, message: FishMessage) {
         if matches!(message, FishMessage::Prompt { .. }) {
             self.prompt = PromptState::Requested;
         }
-        self.outbox.waiting.push_back(message);
-        self.send_next();
+        self.outbox.add(Delivery::Message(message));
+        self.send_waiting();
     }
 
-    fn send_next(&mut self) {
-        let is_busy = self.outbox.unanswered.is_some() || !self.is_started;
-        if is_busy {
+    fn send_waiting(&mut self) {
+        if !self.is_started {
             return;
         }
-        let Some(message) = self.outbox.waiting.pop_front() else {
-            return;
-        };
-        if let Err(error) = self.files.write_message(&message.clone().values()) {
+        while let Some(item) = self.outbox.take_next(Instant::now()) {
+            self.send_item(item);
+        }
+    }
+
+    fn send_item(&mut self, item: OutgoingItem) {
+        match item {
+            OutgoingItem::Keys(keys) => self.terminal.write(keys),
+            OutgoingItem::MessageValues(values) => self.send_message(&values),
+        }
+    }
+
+    fn send_message(&mut self, values: &[String]) {
+        if let Err(error) = self.files.write_message(values) {
             log::warn!("a message for the command line could not be written: {error}");
+            self.outbox.give_up_on_answer();
             return;
         }
-        self.outbox.unanswered = Some(message);
         self.terminal.write(READ_MESSAGE_KEY);
+    }
+
+    pub fn repeat_due(&self) -> Option<Instant> {
+        self.outbox.repeat_due()
+    }
+
+    pub fn repeat_unanswered_message(&mut self, now: Instant) {
+        if self.outbox.take_due_repeat(now) {
+            self.terminal.write(READ_MESSAGE_KEY);
+        }
     }
 
     pub fn know(&mut self, names: ShellNames) {
@@ -306,7 +296,7 @@ impl HiddenFish {
     }
 
     pub fn is_settled(&self) -> bool {
-        self.outbox.unanswered.is_none() && self.outbox.waiting.is_empty()
+        self.outbox.is_empty()
     }
 
     pub fn snapshot(&mut self) -> CommandLineSnapshot {

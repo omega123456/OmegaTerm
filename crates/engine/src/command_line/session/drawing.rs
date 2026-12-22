@@ -86,7 +86,7 @@ impl PaneSession {
 
     fn run_first_command_when_typed(&mut self) {
         let is_typed = self.view.runs_when_drawn && self.is_fish_showing_prompt();
-        let Some(fish) = self.fish.as_ref().filter(|_| is_typed) else {
+        let Some(fish) = self.fish.as_mut().filter(|_| is_typed) else {
             return;
         };
         fish.press(RUN_TYPED_COMMAND.into());

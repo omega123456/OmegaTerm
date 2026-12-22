@@ -184,6 +184,9 @@ fn power_shells_names_colour_its_commands() {
         commands: vec!["Get-Something".into()],
         ..PowerShellNames::default()
     })));
+    tester.wait_until("the names are passed on", |tester| {
+        tester.pane_file("names.fish").contains("Get-Something")
+    });
     tester.ask_text("Get-Something");
     tester.wait_until("the command is known", |tester| {
         tester.has_command_line_colour("Get-Something", "fish_color_command")

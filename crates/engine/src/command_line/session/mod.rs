@@ -24,7 +24,8 @@ use self::shell_side::ShellSide;
 use self::stages::Stage;
 use self::typing::HeldInput;
 use super::completions::FoundCompletions;
-use super::hidden_fish::{FishMessage, HiddenFish};
+use super::hidden_fish::HiddenFish;
+use super::outbox::FishMessage;
 use crate::contract::activity::ExitStatus;
 use crate::contract::agents::PaneFacts;
 use crate::contract::colours::ColourPalette;
@@ -101,7 +102,7 @@ pub enum PaneInput {
     Request(PaneRequest),
     UseOptions(SessionOptions),
     Link(LinkMessage),
-    KnowNames(ShellNames),
+    KnowNames(NumberedNames),
     Completions(AnsweredCompletions),
     MergeHistory,
     ReportFacts(Sender<PaneFacts>),
@@ -112,6 +113,12 @@ pub enum PaneInput {
 pub struct AnsweredCompletions {
     pub number: u64,
     pub found: Option<FoundCompletions>,
+}
+
+#[derive(Clone, Debug)]
+pub struct NumberedNames {
+    pub number: u64,
+    pub names: ShellNames,
 }
 
 pub struct PaneSession {
@@ -126,6 +133,7 @@ pub struct PaneSession {
     view: PaneView,
     facts: KnownFacts,
     completing: CompletionState,
+    last_names_number: u64,
     held_input: Vec<HeldInput>,
     is_closed: bool,
 }
@@ -143,6 +151,7 @@ impl PaneSession {
             shell: ShellSide::new(&setup),
             view: PaneView::default(),
             completing: CompletionState::new(&setup.places.bundled),
+            last_names_number: 0,
             setup,
             messages,
             secret,
@@ -191,7 +200,7 @@ impl PaneSession {
             PaneInput::Request(request) => self.take_request(request),
             PaneInput::UseOptions(options) => self.use_options(options),
             PaneInput::Link(message) => self.take_link_message(message),
-            PaneInput::KnowNames(names) => self.know_names(names),
+            PaneInput::KnowNames(names) => self.know_latest_names(names),
             PaneInput::Completions(answer) => self.take_completions(answer),
             PaneInput::MergeHistory => self.tell_fish(FishMessage::MergeHistory),
             PaneInput::ReportFacts(receiver) => {
@@ -269,6 +278,7 @@ impl PaneSession {
             self.view.due(),
             self.shell.due(),
             self.fish_update_ends(),
+            self.fish_repeat_due(),
             self.patience_ends(),
             self.facts.next_program_check(),
         ]
@@ -282,6 +292,7 @@ impl PaneSession {
             self.begin_running();
         }
         self.finish_late_updates(now);
+        self.repeat_unanswered_message(now);
         self.stop_waiting_for_shell(now);
         self.check_programs(now);
         self.search_again_when_due(now);

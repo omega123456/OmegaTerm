@@ -3,7 +3,7 @@ use std::time::Instant;
 
 use super::PaneSession;
 use crate::command_line::completions::TypedText;
-use crate::command_line::hidden_fish::FishMessage;
+use crate::command_line::outbox::FishMessage;
 use crate::command_line::prompt::PromptFacts;
 use crate::contract::activity::{ExitStatus, FinishedCommand, PaneActivity, RunningCommand};
 use crate::contract::events::PaneEvent;
