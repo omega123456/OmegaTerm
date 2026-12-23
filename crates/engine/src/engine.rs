@@ -30,8 +30,8 @@ use crate::folders::{BundledFolders, PersonalFolders};
 use crate::settings::themes::palette_with_changes;
 use crate::shells::catalogue::PlacesToLook;
 
-use agent_rules::{AgentRules, RefreshSetup, RuleRefresh, WatchError};
-use agent_watch::{AgentWatch, WatchMessage, tab_names_in};
+use agent_rules::{RefreshSetup, RuleRefresh};
+use agent_watch::{AgentWatch, WatchMessage, WatchSetup, tab_names_in};
 use saved_files::SavedFiles;
 pub use saved_files::SavedState;
 
@@ -153,29 +153,29 @@ impl Engine {
         let opened = SavedFiles::open(&folders, engine.receiver_that_applies_settings())?;
         engine.use_settings(Settings::clone(&opened.state.settings));
         engine.saved_files = Some(opened.files);
-        if let Err(error) = engine.watch_agents(places.rule_publisher) {
-            log::error!("agents can't be recognised: {error}");
-        }
+        engine.watch_agents(places.rule_publisher);
         Ok(OpenedEngine {
             engine,
             saved: opened.state,
         })
     }
 
-    fn watch_agents(&mut self, publisher: Option<Publisher>) -> Result<(), WatchError> {
-        let rules = AgentRules::load(&self.places)?;
-        let watch = rules.watch(Arc::clone(&self.state), Arc::clone(&self.send_event))?;
+    fn watch_agents(&mut self, publisher: Option<Publisher>) {
+        let watch = AgentWatch::start(WatchSetup {
+            places: self.places.clone(),
+            state: Arc::clone(&self.state),
+            send_event: Arc::clone(&self.send_event),
+        });
         self.send_event = watch.receiver_that_also_tells_the_watch(Arc::clone(&self.send_event));
-        if let Some(publisher) = publisher {
-            let setup = RefreshSetup {
-                updates: rules.updates_from(publisher, &self.places),
+        self.rule_refresh = publisher.map(|publisher| {
+            RuleRefresh::start(RefreshSetup {
+                places: self.places.clone(),
+                publisher,
                 state: Arc::clone(&self.state),
                 watch: watch.messages(),
-            };
-            self.rule_refresh = Some(RuleRefresh::start(rules, setup));
-        }
+            })
+        });
         self.agent_watch = Some(watch);
-        Ok(())
     }
 
     fn tell_agent_watch(&self, message: WatchMessage) {

@@ -5,14 +5,13 @@ use std::time::{Duration, SystemTime};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, bounded};
 use thiserror::Error;
 
-use super::agent_watch::{AgentWatch, WatchMessage, WatchSetup};
+use super::agent_watch::WatchMessage;
 use super::{EngineState, SessionPlaces, lock};
 use crate::agents::catalogue::{Catalogue, CatalogueError};
 use crate::agents::programs::SystemPrograms;
 use crate::agents::rule_updates::{Publisher, RuleUpdates};
 use crate::agents::rules::{RuleFolders, RuleLibrary};
 use crate::agents::tracker::{AgentKnowledge, AgentTracker};
-use crate::contract::events::EventReceiver;
 
 const TIME_BETWEEN_LOOKS_FOR_NEW_RULES: Duration = Duration::from_hours(1);
 
@@ -34,14 +33,17 @@ pub(super) struct RuleRefresh {
 }
 
 pub(super) struct RefreshSetup {
-    pub updates: RuleUpdates,
+    pub places: SessionPlaces,
+    pub publisher: Publisher,
     pub state: Arc<Mutex<EngineState>>,
     pub watch: Sender<WatchMessage>,
 }
 
 struct Refresher {
     rules: AgentRules,
-    setup: RefreshSetup,
+    updates: RuleUpdates,
+    state: Arc<Mutex<EngineState>>,
+    watch: Sender<WatchMessage>,
 }
 
 impl AgentRules {
@@ -61,40 +63,48 @@ impl AgentRules {
         library
     }
 
-    pub fn watch(
-        &self,
-        state: Arc<Mutex<EngineState>>,
-        send_event: EventReceiver,
-    ) -> Result<AgentWatch, WatchError> {
+    pub fn tracker(&self) -> Result<AgentTracker, WatchError> {
         let programs = SystemPrograms::new()?;
         let knowledge = AgentKnowledge {
             catalogue: Arc::clone(&self.catalogue),
             library: self.library(),
         };
-        Ok(AgentWatch::start(WatchSetup {
-            tracker: AgentTracker::new(knowledge, Box::new(programs)),
-            state,
-            send_event,
-        }))
+        Ok(AgentTracker::new(knowledge, Box::new(programs)))
     }
 
-    pub fn updates_from(&self, publisher: Publisher, places: &SessionPlaces) -> RuleUpdates {
+    fn updates_from(&self, publisher: Publisher, places: &SessionPlaces) -> RuleUpdates {
         RuleUpdates::new(Arc::clone(&self.catalogue), &places.folders, publisher)
     }
 }
 
 impl RuleRefresh {
-    pub fn start(rules: AgentRules, setup: RefreshSetup) -> Self {
+    pub fn start(setup: RefreshSetup) -> Self {
         let (ends_when_dropped, is_over) = bounded(0);
-        let refresher = Refresher { rules, setup };
-        thread::spawn(move || refresher.run(&is_over));
+        thread::spawn(move || refresh_until(setup, &is_over));
         Self {
             _ends_when_dropped: ends_when_dropped,
         }
     }
 }
 
+fn refresh_until(setup: RefreshSetup, is_over: &Receiver<()>) {
+    match Refresher::new(setup) {
+        Ok(refresher) => refresher.run(is_over),
+        Err(error) => log::error!("agent rules can't be kept current: {error}"),
+    }
+}
+
 impl Refresher {
+    fn new(setup: RefreshSetup) -> Result<Self, WatchError> {
+        let rules = AgentRules::load(&setup.places)?;
+        Ok(Self {
+            updates: rules.updates_from(setup.publisher, &setup.places),
+            rules,
+            state: setup.state,
+            watch: setup.watch,
+        })
+    }
+
     fn run(&self, is_over: &Receiver<()>) {
         self.refresh();
         while self.waits_in_vain(is_over) {
@@ -107,11 +117,8 @@ impl Refresher {
     }
 
     fn refresh(&self) {
-        let settings = lock(&self.setup.state).settings.terminal.clone();
-        let result = self
-            .setup
-            .updates
-            .install_if_due(&settings, SystemTime::now());
+        let settings = lock(&self.state).settings.terminal.clone();
+        let result = self.updates.install_if_due(&settings, SystemTime::now());
         match result {
             Ok(installed) if installed.agents.is_empty() => {}
             Ok(_) => self.use_new_rules(),
@@ -121,6 +128,6 @@ impl Refresher {
 
     fn use_new_rules(&self) {
         let message = WatchMessage::UseRules(self.rules.library());
-        let _ = self.setup.watch.send(message);
+        let _ = self.watch.send(message);
     }
 }

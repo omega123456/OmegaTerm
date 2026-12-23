@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, unbounded};
 
-use super::{EngineState, collect_facts};
+use super::agent_rules::AgentRules;
+use super::{EngineState, SessionPlaces, collect_facts};
 use crate::agents::rules::RuleLibrary;
 use crate::agents::tracker::{AgentTracker, Moment, PaneReport};
 use crate::contract::agents::{PaneFacts, PaneVisibility};
@@ -37,7 +38,7 @@ pub(super) struct AgentWatch {
 }
 
 pub(super) struct WatchSetup {
-    pub tracker: AgentTracker,
+    pub places: SessionPlaces,
     pub state: Arc<Mutex<EngineState>>,
     pub send_event: EventReceiver,
 }
@@ -45,8 +46,7 @@ pub(super) struct WatchSetup {
 impl AgentWatch {
     pub fn start(setup: WatchSetup) -> Self {
         let (messages, waiting_messages) = unbounded();
-        let watcher = Watcher::new(setup);
-        let thread = thread::spawn(move || watcher.run(&waiting_messages));
+        let thread = thread::spawn(move || watch(setup, &waiting_messages));
         Self {
             messages,
             thread: Some(thread),
@@ -115,6 +115,14 @@ pub(super) fn tab_names_in(layout: &Layout) -> TabNames {
         .collect()
 }
 
+fn watch(setup: WatchSetup, messages: &Receiver<WatchMessage>) {
+    let tracker = AgentRules::load(&setup.places).and_then(|rules| rules.tracker());
+    match tracker {
+        Ok(tracker) => Watcher::new(tracker, setup).run(messages),
+        Err(error) => log::error!("agents can't be recognised: {error}"),
+    }
+}
+
 struct Watcher {
     tracker: AgentTracker,
     state: Arc<Mutex<EngineState>>,
@@ -128,9 +136,9 @@ struct Watcher {
 }
 
 impl Watcher {
-    fn new(setup: WatchSetup) -> Self {
+    fn new(tracker: AgentTracker, setup: WatchSetup) -> Self {
         Self {
-            tracker: setup.tracker,
+            tracker,
             state: setup.state,
             send_event: setup.send_event,
             visible: VisiblePanes::default(),
