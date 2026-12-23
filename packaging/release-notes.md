@@ -8,7 +8,7 @@ Install steps for macOS and Windows are in the [README](https://github.com/omega
 |---|---|---|
 | Typing: 8 ms or less from key press to drawn frame (median, four panes) | 3.5 ms, off screen | NOT MEASURED YET |
 | Start: first command line within 1 second on a second launch | 0.14 s | NOT MEASURED YET |
-| Idle: no measurable processor use with eight idle panes | less than 0.01 s in 20 s | NOT MEASURED YET |
+| Idle: no measurable processor use with eight idle panes | 0.01 s or less in 20 s | NOT MEASURED YET |
 | Memory: 150 MB or less with one tab | 113 MB, or 129 MB with its shells | NOT MEASURED YET |
 | Heavy output: a key reaches the program within 50 ms while 100,000 lines are printing | less than 2 ms | NOT MEASURED YET |
 | Download: 50 MB or less | 16.1 MB | NOT MEASURED YET |
