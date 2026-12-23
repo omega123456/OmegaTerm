@@ -45,6 +45,7 @@ impl<'test> LiveApp<'test> {
         let places = EnginePlaces {
             folders: PersonalFolders::in_home(home),
             bundled: BundledFolders::of_current_program().unwrap(),
+            rule_publisher: None,
         };
         let application = cx.update(|cx| open_application(places, cx)).unwrap();
         application.update(cx, |application, _| application.note_room(LARGE_ROOM));

@@ -8,6 +8,7 @@ use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::{App, AppContext as _, AsyncApp, Entity, WindowHandle};
 use gpui_component::Root;
+use omegaterm_engine::agents::rule_updates::Publisher;
 use omegaterm_engine::contract::events::{Event, EventReceiver};
 use omegaterm_engine::contract::input::KeyboardLayout;
 use omegaterm_engine::contract::requests::Request;
@@ -32,7 +33,12 @@ pub fn start(
 ) -> anyhow::Result<()> {
     let bundled =
         BundledFolders::of_current_program().context("the bundled programs are missing")?;
-    let application = open_application(EnginePlaces { folders, bundled }, cx)?;
+    let places = EnginePlaces {
+        folders,
+        bundled,
+        rule_publisher: Some(Publisher::project()?),
+    };
+    let application = open_application(places, cx)?;
     app_menu::install(application.downgrade(), cx);
     release_engine_on_quit(application.clone(), cx);
     show_window(application, running_copy, cx);

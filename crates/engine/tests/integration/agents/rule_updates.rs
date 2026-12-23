@@ -144,6 +144,16 @@ impl Installation {
     }
 }
 
+pub fn publisher_of(files: &[(&str, &str)]) -> Publisher {
+    let signer = Signer::new();
+    let server = ScriptedServer::default();
+    *server.published.lock().unwrap() = Some(signer.sign(&bundle(files)));
+    Publisher {
+        key: signer.public_key(),
+        source: Box::new(server),
+    }
+}
+
 fn claude() -> AgentId {
     AgentId("claude".into())
 }

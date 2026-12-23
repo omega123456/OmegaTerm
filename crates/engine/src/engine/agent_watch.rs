@@ -1,0 +1,260 @@
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, unbounded};
+
+use super::{EngineState, collect_facts};
+use crate::agents::rules::RuleLibrary;
+use crate::agents::tracker::{AgentTracker, Moment, PaneReport};
+use crate::contract::agents::{PaneFacts, PaneVisibility};
+use crate::contract::events::{Event, EventReceiver, PaneEvent};
+use crate::contract::identifiers::PaneId;
+use crate::contract::layout::Layout;
+use crate::contract::notices::{NoticeEvent, NoticeRequest};
+use crate::contract::requests::VisiblePanes;
+
+const TIME_FOR_OUTPUT_TO_SETTLE: Duration = Duration::from_millis(50);
+const TIME_FOR_A_PANE_TO_END: Duration = Duration::from_millis(100);
+
+pub(super) enum WatchMessage {
+    FactsChanged,
+    OutputArrived(PaneId),
+    PaneClosed,
+    VisiblePanes(VisiblePanes),
+    TabNames(TabNames),
+    Notices(NoticeRequest),
+    UseRules(RuleLibrary),
+    Stop,
+}
+
+pub(super) type TabNames = HashMap<PaneId, String>;
+
+pub(super) struct AgentWatch {
+    messages: Sender<WatchMessage>,
+    thread: Option<JoinHandle<()>>,
+}
+
+pub(super) struct WatchSetup {
+    pub tracker: AgentTracker,
+    pub state: Arc<Mutex<EngineState>>,
+    pub send_event: EventReceiver,
+}
+
+impl AgentWatch {
+    pub fn start(setup: WatchSetup) -> Self {
+        let (messages, waiting_messages) = unbounded();
+        let watcher = Watcher::new(setup);
+        let thread = thread::spawn(move || watcher.run(&waiting_messages));
+        Self {
+            messages,
+            thread: Some(thread),
+        }
+    }
+
+    pub fn tell(&self, message: WatchMessage) {
+        let _ = self.messages.send(message);
+    }
+
+    pub fn messages(&self) -> Sender<WatchMessage> {
+        self.messages.clone()
+    }
+
+    pub fn receiver_that_also_tells_the_watch(&self, send_event: EventReceiver) -> EventReceiver {
+        let messages = self.messages();
+        Arc::new(move |event| {
+            let message = message_about(&event);
+            let _ = message.map(|message| messages.send(message));
+            send_event(event);
+        })
+    }
+}
+
+impl Drop for AgentWatch {
+    fn drop(&mut self) {
+        self.tell(WatchMessage::Stop);
+        let has_failed = self
+            .thread
+            .take()
+            .is_some_and(|thread| thread.join().is_err());
+        if has_failed {
+            log::warn!("the agent watch stopped with a mistake");
+        }
+    }
+}
+
+const fn message_about(event: &Event) -> Option<WatchMessage> {
+    let Event::Pane { pane, event } = event else {
+        return None;
+    };
+    match event {
+        PaneEvent::ScreenChanged(_) => Some(WatchMessage::OutputArrived(*pane)),
+        PaneEvent::Closed => Some(WatchMessage::PaneClosed),
+        PaneEvent::ActivityChanged(_)
+        | PaneEvent::CommandFinished(_)
+        | PaneEvent::TitleChanged(_)
+        | PaneEvent::BranchChanged(_)
+        | PaneEvent::ProgressChanged(_) => Some(WatchMessage::FactsChanged),
+        PaneEvent::FolderChanged(_)
+        | PaneEvent::AgentChanged(_)
+        | PaneEvent::BellRang
+        | PaneEvent::SelectionCopied(_)
+        | PaneEvent::LinkFound(_) => None,
+    }
+}
+
+pub(super) fn tab_names_in(layout: &Layout) -> TabNames {
+    layout
+        .tabs
+        .iter()
+        .flat_map(|tab| {
+            let panes = tab.splits.pane_ids();
+            panes.into_iter().map(|pane| (pane, tab.name.clone()))
+        })
+        .collect()
+}
+
+struct Watcher {
+    tracker: AgentTracker,
+    state: Arc<Mutex<EngineState>>,
+    send_event: EventReceiver,
+    visible: VisiblePanes,
+    tab_names: TabNames,
+    known_facts: HashMap<PaneId, PaneFacts>,
+    panes_with_agent: HashSet<PaneId>,
+    next_update: Option<Instant>,
+    is_stopped: bool,
+}
+
+impl Watcher {
+    fn new(setup: WatchSetup) -> Self {
+        Self {
+            tracker: setup.tracker,
+            state: setup.state,
+            send_event: setup.send_event,
+            visible: VisiblePanes::default(),
+            tab_names: TabNames::new(),
+            known_facts: HashMap::new(),
+            panes_with_agent: HashSet::new(),
+            next_update: None,
+            is_stopped: false,
+        }
+    }
+
+    fn run(mut self, messages: &Receiver<WatchMessage>) {
+        while !self.is_stopped {
+            let first_message = self.wait_for_message(messages);
+            first_message
+                .into_iter()
+                .chain(messages.try_iter())
+                .for_each(|message| self.receive(message));
+            self.update_when_due();
+        }
+    }
+
+    fn wait_for_message(&mut self, messages: &Receiver<WatchMessage>) -> Option<WatchMessage> {
+        let answer = self.next_update.map_or_else(
+            || messages.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            |next_update| messages.recv_deadline(next_update),
+        );
+        self.is_stopped = answer.as_ref().err() == Some(&RecvTimeoutError::Disconnected);
+        answer.ok()
+    }
+
+    fn receive(&mut self, message: WatchMessage) {
+        match message {
+            WatchMessage::FactsChanged => self.update_within(Duration::ZERO),
+            WatchMessage::OutputArrived(pane) => self.read_soon_if_an_agent_runs_in(pane),
+            WatchMessage::PaneClosed => self.update_within(TIME_FOR_A_PANE_TO_END),
+            WatchMessage::VisiblePanes(visible) => {
+                self.visible = visible;
+                self.update_within(Duration::ZERO);
+            }
+            WatchMessage::TabNames(tab_names) => self.tab_names = tab_names,
+            WatchMessage::Notices(request) => {
+                let answer = self.tracker.answer(request);
+                answer
+                    .into_iter()
+                    .for_each(|notice| self.send_notice(notice));
+            }
+            WatchMessage::UseRules(library) => {
+                self.tracker.use_library(library);
+                self.update_within(Duration::ZERO);
+            }
+            WatchMessage::Stop => self.is_stopped = true,
+        }
+    }
+
+    fn read_soon_if_an_agent_runs_in(&mut self, pane: PaneId) {
+        if self.panes_with_agent.contains(&pane) {
+            self.update_within(TIME_FOR_OUTPUT_TO_SETTLE);
+        }
+    }
+
+    fn update_within(&mut self, pause: Duration) {
+        let wanted = Instant::now() + pause;
+        let update = self.next_update.map_or(wanted, |next| next.min(wanted));
+        self.next_update = Some(update);
+    }
+
+    fn update_when_due(&mut self) {
+        let is_due = self
+            .next_update
+            .is_some_and(|next_update| next_update <= Instant::now());
+        if is_due && !self.is_stopped {
+            self.update();
+        }
+    }
+
+    fn update(&mut self) {
+        let facts = self.facts_of_open_panes();
+        let update = self.tracker.update(&facts, Moment::now());
+        self.next_update = update.next_update;
+        for report in update.reports {
+            self.send_report(report);
+        }
+        for notice in update.notices {
+            self.send_notice(notice);
+        }
+    }
+
+    fn facts_of_open_panes(&mut self) -> Vec<PaneFacts> {
+        let collected = collect_facts(&self.state);
+        self.known_facts
+            .retain(|pane, _| collected.asked_panes.contains(pane));
+        for facts in collected.answers {
+            self.known_facts.insert(facts.pane, facts);
+        }
+        self.known_facts
+            .values()
+            .map(|facts| self.with_place_and_visibility(facts))
+            .collect()
+    }
+
+    fn with_place_and_visibility(&self, facts: &PaneFacts) -> PaneFacts {
+        let mut facts = facts.clone();
+        facts.place.tab_name = self.tab_names.get(&facts.pane).cloned().unwrap_or_default();
+        facts.visibility = PaneVisibility {
+            is_on_screen: self.visible.panes.contains(&facts.pane),
+            is_app_in_front: self.visible.is_app_in_front,
+        };
+        facts
+    }
+
+    fn send_report(&mut self, changed: PaneReport) {
+        let PaneReport { pane, report } = changed;
+        self.panes_with_agent.remove(&pane);
+        if report.is_some() {
+            self.panes_with_agent.insert(pane);
+        }
+        (self.send_event)(Event::Pane {
+            pane,
+            event: PaneEvent::AgentChanged(report),
+        });
+    }
+
+    fn send_notice(&self, notice: NoticeEvent) {
+        (self.send_event)(Event::Notice(notice));
+    }
+}

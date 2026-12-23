@@ -95,7 +95,12 @@ pub fn open_window(
     fs::write(home.join(TEXT_FILE), coloured_text()?)?;
     let bundled = BundledFolders::of_current_program().context("no bundled programs")?;
     let folders = PersonalFolders::in_home(home);
-    let application = open_application(EnginePlaces { folders, bundled }, cx)?;
+    let places = EnginePlaces {
+        folders,
+        bundled,
+        rule_publisher: None,
+    };
+    let application = open_application(places, cx)?;
     let panes = application.update(cx, open_four_panes);
     let bounds = Bounds::centered(None, size(px(1200.0), px(760.0)), cx);
     let options = WindowOptions {
