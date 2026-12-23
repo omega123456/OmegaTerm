@@ -19,6 +19,7 @@ use crate::window::controls::{
 };
 use crate::window::in_window::InWindow;
 use crate::window::marks::{Mark, agent_mark};
+use crate::window::title_line::{TitleLine, TitleLinePlace};
 
 use super::dragging::{DraggedTab, marked_as_drop_place, preview_named};
 use super::row_line::RowLine;
@@ -213,12 +214,18 @@ impl TabBar {
         let id = row.id;
         let focus = self.focus_of(RowId::Pane(id), cx);
         let open_menu = self.opens_menu(MenuKind::Pane(id));
-        let name = format!("{}, {}", row.title, row.mark.status.label());
+        let title = TitleLine {
+            pane: id,
+            place: TitleLinePlace::TabBar,
+            title: row.title.clone(),
+            project: row.project.clone(),
+            branch: None,
+        };
         div()
             .id(ElementId::NamedInteger("pane-row".into(), id.number()))
             .track_focus(&focus)
             .role(Role::Button)
-            .aria_label(name)
+            .aria_label(row.accessible_name())
             .aria_selected(row.is_focused)
             .debug_selector(move || format!("pane-row-{}", id.number()))
             .flex()
@@ -240,8 +247,11 @@ impl TabBar {
                 tab_bar.update_application(cx, |application, cx| application.focus_pane(id, cx));
             }))
             .child(row.mark.drawn(&colours).size(sized(SMALL_MARK_SIZE)))
-            .child(div().flex_1().min_w_0().truncate().child(row.title.clone()))
-            .child(small_text(&row.time, &colours))
+            .child(title.drawn(&colours))
+            .child(
+                small_text(&row.time, &colours)
+                    .debug_selector(move || format!("row-time-{}", id.number())),
+            )
             .into_any_element()
     }
 }

@@ -41,7 +41,7 @@ const EXPECTED: [(&str, &str); 14] = [
     ("Button", "Servers, 2 tabs"),
     ("Button", "More for Servers"),
     ("Tab", "Notes, Needs you"),
-    ("Tab", "zsh, Idle"),
+    ("Tab", "~, Idle"),
     ("Splitter", "Resize panes"),
     ("Region", "zsh"),
 ];
@@ -76,7 +76,7 @@ fn nothing_the_keyboard_reaches_is_without_a_name(cx: &mut TestAppContext) {
 fn tabs_groups_and_dialogs_report_their_state(cx: &mut TestAppContext) {
     let mut window = window_with_everything(cx);
 
-    let shown = window.accessible("Tab", "zsh, Idle").unwrap();
+    let shown = window.accessible("Tab", "~, Idle").unwrap();
     let hidden = window.accessible("Tab", "Notes, Needs you").unwrap();
     let group = window.accessible("Button", "Servers, 2 tabs").unwrap();
     assert_eq!(*shown.state("selected"), true);

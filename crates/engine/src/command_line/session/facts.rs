@@ -11,7 +11,7 @@ use crate::contract::agents::{
 };
 use crate::contract::events::PaneEvent;
 use crate::contract::shells::{CommandLineKind, ShellId};
-use crate::git_branch::branch_of;
+use crate::project::ProjectFacts;
 use crate::terminal::messages::ProgressReport;
 
 const TIME_FOR_A_PROGRAM_TO_START: Duration = Duration::from_millis(250);
@@ -50,7 +50,7 @@ impl ProgramCheck {
 #[derive(Clone, Debug, Default)]
 pub struct KnownFacts {
     pub folder: PathBuf,
-    pub branch: Option<String>,
+    pub place: ProjectFacts,
     pub shell_prompt: String,
     pub last_status: Option<ExitStatus>,
     pub title: String,
@@ -67,7 +67,6 @@ pub struct KnownFacts {
 impl KnownFacts {
     pub fn in_folder(folder: PathBuf) -> Self {
         Self {
-            branch: branch_of(&folder),
             folder,
             ..Self::default()
         }
@@ -84,7 +83,8 @@ impl PaneSession {
             pane: self.setup.launch.pane,
             place: PanePlace {
                 tab_name: String::new(),
-                branch: self.facts.branch.clone(),
+                project: self.facts.place.project.clone(),
+                branch: self.facts.place.branch.clone(),
             },
             processes: PaneProcesses {
                 shell: self.shell.program(),
@@ -107,18 +107,6 @@ impl PaneSession {
             last_interrupt_key: self.facts.last_interrupt_key,
             last_control_c: self.facts.last_control_c,
             visibility: PaneVisibility::default(),
-        }
-    }
-
-    pub(super) fn use_folder(&mut self, folder: PathBuf) {
-        let branch = branch_of(&folder);
-        if folder != self.facts.folder {
-            self.facts.folder.clone_from(&folder);
-            self.events.folder_changed(folder);
-        }
-        if branch != self.facts.branch {
-            self.facts.branch.clone_from(&branch);
-            self.events.send(PaneEvent::BranchChanged(branch));
         }
     }
 

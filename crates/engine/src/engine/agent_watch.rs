@@ -9,10 +9,10 @@ use super::agent_rules::AgentRules;
 use super::{EngineState, SessionPlaces, collect_facts};
 use crate::agents::rules::RuleLibrary;
 use crate::agents::tracker::{AgentTracker, Moment, PaneReport};
-use crate::contract::agents::{PaneFacts, PaneVisibility};
+use crate::contract::agents::{PaneFacts, PanePlace, PaneVisibility};
 use crate::contract::events::{Event, EventReceiver, PaneEvent};
 use crate::contract::identifiers::PaneId;
-use crate::contract::layout::Layout;
+use crate::contract::layout::{Layout, Tab};
 use crate::contract::notices::{NoticeEvent, NoticeRequest};
 use crate::contract::requests::VisiblePanes;
 
@@ -30,7 +30,31 @@ pub(super) enum WatchMessage {
     Stop,
 }
 
-pub(super) type TabNames = HashMap<PaneId, String>;
+pub(super) type TabNames = HashMap<PaneId, TabName>;
+
+#[derive(Clone, Default)]
+pub(super) struct TabName {
+    name: String,
+    is_automatic: bool,
+}
+
+impl TabName {
+    fn of(tab: &Tab) -> Self {
+        Self {
+            name: tab.name.clone(),
+            is_automatic: tab.has_automatic_name(),
+        }
+    }
+
+    fn place_of(&self, place: PanePlace) -> PanePlace {
+        let names_another_project = self.is_automatic && place.project.as_ref() != Some(&self.name);
+        PanePlace {
+            tab_name: self.name.clone(),
+            project: place.project.filter(|_| names_another_project),
+            branch: place.branch,
+        }
+    }
+}
 
 pub(super) struct AgentWatch {
     messages: Sender<WatchMessage>,
@@ -95,6 +119,7 @@ const fn message_about(event: &Event) -> Option<WatchMessage> {
         PaneEvent::Closed => Some(WatchMessage::PaneClosed),
         PaneEvent::ActivityChanged(_)
         | PaneEvent::CommandFinished(_)
+        | PaneEvent::ProjectChanged(_)
         | PaneEvent::BranchChanged(_) => Some(WatchMessage::FactsChanged),
         PaneEvent::FolderChanged(_)
         | PaneEvent::AgentChanged(_)
@@ -110,7 +135,7 @@ pub(super) fn tab_names_in(layout: &Layout) -> TabNames {
         .iter()
         .flat_map(|tab| {
             let panes = tab.splits.pane_ids();
-            panes.into_iter().map(|pane| (pane, tab.name.clone()))
+            panes.into_iter().map(|pane| (pane, TabName::of(tab)))
         })
         .collect()
 }
@@ -242,7 +267,8 @@ impl Watcher {
 
     fn with_place_and_visibility(&self, facts: &PaneFacts) -> PaneFacts {
         let mut facts = facts.clone();
-        facts.place.tab_name = self.tab_names.get(&facts.pane).cloned().unwrap_or_default();
+        let tab_name = self.tab_names.get(&facts.pane).cloned().unwrap_or_default();
+        facts.place = tab_name.place_of(facts.place);
         facts.visibility = PaneVisibility {
             is_on_screen: self.visible.panes.contains(&facts.pane),
             is_app_in_front: self.visible.is_app_in_front,

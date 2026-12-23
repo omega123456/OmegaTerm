@@ -5,6 +5,7 @@ pub mod engine;
 pub mod folders;
 pub mod git_branch;
 pub mod logging;
+pub mod project;
 pub mod settings;
 pub mod shells;
 pub mod terminal;

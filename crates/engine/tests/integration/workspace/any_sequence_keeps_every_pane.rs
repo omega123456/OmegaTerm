@@ -154,9 +154,7 @@ impl Window {
                 .with_pane_moved(self.pane(moved), self.placement(target, *edge))
                 .unwrap_or_else(|| workspace.clone())
                 .into(),
-            Action::MoveToOwnTab(pane) => workspace
-                .with_pane_in_own_tab(self.pane(pane), "own")
-                .into(),
+            Action::MoveToOwnTab(pane) => workspace.with_pane_in_own_tab(self.pane(pane)).into(),
             Action::ClosePane(pane) => workspace.close_pane(self.pane(pane)),
             Action::Zoom(pane) => workspace.with_zoom_switched(self.pane(pane)).into(),
             Action::MoveDivider(pane, edge) => {

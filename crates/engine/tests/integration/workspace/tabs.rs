@@ -84,17 +84,6 @@ fn neighbour_tabs_follow_the_shown_order_and_wrap_around() {
 }
 
 #[test]
-fn a_tab_is_renamed_but_never_to_nothing() {
-    let workspace = new_workspace();
-    let tab = active_tab(&workspace);
-
-    let renamed = workspace.with_renamed_tab(tab, "  Build  ");
-
-    assert_eq!(tab_names(&renamed), ["Build"]);
-    assert_eq!(renamed.with_renamed_tab(tab, "   "), renamed);
-}
-
-#[test]
 fn a_tab_dropped_on_another_goes_before_it_and_joins_its_group() {
     let tabs = with_named_tabs(&["one", "two", "three"]);
     let grouped = tabs.with_tab_in_new_group(tab_called(&tabs, "two"));
@@ -130,7 +119,7 @@ fn closing_the_last_tab_opens_a_new_one() {
 
     assert_eq!(step.panes_to_stop, [closed_pane]);
     assert_eq!(step.panes_to_start.len(), 1);
-    assert_eq!(tab_names(&step.workspace), ["Terminal"]);
+    assert_eq!(tab_names(&step.workspace), ["zsh"]);
     assert_eq!(focused(&step.workspace), step.panes_to_start[0].pane);
 }
 

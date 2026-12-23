@@ -14,6 +14,8 @@ mod plain_terminals;
 mod privacy;
 #[cfg(unix)]
 mod programs;
+#[cfg(unix)]
+mod project_names;
 mod saved_files;
 #[cfg(unix)]
 mod scripted_agents;

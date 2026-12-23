@@ -22,6 +22,7 @@ impl Workspace {
             .iter()
             .map(|tab| Tab {
                 id: TabId::unique(),
+                name_origin: Some(tab.name_origin()),
                 group: tab.group.and_then(new_group),
                 ..tab.with_fresh_panes(&new_panes)
             })

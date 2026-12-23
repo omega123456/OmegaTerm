@@ -1,8 +1,10 @@
 use gpui::{Bounds, Pixels, TestAppContext, point, px};
 use omegaterm_app::application::events::{ApplicationEvent, RenamedItem};
 use omegaterm_app::application::state::Application;
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::support::sample_application::SampleSetup;
+use crate::support::sample_events::project_event;
 use crate::support::window_tester::WindowTester;
 
 const FIELD: &str = "name-field";
@@ -90,4 +92,47 @@ fn dragging_in_the_field_selects_what_the_next_letter_replaces(cx: &mut TestAppC
     window.press("enter");
 
     assert_eq!(window.workspace().layout().groups[0].name, "x");
+}
+
+#[gpui::test]
+fn leaving_the_field_without_typing_keeps_the_automatic_name(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+    window.receive(project_event(pane, "omegaTerm"));
+
+    window.press_shortcut(ShortcutAction::RenameTab);
+    window.press("enter");
+    window.receive(project_event(pane, "AxoPane"));
+
+    assert_eq!(window.tab_names(), ["AxoPane"]);
+}
+
+#[gpui::test]
+fn a_typed_name_stays_even_when_it_is_the_automatic_one(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+    window.receive(project_event(pane, "omegaTerm"));
+
+    window.press_shortcut(ShortcutAction::RenameTab);
+    window.cx.simulate_input("omegaTerm");
+    window.press("enter");
+    window.receive(project_event(pane, "AxoPane"));
+
+    assert_eq!(window.tab_names(), ["omegaTerm"]);
+}
+
+#[gpui::test]
+fn clearing_the_field_brings_the_automatic_name_back(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+    window.receive(project_event(pane, "omegaTerm"));
+    window.press_shortcut(ShortcutAction::RenameTab);
+    window.cx.simulate_input(NEW_NAME);
+    window.press("enter");
+    assert_eq!(window.tab_names(), [NEW_NAME]);
+
+    window.press_shortcut(ShortcutAction::RenameTab);
+    window.press("backspace enter");
+
+    assert_eq!(window.tab_names(), ["omegaTerm"]);
 }

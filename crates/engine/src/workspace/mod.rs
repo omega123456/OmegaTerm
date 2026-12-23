@@ -7,6 +7,7 @@ pub mod reopening;
 pub mod restoring;
 pub mod split_tree;
 pub mod state;
+mod tab_names;
 pub mod tab_room;
 pub mod tabs;
 pub mod urgency;

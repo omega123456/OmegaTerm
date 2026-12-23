@@ -105,6 +105,7 @@ impl PaneVisibility {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PanePlace {
     pub tab_name: String,
+    pub project: Option<String>,
     pub branch: Option<String>,
 }
 

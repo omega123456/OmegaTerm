@@ -1,0 +1,131 @@
+use std::fs;
+use std::path::Path;
+
+use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
+use omegaterm_engine::project::ProjectFacts;
+use tempfile::TempDir;
+
+const HOME: &str = "/people/someone";
+
+fn project_without_reading(folder: &str) -> Option<String> {
+    ProjectFacts::without_reading(Path::new(folder), Path::new(HOME)).project
+}
+
+fn project_in_linux(folder: &str) -> Option<String> {
+    ProjectFacts::in_linux(Path::new(folder)).project
+}
+
+fn project_at_start(shell: ShellId) -> Option<String> {
+    let launch = PaneLaunch {
+        pane: PaneId::unique(),
+        shell,
+        folder: "/work/shop".into(),
+        first_command: None,
+    };
+    ProjectFacts::expected_at_start(&launch, Path::new(HOME)).project
+}
+
+fn write_repository(folder: &Path, branch: &str) {
+    let repository = folder.join(".git");
+    fs::create_dir_all(&repository).unwrap();
+    fs::write(
+        repository.join("HEAD"),
+        format!("ref: refs/heads/{branch}\n"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_folder_inside_a_repository_belongs_to_the_folder_that_holds_it() {
+    let files = TempDir::new().unwrap();
+    let inner = files.path().join("omegaTerm/crates/app");
+    fs::create_dir_all(&inner).unwrap();
+    write_repository(&files.path().join("omegaTerm"), "main");
+
+    let facts = ProjectFacts::read(&inner, Path::new(HOME));
+
+    assert_eq!(facts.project.as_deref(), Some("omegaTerm"));
+    assert_eq!(facts.branch.as_deref(), Some("main"));
+}
+
+#[test]
+fn a_worktree_has_the_name_of_its_own_folder() {
+    let files = TempDir::new().unwrap();
+    let worktree = files.path().join("omegaTerm/worktrees/sharper-text");
+    let its_repository = files.path().join("omegaTerm/.git/worktrees/sharper-text");
+    fs::create_dir_all(&worktree).unwrap();
+    fs::create_dir_all(&its_repository).unwrap();
+    write_repository(&files.path().join("omegaTerm"), "main");
+    fs::write(its_repository.join("HEAD"), "ref: refs/heads/sharp\n").unwrap();
+    let pointer = format!("gitdir: {}\n", its_repository.display());
+    fs::write(worktree.join(".git"), pointer).unwrap();
+
+    let facts = ProjectFacts::read(&worktree, Path::new(HOME));
+
+    assert_eq!(facts.project.as_deref(), Some("sharper-text"));
+    assert_eq!(facts.branch.as_deref(), Some("sharp"));
+}
+
+#[test]
+fn a_folder_without_git_has_its_own_name_and_no_branch() {
+    let files = TempDir::new().unwrap();
+    let folder = files.path().join("notes");
+    fs::create_dir(&folder).unwrap();
+
+    let facts = ProjectFacts::read(&folder, Path::new(HOME));
+
+    assert_eq!(facts.project.as_deref(), Some("notes"));
+    assert_eq!(facts.branch, None);
+}
+
+#[test]
+fn the_home_folder_is_a_tilde_also_when_it_holds_a_repository() {
+    let files = TempDir::new().unwrap();
+    write_repository(files.path(), "main");
+
+    let facts = ProjectFacts::read(files.path(), files.path());
+
+    assert_eq!(facts.project.as_deref(), Some("~"));
+    assert_eq!(facts.branch.as_deref(), Some("main"));
+    assert_eq!(project_without_reading(HOME).as_deref(), Some("~"));
+}
+
+#[test]
+fn a_root_folder_shows_its_path() {
+    assert_eq!(project_without_reading("/").as_deref(), Some("/"));
+    assert_eq!(project_in_linux("/").as_deref(), Some("/"));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_drive_shows_its_path() {
+    assert_eq!(project_without_reading(r"C:\").as_deref(), Some(r"C:\"));
+}
+
+#[test]
+fn a_linux_folder_has_its_own_name() {
+    let project = project_in_linux("/home/someone/shop");
+    assert_eq!(project.as_deref(), Some("shop"));
+}
+
+#[test]
+fn control_characters_never_reach_a_name() {
+    let project = project_without_reading("/work/two\nlines\u{1b}[31m");
+    assert_eq!(project.as_deref(), Some("twolines[31m"));
+}
+
+#[test]
+fn an_empty_folder_name_is_no_project() {
+    assert_eq!(project_without_reading(""), None);
+}
+
+#[test]
+fn only_a_shell_that_tells_its_folder_has_a_project_at_the_start() {
+    for shell in [ShellId::Zsh, ShellId::Fish, ShellId::Cmd] {
+        assert_eq!(project_at_start(shell).as_deref(), Some("shop"));
+    }
+    for shell in [ShellId::GitBash, ShellId::Wsl("Ubuntu".into())] {
+        assert_eq!(project_at_start(shell), None);
+    }
+}

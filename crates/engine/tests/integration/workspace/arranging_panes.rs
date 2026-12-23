@@ -265,13 +265,13 @@ fn a_pane_can_move_to_its_own_tab_in_the_same_group() {
         .workspace
         .with_tab_in_new_group(active_tab(&panes.workspace));
 
-    let moved = grouped.with_pane_in_own_tab(panes.top_right, "zsh");
+    let moved = grouped.with_pane_in_own_tab(panes.top_right);
 
     let own_tab = moved.active_tab().unwrap();
     assert_eq!(own_tab.name, "zsh");
     assert_eq!(own_tab.group, grouped.active_group());
     assert_eq!(active_panes(&moved), [panes.top_right]);
-    assert_eq!(moved.with_pane_in_own_tab(panes.top_right, "again"), moved);
+    assert_eq!(moved.with_pane_in_own_tab(panes.top_right), moved);
 }
 
 #[test]
@@ -344,6 +344,6 @@ fn requests_for_a_pane_that_is_gone_change_nothing() {
     assert_eq!(workspace.with_focused_pane(UNKNOWN), workspace);
     assert_eq!(workspace.with_zoom_switched(UNKNOWN), workspace);
     assert_eq!(workspace.with_divider_moved(UNKNOWN, Edge::Left), workspace);
-    assert_eq!(workspace.with_pane_in_own_tab(UNKNOWN, "own"), workspace);
+    assert_eq!(workspace.with_pane_in_own_tab(UNKNOWN), workspace);
     assert_eq!(workspace.with_pane_folder(UNKNOWN, home()), workspace);
 }

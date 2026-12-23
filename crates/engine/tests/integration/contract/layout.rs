@@ -3,8 +3,8 @@ use std::path::PathBuf;
 use omegaterm_engine::contract::colours::ColourChanges;
 use omegaterm_engine::contract::identifiers::{GroupId, PaneId, TabId};
 use omegaterm_engine::contract::layout::{
-    GROUP_COLOURS, Group, Layout, LayoutPane, Split, SplitDirection, SplitTree, Tab, TabBarMode,
-    TabIcon,
+    GROUP_COLOURS, Group, Layout, LayoutPane, NameOrigin, Split, SplitDirection, SplitTree, Tab,
+    TabBarMode, TabIcon,
 };
 use omegaterm_engine::contract::shells::ShellId;
 
@@ -35,6 +35,7 @@ fn layout_with_nested_splits() -> Layout {
         tabs: vec![Tab {
             id: TabId::from_number(1),
             name: "Tab bar".into(),
+            name_origin: Some(NameOrigin::Person),
             icon: Some(TabIcon::Wrench),
             group: Some(GroupId::from_number(1)),
             lists_panes: true,

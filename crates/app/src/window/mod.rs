@@ -10,5 +10,6 @@ pub mod revealing;
 pub mod strip_notice;
 pub mod system_buttons;
 pub mod title_bar;
+pub mod title_line;
 pub mod update_stage;
 pub mod whole_name;

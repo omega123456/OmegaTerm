@@ -15,6 +15,7 @@ use crate::window::controls::{
     KeepsPressFromRow as _, SMALL_TEXT_SIZE, SMALL_TOOL_SIZE, ToolLook, tool_button,
 };
 use crate::window::marks::{Mark, agent_mark};
+use crate::window::title_line::{TitleLine, TitleLinePlace};
 
 use super::pane_note::{pane_note, small_label};
 use super::shown_tab::Drawing;
@@ -65,17 +66,18 @@ impl Drawing<'_, '_> {
             .shown
             .is_zoomed(pane)
             .then(|| small_label("Zoomed", &colours));
-        let title = div()
-            .flex_1()
-            .min_w_0()
-            .truncate()
-            .font_weight(FontWeight::MEDIUM)
-            .child(state.title());
+        let title = TitleLine {
+            pane,
+            place: TitleLinePlace::Header,
+            title: state.title(),
+            project: state.project.clone(),
+            branch: state.branch.clone(),
+        };
         let frame = header_frame(pane, &colours)
             .on_drag(DraggedPane(pane), preview_named(state.title(), colours))
             .child(mark.drawn(&colours).size(sized(MARK_SIZE)))
             .children(agent)
-            .child(title)
+            .child(title.drawn(&colours).font_weight(FontWeight::MEDIUM))
             .children(pane_note(state, &colours))
             .children(zoomed)
             .children(self.header_tools(pane));

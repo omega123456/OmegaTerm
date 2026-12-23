@@ -32,6 +32,13 @@ named_choices! {
 }
 
 named_choices! {
+    pub enum NameOrigin {
+        Automatic => "automatic",
+        Person => "person",
+    }
+}
+
+named_choices! {
     #[derive(Default)]
     pub enum TabBarMode {
         #[default]
@@ -98,6 +105,8 @@ pub struct Group {
 pub struct Tab {
     pub id: TabId,
     pub name: String,
+    #[serde(default)]
+    pub name_origin: Option<NameOrigin>,
     pub icon: Option<TabIcon>,
     pub group: Option<GroupId>,
     #[serde(default)]

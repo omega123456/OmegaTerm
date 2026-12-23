@@ -44,11 +44,26 @@ pub fn notice_event(pane: PaneId, kind: NoticeKind) -> Event {
         agent: Arc::new(claude()),
         place: PanePlace {
             tab_name: "Resize bug".into(),
+            project: None,
             branch: Some("main".into()),
         },
         created: SystemTime::now() - TIME_SINCE_START,
         is_read: !kind.asks_for_attention(),
     }))
+}
+
+pub fn project_event(pane: PaneId, project: &str) -> Event {
+    Event::Pane {
+        pane,
+        event: PaneEvent::ProjectChanged(Some(project.into())),
+    }
+}
+
+pub fn branch_event(pane: PaneId, branch: &str) -> Event {
+    Event::Pane {
+        pane,
+        event: PaneEvent::BranchChanged(Some(branch.into())),
+    }
 }
 
 pub fn running_event(pane: PaneId, command: &str) -> Event {

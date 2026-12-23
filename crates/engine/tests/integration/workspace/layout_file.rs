@@ -26,6 +26,41 @@ const LONGEST_WAIT: Duration = Duration::from_millis(1900);
 const SHORTEST_PAUSE: Duration = Duration::from_millis(900);
 const PAUSE_BETWEEN_LOOKS: Duration = Duration::from_millis(5);
 
+const LAYOUT_OF_VERSION_ONE: &str = r#"
+active_tab = 2
+groups = []
+
+[tab_bar]
+width = 248.0
+mode = "automatic"
+
+[[tabs]]
+id = 1
+name = "Terminal"
+lists_panes = false
+focused_pane = 1
+
+[tabs.colors]
+
+[tabs.splits.pane]
+id = 1
+shell = "zsh"
+folder = "/"
+
+[[tabs]]
+id = 2
+name = "Dev server"
+lists_panes = false
+focused_pane = 2
+
+[tabs.colors]
+
+[tabs.splits.pane]
+id = 2
+shell = "zsh"
+folder = "/"
+"#;
+
 struct Home {
     folders: PersonalFolders,
     _files: TempDir,
@@ -128,6 +163,20 @@ fn the_most_deeply_nested_layout_can_be_loaded_again() {
         home.saved_and_loaded(workspace.layout()),
         *workspace.layout()
     );
+}
+
+#[test]
+fn a_file_of_an_older_version_still_opens() {
+    let home = Home::new();
+    fs::write(home.file(), LAYOUT_OF_VERSION_ONE).unwrap();
+
+    let opened = home.open();
+
+    assert!(opened.events.is_empty());
+    let restored = Workspace::restore(&opened.layout.layout, new_panes()).workspace;
+    let named = restored.with_automatic_names(|_| Some("omegaTerm".into()));
+    assert_eq!(tab_names(&restored), ["Terminal", "Dev server"]);
+    assert_eq!(tab_names(&named), ["omegaTerm", "Dev server"]);
 }
 
 #[test]
