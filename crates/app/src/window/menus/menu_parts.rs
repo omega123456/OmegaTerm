@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
+    AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
     KeyBinding, ParentElement as _, Role, SharedString, Stateful, StatefulInteractiveElement as _,
     Styled as _, actions, div, px,
 };
@@ -147,17 +147,23 @@ pub fn row_of_choices(build: impl Fn() -> Vec<Stateful<Div>> + 'static) -> Popup
 }
 
 pub fn item_line(text: &ItemText, colours: &WindowColours) -> AnyElement {
+    let label = div().min_w_0().truncate().child(text.label.clone());
     let note = text.note.clone().map(|note| quiet_note(note, colours));
+    line_with(label, note)
+}
+
+pub fn line_with(label: impl IntoElement, note: Option<Div>) -> AnyElement {
     div()
         .flex()
         .w_full()
+        .min_w_0()
         .min_h(px(ITEM_HEIGHT))
         .items_center()
         .justify_between()
         .gap(px(GAP))
         .text_size(px(TEXT_SIZE))
         .font_weight(FontWeight::NORMAL)
-        .child(div().min_w_0().truncate().child(text.label.clone()))
+        .child(label)
         .children(note)
         .into_any_element()
 }

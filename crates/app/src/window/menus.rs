@@ -20,7 +20,9 @@ pub use menu_parts::bind_choice_keys;
 
 const MENU_WIDTH: f32 = 288.0;
 const MENU_MARGIN: f32 = 8.0;
+const BOTH_SIDES: f32 = 2.0;
 const MENU_LAYER: usize = 2;
+const WIDEST_SHELL_MENU: f32 = 560.0;
 
 pub struct OpenMenu {
     menu: Entity<PopupMenu>,
@@ -41,10 +43,11 @@ impl OpenMenu {
                 state: application.read(place.cx),
             },
         );
+        let widest = widest_menu(wanted.kind, place.window);
         let menu = PopupMenu::build(place.window, place.cx, |menu, _, _| {
             let menu = menu
                 .min_w(px(MENU_WIDTH))
-                .max_w(px(MENU_WIDTH))
+                .max_w(widest)
                 .accessibility_label(name_of(wanted.kind));
             items.into_iter().fold(menu, PopupMenu::item)
         });
@@ -93,6 +96,18 @@ fn items_of(kind: MenuKind, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
         MenuKind::Group(group) => group_menu::items(group, parts),
         MenuKind::Pane(pane) => pane_menu::items(pane, parts),
     }
+}
+
+fn widest_menu(kind: MenuKind, window: &Window) -> Pixels {
+    match kind {
+        MenuKind::NewTab => widest_shell_menu(window),
+        MenuKind::Tab(_) | MenuKind::Group(_) | MenuKind::Pane(_) => px(MENU_WIDTH),
+    }
+}
+
+fn widest_shell_menu(window: &Window) -> Pixels {
+    let room_in_window = window.viewport_size().width - px(MENU_MARGIN * BOTH_SIDES);
+    room_in_window.clamp(px(MENU_WIDTH), px(WIDEST_SHELL_MENU))
 }
 
 const fn name_of(kind: MenuKind) -> &'static str {

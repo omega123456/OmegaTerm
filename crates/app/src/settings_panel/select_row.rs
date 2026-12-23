@@ -1,16 +1,26 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use gpui::{
-    AppContext as _, Context, Div, Entity, ParentElement as _, SharedString, Styled as _,
-    Subscription, div, px,
+    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, RenderOnce, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Window, div, prelude::FluentBuilder as _, px,
 };
-use gpui_component::Sizable as _;
+use gpui_component::label::Label;
 use gpui_component::searchable_list::SearchableListItem;
 use gpui_component::select::{Select, SelectEvent, SelectState};
+use gpui_component::tooltip::Tooltip;
+use gpui_component::{ElementExt as _, Sizable as _};
 
 use crate::window::in_window::InWindow;
+use crate::window::whole_name::{NamePlace, natural_width};
 
-use super::controls::labelled_row;
-
-const WIDTH: f32 = 168.0;
+const FIELD_GAP: f32 = 8.0;
+const NARROWEST_FIELD: f32 = 168.0;
+const ROW_BOTTOM: f32 = 8.0;
+const SPACE_BESIDE_A_NAME: f32 = 48.0;
+const MARGIN_IN_WINDOW: f32 = 8.0;
+const BOTH_SIDES: f32 = 2.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct SelectItem<Value> {
@@ -28,6 +38,33 @@ impl<Value: Clone + PartialEq + 'static> SearchableListItem for SelectItem<Value
     fn value(&self) -> &Self::Value {
         &self.value
     }
+
+    fn render(&self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        self.place_in_list(window).filled_with(self.title(), window)
+    }
+
+    fn render_highlighted(
+        &self,
+        query: &str,
+        window: &mut Window,
+        _cx: &mut App,
+    ) -> impl IntoElement {
+        let highlighted = Label::new(self.title()).highlights(query.to_owned());
+        self.place_in_list(window).filled_with(highlighted, window)
+    }
+}
+
+impl<Value> SelectItem<Value> {
+    fn place_in_list(&self, window: &Window) -> NamePlace {
+        NamePlace {
+            name: self.title.clone(),
+            room: widest_list(window) - px(SPACE_BESIDE_A_NAME),
+        }
+    }
+}
+
+fn widest_list(window: &Window) -> Pixels {
+    window.viewport_size().width - px(MARGIN_IN_WINDOW * BOTH_SIDES)
 }
 
 #[derive(Clone, PartialEq)]
@@ -41,6 +78,7 @@ pub(super) struct SelectContent<Value> {
 pub(super) struct SelectRow<Value: Clone + PartialEq + 'static> {
     state: Entity<SelectState<Vec<SelectItem<Value>>>>,
     shown: SelectContent<Value>,
+    field_width: Rc<Cell<Pixels>>,
     _choices: Subscription,
 }
 
@@ -67,6 +105,7 @@ impl<Value: Clone + PartialEq + 'static> SelectRow<Value> {
         Self {
             state,
             shown: content,
+            field_width: Rc::default(),
             _choices: choices,
         }
     }
@@ -88,10 +127,72 @@ impl<Value: Clone + PartialEq + 'static> SelectRow<Value> {
     }
 
     pub fn drawn(&self) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(FIELD_GAP))
+            .mb(px(ROW_BOTTOM))
+            .child(div().min_w_0().child(self.shown.label))
+            .child(SelectField {
+                state: self.state.clone(),
+                content: self.shown.clone(),
+                width: Rc::clone(&self.field_width),
+            })
+    }
+}
+
+#[derive(IntoElement)]
+struct SelectField<Value: Clone + PartialEq + 'static> {
+    state: Entity<SelectState<Vec<SelectItem<Value>>>>,
+    content: SelectContent<Value>,
+    width: Rc<Cell<Pixels>>,
+}
+
+impl<Value: Clone + PartialEq + 'static> SelectField<Value> {
+    fn list_width(&self, window: &Window) -> Pixels {
+        let names = self.content.items.iter().map(|item| &item.title);
+        let widest_name = names
+            .map(|name| natural_width(name, window))
+            .fold(px(0.0), Pixels::max);
+        (widest_name + px(SPACE_BESIDE_A_NAME))
+            .max(self.width.get())
+            .min(widest_list(window))
+    }
+
+    fn cut_name(&self, window: &Window) -> Option<SharedString> {
+        let chosen = self
+            .content
+            .items
+            .iter()
+            .find(|item| item.value == self.content.chosen)?;
+        let place = NamePlace {
+            name: chosen.title.clone(),
+            room: self.width.get() - px(SPACE_BESIDE_A_NAME),
+        };
+        place.cuts_the_name(window).then_some(place.name)
+    }
+}
+
+impl<Value: Clone + PartialEq + 'static> RenderOnce for SelectField<Value> {
+    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let list_width = self.list_width(window);
+        let cut_name = self.cut_name(window);
+        let label = self.content.label;
+        let width = self.width;
         let select = Select::new(&self.state)
-            .accessibility_label(self.shown.label)
+            .accessibility_label(label)
             .small()
-            .w(px(WIDTH));
-        labelled_row(self.shown.label, div().flex_none().child(select))
+            .w_full()
+            .menu_width(list_width);
+        div()
+            .id(label)
+            .debug_selector(move || label.into())
+            .flex_1()
+            .min_w(px(NARROWEST_FIELD))
+            .on_prepaint(move |bounds, _, _| width.set(bounds.size.width))
+            .child(select)
+            .when_some(cut_name, |field, name| {
+                field.tooltip(move |window, cx| Tooltip::new(name.clone()).build(window, cx))
+            })
     }
 }
