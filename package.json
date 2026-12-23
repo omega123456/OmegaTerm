@@ -6,7 +6,7 @@
     "dev": "node scripts/run-cargo.mjs dev",
     "build": "node scripts/run-cargo.mjs release-app",
     "package": "node scripts/package-app.mjs",
-    "version:bump": "node scripts/bump-version.mjs",
+    "release": "node scripts/release.mjs",
     "test": "tdeck",
     "test:engine": "tdeck --suite engine",
     "test:app": "tdeck --suite app",

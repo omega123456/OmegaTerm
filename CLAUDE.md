@@ -87,6 +87,7 @@ The GitHub build only compiles the release app on both systems, which keeps the 
 | `pnpm screenshots:accept` | Replace the accepted screenshots with new ones |
 | `pnpm format:fix` | Format the Rust code |
 | `pnpm build` | Release build. On a Mac it needs full Xcode |
+| `pnpm release` | Check, prepare and publish a release, with questions. `pnpm release --help` lists the separate steps |
 
 The scripts find the pinned Rust version through `rustup`, so `cargo` does not need to be on the `PATH`.
 
