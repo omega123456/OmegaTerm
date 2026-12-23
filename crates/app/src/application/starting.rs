@@ -21,7 +21,7 @@ use omegaterm_engine::shells::catalogue::PlacesToLook;
 use crate::alerts::this_computer::ThisComputer;
 use crate::main_window;
 use crate::updates::publisher::UpdatePublisher;
-use crate::updates::start::running_version;
+use crate::updates::start::{RUNNING_VERSION, running_version};
 use crate::updates::updater::{self, UpdaterSetup};
 use crate::window::update_stage::UpdateStage;
 
@@ -82,6 +82,7 @@ pub fn open_application(
     let OpenedEngine { engine, saved } = Engine::open(places, send_event)?;
     let shells = default_shell_if_installed(&saved.settings);
     let setup = ApplicationSetup {
+        version: RUNNING_VERSION,
         engine: Rc::new(engine),
         saved,
         shells,

@@ -7,8 +7,10 @@ use super::installation::Installation;
 use super::publisher::{UpdateError, UpdatePublisher};
 use super::saved_update::{DownloadedUpdate, SavedUpdate};
 
+pub const RUNNING_VERSION: &str = env!("CARGO_PKG_VERSION");
+
 pub fn running_version() -> Result<Version, semver::Error> {
-    Version::parse(env!("CARGO_PKG_VERSION"))
+    Version::parse(RUNNING_VERSION)
 }
 
 #[derive(Clone, Debug)]

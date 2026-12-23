@@ -7,6 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use omegaterm_engine::agents::rule_updates::SignedFile;
+use omegaterm_engine::contract::shells::Platform;
 use url::Url;
 
 const FEED_PATH: &str = "/latest.json";
@@ -44,7 +45,7 @@ impl FeedServer {
         let entry = serde_json::json!({
             "url": self.address_of(PACKAGE_PATH),
             "signature": package.signature,
-            "format": if cfg!(windows) { "nsis" } else { "app" },
+            "format": format_for_this_system(),
         });
         let feed = serde_json::json!({
             "version": version,
@@ -108,6 +109,13 @@ impl Published {
         }
         let _ = connection.write_all(second_half);
         self.finished_answers.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+const fn format_for_this_system() -> &'static str {
+    match Platform::current() {
+        Platform::Mac => "app",
+        Platform::Windows => "nsis",
     }
 }
 

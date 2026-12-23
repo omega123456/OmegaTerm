@@ -38,6 +38,7 @@ use super::spoken::SpokenText;
 use super::system_link::SystemLink;
 
 pub struct ApplicationSetup {
+    pub version: &'static str,
     pub engine: Rc<dyn EngineLink>,
     pub saved: SavedState,
     pub shells: Vec<ShellDescription>,
@@ -58,6 +59,7 @@ pub struct Application {
     pub(super) settings: Arc<Settings>,
     pub(super) shortcuts: Shortcuts,
     pub(super) settings_problems: Vec<SettingsProblem>,
+    pub(super) version: &'static str,
     pub(super) shells: ShellChoice,
     pub(super) remembered: RememberedState,
     pub(super) appearance: Appearance,
@@ -106,6 +108,7 @@ impl Application {
         );
         let system_look = SystemLook::default();
         let mut application = Self {
+            version: setup.version,
             engine: Some(setup.engine),
             platform: setup.platform,
             home: setup.home,
@@ -160,6 +163,10 @@ impl Application {
 
     pub const fn workspace(&self) -> &Workspace {
         &self.workspace
+    }
+
+    pub const fn version(&self) -> &'static str {
+        self.version
     }
 
     pub const fn settings(&self) -> &Arc<Settings> {
