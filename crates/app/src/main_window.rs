@@ -177,6 +177,7 @@ impl MainWindow {
             ApplicationEvent::QuestionAsked => self.show_question(window, cx),
             ApplicationEvent::AppearanceChanged => self.apply_appearance(window, cx),
             ApplicationEvent::ReadyToQuit => cx.quit(),
+            ApplicationEvent::ReadyToRestart => cx.restart(),
             _ => {}
         }
     }

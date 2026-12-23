@@ -4,6 +4,9 @@ use omegaterm_engine::contract::agents::Percentage;
 pub enum UpdateStage {
     #[default]
     Nothing,
+    Checking,
+    UpToDate,
+    NotReached,
     Available {
         version: String,
     },

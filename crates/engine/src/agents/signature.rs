@@ -6,6 +6,7 @@ use minisign_verify::{PublicKey, Signature};
 use thiserror::Error;
 
 const ACCEPTS_OUTDATED_SIGNATURES: bool = false;
+const SIGNED_NAME_LABEL: &str = "file:";
 
 #[derive(Debug, Error)]
 pub enum SignatureError {
@@ -29,11 +30,23 @@ impl SigningKey {
         })
     }
 
-    pub(super) fn check(&self, signed: &SignedFile) -> Result<(), SignatureError> {
+    pub fn check(&self, signed: &SignedFile) -> Result<SignedName, SignatureError> {
         let signature = Signature::decode(&decoded(&signed.signature)?)?;
         self.key
             .verify(&signed.contents, &signature, ACCEPTS_OUTDATED_SIGNATURES)?;
-        Ok(())
+        Ok(SignedName::in_comment(signature.trusted_comment()))
+    }
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct SignedName(pub String);
+
+impl SignedName {
+    fn in_comment(comment: &str) -> Self {
+        comment
+            .split_once(SIGNED_NAME_LABEL)
+            .map(|(_, name)| Self(name.trim().to_owned()))
+            .unwrap_or_default()
     }
 }
 

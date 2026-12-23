@@ -58,7 +58,7 @@ url = "~2.5.9"
 windows = "~0.62.2"
 
 [workspace.lints.cargo]
-unused_dependencies = "allow"
+unused_dependencies = "deny"
 
 [workspace.lints.rust]
 unused_must_use = "deny"

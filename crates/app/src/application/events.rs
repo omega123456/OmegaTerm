@@ -59,8 +59,8 @@ pub enum ApplicationEvent {
     NoticeListOpened,
     NotificationsAccepted,
     UpdateWanted(UpdateRequest),
-    RestartAgreed,
     NoticeReceived(NoticeEvent),
     AppearanceChanged,
     ReadyToQuit,
+    ReadyToRestart,
 }

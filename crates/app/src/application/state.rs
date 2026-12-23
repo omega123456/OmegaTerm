@@ -32,6 +32,7 @@ use super::feedback::ShownFeedback;
 use super::first_start::FirstStartTips;
 use super::pane_state::{PaneState, short_folder};
 use super::questions::Question;
+use super::quitting::Departure;
 use super::shell_choice::ShellChoice;
 use super::spoken::SpokenText;
 use super::system_link::SystemLink;
@@ -66,7 +67,7 @@ pub struct Application {
     pub(super) strip: StripSources,
     pub(super) is_window_narrow: bool,
     pub(super) room: Option<TabRoom>,
-    pub(super) is_quitting: bool,
+    pub(super) departure: Option<Departure>,
     pub(super) arc_turn: ArcTurn,
     pub(super) passing_time: Option<PassingTime>,
     pub(super) first_start_tips: Option<FirstStartTips>,
@@ -124,7 +125,7 @@ impl Application {
             strip: StripSources::default(),
             is_window_narrow: false,
             room: None,
-            is_quitting: false,
+            departure: None,
             arc_turn: ArcTurn::default(),
             passing_time: None,
             first_start_tips: None,
