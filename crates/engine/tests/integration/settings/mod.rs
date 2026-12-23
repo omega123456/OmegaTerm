@@ -1,3 +1,4 @@
+mod app_zoom;
 mod colour_sections;
 mod every_change_reaches_the_file;
 mod file_changes_apply;
