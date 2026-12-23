@@ -603,3 +603,29 @@ fn the_saved_folder_stays_the_one_of_this_computer() {
         .collect();
     assert_eq!(folders, [shop]);
 }
+
+const LINUX: &str = r#"#!/bin/sh
+for start_script; do :; done
+export HOME="${0%/*}" SHELL=/bin/bash TMPDIR="${0%/*}"
+cd "$HOME"
+exec sh -c "$start_script"
+"#;
+
+#[test]
+fn a_server_can_be_reached_from_a_distribution() {
+    let tester = stand_in::start(StandIn {
+        prepare_home: prepare,
+        start_folder: Some(r"C:\Users\me".into()),
+        ..StandIn::of(ShellId::Wsl("Ubuntu".into()), LINUX)
+    });
+    tester.wait_for_command_line();
+    connected_to(&tester, "web1");
+    tester.run("cd api");
+    assert_eq!(reported_folder(&tester), Some(tester.home.clone()));
+    cut_connection(&tester, "web1");
+    wait_for_server(&tester, None);
+    assert!(tester.output().contains("\nBack on Ubuntu (WSL).\n"));
+    assert_eq!(shown_folder(&tester).as_deref(), Some("~"));
+    tester.run("near-alias");
+    assert!(tester.output().contains("\nfrom here\n"));
+}

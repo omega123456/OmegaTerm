@@ -20,12 +20,13 @@ pub const ROUTER: &str = "router";
 const SSH: &str = r#"#!/bin/sh
 stand_in=${0%/*}
 port=22 user=$(id -un) asks= has_terminal=
-while getopts Gtp:l: option; do
+while getopts Gtp:l:o: option; do
     case $option in
         G) asks=yes ;;
         t) has_terminal=yes ;;
         p) port=$OPTARG ;;
         l) user=$OPTARG ;;
+        o) ;;
         *) exit 255 ;;
     esac
 done
@@ -58,12 +59,17 @@ def read(name):
     return open(path).read().strip() if os.path.exists(path) else ""
 
 
+def note(name, content, mode="ab"):
+    with open(os.path.join(home, name), mode) as notes:
+        notes.write(content)
+
+
 def note_connection():
     kind = "with the script" if command else "plainly"
     with open(os.path.join(stand_in, "..", "connections"), "a") as connections:
         connections.write(f"{host} {kind}\n")
-    with open(os.path.join(home, "connection-id"), "w") as connection_id:
-        connection_id.write(str(os.getpid()))
+    note("connection-id", str(os.getpid()).encode(), "wb")
+    note("started-with", repr([sys.argv, dict(os.environ)]).encode(), "wb")
 
 
 def log_in():
@@ -107,24 +113,31 @@ def suspend():
     tty.setraw(0, termios.TCSADRAIN)
 
 
-def pass_on_key(key):
-    global before, held_back
-    if before == ENTER and key == ESCAPE_KEY and not held_back:
-        held_back = key
-        return
-    typed = held_back + key
-    before = key
-    held_back = b""
-    if typed == ESCAPE_KEY + SUSPEND:
-        before = ENTER
-        suspend()
-        return
-    os.write(terminal, typed)
+def pass_on(keys):
+    note("typed", keys)
+    while keys:
+        keys = keys[os.write(terminal, keys):]
+
+
+def is_suspending(keys, position):
+    is_after_enter = keys[:position].endswith(ENTER) or (position == 0 and is_line_start)
+    return is_after_enter and keys[position:position + 2] == ESCAPE_KEY + SUSPEND
 
 
 def pass_on_keys():
-    for number in os.read(0, 512):
-        pass_on_key(bytes([number]))
+    global is_line_start
+    keys = os.read(0, 4096)
+    if not keys:
+        os._exit(LOST)
+    if is_line_start and keys == ESCAPE_KEY:
+        keys += os.read(0, 1)
+    position = keys.find(ESCAPE_KEY + SUSPEND)
+    if position >= 0 and is_suspending(keys, position):
+        pass_on(keys[:position])
+        suspend()
+        keys = keys[position + 2:]
+    pass_on(keys)
+    is_line_start = keys.endswith(ENTER) or not keys
 
 
 def read_output():
@@ -153,8 +166,7 @@ signal.signal(signal.SIGWINCH, pass_on_size)
 signal.signal(signal.SIGUSR1, lose_connection)
 tty.setraw(0, termios.TCSADRAIN)
 pass_on_size()
-before = ENTER
-held_back = b""
+is_line_start = True
 is_open = True
 while is_open:
     ready, _, _ = select.select([0, terminal], [], [])
@@ -250,12 +262,16 @@ pub fn name_the_account(home: &Path, server: &str, account: &str) {
 }
 
 pub fn cut_connection(tester: &PaneTester, server: &str) {
-    let connection = server_home(&tester.home, server).join("connection-id");
-    let connection = fs::read_to_string(connection).unwrap();
+    let connection = note_of(tester, server, "connection-id");
     let cut = Command::new("/bin/kill")
         .args(["-USR1", &connection])
         .status();
     assert!(cut.unwrap().success());
+}
+
+pub fn note_of(tester: &PaneTester, server: &str, name: &str) -> String {
+    let note = fs::read(server_home(&tester.home, server).join(name)).unwrap();
+    String::from_utf8_lossy(&note).into_owned()
 }
 
 pub fn connections(tester: &PaneTester) -> Vec<String> {

@@ -2,12 +2,14 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use crossbeam_channel::unbounded;
+use omegaterm_engine::contract::activity::ExitStatus;
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::contract::snapshot::Completion;
 use omegaterm_engine::shells::adapter::{
     CompletionQuestion, LinkReceiver, ShellAdapter, ShellCommand,
 };
 use omegaterm_engine::shells::power_shell::{LinkMessage, PowerShell, receive_line};
+use omegaterm_engine::shells::remote::connection::{AfterConnection, EndedConnection};
 use serde_json::{Value, json};
 
 use super::adapters::setup_for;
@@ -18,6 +20,17 @@ fn received(line: &str) -> Vec<LinkMessage> {
     let receive: LinkReceiver = Arc::new(move |message| seen.lock().unwrap().push(message));
     receive_line(line, &receive);
     messages.lock().unwrap().clone()
+}
+
+fn after_ssh(status: i32) -> AfterConnection {
+    AfterConnection {
+        ended: EndedConnection {
+            number: String::new(),
+            status: ExitStatus(status),
+        },
+        connects_again: false,
+        line: Some("Back on this computer.".into()),
+    }
 }
 
 #[test]
@@ -37,6 +50,8 @@ fn requests_travel_as_one_line_each() {
         cursor: 8,
     });
     assert!(shell.clears_its_screen());
+    assert!(shell.go_on_after_connection(&after_ssh(0)).is_empty());
+    assert!(shell.go_on_after_connection(&after_ssh(255)).is_empty());
 
     assert!(typed.is_empty());
     let sent: Vec<Value> = requests
@@ -50,6 +65,7 @@ fn requests_travel_as_one_line_each() {
             json!({"kind": "run", "text": "echo one\necho 'két'", "painted": "\u{1b}[1mecho"}),
             json!({"kind": "complete", "number": 7, "text": "😀 Get-Ch", "cursor": 9}),
             json!({"kind": "clear"}),
+            json!({"kind": "after_ssh", "connects_again": false, "line": "Back on this computer."}),
         ]
     );
 }
@@ -67,6 +83,7 @@ fn every_kind_of_single_quote_in_a_folder_is_doubled() {
 fn a_missing_link_is_an_error_instead_of_a_lost_command() {
     let mut shell = PowerShell::new(setup_for(ShellId::PowerShell7, Path::new("/scripts")));
     assert!(shell.submit(&ShellCommand::default()).is_err());
+    assert!(shell.go_on_after_connection(&after_ssh(1)).is_empty());
     assert!(!shell.clears_its_screen());
 }
 

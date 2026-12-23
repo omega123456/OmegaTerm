@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 
+use omegaterm_engine::contract::activity::ExitStatus;
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::folders::BundledFolders;
 use omegaterm_engine::shells::names::{NamesInParts, NamesPart};
+use omegaterm_engine::shells::remote::connection::{EndedConnection, StartedConnection};
 use omegaterm_engine::shells::remote::linux_folder::{WantedFolder, linux_folder};
 use omegaterm_engine::shells::remote::questions::{
     Marker, MarkerChange, Question, ShellAnswer, ShellChoices,
@@ -79,6 +81,7 @@ fn an_existing_folder_of_this_computer_stays_as_it_is() {
 const NUMBER: &str = "0123456789abcdef0123456789abcdef";
 const SECRET: &str = "fedcba9876543210fedcba9876543210";
 const LONGEST_LINE: usize = 1000;
+const ESCAPE_KEY_OF_SSH: char = '~';
 
 fn scripts() -> PathBuf {
     BundledFolders::of_current_program()
@@ -142,6 +145,7 @@ fn hooks_are_typed_in_short_printable_lines_between_two_marks() {
         for line in &lines {
             let is_printable = line.chars().all(|letter| matches!(letter, ' '..='~'));
             assert!(is_printable && line.len() < LONGEST_LINE, "{line}");
+            assert!(!line.starts_with(ESCAPE_KEY_OF_SSH), "{line}");
         }
     }
 }
@@ -246,6 +250,39 @@ fn an_answer_has_the_number_of_its_question() {
     assert_eq!(answer.number, 7);
     assert_eq!(answer.files, ["a b", "c/"]);
     assert_eq!(ShellAnswer::read(&message("answer", "x;a")), None);
+}
+
+#[test]
+fn a_started_connection_names_the_server_and_brings_a_good_number() {
+    let body = format!("{NUMBER};web%201;web1.example;2222;me");
+    let started = StartedConnection::read(&message("connecting", &body)).unwrap();
+    assert_eq!(started.number, NUMBER);
+    assert_eq!(started.server.name.to_string(), "web 1");
+    assert_eq!(started.server.host, "web1.example");
+    assert_eq!(started.server.port, "2222");
+    assert_eq!(started.server.user, "me");
+    for bad in [";web1;web1;22;me", "short;web1;web1;22;me", NUMBER] {
+        assert_eq!(StartedConnection::read(&message("connecting", bad)), None);
+    }
+}
+
+#[test]
+fn the_status_of_ssh_says_how_a_connection_ended() {
+    let ended = |status: i32| {
+        let body = format!("{NUMBER};{status}");
+        EndedConnection::read(&message("disconnected", &body)).unwrap()
+    };
+    assert_eq!(ended(3).status, ExitStatus(3));
+    let statuses = [-1, 0, 1, 128, 129, 146, 148, 255];
+    let which = |is_so: fn(&EndedConnection) -> bool| -> Vec<i32> {
+        let matching = statuses.into_iter().filter(|status| is_so(&ended(*status)));
+        matching.collect()
+    };
+    assert_eq!(which(EndedConnection::was_lost), [255]);
+    assert_eq!(which(EndedConnection::is_suspended), [146, 148]);
+    assert_eq!(which(EndedConnection::may_be_a_refused_script), [1, 128]);
+    let without_status = message("disconnected", NUMBER);
+    assert_eq!(EndedConnection::read(&without_status), None);
 }
 
 fn add_names(names: &mut NamesInParts, body: &str) -> bool {

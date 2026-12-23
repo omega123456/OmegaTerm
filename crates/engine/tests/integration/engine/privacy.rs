@@ -10,6 +10,7 @@ use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::logging;
 
 use super::pane_tester::{PaneTester, Plan};
+use super::ssh_stand_in::{self, Server, wait_for_server};
 use super::stand_in::{self, RecordedOutput, StandIn};
 
 const PLANTED_VALUE: &str = "planted-secret-value-90210";
@@ -211,6 +212,82 @@ fn bash_elsewhere_sends_no_value_and_is_told_no_secret() {
 #[test]
 fn zsh_elsewhere_sends_no_value_and_is_told_no_secret() {
     check_what_travels_to_and_from_linux(prepare_linux_with_zsh);
+}
+
+const PRIVATE_SERVER: &str = "server-90210";
+
+fn prepare_private_server(home: &Path, login_shell: &str) {
+    ssh_stand_in::install(home);
+    ssh_stand_in::add_server(home, &Server::with_shell(PRIVATE_SERVER, login_shell));
+    ssh_stand_in::name_the_account(home, PRIVATE_SERVER, "user-90210");
+    let on_server = ssh_stand_in::server_home(home, PRIVATE_SERVER);
+    fs::write(on_server.join("file-name-90210"), "").unwrap();
+    plant_value(home);
+    for folder in [home, &on_server] {
+        let programs = home.join("programs");
+        let planted = format!("export PLANTED={PLANTED_VALUE}");
+        ssh_stand_in::write_start_files(folder, &programs, &planted);
+    }
+}
+
+fn secret_after(stream: &str, start: &str) -> String {
+    let after = stream.split(start).nth(1).unwrap();
+    after.split(';').next().unwrap().into()
+}
+
+fn check_what_travels_to_and_from_a_server(prepare_home: fn(&Path)) {
+    let record = RecordedOutput::default();
+    let tester = stand_in::start(StandIn {
+        record: Arc::clone(&record),
+        prepare_home,
+        ..StandIn::of(ShellId::Zsh, "#!/bin/sh\nexec /bin/zsh \"$@\"\n")
+    });
+    let folders = PersonalFolders::in_home(&tester.home);
+    folders.create().unwrap();
+    let running_log = logging::start(&folders).unwrap();
+    tester.wait_for_command_line();
+    tester.enter(&format!("ssh me-90210@{PRIVATE_SERVER}"));
+    wait_for_server(&tester, Some(PRIVATE_SERVER));
+    let expected_prompt = format!("user-90210@{PRIVATE_SERVER} ~\n");
+    assert!(tester.command_line().starts_with(&expected_prompt));
+    tester.ask_text("cat file-na");
+    tester.wait_for_typed("cat file-na");
+    tester.press_named(NamedKey::Tab);
+    tester.wait_for_typed("cat file-name-90210");
+    tester.press_named(NamedKey::Enter);
+    tester.wait_for_output("cat file-name-90210");
+    tester.wait_for_command_line();
+    ssh_stand_in::cut_connection(&tester, PRIVATE_SERVER);
+    wait_for_server(&tester, None);
+    log::logger().flush();
+    drop(running_log);
+
+    let stream = String::from_utf8_lossy(&record.lock().unwrap()).into_owned();
+    let secret_here = secret_after(&stream, "\x1b]9278;");
+    let secret_there = secret_after(&stream, ";there;");
+    let number = secret_after(&stream, ";connecting;");
+    let typed = ssh_stand_in::note_of(&tester, PRIVATE_SERVER, "typed");
+    let start = ssh_stand_in::note_of(&tester, PRIVATE_SERVER, "started-with");
+    let log_text = text_of_files_in(&folders.logs());
+    assert!(!stream.contains(PLANTED_VALUE));
+    assert!(typed.contains("omegaterm-begin") && start.contains(&number));
+    for secret in [secret_here, secret_there] {
+        assert_eq!(secret.len(), 32);
+        assert!(!typed.contains(&secret) && !start.contains(&secret));
+        assert!(!log_text.contains(&secret));
+    }
+    assert!(!start.contains("PROMPT") && !start.contains("OMEGATERM_"));
+    assert!(!log_text.contains("90210"), "{log_text}");
+}
+
+#[test]
+fn a_server_with_bash_learns_no_secret_and_nothing_of_it_is_logged() {
+    check_what_travels_to_and_from_a_server(|home| prepare_private_server(home, "/bin/bash"));
+}
+
+#[test]
+fn a_server_with_zsh_learns_no_secret_and_nothing_of_it_is_logged() {
+    check_what_travels_to_and_from_a_server(|home| prepare_private_server(home, "/bin/zsh"));
 }
 
 #[test]

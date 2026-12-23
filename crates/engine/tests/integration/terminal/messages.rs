@@ -87,6 +87,24 @@ fn messages_of_several_secrets_are_told_apart_until_one_is_removed() {
 }
 
 #[test]
+fn a_secret_that_a_message_brings_counts_for_the_next_message() {
+    let stream = "a\x1b]9278;s3cret;connecting;0ther\x07b\x1b]9278;0ther;there\x07c";
+    let mut scanner = Scanner::new(SECRET.into());
+    scanner.add(stream.as_bytes());
+
+    let first = scanner.pieces_up_to_a_message();
+    assert_eq!(secrets_of_messages(&first), [SECRET]);
+    assert_eq!(screen_text(&first), "a");
+
+    scanner.accept("0ther".into());
+    let second = scanner.pieces_up_to_a_message();
+    assert_eq!(secrets_of_messages(&second), ["0ther"]);
+    assert_eq!(screen_text(&second), "b");
+    assert_eq!(screen_text(&scanner.pieces_up_to_a_message()), "c");
+    assert!(scanner.pieces_up_to_a_message().is_empty());
+}
+
+#[test]
 fn other_sequences_stay_on_the_screen() {
     let text = "\x1b]2;title\x07\x1b[31mred\x1b]8;;https://example.com\x1b\\link";
     assert_eq!(screen_text(&split(text)), text);
