@@ -1,6 +1,6 @@
 # omegaTerm
 
-A light, fast, native terminal for macOS and Windows. A hidden fish shell draws and edits the command line, and your real shell runs the command. Tabs live on the left, panes split freely, and AI agents show their status on their tabs.
+A light, fast, native terminal for macOS and Windows. A hidden fish shell draws and edits the command line, and your real shell runs the command. Tabs live on the left, panes split freely, and AI agents show their status on their tabs. A tab takes the name of the project you are working in, unless you name it yourself, and split panes show their project beside their title.
 
 ## Installing it
 
