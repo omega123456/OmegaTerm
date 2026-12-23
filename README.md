@@ -35,9 +35,29 @@ The installer needs no administrator rights and installs omegaTerm for you only.
 
 omegaTerm looks for new versions once a day and tells you at the bottom of the tab bar. It installs a new version only if you download it, and only if it is signed with the project's key. You can change how often it looks in Settings, General. If an update stops halfway, the old version is brought back, and omegaTerm tells you at the next start.
 
+### WSL and servers
+
+omegaTerm's command line also works in WSL and on servers, if your login shell there is bash or zsh.
+
+- **In WSL**, open a tab for the Linux system from the arrow next to the plus. A pane opens again in its Linux folder after a restart.
+- **On a server**, type `ssh` as usual in zsh, bash, PowerShell or a WSL tab. You log in as always, and then the command line follows you. It also follows you from one server to the next. After `exit` or a lost connection, you are back in the shell you came from.
+
+Colours, Tab and the prompt then know the programs, files and git branch of the other side. Tab names, pane titles and the prompt show the server. Every server and every Linux system has its own history, which stays on this computer. omegaTerm opens no connection of its own, and it installs nothing: its files on the other side lie in a private temporary folder, which is deleted when the session ends.
+
+What to know:
+
+- **Other login shells** get a plain terminal, where typing goes straight to the shell. If a device can't run omegaTerm's start script, such as a router, omegaTerm says so and connects again without it. You may have to log in a second time.
+- **Without the command line:** in bash and zsh, `command ssh web1` leaves it out once. To switch it off for every server, use "Use the command line over SSH" in Settings, General. Your own function called `ssh` is left alone.
+- **Other uses of `ssh`** run untouched, for example a command for the server, a tunnel in the background, or `ssh` in a script.
+- **cmd stays plain.** `ssh` typed in cmd opens the server's own shell without omegaTerm's command line.
+- **A new Linux system** must be opened once from the Start menu before you use it in omegaTerm. Otherwise its first setup, which creates your user, is skipped.
+- **Background jobs on a server** may end when you close their pane. Use a program such as `tmux` for work that must go on.
+- **After a restart**, a pane that was on a server opens as a shell on this computer, in its last folder here.
+- **Agents** on a server or in WSL show no status on their tabs.
+
 ### What omegaTerm can't know on Windows
 
-- **The result of a command in cmd.** cmd doesn't tell omegaTerm whether a command worked. omegaTerm says that the command has ended and never shows the failure mark. The same is true for Git Bash and WSL, unless your own setup makes the shell report it.
+- **The result of a command in cmd.** cmd doesn't tell omegaTerm whether a command worked. omegaTerm says that the command has ended and never shows the failure mark. The same is true for Git Bash, and for WSL if your login shell there is neither bash nor zsh, unless your own setup makes the shell report it.
 - **Some names in cmd.** cmd can't list its aliases, so omegaTerm knows only those that you make with `doskey name=text` at the command line. Aliases from a macro file or from cmd's AutoRun setting run as usual, but look like mistakes while you type them.
 - **Modules that you install while omegaTerm is open.** omegaTerm lists the commands of all installed PowerShell modules once, in the background. Commands of a newer module are coloured after you have used the module, or after you restart omegaTerm.
 - **How an agent ended in those shells.** omegaTerm asks Windows for the result of the agent's program. If Windows can't tell, the agent shows "Stopped".
@@ -82,6 +102,21 @@ The tests need [cargo-nextest](https://nexte.st), [cargo-llvm-cov](https://githu
 pnpm check
 pnpm test
 ```
+
+`pnpm check:shells` checks every shell on this computer, and on Windows also the first installed Linux system. To include a real server that lets you in without a question, name it in the variable `OMEGATERM_CHECK_SERVER`. On a Mac:
+
+```sh
+OMEGATERM_CHECK_SERVER=me@web1 pnpm check:shells
+```
+
+On Windows, in PowerShell:
+
+```powershell
+$env:OMEGATERM_CHECK_SERVER = "me@web1"
+pnpm check:shells
+```
+
+For a server that asks for a password or a code, run `pnpm check:ssh me@web1` in a terminal and answer the questions yourself. It checks whether omegaTerm's messages reach the server unchanged.
 
 ## Releasing it
 
