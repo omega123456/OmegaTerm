@@ -2,6 +2,7 @@ use gpui::{
     AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _,
     MouseButton, ParentElement as _, Styled as _, Subscription, Window, div, px,
 };
+use gpui_component::Sizable as _;
 use gpui_component::input::{Escape, Input, InputEvent, InputState};
 
 use crate::application::events::RenamedItem;
@@ -11,6 +12,7 @@ use crate::window::in_window::InWindow;
 use super::TabBar;
 
 const FIELD_HEIGHT: f32 = 24.0;
+const TEXT_SIZE: f32 = 13.0;
 const FIELD_PADDING: f32 = 4.0;
 
 pub struct Renaming {
@@ -99,7 +101,9 @@ impl TabBar {
                         .aria_label("New name")
                         .appearance(false)
                         .h_full()
-                        .px(px(FIELD_PADDING)),
+                        .px(px(FIELD_PADDING))
+                        .xsmall()
+                        .text_size(px(TEXT_SIZE)),
                 )
                 .into_any_element(),
         )

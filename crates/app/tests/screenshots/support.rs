@@ -2,16 +2,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::{env, fs};
 
-use gpui::{AnyWindowHandle, App, Entity, HeadlessAppContext, Pixels, Render, Size, Window};
+use gpui::{
+    AnyWindowHandle, App, Entity, HeadlessAppContext, Pixels, Render, Size, Window, px, size,
+};
 use gpui_platform_apple::AppleTextSystem;
 use image::{Rgba, RgbaImage};
 use omegaterm_app::application;
+use omegaterm_app::application::state::Application;
 use omegaterm_app::bundled_assets::BundledAssets;
+use omegaterm_app::main_window::window_content;
 
 const ACCEPT_VARIABLE: &str = "OMEGATERM_ACCEPT_SCREENSHOTS";
 const NOTICEABLE_CHANNEL_DIFFERENCE: u8 = 48;
 const ALLOWED_PIXELS_PER_THOUSAND: usize = 2;
 const THOUSAND: usize = 1000;
+const MAIN_WINDOW_SIZE: Size<Pixels> = size(px(1100.0), px(660.0));
 
 pub struct Screen {
     cx: HeadlessAppContext,
@@ -24,7 +29,10 @@ impl Screen {
             HeadlessAppContext::with_platform(text_system, Arc::new(BundledAssets), || {
                 gpui_platform::current_headless_renderer()
             });
-        cx.update(application::prepare);
+        cx.update(|cx| {
+            application::prepare(cx);
+            cx.set_reduce_motion(true);
+        });
         Self { cx }
     }
 
@@ -37,12 +45,24 @@ impl Screen {
         self.capture(window.into())
     }
 
-    pub fn show_application(&mut self) -> RgbaImage {
-        let opening = self.cx.update(application::open_window);
+    pub fn show_main_window(
+        &mut self,
+        application: &Entity<Application>,
+        after_opening: impl FnOnce(&mut App),
+    ) -> RgbaImage {
+        let window = self
+            .cx
+            .open_window(MAIN_WINDOW_SIZE, |window, cx| {
+                window_content(application, window, cx)
+            })
+            .unwrap();
         self.cx.run_until_parked();
-        let window = self.cx.update(|cx| cx.windows()[0]);
-        drop(opening);
-        self.capture(window)
+        self.cx.update(after_opening);
+        self.capture(window.into())
+    }
+
+    pub fn update<Answer>(&mut self, change: impl FnOnce(&mut App) -> Answer) -> Answer {
+        self.cx.update(change)
     }
 
     fn capture(&mut self, window: AnyWindowHandle) -> RgbaImage {

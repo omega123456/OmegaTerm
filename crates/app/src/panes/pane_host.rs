@@ -6,11 +6,13 @@ use gpui::{
     App, AppContext as _, Context, Entity, Focusable as _, KeyBinding, NoAction, Subscription,
     Window,
 };
+use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::identifiers::PaneId;
 
 use crate::application::events::{
     ApplicationEvent, MenuKind, PaneCommand, ReceivedPaneEvent, WantedMenu, WantedPaneCommand,
 };
+use crate::application::pane_state::PaneState;
 use crate::application::questions::PastedLines;
 use crate::application::state::Application;
 use crate::window::in_window::InWindow;
@@ -105,6 +107,9 @@ impl PaneHost {
             send_request: Rc::new(self.application.read(cx).sender_to(pane)),
         };
         let view = cx.new(|cx| StandInPane::new(setup, window, cx));
+        for event in self.events_so_far(pane, cx) {
+            view.update(*cx, |view, cx| view.receive(&event, cx));
+        }
         let focus = view.focus_handle(cx);
         let subscriptions = [
             cx.subscribe(&view, move |host, _, message, cx| {
@@ -119,6 +124,14 @@ impl PaneHost {
             view,
             _subscriptions: subscriptions,
         }
+    }
+
+    fn events_so_far(&self, pane: PaneId, cx: &App) -> Vec<PaneEvent> {
+        self.application
+            .read(cx)
+            .pane(pane)
+            .map(PaneState::events_for_a_new_view)
+            .unwrap_or_default()
     }
 
     fn note_focused_pane(&self, pane: PaneId, cx: &mut Context<Self>) {

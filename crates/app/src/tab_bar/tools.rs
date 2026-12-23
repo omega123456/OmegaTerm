@@ -2,6 +2,7 @@ use gpui::{
     AnyElement, Context, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
     Styled as _, div, prelude::FluentBuilder as _, px,
 };
+use gpui_component::Sizable as _;
 use gpui_component::input::Input;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
@@ -15,6 +16,7 @@ use super::{CORNER, NARROW_LIST_PADDING, TabBar};
 const TOOLS_PADDING: f32 = 8.0;
 const FIELD_HEIGHT: f32 = 28.0;
 const FIELD_PADDING: f32 = 8.0;
+const TEXT_SIZE: f32 = 13.0;
 const ARROW_WIDTH: f32 = 16.0;
 
 impl TabBar {
@@ -49,7 +51,9 @@ impl TabBar {
                     .aria_label("Filter tabs")
                     .appearance(false)
                     .h_full()
-                    .px(px(FIELD_PADDING)),
+                    .px(px(FIELD_PADDING))
+                    .small()
+                    .text_size(px(TEXT_SIZE)),
             )
             .into_any_element()
     }

@@ -8,6 +8,7 @@ use omegaterm_engine::contract::colours::ColourPalette;
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
+use omegaterm_engine::contract::snapshot::PaneSnapshot;
 use omegaterm_engine::workspace::closing::PaneWork;
 
 const HOME_SIGN: &str = "~";
@@ -24,6 +25,7 @@ pub struct PaneState {
     program_title: Option<String>,
     progress: Option<Progress>,
     sent_palette: Option<Arc<ColourPalette>>,
+    screen: Option<Arc<PaneSnapshot>>,
 }
 
 impl PaneState {
@@ -38,6 +40,7 @@ impl PaneState {
             program_title: None,
             progress: None,
             sent_palette: None,
+            screen: None,
         }
     }
 
@@ -51,13 +54,19 @@ impl PaneState {
             PaneEvent::ActivityChanged(activity) => self.activity = activity.clone(),
             PaneEvent::ProgressChanged(progress) => self.progress.clone_from(progress),
             PaneEvent::AgentChanged(agent) => self.agent.clone_from(agent),
-            PaneEvent::ScreenChanged(_)
-            | PaneEvent::CommandFinished(_)
+            PaneEvent::ScreenChanged(screen) => self.screen = Some(Arc::clone(screen)),
+            PaneEvent::CommandFinished(_)
             | PaneEvent::BellRang
             | PaneEvent::SelectionCopied(_)
             | PaneEvent::LinkFound(_)
             | PaneEvent::Closed => {}
         }
+    }
+
+    pub fn events_for_a_new_view(&self) -> Vec<PaneEvent> {
+        let screen = self.screen.clone().map(PaneEvent::ScreenChanged);
+        let activity = PaneEvent::ActivityChanged(self.activity.clone());
+        [activity].into_iter().chain(screen).collect()
     }
 
     pub fn has_new_colours(&mut self, palette: &Arc<ColourPalette>) -> bool {
