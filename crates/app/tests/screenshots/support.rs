@@ -103,6 +103,12 @@ impl Screen {
     }
 }
 
+pub fn bring_to_the_front(cx: &mut App) {
+    cx.windows()[0]
+        .update(cx, |_, window, _| window.activate_window())
+        .unwrap();
+}
+
 pub fn press_in_window(keys: &'static str, cx: &mut App) {
     let window = cx.windows()[0];
     for key in keys.split(' ') {

@@ -19,6 +19,7 @@ use crate::window::controls::{
 };
 use crate::window::in_window::InWindow;
 use crate::window::marks::{Mark, agent_mark};
+use crate::window::shown_line::shown_line;
 use crate::window::title_line::{TitleLine, TitleLinePlace};
 
 use super::dragging::{DraggedTab, marked_as_drop_place, preview_named};
@@ -39,12 +40,11 @@ const AGENT_BESIDE_SIZE: f32 = 20.0;
 const MARK_GAP: f32 = 6.0;
 const SMALL_MARK_SIZE: f32 = 12.0;
 const MARK_SIZE: f32 = 14.0;
-const SHOWN_LINE_WIDTH: f32 = 2.0;
-const SHOWN_LINE_INSET: f32 = 6.0;
 const UNFOLD_WIDTH: f32 = 36.0;
 const GAP_BETWEEN_MARKS: f32 = 4.0;
 const NARROWEST_WITH_AGENTS_BESIDE: f64 = 220.0;
 const BADGE_OFFSET: f32 = -5.0;
+const BADGE_PADDING: f32 = 2.0;
 
 impl TabBar {
     pub(super) fn tab(&mut self, row: &TabRow, cx: &mut Context<Self>) -> AnyElement {
@@ -69,7 +69,7 @@ impl TabBar {
         let line = self
             .row_line(&frame, cx)
             .when(row.is_shown, |line| {
-                line.bg(colours.raised).child(shown_line(&colours))
+                line.bg(colours.raised).child(shown_line(colours.accent))
             })
             .on_drag(DraggedTab(id), preview_named(row.name.clone(), colours))
             .drag_over::<DraggedTab>(move |style, _, _, _| marked_as_drop_place(style, &colours))
@@ -256,17 +256,6 @@ impl TabBar {
     }
 }
 
-fn shown_line(colours: &WindowColours) -> Div {
-    div()
-        .absolute()
-        .left_0()
-        .top(sized(SHOWN_LINE_INSET))
-        .bottom(sized(SHOWN_LINE_INSET))
-        .w(sized(SHOWN_LINE_WIDTH))
-        .rounded_full()
-        .bg(colours.accent)
-}
-
 fn small_text(text: &str, colours: &WindowColours) -> Div {
     div()
         .flex_none()
@@ -300,7 +289,7 @@ fn badge(mark: Mark, colours: &WindowColours) -> Div {
         .absolute()
         .bottom(sized(BADGE_OFFSET))
         .right(sized(BADGE_OFFSET))
-        .p(sized(SHOWN_LINE_WIDTH))
+        .p(sized(BADGE_PADDING))
         .rounded_full()
         .bg(colours.tab_bar)
         .child(mark.drawn(colours).size(sized(MARK_SIZE)))
