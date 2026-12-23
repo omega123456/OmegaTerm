@@ -1,6 +1,6 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use omegaterm_engine::command_line::prompt::PromptFacts;
+use omegaterm_engine::command_line::prompt::{PromptFacts, short_folder_elsewhere};
 use omegaterm_engine::contract::activity::ExitStatus;
 
 fn facts() -> PromptFacts {
@@ -54,4 +54,28 @@ fn the_shells_own_prompt_wins() {
         ..facts()
     };
     assert_eq!(own.text(), "\x1b[31mme> ");
+}
+
+#[test]
+fn a_folder_elsewhere_is_shortened_with_its_own_home_and_slashes() {
+    let home = Path::new("/home/me");
+    let short = |folder: &str| short_folder_elsewhere(Path::new(folder), home);
+    assert_eq!(short("/home/me"), "~");
+    assert_eq!(short("/home/me/api/src"), "~/api/src");
+    assert_eq!(short(r"\home\me\api"), "~/api");
+    assert_eq!(short("/home/melanie"), "/home/melanie");
+    assert_eq!(short("/"), "/");
+    let without_home = short_folder_elsewhere(Path::new("/srv"), Path::new(""));
+    assert_eq!(without_home, "/srv");
+}
+
+#[test]
+fn the_prompt_of_a_shell_elsewhere_uses_its_short_folder() {
+    let elsewhere = PromptFacts {
+        folder: "/home/me/api".into(),
+        branch: Some("main".into()),
+        is_elsewhere: true,
+        ..facts()
+    };
+    assert_eq!(plain(&elsewhere.text()), "~/api main\n");
 }

@@ -1,6 +1,8 @@
 pub mod files;
 pub mod git;
 pub mod menu;
+pub mod posix_words;
+pub mod remote_files;
 
 use crate::contract::snapshot::Completion;
 

@@ -41,6 +41,20 @@ impl<'file> GitCompletions<'file> {
     }
 
     pub fn complete(&self, before_cursor: &str, folder: &Path) -> Option<FoundCompletions> {
+        self.complete_with(before_cursor, &|subcommand| {
+            branches_for(subcommand, folder)
+        })
+    }
+
+    pub fn complete_without_branches(&self, before_cursor: &str) -> Option<FoundCompletions> {
+        self.complete_with(before_cursor, &|_| Vec::new())
+    }
+
+    fn complete_with(
+        &self,
+        before_cursor: &str,
+        branches: &dyn Fn(&str) -> Vec<Completion>,
+    ) -> Option<FoundCompletions> {
         let command = before_cursor
             .rsplit(COMMAND_SEPARATORS)
             .next()?
@@ -58,7 +72,7 @@ impl<'file> GitCompletions<'file> {
         let candidates = match subcommand {
             None => self.command_names(),
             Some(subcommand) if typed.starts_with(OPTION_START) => self.options_of(subcommand),
-            Some(subcommand) => branches_for(subcommand, folder),
+            Some(subcommand) => branches(subcommand),
         };
         let items: Vec<_> = candidates
             .into_iter()

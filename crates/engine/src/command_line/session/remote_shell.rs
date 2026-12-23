@@ -1,0 +1,463 @@
+use std::io;
+use std::time::{Duration, Instant};
+
+use super::PaneSession;
+use super::levels::ShellLevel;
+use super::shell_side::ready_shell;
+use super::stages::Stage;
+use super::typing::HeldInput;
+use crate::command_line::completions::git::GitCompletions;
+use crate::command_line::completions::remote_files;
+use crate::command_line::completions::{FoundCompletions, TypedText};
+use crate::command_line::history_names;
+use crate::command_line::prompt::short_folder_elsewhere;
+use crate::contract::activity::ExitStatus;
+use crate::contract::events::PaneEvent;
+use crate::contract::remote::ShownFolder;
+use crate::contract::shells::CommandLineKind;
+use crate::project::{PlaceElsewhere, ProjectFacts, ReportedWorkingCopy};
+use crate::shells::adapter::CompletionQuestion;
+use crate::shells::names::{NamesInParts, NamesPart};
+use crate::shells::remote::adapter::RemoteShell;
+use crate::shells::remote::linux_folder::linux_folder;
+use crate::shells::remote::questions::{MarkerChange, Question, SHELL_PROMPT_MARKER, ShellAnswer};
+use crate::shells::remote::start::{Announcement, Hooks, LoginShell};
+use crate::terminal::messages::Message;
+
+const LINE_BREAK: char = '\n';
+const ENTER: &str = "\r";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Arrival {
+    NotAnnounced,
+    ReceivingHooks,
+    HooksArrived(Instant),
+}
+
+#[derive(Debug)]
+struct OpenQuestion {
+    number: u64,
+    completions: Option<u64>,
+    is_answered: bool,
+    held_output: Vec<u8>,
+    given_up: Instant,
+}
+
+impl OpenQuestion {
+    fn output_of_others(self) -> Vec<u8> {
+        let line_break = self
+            .held_output
+            .iter()
+            .position(|byte| *byte != b'\r')
+            .filter(|position| self.held_output[*position] == b'\n');
+        let Some(position) = line_break.filter(|_| self.is_answered) else {
+            return self.held_output;
+        };
+        self.held_output[position + 1..].to_vec()
+    }
+}
+
+#[derive(Debug)]
+enum Attention {
+    Away,
+    ReportingNames { until: Instant },
+    Listening,
+    Asked(OpenQuestion),
+    Submitted { until: Instant },
+}
+
+impl Attention {
+    const fn until(&self) -> Option<Instant> {
+        match self {
+            Self::Away | Self::Listening => None,
+            Self::ReportingNames { until } | Self::Submitted { until } => Some(*until),
+            Self::Asked(question) => Some(question.given_up),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct ShellElsewhere {
+    patience: Duration,
+    arrival: Arrival,
+    attention: Attention,
+    names: NamesInParts,
+    working_copy: ReportedWorkingCopy,
+    shows_shell_prompt: bool,
+    wanted_completions: Option<u64>,
+    last_question: u64,
+}
+
+impl ShellElsewhere {
+    pub fn starting(patience: Duration) -> Self {
+        Self {
+            patience,
+            arrival: Arrival::NotAnnounced,
+            attention: Attention::Away,
+            names: NamesInParts::default(),
+            working_copy: ReportedWorkingCopy::default(),
+            shows_shell_prompt: false,
+            wanted_completions: None,
+            last_question: 0,
+        }
+    }
+
+    const fn has_announced_itself(&self) -> bool {
+        !matches!(self.arrival, Arrival::NotAnnounced)
+    }
+
+    pub const fn hooks_arrived(&self) -> Option<Instant> {
+        match self.arrival {
+            Arrival::HooksArrived(arrived) => Some(arrived),
+            Arrival::NotAnnounced | Arrival::ReceivingHooks => None,
+        }
+    }
+
+    pub const fn is_listening(&self) -> bool {
+        matches!(self.attention, Attention::Listening)
+    }
+
+    fn expect_names(&mut self) {
+        let is_asked = matches!(self.attention, Attention::Asked(_));
+        if !is_asked {
+            let until = Instant::now() + self.patience;
+            self.attention = Attention::ReportingNames { until };
+        }
+    }
+
+    pub fn expect_confirmation(&mut self) {
+        let until = Instant::now() + self.patience;
+        self.attention = Attention::Submitted { until };
+    }
+
+    fn open_question(&mut self, completions: Option<u64>) -> u64 {
+        self.last_question += 1;
+        self.attention = Attention::Asked(OpenQuestion {
+            number: self.last_question,
+            completions,
+            is_answered: false,
+            held_output: Vec::new(),
+            given_up: Instant::now() + self.patience,
+        });
+        self.last_question
+    }
+
+    fn note_answer(&mut self, number: u64) -> Option<u64> {
+        let Attention::Asked(question) = &mut self.attention else {
+            return None;
+        };
+        if question.number != number {
+            return None;
+        }
+        question.is_answered = true;
+        question.completions
+    }
+
+    const fn is_waiting_for_answer(&self) -> bool {
+        matches!(&self.attention, Attention::Asked(question) if !question.is_answered)
+    }
+
+    fn turn_to(&mut self, attention: Attention) -> Vec<u8> {
+        match std::mem::replace(&mut self.attention, attention) {
+            Attention::Asked(question) => question.output_of_others(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl ShellLevel {
+    pub fn takes_commands(&self) -> bool {
+        self.elsewhere
+            .as_ref()
+            .is_none_or(ShellElsewhere::is_listening)
+    }
+
+    pub fn attention_ends(&self) -> Option<Instant> {
+        self.elsewhere.as_ref()?.attention.until()
+    }
+
+    pub fn history_elsewhere(&self) -> Option<String> {
+        let distribution = self.identity.location.distribution()?;
+        Some(history_names::of_distribution(distribution))
+    }
+
+    pub fn hold_while_asking(&mut self, bytes: Vec<u8>) -> Vec<u8> {
+        let attention = self.elsewhere.as_mut().map(|shell| &mut shell.attention);
+        let Some(Attention::Asked(question)) = attention else {
+            return bytes;
+        };
+        question.held_output.extend(bytes);
+        Vec::new()
+    }
+
+    pub fn project_elsewhere(&self) -> ProjectFacts {
+        let working_copy = self
+            .elsewhere
+            .as_ref()
+            .map(|shell| shell.working_copy.clone());
+        ProjectFacts::elsewhere(&PlaceElsewhere {
+            folder: &self.facts.folder,
+            home: &self.facts.home,
+            working_copy: working_copy.unwrap_or_default(),
+        })
+    }
+
+    pub fn look_elsewhere_for_completions(&mut self, typed: TypedText) {
+        let before_cursor = typed.before_cursor();
+        let Some(number) = self.completing.ask_after_tab(typed) else {
+            return;
+        };
+        if let Some(found) = self.completions_known_here(&before_cursor) {
+            self.open_menu(number, |_| found);
+            return;
+        }
+        if let Some(shell) = &mut self.elsewhere {
+            shell.wanted_completions = Some(number);
+        }
+    }
+
+    fn completions_known_here(&self, before_cursor: &str) -> Option<FoundCompletions> {
+        let git_commands = self.completing.git_commands();
+        let from_git =
+            GitCompletions::from_list(&git_commands).complete_without_branches(before_cursor);
+        from_git.or_else(|| {
+            let names = self.elsewhere.as_ref()?.names.all();
+            remote_files::from_names(before_cursor, &names.commands)
+        })
+    }
+
+    fn next_question(&mut self, wants_shell_prompt: bool) -> Option<Vec<u8>> {
+        let shell = self.elsewhere.as_mut()?;
+        if shell.shows_shell_prompt != wants_shell_prompt {
+            shell.shows_shell_prompt = wants_shell_prompt;
+            let change = MarkerChange {
+                number: shell.open_question(None),
+                marker: SHELL_PROMPT_MARKER,
+                is_on: wants_shell_prompt,
+            };
+            return Some(Question::SwitchMarker(change).typed());
+        }
+        let completions = shell.wanted_completions.take()?;
+        let typed = self.completing.typed_for(completions)?;
+        self.adapter.ask_for_completions(CompletionQuestion {
+            number: shell.open_question(Some(completions)),
+            text: &typed.text,
+            cursor: typed.cursor,
+        })
+    }
+
+    fn take_names(&mut self, message: &Message) {
+        let Some(shell) = &mut self.elsewhere else {
+            return;
+        };
+        let is_complete = NamesPart::read(message).is_some_and(|part| shell.names.add(part));
+        if is_complete {
+            let names = shell.names.all();
+            self.know_names(names);
+        }
+    }
+
+    fn take_answer_elsewhere(&mut self, message: &Message) {
+        let Some(answer) = ShellAnswer::read(message) else {
+            return;
+        };
+        let answered = self
+            .elsewhere
+            .as_mut()
+            .and_then(|shell| shell.note_answer(answer.number));
+        let Some(completions) = answered else {
+            return;
+        };
+        self.open_menu(completions, |typed| {
+            remote_files::from_files(&typed.before_cursor(), answer.files)
+        });
+    }
+}
+
+impl PaneSession {
+    pub(super) fn take_message_from_elsewhere(&mut self, message: &Message) {
+        let level = self.levels.current_mut();
+        let Some(shell) = &mut level.elsewhere else {
+            return;
+        };
+        if !shell.has_announced_itself() {
+            self.take_announcement(message);
+            return;
+        }
+        match message.kind.as_str() {
+            "early" if shell.arrival == Arrival::ReceivingHooks => self.hooks_have_arrived(message),
+            "place" => shell.working_copy = ReportedWorkingCopy::read(message),
+            "ready" => self.shell_elsewhere_is_ready(message),
+            "listening" => self.shell_listens(),
+            "names" => level.take_names(message),
+            "answer" => level.take_answer_elsewhere(message),
+            "entered" => level.echo.entered(Instant::now()),
+            "running" => self.shell_is_running(),
+            "unfinished" => self.shell_is_unfinished(),
+            _ => {}
+        }
+        self.note_change();
+    }
+
+    fn take_announcement(&mut self, message: &Message) {
+        let is_announcement = message.kind == "there";
+        let announcement = Announcement::read(message).filter(|_| is_announcement);
+        let Some(announcement) = announcement else {
+            return;
+        };
+        self.shell
+            .accept_instead(&message.secret, announcement.secret.clone());
+        let level = self.levels.current_mut();
+        level.identity.secret = announcement.secret;
+        level.facts.home.clone_from(&announcement.home);
+        let login_shell = announcement.login_shell;
+        level.use_adapter(Box::new(RemoteShell::new(login_shell, announcement.home)));
+        if login_shell == LoginShell::Other {
+            self.become_plain();
+        }
+        if let Err(error) = self.type_hooks(login_shell) {
+            log::warn!("the files for a shell elsewhere could not be read: {error}");
+            self.shell.stop();
+        }
+    }
+
+    fn type_hooks(&mut self, login_shell: LoginShell) -> io::Result<()> {
+        let scripts = self.setup.places.bundled.shell_scripts();
+        let shows_shell_prompt = self.setup.options.shows_shell_prompt;
+        let level = self.levels.current_mut();
+        let typed = Hooks {
+            scripts: &scripts,
+            login_shell,
+            folder: linux_folder(&level.start_folder).as_deref(),
+            shows_shell_prompt,
+        }
+        .typed()?;
+        if let Some(shell) = &mut level.elsewhere {
+            shell.arrival = Arrival::ReceivingHooks;
+            shell.shows_shell_prompt = shows_shell_prompt;
+        }
+        self.shell.write(typed);
+        Ok(())
+    }
+
+    fn hooks_have_arrived(&mut self, message: &Message) {
+        let early_text = message.values().concat();
+        let level = self.levels.current_mut();
+        if level.has_become_plain {
+            self.begin_plain_session(&early_text);
+            return;
+        }
+        if let Some(shell) = &mut level.elsewhere {
+            shell.arrival = Arrival::HooksArrived(Instant::now());
+        }
+        let early_input = HeldInput::from_early_text(&early_text);
+        self.held_input.splice(0..0, early_input);
+    }
+
+    fn begin_plain_session(&mut self, early_text: &str) {
+        let level = self.levels.current_mut();
+        self.shell.stop_accepting(&level.identity.secret);
+        level.elsewhere = None;
+        level.stage = Stage::Typing;
+        self.shell.write(early_text.replace(LINE_BREAK, ENTER));
+        self.report_activity();
+        self.release_held_input();
+    }
+
+    fn become_plain(&mut self) {
+        let level = self.levels.current_mut();
+        level.fish = None;
+        level.has_become_plain = true;
+        self.events
+            .send(PaneEvent::CommandLineChanged(CommandLineKind::Plain));
+        self.note_change();
+    }
+
+    pub(super) fn starts_plainly_instead(&mut self, status: ExitStatus) -> bool {
+        let level = self.levels.current_mut();
+        let never_announced = level
+            .elsewhere
+            .as_ref()
+            .is_some_and(|shell| !shell.has_announced_itself());
+        if !never_announced || status.is_success() {
+            return false;
+        }
+        self.become_plain();
+        self.start_shell();
+        self.release_held_input();
+        true
+    }
+
+    fn shell_elsewhere_is_ready(&mut self, message: &Message) {
+        self.shell_is_ready(ready_shell(message));
+        let level = self.levels.current_mut();
+        let is_at_prompt = matches!(level.stage, Stage::Typing);
+        if let Some(shell) = level.elsewhere.as_mut().filter(|_| is_at_prompt) {
+            shell.expect_names();
+        }
+    }
+
+    fn shell_listens(&mut self) {
+        let level = self.levels.current_mut();
+        let is_at_prompt = matches!(level.stage, Stage::Typing) && !level.echo.is_discarding();
+        let is_free = |shell: &&mut ShellElsewhere| is_at_prompt && !shell.is_waiting_for_answer();
+        let Some(shell) = level.elsewhere.as_mut().filter(is_free) else {
+            return;
+        };
+        let held_output = shell.turn_to(Attention::Listening);
+        self.show_output(&held_output);
+        self.go_on_asking();
+    }
+
+    pub(super) fn go_on_asking(&mut self) {
+        let wants_shell_prompt = self.setup.options.shows_shell_prompt;
+        let level = self.levels.current_mut();
+        let is_at_prompt = matches!(level.stage, Stage::Typing);
+        if !is_at_prompt || !level.takes_commands() {
+            return;
+        }
+        if let Some(question) = level.next_question(wants_shell_prompt) {
+            self.shell.write(question);
+            return;
+        }
+        if let Some(submission) = self.view.waiting_submission.take() {
+            self.send_to_shell(submission);
+        }
+    }
+
+    pub(super) fn leave_prompt_elsewhere(&mut self) {
+        let level = self.levels.current_mut();
+        let Some(shell) = &mut level.elsewhere else {
+            return;
+        };
+        let held_output = shell.turn_to(Attention::Away);
+        self.show_output(&held_output);
+    }
+
+    pub(super) fn go_on_without_answer(&mut self, now: Instant) {
+        let level = self.levels.current_mut();
+        let is_over = level.attention_ends().is_some_and(|end| end <= now);
+        let Some(shell) = level.elsewhere.as_mut().filter(|_| is_over) else {
+            return;
+        };
+        if matches!(shell.attention, Attention::Submitted { .. }) {
+            level.echo.stop_hiding(now);
+            self.begin_running();
+            return;
+        }
+        let held_output = shell.turn_to(Attention::Listening);
+        self.show_output(&held_output);
+        self.go_on_asking();
+    }
+
+    pub(super) fn show_folder_elsewhere(&mut self) {
+        let facts = &mut self.levels.current_mut().facts;
+        let folder = ShownFolder::new(&short_folder_elsewhere(&facts.folder, &facts.home));
+        if facts.shown_folder.as_ref() == Some(&folder) {
+            return;
+        }
+        facts.shown_folder = Some(folder.clone());
+        self.events
+            .send(PaneEvent::ShownFolderChanged(Some(folder)));
+    }
+}

@@ -5,8 +5,18 @@ slow-timeout = { period = "2s", terminate-after = 5 }
 
 [test-groups]
 windows-shells = { max-threads = 4 }
+shells-elsewhere = { max-threads = 8 }
 
 [[profile.default.overrides]]
 platform = "cfg(windows)"
 filter = "test(engine::)"
 test-group = "windows-shells"
+
+[[profile.default.overrides]]
+platform = "cfg(unix)"
+filter = "test(engine::remote_shells::)"
+test-group = "shells-elsewhere"
+
+[[profile.default.overrides]]
+filter = "test(remote_shells::the_command_line_is_there_in_less_than_a_third_of_a_second)"
+threads-required = "num-test-threads"

@@ -6,6 +6,7 @@ mod fish_side;
 pub mod levels;
 mod pointing;
 mod project_reading;
+mod remote_shell;
 mod shell_side;
 mod stages;
 mod typing;
@@ -14,7 +15,7 @@ mod windows_names;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, RecvError, Sender, never, select_biased};
 
@@ -42,12 +43,15 @@ use crate::shells::power_shell::LinkMessage;
 use crate::terminal::drawing_clock::DrawingClock;
 use crate::terminal::pseudo_terminal::TerminalOutput;
 
+const LONGEST_WAIT_FOR_A_SHELL_ELSEWHERE: Duration = Duration::from_secs(3);
+
 #[derive(Clone, Debug)]
 pub struct SessionOptions {
     pub scrollback_lines: usize,
     pub option_key: OptionKey,
     pub keyboard_layout: Option<KeyboardLayout>,
     pub shows_shell_prompt: bool,
+    pub patience: Duration,
 }
 
 impl SessionOptions {
@@ -57,6 +61,7 @@ impl SessionOptions {
             option_key: settings.terminal.option_key,
             keyboard_layout,
             shows_shell_prompt: settings.general.shell_prompt,
+            patience: LONGEST_WAIT_FOR_A_SHELL_ELSEWHERE,
         }
     }
 }
@@ -116,6 +121,7 @@ pub struct PaneSession {
     facts: KnownFacts,
     projects: ProjectReader,
     held_input: Vec<HeldInput>,
+    expects_submission: bool,
     is_closed: bool,
 }
 
@@ -136,6 +142,7 @@ impl PaneSession {
             events,
             projects,
             held_input: Vec::new(),
+            expects_submission: false,
             is_closed: false,
         };
         session.ask_for_project_at_start();
@@ -251,6 +258,7 @@ impl PaneSession {
         }
         self.setup.options = options;
         self.ask_for_shell_prompt();
+        self.go_on_asking();
         self.note_change();
     }
 
@@ -283,6 +291,7 @@ impl PaneSession {
             self.view.next_search(),
             self.shell.emulator.unfinished_update_ends(),
             level.echo.release_due(),
+            level.attention_ends(),
             self.fish_update_ends(),
             self.fish_repeat_due(),
             self.answer_due(),
@@ -299,6 +308,7 @@ impl PaneSession {
         if self.levels.current().echo.is_release_due(now) {
             self.begin_running();
         }
+        self.go_on_without_answer(now);
         self.finish_late_updates(now);
         self.repeat_unanswered_messages(now);
         self.answer_starting_shell(now);

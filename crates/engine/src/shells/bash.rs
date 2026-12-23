@@ -25,6 +25,16 @@ impl Bash {
     }
 }
 
+pub fn typed_into_bash(command: &str) -> Vec<u8> {
+    let mut typed = String::from(CLEAR_LINE);
+    for character in command.chars() {
+        typed.extend(character.is_control().then_some(TAKE_NEXT_AS_TEXT));
+        typed.push(character);
+    }
+    typed.push(ENTER);
+    typed.into_bytes()
+}
+
 impl ShellAdapter for Bash {
     fn launch(&mut self) -> io::Result<CommandBuilder> {
         let mut command = shell_command(&self.setup);
@@ -40,13 +50,7 @@ impl ShellAdapter for Bash {
     }
 
     fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>> {
-        let mut typed = String::from(CLEAR_LINE);
-        for character in command.text.chars() {
-            typed.extend(character.is_control().then_some(TAKE_NEXT_AS_TEXT));
-            typed.push(character);
-        }
-        typed.push(ENTER);
-        Ok(typed.into_bytes())
+        Ok(typed_into_bash(&command.text))
     }
 
     fn change_folder(&self, folder: &Path) -> String {

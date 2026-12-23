@@ -12,6 +12,18 @@ use crate::terminal::paste;
 
 const TIME_BEFORE_A_QUESTION_IS_ANSWERED: Duration = Duration::from_millis(500);
 const LINE_BREAKS: [char; 2] = ['\r', '\n'];
+const LINE_BREAK: char = '\n';
+const ENTER_KEY: KeyPress = KeyPress {
+    key: Key::Named(NamedKey::Enter),
+    modifiers: Modifiers {
+        control: false,
+        alt: false,
+        shift: false,
+        command: false,
+    },
+    produced_text: None,
+    action: KeyAction::Press,
+};
 const FOCUS_GAINED: &[u8] = b"\x1b[I";
 const FOCUS_LOST: &[u8] = b"\x1b[O";
 
@@ -23,6 +35,21 @@ pub enum HeldInput {
 }
 
 impl HeldInput {
+    pub fn from_early_text(text: &str) -> Vec<Self> {
+        let mut input = Vec::new();
+        for line in text.split_inclusive(LINE_BREAK) {
+            let typed = line.trim_end_matches(LINE_BREAK);
+            input.extend((!typed.is_empty()).then(|| Self::Text(typed.into())));
+            input.extend((typed != line).then_some(Self::Key(ENTER_KEY)));
+        }
+        input
+    }
+
+    fn submits_a_command(&self) -> bool {
+        let is_key = matches!(self, Self::Key(_));
+        is_key && self.enters_a_line()
+    }
+
     fn enters_a_line(&self) -> bool {
         match self {
             Self::Key(press) => {
@@ -71,6 +98,7 @@ impl PaneSession {
         match &level.stage {
             Stage::Starting if self.starting_shell_asks(Instant::now()) => Destination::Shell,
             Stage::Starting | Stage::Submitted(_) => Destination::Held,
+            Stage::Typing if self.waits_for_command_elsewhere() => Destination::Held,
             Stage::Typing => self.typing_destination(),
             Stage::Running(_) if level.command_beginning.is_holding_interrupt() => {
                 Destination::Held
@@ -78,6 +106,11 @@ impl PaneSession {
             Stage::Running(_) => Destination::Shell,
             Stage::Ended(_) => Destination::Nowhere,
         }
+    }
+
+    fn waits_for_command_elsewhere(&self) -> bool {
+        let is_submitting = self.view.waiting_submission.is_some() || self.expects_submission;
+        is_submitting && self.levels.current().elsewhere.is_some()
     }
 
     fn typing_destination(&self) -> Destination {
@@ -185,12 +218,21 @@ impl PaneSession {
         }
     }
 
+    pub(super) fn forget_waiting_input(&mut self) {
+        self.held_input.clear();
+        self.expects_submission = false;
+        self.view.waiting_submission = None;
+    }
+
     pub(super) fn release_held_input(&mut self) {
         if self.destination() == Destination::Held {
             return;
         }
         for input in std::mem::take(&mut self.held_input) {
+            let submits_from_fish =
+                input.submits_a_command() && self.destination() == Destination::Fish;
             self.deliver(input);
+            self.expects_submission |= submits_from_fish;
         }
     }
 
@@ -270,18 +312,23 @@ impl PaneSession {
 
     fn starting_shell_asks(&self, now: Instant) -> bool {
         let is_line_open = !self.shell.emulator.is_cursor_at_line_start();
-        is_line_open && self.question_is_answered_from() <= now
+        let is_answered = self
+            .question_is_answered_from()
+            .is_some_and(|answered| answered <= now);
+        is_line_open && is_answered
     }
 
-    fn question_is_answered_from(&self) -> Instant {
-        self.levels.current().started + TIME_BEFORE_A_QUESTION_IS_ANSWERED
+    fn question_is_answered_from(&self) -> Option<Instant> {
+        let began = self.levels.current().questions_answered_from()?;
+        Some(began + TIME_BEFORE_A_QUESTION_IS_ANSWERED)
     }
 
     pub(super) fn answer_due(&self) -> Option<Instant> {
         let is_shell_starting = matches!(self.levels.current().stage, Stage::Starting);
         let is_starting = is_shell_starting && !self.held_input.is_empty();
         let is_line_open = !self.shell.emulator.is_cursor_at_line_start();
-        (is_starting && is_line_open).then(|| self.question_is_answered_from())
+        self.question_is_answered_from()
+            .filter(|_| is_starting && is_line_open)
     }
 
     pub(super) fn answer_starting_shell(&mut self, now: Instant) {

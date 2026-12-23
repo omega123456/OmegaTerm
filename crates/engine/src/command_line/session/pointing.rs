@@ -14,7 +14,7 @@ use crate::contract::input::{
 use crate::contract::requests::{ScrollMove, SearchRequest, SelectionRequest, SelectionUnit};
 use crate::contract::snapshot::{GridPoint, Link, MouseReporting, TextArea};
 use crate::terminal::emulator::Emulator;
-use crate::terminal::links::{self, LinkFolders};
+use crate::terminal::links::{self, LinkFolders, OutputOrigin};
 use crate::terminal::search::Search;
 use crate::terminal::{mouse, selection};
 
@@ -232,22 +232,24 @@ impl PaneSession {
         if !is_output || !is_visible {
             return None;
         }
-        let folders = LinkFolders {
-            current: self.known_folder(),
-            home: self.setup.places.home.clone(),
-        };
-        let found = links::find(&self.shell.emulator, self.place_of(point), &folders)?;
+        let origin = self.origin_of_output();
+        let found = links::find(&self.shell.emulator, self.place_of(point), &origin)?;
         Some(Link {
             range: self.visible_output().cells(&found.cells)?,
             target: found.target,
         })
     }
 
-    fn known_folder(&self) -> Option<std::path::PathBuf> {
+    fn origin_of_output(&self) -> OutputOrigin {
         let level = self.levels.current();
+        if level.is_elsewhere() {
+            return OutputOrigin::Elsewhere;
+        }
         let has_ended = matches!(level.stage, Stage::Ended(_));
-        let is_here = !level.is_in_distribution() && !has_ended;
-        is_here.then(|| level.facts.folder.clone())
+        OutputOrigin::ThisComputer(LinkFolders {
+            current: (!has_ended).then(|| level.facts.folder.clone()),
+            home: self.setup.places.home.clone(),
+        })
     }
 }
 

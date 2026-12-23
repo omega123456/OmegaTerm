@@ -122,8 +122,9 @@ impl PaneSession {
             level.facts.folder.clone_from(&folder);
             self.events.folder_changed(folder);
         }
-        if level.is_in_distribution() {
-            let place = ProjectFacts::in_linux(&level.facts.folder);
+        if level.is_elsewhere() {
+            let place = level.project_elsewhere();
+            self.show_folder_elsewhere();
             self.use_project(place);
             return;
         }

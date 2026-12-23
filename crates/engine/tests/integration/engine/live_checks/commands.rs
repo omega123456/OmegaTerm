@@ -91,9 +91,47 @@ pub use on_mac::{BASH, EXPORTED_VALUE, EXPORTED_VARIABLE, ZSH};
 
 #[cfg(windows)]
 mod on_windows {
-    use omegaterm_engine::contract::shells::ShellId;
+    use omegaterm_engine::contract::shells::{Platform, ShellDescription, ShellId};
+    use omegaterm_engine::shells::catalogue::PlacesToLook;
 
     use super::Commands;
+
+    pub fn first_distribution() -> Option<ShellDescription> {
+        PlacesToLook::on_this_computer()
+            .shells(Platform::current())
+            .into_iter()
+            .find(|shell| matches!(shell.id, ShellId::Wsl(_)))
+    }
+
+    fn linux_shell() -> ShellId {
+        first_distribution().map_or_else(|| ShellId::Wsl("Linux".into()), |shell| shell.id)
+    }
+
+    pub const LINUX: Commands = Commands {
+        shell: linux_shell,
+        prepare_home: |_| {},
+        change_folder: "cd",
+        quotes: r#"echo "it's $((40+2))" 'a  b' # a note"#,
+        quotes_answer: "it's 42 a  b",
+        make_alias: "alias greet='echo hello from an alias'",
+        visible_output: "while true; do echo row; sleep 0.01; done",
+        hidden_output: "sleep 20",
+        two_programs: |mark| format!("sleep {mark} & sleep {mark}"),
+        numbered_rows: "for row in 1 2 3 4 5 6 7 8 9; do echo \"row $row of nine\"; done",
+        several_lines: "for n in 1 2; do\n\techo \"line $n\"\ndone",
+        fail: "(exit 7)",
+        failure: 7,
+        unknown_answer: "not found",
+        print: "echo",
+        long_line: |length| format!("echo {} | wc -c", "x".repeat(length)),
+        long_line_answer: "3001",
+        wait: "sleep 20",
+        ask: "read answer; echo \"got $answer\"",
+        show_file: "cat",
+        here_document: "cat <<END\nhello $((1+1))\nEND",
+        unfinished: "echo \"first",
+        rest: "second\"",
+    };
 
     pub const POWER_SHELL: Commands = Commands {
         shell: || ShellId::PowerShell,
@@ -165,4 +203,4 @@ mod on_windows {
 }
 
 #[cfg(windows)]
-pub use on_windows::{CMD, POWER_SHELL, POWER_SHELL_7};
+pub use on_windows::{CMD, LINUX, POWER_SHELL, POWER_SHELL_7, first_distribution};

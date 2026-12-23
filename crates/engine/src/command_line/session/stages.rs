@@ -124,6 +124,7 @@ impl PaneSession {
             return;
         }
         level.completing.close();
+        self.expects_submission = false;
         if level.adapter.is_unfinished(&text) {
             self.view.freeze(level.fish.as_mut());
             self.continue_typing(text);
@@ -158,7 +159,8 @@ impl PaneSession {
             origin,
             sent: Instant::now(),
         };
-        if level.echo.is_discarding() {
+        let must_wait = level.echo.is_discarding() || !level.takes_commands();
+        if must_wait {
             self.view.waiting_submission = Some(submission);
             level.stage = Stage::Typing;
             return;
@@ -166,7 +168,7 @@ impl PaneSession {
         self.send_to_shell(submission);
     }
 
-    fn send_to_shell(&mut self, submission: Submission) {
+    pub(super) fn send_to_shell(&mut self, submission: Submission) {
         let level = self.levels.current_mut();
         level.echo.command_sent();
         match level.adapter.submit(&submission.command) {
@@ -177,6 +179,9 @@ impl PaneSession {
             }
         }
         level.stage = Stage::Submitted(submission);
+        if let Some(shell) = &mut level.elsewhere {
+            shell.expect_confirmation();
+        }
         let is_running_at_once = level.adapter.painter() == CommandPainter::Nobody;
         if is_running_at_once {
             self.begin_running();
@@ -184,11 +189,12 @@ impl PaneSession {
     }
 
     pub(super) fn begin_running(&mut self) {
-        let level = self.levels.current_mut();
-        let Stage::Submitted(submission) = &level.stage else {
+        let Stage::Submitted(submission) = &self.levels.current().stage else {
             return;
         };
         let submission = submission.clone();
+        self.leave_prompt_elsewhere();
+        let level = self.levels.current_mut();
         let is_from_person = submission.origin == CommandOrigin::Person;
         level.command_beginning = CommandBeginning::now();
         level.stage = Stage::Running(StartedCommand {
@@ -238,6 +244,7 @@ impl PaneSession {
         }
         let text = level.stage.command_text().unwrap_or_default();
         level.adapter.forget_waiting_lines();
+        self.leave_prompt_elsewhere();
         self.cancel_shell_input();
         self.continue_typing(text);
     }
@@ -315,11 +322,13 @@ impl PaneSession {
     }
 
     pub(super) fn follow_unasked_command(&mut self) {
-        let level = self.levels.current_mut();
+        let level = self.levels.current();
         let is_waiting = matches!(level.stage, Stage::Typing) && !level.echo.is_discarding();
         if !is_waiting {
             return;
         }
+        self.leave_prompt_elsewhere();
+        let level = self.levels.current_mut();
         if let Some(fish) = &mut level.fish {
             fish.forget_prompt();
         }
@@ -334,7 +343,11 @@ impl PaneSession {
     }
 
     fn finish_cancelling(&mut self) {
-        self.levels.current_mut().echo.release();
+        let level = self.levels.current_mut();
+        level.echo.release();
+        if !level.takes_commands() {
+            return;
+        }
         if let Some(submission) = self.view.waiting_submission.take() {
             self.send_to_shell(submission);
         }
@@ -368,20 +381,30 @@ impl PaneSession {
     }
 
     pub(super) fn refresh_prompt(&mut self) {
-        let known = &self.levels.current().facts;
+        let level = self.levels.current();
+        let known = &level.facts;
         let folder = known.folder.clone();
         let facts = PromptFacts {
             folder: folder.clone(),
-            home: self.setup.places.home.clone(),
+            home: self.home_of_shell(),
             branch: known.place.branch.clone(),
             last_status: known.last_status,
             shell_prompt: self.shown_shell_prompt(),
+            is_elsewhere: level.is_elsewhere(),
         };
         self.view.prompt = facts.text();
         self.levels.current_mut().tell_fish(FishMessage::Prompt {
             folder,
             prompt: self.view.prompt.clone(),
         });
+    }
+
+    fn home_of_shell(&self) -> PathBuf {
+        let level = self.levels.current();
+        if level.is_elsewhere() {
+            return level.facts.home.clone();
+        }
+        self.setup.places.home.clone()
     }
 
     fn shown_shell_prompt(&self) -> String {

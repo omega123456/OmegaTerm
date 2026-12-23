@@ -1,9 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::terminal::messages::Message;
+
 const RECORD_END: char = '\0';
 const COMMAND_RECORD: char = 'n';
 const VARIABLE_RECORD: char = 'v';
 const VALUE_SEPARATOR: char = '=';
+const FIRST_PART: usize = 1;
+const LAST_PART: &str = "last";
 const OWN_PREFIX: &str = "omegaterm_";
 const FISH_PREFIXES: [&str; 3] = ["fish_", "__fish", "OMEGATERM_"];
 const VARIABLES_OF_THE_COMMAND_LINE: [&str; 20] = [
@@ -114,6 +118,93 @@ impl ShellNames {
             .chain(removed_commands)
             .chain(adding_commands)
             .collect()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum NamesList {
+    Commands,
+    Programs,
+}
+
+impl NamesList {
+    fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "commands" => Some(Self::Commands),
+            "programs" => Some(Self::Programs),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NamesPart {
+    pub list: NamesList,
+    pub number: usize,
+    pub is_last: bool,
+    pub names: Vec<String>,
+}
+
+impl NamesPart {
+    pub fn read(message: &Message) -> Option<Self> {
+        let mut values = message.values().into_iter();
+        Some(Self {
+            list: NamesList::from_name(&values.next()?)?,
+            number: values.next()?.parse().ok()?,
+            is_last: values.next()? == LAST_PART,
+            names: values.collect(),
+        })
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NamesInParts {
+    arriving: Vec<NamesPart>,
+    complete: BTreeMap<NamesList, ShellNames>,
+}
+
+impl NamesInParts {
+    pub fn add(&mut self, part: NamesPart) -> bool {
+        if part.number == FIRST_PART {
+            self.arriving.clear();
+        }
+        if !self.goes_on_with(&part) {
+            self.arriving.clear();
+            return false;
+        }
+        let list = part.list;
+        let is_complete = part.is_last;
+        self.arriving.push(part);
+        if is_complete {
+            let names = self.take_arrived();
+            self.complete.insert(list, names);
+        }
+        is_complete
+    }
+
+    fn goes_on_with(&self, part: &NamesPart) -> bool {
+        let is_next = part.number == self.arriving.len() + FIRST_PART;
+        let is_same_list = self
+            .arriving
+            .iter()
+            .all(|earlier| earlier.list == part.list);
+        is_next && is_same_list
+    }
+
+    fn take_arrived(&mut self) -> ShellNames {
+        let mut names = ShellNames::default();
+        for name in self.arriving.drain(..).flat_map(|part| part.names) {
+            names.add_command(&name);
+        }
+        names
+    }
+
+    pub fn all(&self) -> ShellNames {
+        let commands = self.complete.values().flat_map(|names| &names.commands);
+        ShellNames {
+            commands: commands.cloned().collect(),
+            variables: BTreeMap::new(),
+        }
     }
 }
 

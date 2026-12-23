@@ -14,7 +14,7 @@ use super::outbox::{AfterFailedWrite, Delivery, FishMessage, Outbox, OutgoingIte
 use super::painted_command::{CommandStart, DrawnCommand};
 use crate::contract::colours::ColourPalette;
 use crate::contract::snapshot::{CommandLineSnapshot, Cursor, PaneSize};
-use crate::folders::{BundledFolders, PersonalFolders};
+use crate::folders::{BundledFolders, PersonalFolders, create_private_folder};
 use crate::shells::environment::{FOLDER_VARIABLE, SECRET_VARIABLE, describe_terminal};
 use crate::shells::names::{ShellNames, quoted_for_fish};
 use crate::shells::posix_paths::{path_for_fish, path_from_fish};
@@ -25,8 +25,10 @@ use crate::terminal::pseudo_terminal::{NotStarted, OutputReceiver, PseudoTermina
 const READ_MESSAGE_KEY: &[u8] = b"\x1b[24;8~";
 const SCRIPT_FILE: &str = "input-box.fish";
 const GENERATED_COMPLETIONS: &str = "fish/generated_completions";
+const EMPTY_FOLDER: &str = "empty";
 const DRAWS_LIST_VARIABLE: &str = "OMEGATERM_DRAWS_LIST";
 const OWN_BINDINGS_VARIABLE: &str = "OMEGATERM_INPUT_FISH";
+const HISTORY_ELSEWHERE_VARIABLE: &str = "OMEGATERM_HISTORY_ELSEWHERE";
 const LINES_FOR_LONG_COMMANDS: usize = 1000;
 
 #[derive(Clone)]
@@ -94,9 +96,30 @@ pub struct HiddenFish {
 
 impl HiddenFish {
     pub fn start(setup: &FishSetup, send_output: OutputReceiver) -> Result<Self, FishNotStarted> {
+        Self::start_with(setup, fish_command(setup), send_output)
+    }
+
+    pub fn start_elsewhere(
+        setup: &FishSetup,
+        history: &str,
+        send_output: OutputReceiver,
+    ) -> Result<Self, FishNotStarted> {
+        let empty_folder = setup.folders.fish_cache().join(EMPTY_FOLDER);
+        create_private_folder(&empty_folder)?;
+        let mut command = fish_command(setup);
+        command.cwd(empty_folder);
+        command.env(HISTORY_ELSEWHERE_VARIABLE, history);
+        Self::start_with(setup, command, send_output)
+    }
+
+    fn start_with(
+        setup: &FishSetup,
+        command: CommandBuilder,
+        send_output: OutputReceiver,
+    ) -> Result<Self, FishNotStarted> {
         let files = FishFiles::in_folder(&setup.messages)?;
         fs::create_dir_all(setup.folders.fish_cache().join(GENERATED_COMPLETIONS))?;
-        let terminal = PseudoTerminal::start(fish_command(setup), setup.size, send_output)?;
+        let terminal = PseudoTerminal::start(command, setup.size, send_output)?;
         Ok(Self {
             terminal,
             scanner: Scanner::new(setup.secret.clone()),

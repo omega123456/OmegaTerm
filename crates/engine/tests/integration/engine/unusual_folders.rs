@@ -3,15 +3,22 @@ use std::process::Command;
 
 use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::input::NamedKey;
-use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::ShellId;
 
 use super::pane_tester::{PaneTester, Plan, default_shell};
 use super::project_names::{latest_branch, projects, wait_for_project, write_repository};
 use super::stand_in::{self, StandIn};
 
-const SHOWS_HOW_IT_WAS_STARTED: &str =
-    "#!/bin/bash\necho \"started with $*\"\nread -r\nkill -9 $$\n";
+const SHOWS_HOW_IT_WAS_STARTED: &str = "#!/bin/bash
+case $* in *--exec*) exit 1;; esac
+echo \"started with $*\"
+read -r
+kill -9 $$
+";
+const LINUX_WITHOUT_HOOKS: &str = "#!/bin/bash
+case $* in *--exec*) exit 1;; esac
+exec /bin/bash --norc --noprofile -i
+";
 const PLAIN_SHELL: &str = "#!/bin/bash\nexec /bin/bash --norc --noprofile -i\n";
 
 #[test]
@@ -66,7 +73,7 @@ fn a_plain_terminal_has_no_project_until_its_shell_tells_the_folder() {
 
 #[test]
 fn a_linux_folder_is_never_looked_up_on_this_computer() {
-    let tester = stand_in::start_program(ShellId::Wsl("Ubuntu".into()), PLAIN_SHELL);
+    let tester = stand_in::start_program(ShellId::Wsl("Ubuntu".into()), LINUX_WITHOUT_HOOKS);
     tester.wait_for_output("$");
     write_repository(&tester.home, "main");
     fs::create_dir(tester.home.join("inner")).unwrap();
@@ -88,10 +95,8 @@ fn wait_for_start_in(tester: &PaneTester, folder: &str, times: usize) {
 #[test]
 fn a_reopened_linux_pane_starts_in_its_linux_folder_each_time() {
     let tester = stand_in::start(StandIn {
-        shell: ShellId::Wsl("Ubuntu".into()),
-        script: SHOWS_HOW_IT_WAS_STARTED,
         start_folder: Some(r"\home\me\api".into()),
-        settings: Settings::default(),
+        ..StandIn::of(ShellId::Wsl("Ubuntu".into()), SHOWS_HOW_IT_WAS_STARTED)
     });
     wait_for_start_in(&tester, "/home/me/api", 1);
 

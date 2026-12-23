@@ -3,9 +3,33 @@ use std::path::{Path, PathBuf};
 
 use crate::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
 use crate::git_branch::WorkingCopy;
+use crate::terminal::messages::Message;
 
 pub const HOME_MARK: &str = "~";
-const LINUX_ROOT: &str = "/";
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ReportedWorkingCopy {
+    pub repository: Option<PathBuf>,
+    pub branch: Option<String>,
+}
+
+impl ReportedWorkingCopy {
+    pub fn read(message: &Message) -> Self {
+        let mut values = message.values().into_iter();
+        let mut next_value = || values.next().filter(|value| !value.is_empty());
+        Self {
+            repository: next_value().map(Into::into),
+            branch: next_value(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct PlaceElsewhere<'level> {
+    pub folder: &'level Path,
+    pub home: &'level Path,
+    pub working_copy: ReportedWorkingCopy,
+}
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ProjectFacts {
@@ -44,10 +68,12 @@ impl ProjectFacts {
         }
     }
 
-    pub fn in_linux(folder: &Path) -> Self {
-        let name = folder.file_name().unwrap_or(OsStr::new(LINUX_ROOT));
+    pub fn elsewhere(place: &PlaceElsewhere<'_>) -> Self {
+        let working_copy = &place.working_copy;
+        let project = working_copy.repository.as_deref().unwrap_or(place.folder);
         Self {
-            project: Some(readable(name)),
+            project: project_name(project, place.home),
+            branch: working_copy.branch.clone(),
             ..Self::default()
         }
     }
@@ -61,7 +87,9 @@ impl ProjectFacts {
 }
 
 pub const fn knows_its_folder_at_start(shell: &ShellId) -> bool {
-    !matches!(shell.command_line(), CommandLineKind::Plain)
+    let is_in_linux = matches!(shell, ShellId::Wsl(_));
+    let is_plain = matches!(shell.command_line(), CommandLineKind::Plain);
+    !is_in_linux && !is_plain
 }
 
 fn project_name(folder: &Path, home: &Path) -> Option<String> {
