@@ -1,8 +1,9 @@
 use std::cell::OnceCell;
 
-use regex::Regex;
 use serde::Deserialize;
 use thiserror::Error;
+
+use super::pattern::Pattern;
 
 #[derive(Debug, Error)]
 pub enum CheckError {
@@ -34,8 +35,8 @@ impl CheckText {
 #[derive(Debug)]
 pub(super) struct Check {
     lowercase_texts: Vec<String>,
-    patterns: Vec<Regex>,
-    line_patterns: Vec<Regex>,
+    patterns: Vec<Pattern>,
+    line_patterns: Vec<Pattern>,
     all: Vec<Self>,
     any: Vec<Self>,
     not: Vec<Self>,
@@ -103,8 +104,11 @@ impl Check {
     }
 }
 
-fn compile_patterns(patterns: &[String]) -> Result<Vec<Regex>, regex::Error> {
-    patterns.iter().map(|pattern| Regex::new(pattern)).collect()
+fn compile_patterns(patterns: &[String]) -> Result<Vec<Pattern>, regex::Error> {
+    patterns
+        .iter()
+        .map(|pattern| Pattern::new(pattern))
+        .collect()
 }
 
 pub(super) struct RegionText<'a> {

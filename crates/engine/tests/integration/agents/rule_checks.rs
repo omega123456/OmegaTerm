@@ -42,6 +42,27 @@ fn line_regex_sees_one_line_at_a_time() {
 }
 
 #[test]
+fn word_boundaries_in_patterns_are_respected() {
+    for matching in [
+        r"regex = ['\bcommand\b']",
+        r"line_regex = ['Yes\b']",
+        r"regex = ['command\b{end}']",
+        r"regex = ['choose\b$', '\bENTER\b']",
+        r"regex = ['command\b{1}']",
+    ] {
+        assert!(matches(matching), "{matching}");
+    }
+    for missing in [
+        r"regex = ['\bcomm\b']",
+        r"line_regex = ['Ye\b']",
+        r"regex = ['comm\b{end}']",
+        r"regex = ['\\bcommand']",
+    ] {
+        assert!(!matches(missing), "{missing}");
+    }
+}
+
+#[test]
 fn all_needs_every_nested_check() {
     assert!(matches(
         "all = [{ contains = ['yes'] }, { contains = ['no'] }]"
