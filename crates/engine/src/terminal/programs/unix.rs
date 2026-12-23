@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
+use super::descendants::descends_from;
+
 const TIME_TO_LEAVE: Duration = Duration::from_millis(300);
 const TIME_TO_DIE: Duration = Duration::from_millis(500);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(5);
@@ -61,13 +63,6 @@ impl StartedPrograms {
             .and_then(sysinfo::Process::session_id);
         session == Some(shell) || descends_from(program, shell, system)
     }
-}
-
-fn descends_from(program: Pid, shell: Pid, system: &System) -> bool {
-    let parent_of = |program: &Pid| system.process(*program).and_then(sysinfo::Process::parent);
-    std::iter::successors(Some(program), parent_of)
-        .take(system.processes().len())
-        .any(|ancestor| ancestor == shell)
 }
 
 fn send_to_all(programs: &HashSet<u32>, signal: i32) {

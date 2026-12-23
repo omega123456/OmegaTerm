@@ -101,9 +101,9 @@ impl Published {
         let length = contents.len();
         let head =
             format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
-        let _ = connection.write_all(head.as_bytes());
         let (first_half, second_half) = contents.split_at(length / 2);
-        let _ = connection.write_all(first_half);
+        let _ = connection.set_nodelay(true);
+        let _ = connection.write_all(&[head.as_bytes(), first_half].concat());
         while self.is_holding_back.load(Ordering::SeqCst) {
             thread::sleep(TIME_BETWEEN_LOOKS);
         }

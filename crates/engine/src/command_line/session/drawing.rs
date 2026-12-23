@@ -31,9 +31,12 @@ pub struct PaneView {
 }
 
 impl PaneView {
-    pub fn due(&self) -> Option<Instant> {
-        let next_search = self.search.as_ref().and_then(Search::next_search);
-        self.pace.due().into_iter().chain(next_search).min()
+    pub fn drawing_due(&self) -> Option<Instant> {
+        self.pace.due()
+    }
+
+    pub fn next_search(&self) -> Option<Instant> {
+        self.search.as_ref().and_then(Search::next_search)
     }
 
     pub fn note_change(&mut self) {

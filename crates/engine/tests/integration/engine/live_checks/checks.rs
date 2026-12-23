@@ -4,6 +4,7 @@ use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use omegaterm_engine::agents::programs::{ProgramSource as _, SystemPrograms};
 use omegaterm_engine::contract::activity::{ExitStatus, PaneActivity};
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::problems::Problem;
@@ -19,16 +20,24 @@ const ROUNDS: usize = 20;
 const FIRST_MARK: u32 = 100_000;
 const LONG_LINE_LENGTH: usize = 3000;
 pub const INTERRUPTED: ExitStatus = ExitStatus(130);
+#[cfg(windows)]
+const PROGRAMS_FOUND: usize = 2;
+#[cfg(unix)]
+const PROGRAMS_FOUND: usize = 1;
 const NOT_FOUND: ExitStatus = ExitStatus(127);
 
 pub fn start(commands: &Commands) -> Option<PaneTester> {
-    show_warnings();
-    let shell = (commands.shell)();
-    let started = Instant::now();
-    let tester = PaneTester::start(Plan {
+    start_with(Plan {
         prepare_home: commands.prepare_home,
-        ..Plan::for_shell(shell.clone())
-    });
+        ..Plan::for_shell((commands.shell)())
+    })
+}
+
+pub fn start_with(plan: Plan) -> Option<PaneTester> {
+    show_warnings();
+    let shell = plan.shell.clone();
+    let started = Instant::now();
+    let tester = PaneTester::start(plan);
     tester.wait_until("the shell is ready or missing", |tester| {
         let is_ready = tester.snapshot().command_line.is_some();
         is_ready || is_missing(tester)
@@ -376,11 +385,26 @@ pub fn leaves_no_program_behind(commands: &Commands) {
     let mark = FIRST_MARK + std::process::id();
     tester.enter(&(commands.two_programs)(mark));
     tester.wait_until("both programs run", |_| programs_with(mark) == 2);
-    let known_programs = tester.facts().processes.known_programs;
-    assert_eq!(known_programs.is_some(), cfg!(windows));
-    assert!(known_programs.is_none_or(|programs| programs.len() > 2));
+    assert_eq!(programs_found_in_pane(&tester, mark), PROGRAMS_FOUND);
     tester.engine.request(Request::ClosePane(tester.pane));
     tester.wait_until("both programs are gone", |_| programs_with(mark) == 0);
+}
+
+fn programs_found_in_pane(tester: &PaneTester, mark: u32) -> usize {
+    let pane = tester.facts().processes;
+    let way = pane
+        .known_programs
+        .as_ref()
+        .map_or("searched for", |_| "known");
+    println!("remark: the programs of the pane are {way}");
+    let mark = mark.to_string();
+    SystemPrograms::new()
+        .unwrap()
+        .programs_in(&[pane])
+        .iter()
+        .flatten()
+        .filter(|program| program.arguments.contains(&mark))
+        .count()
 }
 
 fn programs_with(mark: u32) -> usize {

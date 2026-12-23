@@ -1,3 +1,4 @@
+mod descendants;
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]

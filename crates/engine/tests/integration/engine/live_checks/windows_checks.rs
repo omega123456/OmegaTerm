@@ -5,9 +5,9 @@ use std::time::Instant;
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::shells::ShellId;
 
-use super::checks::start;
+use super::checks::{start, start_with};
 use super::commands::{ALIAS, Commands};
-use crate::engine::pane_tester::PaneTester;
+use crate::engine::pane_tester::{PaneTester, Plan};
 
 const POLICY_VARIABLE: &str = "PSExecutionPolicyPreference";
 const PROFILE_FILE: &str = "Microsoft.PowerShell_profile.ps1";
@@ -96,7 +96,11 @@ fn wait_until_known(tester: &PaneTester, command: &str) {
 }
 
 pub fn shows_that_an_agent_failed(commands: &Commands) {
-    let Some(tester) = start(commands) else {
+    let plan = Plan {
+        finds_agents: true,
+        ..Plan::for_shell((commands.shell)())
+    };
+    let Some(tester) = start_with(plan) else {
         return;
     };
     fs::copy(COMMAND_PROCESSOR, tester.home.join("claude.exe")).unwrap();

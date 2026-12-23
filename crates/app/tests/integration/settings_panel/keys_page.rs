@@ -193,7 +193,7 @@ fn the_search_finds_actions_and_keys(cx: &mut TestAppContext) {
     assert!(window.is_on_screen("keys-zoom"));
     assert!(!window.is_on_screen("keys-split_right"));
 
-    window.press("cmd-a c m d + d");
+    window.press("backspace backspace backspace backspace c m d + d");
     assert!(window.is_on_screen("keys-split_right"));
     assert!(!window.is_on_screen("keys-zoom"));
 }
