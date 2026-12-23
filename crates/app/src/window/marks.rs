@@ -1,8 +1,9 @@
 use gpui::{
-    Div, FontWeight, ParentElement as _, Styled as _, Svg, Transformation, div, percentage, px,
+    Div, FontWeight, ParentElement as _, Styled as _, Svg, Transformation, div, percentage,
 };
 use omegaterm_engine::contract::agents::{AgentDescription, AgentStatus, Percentage};
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::arc_turn::ArcTurn;
 use crate::application::pane_state::PaneState;
@@ -60,11 +61,11 @@ pub fn agent_mark(agent: &AgentDescription, size: f32, colours: &WindowColours) 
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(size))
-        .rounded(px(AGENT_MARK_CORNER))
+        .size(sized(size))
+        .rounded(sized(AGENT_MARK_CORNER))
         .bg(colours.ink)
         .text_color(colours.terminal)
-        .text_size(px(AGENT_MARK_TEXT))
+        .text_size(sized(AGENT_MARK_TEXT))
         .font_weight(FontWeight::BOLD)
         .child(agent.mark.clone())
 }

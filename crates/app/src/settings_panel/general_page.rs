@@ -1,11 +1,12 @@
 use gpui::{
     AnyElement, App, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
+    Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
 };
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::settings::{SettingChange, SettingsRequest, UpdateChecks};
 use omegaterm_engine::contract::shells::{ShellDescription, ShellId};
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::window::controls::SMALL_TEXT_SIZE;
@@ -115,8 +116,8 @@ impl GeneralPage {
                     .aria_label("Problems in the settings file")
                     .flex()
                     .flex_col()
-                    .gap(px(PROBLEM_GAP))
-                    .mb(px(PROBLEM_GAP))
+                    .gap(sized(PROBLEM_GAP))
+                    .mb(sized(PROBLEM_GAP))
                     .children(rows),
             )
             .child(hint(explanation, colours))
@@ -167,7 +168,7 @@ fn problem_row(problem: &SettingsProblem, colours: &WindowColours) -> AnyElement
         .id(text.clone())
         .role(Role::ListItem)
         .aria_label(text.clone())
-        .text_size(px(SMALL_TEXT_SIZE))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .text_color(colours.statuses.needs_you)
         .child(text)
         .into_any_element()

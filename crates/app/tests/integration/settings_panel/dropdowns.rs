@@ -1,6 +1,6 @@
 use gpui::{Pixels, Size, TestAppContext, px, size};
 use omegaterm_engine::contract::remembered_state::SettingsPage;
-use omegaterm_engine::contract::settings::{LookSettings, Settings};
+use omegaterm_engine::contract::settings::{LookSettings, SettingChange, Settings};
 
 use super::panel_tester::PanelTester;
 
@@ -84,4 +84,17 @@ fn every_closed_field_stays_inside_the_panel(cx: &mut TestAppContext) {
         assert!(field.right() <= panel.right(), "{label}: {field:?}");
         assert!(field.size.width >= px(168.0), "{label}: {field:?}");
     }
+}
+
+#[gpui::test]
+fn the_zoom_field_offers_every_step_and_changes_the_zoom(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Look, cx);
+    window.go_to_with_tab_key("Zoom");
+    let field = window.element_with_keyboard().unwrap();
+    assert_eq!(*field.state("value"), "100%");
+
+    window.click("Zoom");
+    window.click("name: 105%");
+
+    window.assert_changed(&SettingChange::AppZoom(105));
 }

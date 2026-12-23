@@ -17,6 +17,7 @@ cursor = "bar"
 opacity = 100
 pane_padding = 12
 tab_rows = "two_lines"
+app_zoom = 100
 "#;
 
 const DEFAULT_GENERAL: &str = r#"shell_mac = "zsh"

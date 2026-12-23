@@ -1,8 +1,10 @@
 use std::time::Duration;
 
 use gpui::{Modifiers, MouseButton, TestAppContext, point, px, size};
+use omegaterm_app::app_zoom::AppZoom;
 use omegaterm_app::terminal_pane::scrollbar::Scrollbar;
 use omegaterm_engine::contract::requests::{PaneRequest, ScrollMove};
+use omegaterm_engine::contract::settings::LookSettings;
 use omegaterm_engine::contract::snapshot::{PaneSnapshot, ScrollPosition};
 
 use super::pane_tester::{PaneTester, pressed};
@@ -90,8 +92,9 @@ fn a_hidden_scrollbar_does_not_take_clicks(cx: &mut TestAppContext) {
 #[test]
 fn the_scrollbar_shows_where_the_visible_lines_are() {
     let pane = gpui::Bounds::new(point(px(0.0), px(0.0)), size(px(400.0), px(300.0)));
+    let zoom = AppZoom::of(&LookSettings::default());
     let thumb = |lines_below| {
-        Scrollbar::new(pane, &long_output(lines_below))
+        Scrollbar::new(pane, &long_output(lines_below), zoom)
             .unwrap()
             .thumb()
     };
@@ -100,5 +103,5 @@ fn the_scrollbar_shows_where_the_visible_lines_are() {
     assert_eq!(thumb(LINES_OUT_OF_SIGHT).top(), pane.top());
     let middle = thumb(LINES_OUT_OF_SIGHT / 2);
     assert!((middle.center().y - pane.center().y).abs() < px(1.0));
-    assert!(Scrollbar::new(pane, &output(&["short"])).is_none());
+    assert!(Scrollbar::new(pane, &output(&["short"]), zoom).is_none());
 }

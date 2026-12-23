@@ -7,6 +7,9 @@ use omegaterm_engine::contract::colours::{Colour, ColourChanges, ColourPalette};
 use omegaterm_engine::contract::settings::{Settings, ThemeName};
 use omegaterm_engine::settings::themes::palette_with_changes;
 
+use crate::app_zoom::AppZoom;
+use crate::window::system_buttons::centre_system_buttons;
+
 pub use system_look::{SystemLook, follow_reduced_motion};
 pub use window_colours::WindowColours;
 
@@ -17,6 +20,7 @@ pub struct Appearance {
     palette: ColourPalette,
     colours: WindowColours,
     opacity: Opacity,
+    zoom: AppZoom,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,6 +40,7 @@ impl Appearance {
             colours: WindowColours::new(&palette, opacity.share()),
             palette,
             opacity,
+            zoom: AppZoom::of(&settings.look),
         }
     }
 
@@ -76,7 +81,14 @@ impl Appearance {
     pub fn apply(&self, window: &mut Window, cx: &mut App) {
         window.set_background_appearance(self.window_background());
         kit_theme::use_colours(&self.colours, cx);
+        kit_theme::use_zoom(self.zoom, cx);
+        self.enlarge_window_content(window);
         window.refresh();
+    }
+
+    fn enlarge_window_content(&self, window: &mut Window) {
+        window.set_rem_size(self.zoom.rem_size());
+        centre_system_buttons(self.zoom, window);
     }
 }
 

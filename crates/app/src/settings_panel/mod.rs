@@ -18,6 +18,7 @@ use gpui_component::scroll::ScrollableElement as _;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::settings::SettingsRequest;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::icons::ControlIcon;
@@ -28,7 +29,7 @@ use crate::window::revealing::RevealFocusedControl;
 use controls::{Choice, SegmentedLook, segmented, underlined_button};
 use page_view::{PageParts, PageView};
 
-pub const PANEL_WIDTH: f32 = 320.0;
+const PANEL_WIDTH: Pixels = px(320.0);
 const SHARE_OF_A_NARROW_WINDOW: f32 = 0.62;
 const HEADER_HEIGHT: f32 = 40.0;
 const PADDING: f32 = 12.0;
@@ -41,7 +42,7 @@ pub fn width_lost_to_settings(application: &Application) -> Pixels {
         application.settings_page().is_some() && !application.is_window_narrow();
     let takes_room = is_beside_the_panes && !application.are_settings_arriving();
     if takes_room {
-        return px(PANEL_WIDTH);
+        return application.app_zoom().enlarge(PANEL_WIDTH);
     }
     px(0.0)
 }
@@ -50,7 +51,8 @@ pub fn width_covered_by_settings(application: &Application, cx: &App) -> Pixels 
     if application.is_window_narrow() {
         return px(0.0);
     }
-    px(application.share_of_settings_arrived(cx) * PANEL_WIDTH)
+    let whole_width = application.app_zoom().enlarge(PANEL_WIDTH);
+    whole_width * application.share_of_settings_arrived(cx)
 }
 
 const fn label_of(page: SettingsPage) -> &'static str {
@@ -151,9 +153,9 @@ impl SettingsPanel {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(GAP))
-            .h(px(HEADER_HEIGHT))
-            .px(px(PADDING))
+            .gap(sized(GAP))
+            .h(sized(HEADER_HEIGHT))
+            .px(sized(PADDING))
             .border_b_1()
             .border_color(colours.line)
             .child(
@@ -187,8 +189,8 @@ impl SettingsPanel {
         });
         div()
             .flex_none()
-            .px(px(PADDING))
-            .pt(px(PAGES_TOP))
+            .px(sized(PADDING))
+            .pt(sized(PAGES_TOP))
             .child(pages)
     }
 
@@ -207,8 +209,8 @@ impl SettingsPanel {
                     .size_full()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .px(px(PADDING))
-                    .pb(px(BODY_BOTTOM))
+                    .px(sized(PADDING))
+                    .pb(sized(BODY_BOTTOM))
                     .child(self.shown.view.clone()),
             )
             .vertical_scrollbar(&self.scroll)
@@ -222,6 +224,7 @@ impl Render for SettingsPanel {
         let colours = *application.appearance().colours();
         let is_narrow = application.is_window_narrow();
         let share_still_to_come = 1.0 - application.share_of_settings_arrived(cx);
+        let whole_width = application.app_zoom().enlarge(PANEL_WIDTH);
         let covered_width = width_covered_by_settings(application, cx);
         let background = match is_narrow {
             true => colours.tab_bar,
@@ -241,9 +244,7 @@ impl Render for SettingsPanel {
                     .top(relative(share_still_to_come))
                     .border_t_1()
             })
-            .when(!is_narrow, |content| {
-                content.w(px(PANEL_WIDTH)).border_l_1()
-            })
+            .when(!is_narrow, |content| content.w(whole_width).border_l_1())
             .child(self.header(&colours))
             .child(self.page_choice(&colours, cx))
             .child(self.body());

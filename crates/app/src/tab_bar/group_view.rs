@@ -1,11 +1,12 @@
 use gpui::{
     AnyElement, Context, ElementId, FontWeight, InteractiveElement as _, IntoElement as _,
     ParentElement as _, Role, Stateful, StatefulInteractiveElement as _, Styled as _, div,
-    prelude::FluentBuilder as _, px,
+    prelude::FluentBuilder as _,
 };
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::identifiers::GroupId;
 
+use crate::app_zoom::sized;
 use crate::application::events::RenamedItem;
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, chevron};
 use crate::window::marks::Mark;
@@ -37,8 +38,8 @@ impl TabBar {
         let tabs = row.is_unfolded.then(|| self.group_tabs(row, cx));
         div()
             .id(ElementId::NamedInteger("group".into(), id.number()))
-            .mb(px(GROUP_GAP))
-            .rounded(px(CORNER))
+            .mb(sized(GROUP_GAP))
+            .rounded(sized(CORNER))
             .drag_over::<DraggedTab>(move |style, _, _, _| marked_as_drop_place(style, &colours))
             .drag_over::<DraggedGroup>(move |style, _, _, _| marked_as_drop_place(style, &colours))
             .on_drop(cx.listener(move |tab_bar, dragged: &DraggedTab, _, cx| {
@@ -62,16 +63,18 @@ impl TabBar {
         let shows_hint = row.tab_count == 0 && !is_icon_only;
         let hint = shows_hint.then(|| {
             div()
-                .p(px(EMPTY_TEXT_PADDING))
+                .p(sized(EMPTY_TEXT_PADDING))
                 .text_color(colours.quiet)
                 .child("Drop tabs here")
         });
         div()
-            .ml(px(TABS_INDENT))
-            .pl(px(TABS_PADDING))
+            .ml(sized(TABS_INDENT))
+            .pl(sized(TABS_PADDING))
             .border_l_2()
             .border_color(colours.group_mark(row.colour))
-            .when(is_icon_only, |tabs| tabs.ml_0().pl(px(NARROW_TABS_PADDING)))
+            .when(is_icon_only, |tabs| {
+                tabs.ml_0().pl(sized(NARROW_TABS_PADDING))
+            })
             .children(tabs)
             .children(hint)
             .into_any_element()
@@ -106,7 +109,7 @@ impl TabBar {
         let focus = self.focus_of(RowId::Group(id), cx);
         let dot = div()
             .flex_none()
-            .size(px(DOT_SIZE))
+            .size(sized(DOT_SIZE))
             .rounded_full()
             .bg(colours.group_mark(row.colour));
         let rolled_up = row.rolled_up.map(|status| self.rolled_up(status, cx));
@@ -122,10 +125,10 @@ impl TabBar {
             .flex_1()
             .min_w_0()
             .items_center()
-            .gap(px(PART_GAP))
-            .h(px(GROUP_HEIGHT))
-            .px(px(SIDE_PADDING))
-            .rounded(px(CORNER))
+            .gap(sized(PART_GAP))
+            .h(sized(GROUP_HEIGHT))
+            .px(sized(SIDE_PADDING))
+            .rounded(sized(CORNER))
             .when(is_icon_only, |main| main.justify_center().px_0())
             .focus_outline(&colours)
             .on_click(cx.listener(move |tab_bar, _, _, cx| tab_bar.switch_fold(row_fold, cx)))
@@ -152,7 +155,7 @@ impl TabBar {
             .flex()
             .min_w_0()
             .items_center()
-            .gap(px(PART_GAP))
+            .gap(sized(PART_GAP))
             .child(
                 div()
                     .min_w_0()
@@ -162,7 +165,7 @@ impl TabBar {
             )
             .child(
                 div()
-                    .text_size(px(SMALL_TEXT_SIZE))
+                    .text_size(sized(SMALL_TEXT_SIZE))
                     .text_color(colours.quiet)
                     .child(row.tab_count.to_string()),
             )
@@ -176,11 +179,11 @@ impl TabBar {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(SIDE_PADDING))
+            .gap(sized(SIDE_PADDING))
             .when(!is_icon_only, |rolled_up| rolled_up.ml_auto())
-            .text_size(px(SMALL_TEXT_SIZE))
+            .text_size(sized(SMALL_TEXT_SIZE))
             .text_color(colours.status_text(status))
-            .child(Mark::plain(status).drawn(&colours).size(px(MARK_SIZE)))
+            .child(Mark::plain(status).drawn(&colours).size(sized(MARK_SIZE)))
             .when(!is_icon_only, |rolled_up| rolled_up.child(status.label()))
             .into_any_element()
     }

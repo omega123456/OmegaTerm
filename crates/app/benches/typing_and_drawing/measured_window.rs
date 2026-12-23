@@ -29,6 +29,8 @@ use omegaterm_engine::workspace::split_tree::{Edge, Neighbour};
 use omegaterm_engine::workspace::state::WorkspaceStep;
 use omegaterm_engine::workspace::tab_room::{CellSpan, TabRoom};
 
+use crate::wanted_app_zoom;
+
 const LARGE_ROOM: TabRoom = TabRoom {
     whole_tab: CellSpan {
         columns: 200.0,
@@ -44,17 +46,21 @@ const WORDS_PER_LINE: usize = 8;
 const COLOUR_COUNT: usize = 6;
 const FIRST_COLOUR_CODE: usize = 31;
 const TEXT_FILE: &str = "coloured.txt";
+const STATE_AFTER_THE_FIRST_START: &str = "tips_shown = true\n";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CommandLineCursor {
     pub row: usize,
     pub column: usize,
+    pub columns_in_row: usize,
 }
 
 impl CommandLineCursor {
     pub const fn moved_by(self, columns: usize) -> Self {
+        let from_start_of_row = self.column + columns;
         Self {
-            column: self.column + columns,
+            row: self.row + from_start_of_row / self.columns_in_row,
+            column: from_start_of_row % self.columns_in_row,
             ..self
         }
     }
@@ -97,6 +103,10 @@ pub fn open_window(
     fs::write(home.join(TEXT_FILE), coloured_text()?)?;
     let bundled = BundledFolders::of_current_program().context("no bundled programs")?;
     let folders = PersonalFolders::in_home(home);
+    folders.create()?;
+    let settings = format!("app_zoom = {}\n", wanted_app_zoom());
+    fs::write(folders.settings_file(), settings)?;
+    fs::write(folders.state_file(), STATE_AFTER_THE_FIRST_START)?;
     let places = EnginePlaces {
         folders,
         bundled,
@@ -236,6 +246,7 @@ fn command_line_cursor(snapshot: &PaneSnapshot) -> Option<CommandLineCursor> {
     Some(CommandLineCursor {
         row: cursor.visible_row,
         column: cursor.column,
+        columns_in_row: snapshot.size.columns.into(),
     })
 }
 

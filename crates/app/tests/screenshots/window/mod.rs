@@ -20,26 +20,42 @@ fn the_quit_question_looks_as_accepted() {
 
 #[test]
 fn the_new_tab_menu_looks_as_accepted() {
-    assert_menu_matches("new_tab_menu", |_| MenuKind::NewTab);
+    let settings = Settings::default();
+    assert_menu_matches("new_tab_menu", settings, |_| MenuKind::NewTab);
 }
 
 #[test]
 fn the_tab_menu_looks_as_accepted() {
-    assert_menu_matches("tab_menu", |application| {
+    let settings = Settings::default();
+    assert_menu_matches("tab_menu", settings, |application| {
         MenuKind::Tab(application.workspace().active_tab().unwrap().id)
     });
 }
 
 #[test]
 fn the_group_menu_looks_as_accepted() {
-    assert_menu_matches("group_menu", |application| {
+    let settings = Settings::default();
+    assert_menu_matches("group_menu", settings, |application| {
         MenuKind::Group(application.workspace().layout().groups[0].id)
     });
 }
 
-fn assert_menu_matches(name: &str, kind_of: impl FnOnce(&Application) -> MenuKind) {
+#[test]
+fn a_menu_with_many_items_stays_inside_the_window_at_200_percent() {
+    let mut settings = Settings::default();
+    settings.look.app_zoom = 200;
+    assert_menu_matches("tab_menu_at_200", settings, |application| {
+        MenuKind::Tab(application.workspace().active_tab().unwrap().id)
+    });
+}
+
+fn assert_menu_matches(
+    name: &str,
+    settings: Settings,
+    kind_of: impl FnOnce(&Application) -> MenuKind,
+) {
     let mut screen = Screen::new();
-    let application = screen.update(|cx| sample_window(Settings::default(), cx));
+    let application = screen.update(|cx| sample_window(settings, cx));
 
     let screenshot = screen.show_main_window(&application, |cx| {
         application.update(cx, |application, cx| {

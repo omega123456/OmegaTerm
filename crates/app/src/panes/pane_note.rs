@@ -2,11 +2,12 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, div, px,
+    StatefulInteractiveElement as _, Styled as _, div,
 };
 use gpui_component::tooltip::Tooltip;
 use omegaterm_engine::contract::agents::AgentStatus;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::pane_state::PaneState;
 use crate::window::controls::SMALL_TEXT_SIZE;
@@ -44,17 +45,17 @@ pub fn running_text(pane: &PaneState) -> Option<String> {
 pub fn small_label(text: impl Into<SharedString>, colours: &WindowColours) -> gpui::Div {
     div()
         .flex_none()
-        .px(px(LABEL_PADDING))
-        .rounded(px(LABEL_CORNER))
+        .px(sized(LABEL_PADDING))
+        .rounded(sized(LABEL_CORNER))
         .bg(colours.raised)
-        .text_size(px(SMALL_TEXT_SIZE))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .child(text.into())
 }
 
 fn quiet_text(text: String, colours: &WindowColours) -> AnyElement {
     div()
         .flex_none()
-        .text_size(px(SMALL_TEXT_SIZE))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .text_color(colours.quiet)
         .child(text)
         .into_any_element()

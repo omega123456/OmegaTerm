@@ -1,8 +1,9 @@
 use gpui::{
     AnyElement, Entity, FontWeight, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Role, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+    Role, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
 };
 
+use crate::app_zoom::sized;
 use crate::application::state::Application;
 
 use super::controls::FocusOutline as _;
@@ -28,8 +29,8 @@ pub fn feedback_pill(application: &Entity<Application>, cx: &gpui::App) -> Optio
             .tab_stop(true)
             .role(Role::Button)
             .aria_label("Reopen")
-            .px(px(BUTTON_SIDE_PADDING))
-            .py(px(BUTTON_PADDING))
+            .px(sized(BUTTON_SIDE_PADDING))
+            .py(sized(BUTTON_PADDING))
             .rounded_full()
             .bg(colours.pill_button)
             .focus_outline(&colours)
@@ -42,20 +43,20 @@ pub fn feedback_pill(application: &Entity<Application>, cx: &gpui::App) -> Optio
         .aria_label(text.clone())
         .flex()
         .items_center()
-        .gap(px(GAP))
-        .px(px(SIDE_PADDING))
-        .py(px(PADDING))
+        .gap(sized(GAP))
+        .px(sized(SIDE_PADDING))
+        .py(sized(PADDING))
         .rounded_full()
         .bg(colours.ink)
         .text_color(colours.terminal)
         .font_weight(FontWeight::SEMIBOLD)
-        .when(button.is_some(), |pill| pill.pr(px(PADDING)))
+        .when(button.is_some(), |pill| pill.pr(sized(PADDING)))
         .child(text)
         .children(button);
     Some(
         div()
             .absolute()
-            .bottom(px(BOTTOM))
+            .bottom(sized(BOTTOM))
             .w_full()
             .flex()
             .justify_center()

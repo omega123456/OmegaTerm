@@ -5,7 +5,7 @@ use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::requests::{
     PaneRequest, ScrollMove, SelectionRequest, SelectionUnit,
 };
-use omegaterm_engine::contract::settings::Settings;
+use omegaterm_engine::contract::settings::{LookSettings, Settings};
 use omegaterm_engine::contract::snapshot::{GridPoint, TextArea};
 
 use super::pane_tester::{PaneTester, output_point, pressed};
@@ -29,6 +29,14 @@ fn drag(tester: &mut PaneTester) {
     tester.release_mouse(MouseButton::Left, last);
 }
 
+fn requests_of_a_drag() -> [PaneRequest; 3] {
+    [
+        start(output_point(0, 2), SelectionUnit::Character),
+        extend_to(output_point(1, 4)),
+        PaneRequest::CopySelection,
+    ]
+}
+
 fn tester_with_text(settings: Settings, cx: &mut TestAppContext) -> PaneTester {
     let mut tester = PaneTester::open_with(settings, cx);
     tester.show(output(&["first line", "second line"]));
@@ -42,14 +50,7 @@ fn dragging_selects_and_copies(cx: &mut TestAppContext) {
 
     drag(&mut tester);
 
-    assert_eq!(
-        tester.take_requests(),
-        [
-            start(output_point(0, 2), SelectionUnit::Character),
-            extend_to(output_point(1, 4)),
-            PaneRequest::CopySelection,
-        ]
-    );
+    assert_eq!(tester.take_requests(), requests_of_a_drag());
 }
 
 #[gpui::test]
@@ -157,4 +158,19 @@ fn copied_text_reaches_the_clipboard(cx: &mut TestAppContext) {
 
     let clipboard = tester.cx.read_from_clipboard().unwrap();
     assert_eq!(clipboard.text().as_deref(), Some("copied text"));
+}
+
+#[gpui::test]
+fn dragging_selects_the_cells_under_the_pointer_at_every_zoom(cx: &mut TestAppContext) {
+    let mut tester = tester_with_text(Settings::default(), cx);
+    for app_zoom in LookSettings::APP_ZOOM_STEPS {
+        let mut settings = Settings::default();
+        settings.look.app_zoom = app_zoom;
+        tester.use_settings(&settings);
+        tester.take_requests();
+
+        drag(&mut tester);
+
+        assert_eq!(tester.take_requests(), requests_of_a_drag());
+    }
 }

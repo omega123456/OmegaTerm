@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod alerts;
+pub mod app_zoom;
 pub mod appearance;
 pub mod application;
 pub mod bundled_assets;

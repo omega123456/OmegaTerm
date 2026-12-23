@@ -22,6 +22,8 @@ use omegaterm_app::bundled_assets::BundledAssets;
 use measured_window::{DrawnFrame, open_window};
 
 const OFF_SCREEN_OPTION: &str = "--off-screen";
+const APP_ZOOM_OPTION: &str = "--app-zoom=";
+const USUAL_APP_ZOOM: &str = "100";
 const PICTURES_HEADING: &str =
     "Drawing one frame on the graphics chip and copying the picture back";
 const REPORT_FILE: &str = "../../test-results/typing_and_drawing.txt";
@@ -83,6 +85,12 @@ fn main() {
 
 pub fn is_off_screen() -> bool {
     std::env::args().any(|argument| argument == OFF_SCREEN_OPTION)
+}
+
+pub fn wanted_app_zoom() -> String {
+    std::env::args()
+        .find_map(|argument| argument.strip_prefix(APP_ZOOM_OPTION).map(str::to_owned))
+        .unwrap_or_else(|| USUAL_APP_ZOOM.into())
 }
 
 #[cfg(target_os = "macos")]

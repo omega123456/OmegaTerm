@@ -1,10 +1,11 @@
-use gpui::{Div, ParentElement as _, SharedString, Styled as _, div, px};
+use gpui::{Div, ParentElement as _, SharedString, Styled as _, div};
 use gpui_component::menu::PopupMenuItem;
 use omegaterm_engine::contract::layout::TabIcon;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::shells::{CommandLineKind, ShellId};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
+use crate::app_zoom::{drawn_length, sized};
 use crate::application::state::Application;
 use crate::icons::{ControlIcon, control_icon, tab_icon};
 use crate::window::whole_name::NamePlace;
@@ -48,7 +49,7 @@ fn shell_item(shell: &ShellId, parts: &MenuParts<'_>) -> PopupMenuItem {
     PopupMenuItem::element(move |window, _| {
         let place = NamePlace {
             name: text.label.clone(),
-            room: widest_shell_menu(window) - px(SPACE_BESIDE_A_NAME),
+            room: widest_shell_menu(window) - drawn_length(SPACE_BESIDE_A_NAME, window),
         };
         let name = place.filled_with(text.label.clone(), window);
         let note = text.note.clone().map(|note| quiet_note(note, &colours));
@@ -57,11 +58,11 @@ fn shell_item(shell: &ShellId, parts: &MenuParts<'_>) -> PopupMenuItem {
             .w_full()
             .min_w_0()
             .items_center()
-            .gap(px(GAP))
+            .gap(sized(GAP))
             .child(
                 tab_icon(TabIcon::Prompt)
                     .flex_none()
-                    .size(px(ICON_SIZE))
+                    .size(sized(ICON_SIZE))
                     .text_color(colours.quiet),
             )
             .child(line_with(name, note))
@@ -77,10 +78,10 @@ fn default_mark(colours: &crate::appearance::WindowColours) -> Div {
     quiet_note("Default".into(), colours)
         .flex()
         .items_center()
-        .gap(px(GAP))
+        .gap(sized(GAP))
         .child(
             control_icon(ControlIcon::Check)
-                .size(px(ICON_SIZE))
+                .size(sized(ICON_SIZE))
                 .text_color(colours.quiet),
         )
 }

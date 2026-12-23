@@ -2,10 +2,11 @@ use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, InteractiveElement as _,
     IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Render, Role, ScrollHandle,
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    prelude::FluentBuilder as _, relative,
 };
 use omegaterm_engine::contract::notices::Notice;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::icons::ControlIcon;
@@ -79,9 +80,9 @@ impl BellList {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(GAP))
-            .h(px(HEADER_HEIGHT))
-            .px(px(PADDING))
+            .gap(sized(GAP))
+            .h(sized(HEADER_HEIGHT))
+            .px(sized(PADDING))
             .border_b_1()
             .border_color(colours.line)
             .child(
@@ -113,7 +114,10 @@ impl BellList {
         let filters = segmented(&look, choices, |filter| {
             cx.listener(move |list, _, _, cx| list.show_only(filter, cx))
         });
-        div().p(px(SMALL_PADDING)).child(filters).into_any_element()
+        div()
+            .p(sized(SMALL_PADDING))
+            .child(filters)
+            .into_any_element()
     }
 
     fn row(&self, notice: &Notice, colours: &WindowColours) -> AnyElement {
@@ -121,9 +125,9 @@ impl BellList {
         let pane = notice.pane;
         let hover = colours.hover;
         notice_button("notice", notice, colours)
-            .px(px(PADDING))
-            .py(px(SMALL_PADDING))
-            .border_l(px(UNREAD_LINE_WIDTH))
+            .px(sized(PADDING))
+            .py(sized(SMALL_PADDING))
+            .border_l(sized(UNREAD_LINE_WIDTH))
             .when(!notice.is_read, |row| row.border_color(colours.accent))
             .hover(move |style| style.bg(hover))
             .on_click(move |_, _, cx| {
@@ -147,7 +151,7 @@ impl BellList {
 
 fn nothing_here(colours: &WindowColours) -> AnyElement {
     div()
-        .p(px(PADDING))
+        .p(sized(PADDING))
         .text_color(colours.quiet)
         .child("Nothing here.")
         .into_any_element()
@@ -166,7 +170,7 @@ impl Render for BellList {
             .on_action(move |request: &RevealFocusedControl, window, _| {
                 request.scroll(&scroll, window);
             })
-            .pb(px(SMALL_PADDING))
+            .pb(sized(SMALL_PADDING))
             .children(self.rows(&colours, cx));
         let list = div()
             .id("notice-list")
@@ -175,13 +179,13 @@ impl Render for BellList {
             .aria_label("Notifications")
             .track_focus(&self.focus)
             .absolute()
-            .left(px(LEFT))
-            .top(px(TOP))
-            .w(px(WIDTH))
+            .left(sized(LEFT))
+            .top(sized(TOP))
+            .w(sized(WIDTH))
             .max_h(relative(LARGEST_SHARE_OF_HEIGHT))
             .flex()
             .flex_col()
-            .rounded(px(CORNER))
+            .rounded(sized(CORNER))
             .border_1()
             .border_color(colours.line)
             .bg(colours.tab_bar)

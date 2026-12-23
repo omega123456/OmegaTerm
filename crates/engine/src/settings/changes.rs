@@ -1,9 +1,11 @@
 use crate::contract::colours::ColourChanges;
 use crate::contract::settings::{
-    ColourChange, NumberLimits, SettingChange, Settings, ShortcutChange, ShortcutKeys, ThemeName,
+    ColourChange, LookSettings, NumberLimits, SettingChange, Settings, ShortcutChange,
+    ShortcutKeys, ThemeName,
 };
 use crate::contract::shells::{Platform, ShellId};
 
+use super::accepted_values::nearest_step;
 use super::shortcuts::with_shortcut;
 
 const HUNDREDTHS: f64 = 100.0;
@@ -30,6 +32,9 @@ impl Settings {
                 self.look.pane_padding = nearest_allowed(padding, NumberLimits::PANE_PADDING);
             }
             SettingChange::TabRows(rows) => self.look.tab_rows = rows,
+            SettingChange::AppZoom(percent) => {
+                self.look.app_zoom = nearest_step(percent.into(), &LookSettings::APP_ZOOM_STEPS);
+            }
             SettingChange::DefaultShell(shell) => self = self.with_default_shell(shell),
             SettingChange::ShellPrompt(is_shown) => self.general.shell_prompt = is_shown,
             SettingChange::AskBeforeStopping(asks) => self.general.ask_before_stopping = asks,

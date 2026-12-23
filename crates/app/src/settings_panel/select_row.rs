@@ -12,6 +12,7 @@ use gpui_component::select::{Select, SelectEvent, SelectState};
 use gpui_component::tooltip::Tooltip;
 use gpui_component::{ElementExt as _, Sizable as _};
 
+use crate::app_zoom::{drawn_length, sized};
 use crate::window::in_window::InWindow;
 use crate::window::whole_name::{NamePlace, natural_width};
 
@@ -58,7 +59,7 @@ impl<Value> SelectItem<Value> {
     fn place_in_list(&self, window: &Window) -> NamePlace {
         NamePlace {
             name: self.title.clone(),
-            room: widest_list(window) - px(SPACE_BESIDE_A_NAME),
+            room: widest_list(window) - drawn_length(SPACE_BESIDE_A_NAME, window),
         }
     }
 }
@@ -130,8 +131,8 @@ impl<Value: Clone + PartialEq + 'static> SelectRow<Value> {
         div()
             .flex()
             .items_center()
-            .gap(px(FIELD_GAP))
-            .mb(px(ROW_BOTTOM))
+            .gap(sized(FIELD_GAP))
+            .mb(sized(ROW_BOTTOM))
             .child(div().min_w_0().child(self.shown.label))
             .child(SelectField {
                 state: self.state.clone(),
@@ -154,7 +155,7 @@ impl<Value: Clone + PartialEq + 'static> SelectField<Value> {
         let widest_name = names
             .map(|name| natural_width(name, window))
             .fold(px(0.0), Pixels::max);
-        (widest_name + px(SPACE_BESIDE_A_NAME))
+        (widest_name + drawn_length(SPACE_BESIDE_A_NAME, window))
             .max(self.width.get())
             .min(widest_list(window))
     }
@@ -167,7 +168,7 @@ impl<Value: Clone + PartialEq + 'static> SelectField<Value> {
             .find(|item| item.value == self.content.chosen)?;
         let place = NamePlace {
             name: chosen.title.clone(),
-            room: self.width.get() - px(SPACE_BESIDE_A_NAME),
+            room: self.width.get() - drawn_length(SPACE_BESIDE_A_NAME, window),
         };
         place.cuts_the_name(window).then_some(place.name)
     }
@@ -188,7 +189,7 @@ impl<Value: Clone + PartialEq + 'static> RenderOnce for SelectField<Value> {
             .id(label)
             .debug_selector(move || label.into())
             .flex_1()
-            .min_w(px(NARROWEST_FIELD))
+            .min_w(sized(NARROWEST_FIELD))
             .on_prepaint(move |bounds, _, _| width.set(bounds.size.width))
             .child(select)
             .when_some(cut_name, |field, name| {

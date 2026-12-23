@@ -2,6 +2,8 @@ use gpui::{BorderStyle, Bounds, Hsla, Pixels, Window, fill, outline, px, size};
 use omegaterm_engine::contract::settings::CursorShape;
 use omegaterm_engine::contract::snapshot::{CellWidth, Cursor, PaneSnapshot, TextArea};
 
+use crate::app_zoom::AppZoom;
+
 use super::grid::{RowSpan, TextGrid};
 
 const LINE_THICKNESS: Pixels = px(2.0);
@@ -13,6 +15,7 @@ const OPACITY_WITHOUT_FOCUS: f32 = 0.45;
 pub struct DrawnCursor {
     pub cell: Bounds<Pixels>,
     pub shape: CursorShape,
+    zoom: AppZoom,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -46,6 +49,7 @@ impl DrawnCursor {
                 columns: cursor.column..cursor.column + 1,
             }),
             shape: cursor.requested_shape.unwrap_or(usual_shape),
+            zoom: grid.zoom,
         }
     }
 
@@ -61,18 +65,18 @@ impl DrawnCursor {
             origin,
             size: whole,
         } = self.cell;
+        let thickness = self.zoom.enlarge(LINE_THICKNESS);
         let bottom_line = Bounds::new(
-            self.cell.bottom_left() - gpui::point(px(0.0), LINE_THICKNESS),
-            size(whole.width, LINE_THICKNESS),
+            self.cell.bottom_left() - gpui::point(px(0.0), thickness),
+            size(whole.width, thickness),
         );
-        let left_line = Bounds::new(origin, size(LINE_THICKNESS, whole.height));
+        let left_line = Bounds::new(origin, size(thickness, whole.height));
         window.paint_quad(match self.shape {
             CursorShape::Bar => fill(left_line, colour),
             CursorShape::Block => fill(self.cell, colour.opacity(BLOCK_OPACITY)),
             CursorShape::Underline => fill(bottom_line, colour),
-            CursorShape::Hollow => {
-                outline(self.cell, colour, BorderStyle::Solid).border_widths(OUTLINE_THICKNESS)
-            }
+            CursorShape::Hollow => outline(self.cell, colour, BorderStyle::Solid)
+                .border_widths(self.zoom.enlarge(OUTLINE_THICKNESS)),
         });
     }
 }

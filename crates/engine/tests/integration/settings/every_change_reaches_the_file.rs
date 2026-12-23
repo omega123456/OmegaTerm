@@ -78,6 +78,7 @@ fn a_change_of_every_plain_setting() -> Vec<SettingChange> {
         SettingChange::Opacity(85),
         SettingChange::PanePadding(4),
         SettingChange::TabRows(TabRows::OneLine),
+        SettingChange::AppZoom(150),
         SettingChange::DefaultShell(ShellId::Fish),
         SettingChange::DefaultShell(ShellId::Wsl("Ubuntu".into())),
         SettingChange::ShellPrompt(true),

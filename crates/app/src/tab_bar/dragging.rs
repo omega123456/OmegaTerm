@@ -4,6 +4,7 @@ use gpui::{
 };
 use omegaterm_engine::contract::identifiers::{GroupId, PaneId, TabId};
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 
 const DROP_LINE_HEIGHT: f32 = 2.0;
@@ -31,9 +32,9 @@ pub struct DragPreview {
 impl Render for DragPreview {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .px(px(PREVIEW_SIDE_PADDING))
-            .py(px(PREVIEW_PADDING))
-            .rounded(px(PREVIEW_CORNER))
+            .px(sized(PREVIEW_SIDE_PADDING))
+            .py(sized(PREVIEW_PADDING))
+            .rounded(sized(PREVIEW_CORNER))
             .border_1()
             .border_color(self.colours.accent)
             .bg(self.colours.raised)

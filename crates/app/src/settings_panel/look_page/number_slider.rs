@@ -1,10 +1,11 @@
 use gpui::{
     AppContext as _, Context, Div, Entity, ParentElement as _, Pixels, Styled as _, Subscription,
-    div, px,
+    div,
 };
 use gpui_component::slider::{Slider, SliderEvent, SliderState};
 use omegaterm_engine::contract::settings::{LookSettings, NumberLimits, SettingChange};
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::settings_panel::controls::labelled_row;
@@ -148,7 +149,7 @@ impl NumberSlider {
             div()
                 .flex()
                 .items_center()
-                .h(px(SLIDER_HEIGHT))
+                .h(sized(SLIDER_HEIGHT))
                 .child(Slider::new(&self.state).accessibility_label(label).w_full()),
         )
     }

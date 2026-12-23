@@ -104,12 +104,18 @@ impl<'file> SettingsReader<'file> {
         };
         let accepted_values = AcceptedValues::of_setting(entry.name);
         let accepted = accepted_values.accept(entry.item);
-        if accepted.is_none() {
-            let reason = refusal_reason(entry, &accepted_values);
-            let kept = shown_value(last_value);
-            self.report(entry.line, format!("{reason} It stays {kept}."));
+        if accepted.is_some() {
+            return accepted;
         }
-        accepted.or_else(|| Some(last_value.clone()))
+        let reason = refusal_reason(entry, &accepted_values);
+        if let Some(nearest) = accepted_values.nearest(entry.item) {
+            let used = shown_value(&nearest);
+            self.report(entry.line, format!("{reason} The nearest is used: {used}."));
+            return Some(nearest);
+        }
+        let kept = shown_value(last_value);
+        self.report(entry.line, format!("{reason} It stays {kept}."));
+        Some(last_value.clone())
     }
 
     fn shortcuts(

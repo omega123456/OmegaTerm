@@ -1,10 +1,11 @@
 use gpui::{
     App, ClickEvent, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px, relative,
+    prelude::FluentBuilder as _, relative,
 };
 use gpui_component::checkbox::Checkbox;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, text_button};
 use crate::window::revealing::ScrollsIntoView as _;
@@ -35,16 +36,16 @@ pub struct SegmentedLook<'look> {
 
 pub fn heading(text: impl Into<SharedString>) -> Div {
     div()
-        .mt(px(HEADING_TOP))
-        .mb(px(SMALL_GAP))
+        .mt(sized(HEADING_TOP))
+        .mb(sized(SMALL_GAP))
         .font_weight(FontWeight::SEMIBOLD)
         .child(text.into())
 }
 
 pub fn hint(text: impl Into<SharedString>, colours: &WindowColours) -> Div {
     div()
-        .mb(px(SMALL_GAP))
-        .text_size(px(SMALL_TEXT_SIZE))
+        .mb(sized(SMALL_GAP))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .line_height(relative(HINT_LINE_HEIGHT))
         .text_color(colours.quiet)
         .child(text.into())
@@ -57,8 +58,8 @@ pub fn wide_button(
 ) -> Stateful<Div> {
     text_button(id, label, colours)
         .w_full()
-        .my(px(SMALL_GAP))
-        .min_h(px(WIDE_BUTTON_HEIGHT))
+        .my(sized(SMALL_GAP))
+        .min_h(sized(WIDE_BUTTON_HEIGHT))
         .font_weight(FontWeight::NORMAL)
 }
 
@@ -75,9 +76,9 @@ pub fn underlined_button(
         .tab_stop(true)
         .role(Role::Button)
         .aria_label(label)
-        .px(px(UNDERLINED_SIDE_PADDING))
-        .py(px(UNDERLINED_PADDING))
-        .rounded(px(CORNER))
+        .px(sized(UNDERLINED_SIDE_PADDING))
+        .py(sized(UNDERLINED_PADDING))
+        .rounded(sized(CORNER))
         .underline()
         .text_color(colours.quiet)
         .hover(move |style| style.text_color(ink))
@@ -90,9 +91,9 @@ pub fn checkbox(id: &'static str, label: &'static str, is_checked: bool) -> Chec
     Checkbox::new(id)
         .label(label)
         .checked(is_checked)
-        .mt(px(CHECKBOX_TOP))
-        .mb(px(CHECKBOX_TOP))
-        .text_size(px(SMALL_TEXT_SIZE))
+        .mt(sized(CHECKBOX_TOP))
+        .mb(sized(CHECKBOX_TOP))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .debug_selector(move || id.into())
 }
 
@@ -113,10 +114,10 @@ where
         .role(Role::RadioGroup)
         .aria_label(look.name)
         .flex()
-        .gap(px(SEGMENT_GAP))
-        .p(px(SEGMENT_GAP))
-        .mb(px(SMALL_GAP))
-        .rounded(px(SEGMENTED_CORNER))
+        .gap(sized(SEGMENT_GAP))
+        .p(sized(SEGMENT_GAP))
+        .mb(sized(SMALL_GAP))
+        .rounded(sized(SEGMENTED_CORNER))
         .bg(look.colours.hover)
         .children(segments.collect::<Vec<_>>())
 }
@@ -136,10 +137,10 @@ fn segment(label: &'static str, is_chosen: bool, look: &SegmentedLook<'_>) -> St
         .flex_1()
         .items_center()
         .justify_center()
-        .min_h(px(SEGMENT_HEIGHT))
-        .px(px(SEGMENT_PADDING))
-        .rounded(px(CORNER))
-        .text_size(px(SMALL_TEXT_SIZE))
+        .min_h(sized(SEGMENT_HEIGHT))
+        .px(sized(SEGMENT_PADDING))
+        .rounded(sized(CORNER))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .text_color(colours.quiet)
         .cursor_pointer()
         .when(is_chosen, |segment| {
@@ -158,8 +159,8 @@ pub fn labelled_row(label: impl Into<SharedString>, control: impl IntoElement) -
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(SMALL_GAP))
-        .mb(px(SMALL_GAP))
+        .gap(sized(SMALL_GAP))
+        .mb(sized(SMALL_GAP))
         .child(div().flex_1().min_w_0().child(label.into()))
         .child(control)
 }

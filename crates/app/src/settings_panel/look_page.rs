@@ -13,7 +13,7 @@ use gpui::{
 use gpui_component::Disableable as _;
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::settings::{
-    CursorShape, NumberLimits, SettingChange, SettingsRequest, TabRows,
+    CursorShape, LookSettings, NumberLimits, SettingChange, SettingsRequest, TabRows,
 };
 use omegaterm_engine::settings::colour_sections::ColourSection;
 
@@ -31,6 +31,7 @@ use colour_scope::ColourScope;
 use number_slider::{LookNumber, NumberSlider};
 use theme_cards::theme_cards;
 
+const APP_ZOOM_LABEL: &str = "Zoom";
 const FONT_LABEL: &str = "Font";
 const FOLLOW_SYSTEM_LABEL: &str = "Light by day, dark by night, with the system";
 const PICKING_HINT: &str = "Click any word in the terminal to find its colour here.";
@@ -46,6 +47,7 @@ pub(super) struct LookPage {
     sliders: Vec<NumberSlider>,
     fonts: Arc<[String]>,
     font: SelectRow<String>,
+    app_zoom: SelectRow<u16>,
     _font_search: Task<()>,
     _subscriptions: [Subscription; 2],
 }
@@ -105,6 +107,10 @@ impl LookPage {
         let font = SelectRow::new(font_choice, &mut place, |page, family, cx| {
             page.change(SettingChange::FontFamily(family), cx);
         });
+        let zoom_choice = zooms_to_choose(application.read(place.cx));
+        let app_zoom = SelectRow::new(zoom_choice, &mut place, |page, percent, cx| {
+            page.change(SettingChange::AppZoom(percent), cx);
+        });
         let sliders = LookNumber::ALL
             .map(|number| NumberSlider::new(number, application, &mut place))
             .into();
@@ -116,6 +122,7 @@ impl LookPage {
             sliders,
             fonts,
             font,
+            app_zoom,
             _font_search: look_for_fonts(&mut place),
             _subscriptions: subscriptions,
         };
@@ -127,6 +134,8 @@ impl LookPage {
         let application = self.application.clone();
         let fonts = fonts_to_choose(&self.fonts, application.read(place.cx));
         self.font.show(fonts, &mut place);
+        let zooms = zooms_to_choose(application.read(place.cx));
+        self.app_zoom.show(zooms, &mut place);
         for slider in &mut self.sliders {
             slider.follow(&application, &mut place);
         }
@@ -337,12 +346,26 @@ fn fonts_to_choose(fonts: &[String], application: &Application) -> SelectContent
     }
 }
 
+fn zooms_to_choose(application: &Application) -> SelectContent<u16> {
+    let items = LookSettings::APP_ZOOM_STEPS.map(|percent| SelectItem {
+        title: format!("{percent}%").into(),
+        value: percent,
+    });
+    SelectContent {
+        offers_search: false,
+        label: APP_ZOOM_LABEL,
+        items: items.into(),
+        chosen: application.settings().look.app_zoom,
+    }
+}
+
 impl Render for LookPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let application = self.application.read(cx);
         let colours = *application.appearance().colours();
         let follows_system = application.settings().look.follow_system;
         div()
+            .child(self.app_zoom.drawn())
             .child(heading("Theme"))
             .child(theme_cards(&self.application, &colours, cx))
             .child(

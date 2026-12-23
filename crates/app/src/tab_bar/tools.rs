@@ -1,11 +1,12 @@
 use gpui::{
     AnyElement, Context, Div, FontWeight, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
 };
 use gpui_component::Sizable as _;
 use gpui_component::input::Input;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::MenuKind;
 use crate::application::state::Application;
@@ -33,10 +34,10 @@ impl TabBar {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(NARROW_LIST_PADDING))
-            .p(px(TOOLS_PADDING))
+            .gap(sized(NARROW_LIST_PADDING))
+            .p(sized(TOOLS_PADDING))
             .when(is_icon_only, |tools| {
-                tools.flex_col().px(px(NARROW_LIST_PADDING))
+                tools.flex_col().px(sized(NARROW_LIST_PADDING))
             })
             .when(!is_icon_only, |tools| tools.child(self.filter_field(cx)))
             .child(self.bell(cx))
@@ -49,8 +50,8 @@ impl TabBar {
         div()
             .flex_1()
             .min_w_0()
-            .h(px(FIELD_HEIGHT))
-            .rounded(px(CORNER))
+            .h(sized(FIELD_HEIGHT))
+            .rounded(sized(CORNER))
             .border_1()
             .border_color(colours.line)
             .when(self.is_filter_focused, |field| {
@@ -61,9 +62,9 @@ impl TabBar {
                     .aria_label("Filter tabs")
                     .appearance(false)
                     .h_full()
-                    .px(px(FIELD_PADDING))
+                    .px(sized(FIELD_PADDING))
                     .small()
-                    .text_size(px(TEXT_SIZE)),
+                    .text_size(sized(TEXT_SIZE)),
             )
             .into_any_element()
     }
@@ -112,7 +113,7 @@ impl TabBar {
             )
             .child(
                 tool_frame(arrow, &colours)
-                    .w(px(ARROW_WIDTH))
+                    .w(sized(ARROW_WIDTH))
                     .p_0()
                     .rounded_l_none()
                     .child(chevron(true))
@@ -132,18 +133,18 @@ fn bell_name(unread: usize) -> String {
 fn unread_mark(unread: usize, colours: &WindowColours) -> Div {
     div()
         .absolute()
-        .top(px(-UNREAD_MARK_OVERLAP))
-        .right(px(-UNREAD_MARK_OVERLAP))
+        .top(sized(-UNREAD_MARK_OVERLAP))
+        .right(sized(-UNREAD_MARK_OVERLAP))
         .flex()
         .items_center()
         .justify_center()
-        .min_w(px(UNREAD_MARK_SIZE))
-        .h(px(UNREAD_MARK_SIZE))
-        .px(px(UNREAD_MARK_PADDING))
+        .min_w(sized(UNREAD_MARK_SIZE))
+        .h(sized(UNREAD_MARK_SIZE))
+        .px(sized(UNREAD_MARK_PADDING))
         .rounded_full()
         .bg(colours.accent)
         .text_color(colours.terminal)
-        .text_size(px(UNREAD_MARK_TEXT))
+        .text_size(sized(UNREAD_MARK_TEXT))
         .font_weight(FontWeight::BOLD)
         .child(unread.to_string())
 }

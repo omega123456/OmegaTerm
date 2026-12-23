@@ -3,13 +3,14 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, AsyncApp, Context, Entity,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
     StatefulInteractiveElement as _, Styled as _, Subscription, SystemNotification,
     SystemNotificationResponse, Task, WeakEntity, Window, div, ease_out_quint, px,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::notices::{Notice, NoticeEvent};
 
+use crate::app_zoom::sized;
 use crate::application::events::ApplicationEvent;
 use crate::application::state::Application;
 use crate::application::system_link::{PermissionAnswer, SystemLink};
@@ -25,7 +26,7 @@ const TIME_SHOWN: Duration = Duration::from_secs(7);
 const TIME_TO_ARRIVE: Duration = Duration::from_millis(220);
 const ARRIVING_DISTANCE: f32 = 12.0;
 const WIDTH: f32 = 288.0;
-const EDGE_DISTANCE: f32 = 12.0;
+const EDGE_DISTANCE: Pixels = px(12.0);
 const GAP: f32 = 8.0;
 const PADDING: f32 = 12.0;
 const CORNER: f32 = 8.0;
@@ -175,8 +176,8 @@ impl AlertCentre {
         let pane = popup.notice.pane;
         let button = notice_button("popup", &popup.notice, &colours)
             .w_full()
-            .p(px(PADDING))
-            .rounded(px(CORNER))
+            .p(sized(PADDING))
+            .rounded(sized(CORNER))
             .border_1()
             .border_color(colours.line)
             .bg(colours.raised)
@@ -198,7 +199,7 @@ impl AlertCentre {
                 arrival,
                 |button, arrived| {
                     button
-                        .top(px((1.0 - arrived) * ARRIVING_DISTANCE))
+                        .top(sized((1.0 - arrived) * ARRIVING_DISTANCE))
                         .opacity(arrived)
                 },
             )
@@ -270,16 +271,18 @@ pub fn open_tagged_pane(application: &mut Application, tag: &str, cx: &mut Conte
 
 impl Render for AlertCentre {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let zoom = self.application.read(cx).app_zoom();
+        let edge_distance = zoom.enlarge(EDGE_DISTANCE);
         let covered_by_settings = width_covered_by_settings(self.application.read(cx), cx);
         let popups = self.newest_first.iter().map(|popup| self.drawn(popup, cx));
         div()
             .absolute()
-            .bottom(px(EDGE_DISTANCE))
-            .right(covered_by_settings + px(EDGE_DISTANCE))
+            .bottom(edge_distance)
+            .right(covered_by_settings + edge_distance)
             .flex()
             .flex_col()
-            .gap(px(GAP))
-            .w(px(WIDTH))
+            .gap(sized(GAP))
+            .w(sized(WIDTH))
             .children(popups.collect::<Vec<_>>())
     }
 }

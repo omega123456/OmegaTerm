@@ -1,9 +1,10 @@
 use gpui::{
     AnyElement, Context, Div, ElementId, FocusHandle, InteractiveElement as _, IntoElement as _,
     MouseButton, MouseDownEvent, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
-    div, prelude::FluentBuilder as _, px,
+    div, prelude::FluentBuilder as _,
 };
 
+use crate::app_zoom::sized;
 use crate::application::events::MenuKind;
 use crate::icons::ControlIcon;
 use crate::window::controls::{KeepsPressFromRow as _, TOOL_SIZE, ToolLook, tool_button};
@@ -55,8 +56,8 @@ impl TabBar {
         let needs_room_all_the_time = line.has_something_at_the_end || have_dots_the_keyboard;
         let keeps_room = line.shows_buttons && needs_room_all_the_time;
         let room_when_pointed_at = match line.shows_buttons {
-            true => px(ROOM_FOR_DOTS),
-            false => px(0.0),
+            true => sized(ROOM_FOR_DOTS),
+            false => sized(0.0),
         };
         let open_menu = self.opens_menu(line.row.menu());
         div()
@@ -65,8 +66,8 @@ impl TabBar {
             .relative()
             .flex()
             .items_center()
-            .rounded(px(CORNER))
-            .when(keeps_room, |line| line.pr(px(ROOM_FOR_DOTS)))
+            .rounded(sized(CORNER))
+            .when(keeps_room, |line| line.pr(sized(ROOM_FOR_DOTS)))
             .hover(|style| style.bg(hover).pr(room_when_pointed_at))
             .on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
                 open_menu(event.position, cx);
@@ -85,7 +86,7 @@ impl TabBar {
         tool_button(look, &colours)
             .track_focus(&focus)
             .absolute()
-            .right(px(DOTS_EDGE))
+            .right(sized(DOTS_EDGE))
             .bg(colours.raised)
             .opacity(0.0)
             .group_hover(ROW_GROUP, |style| style.opacity(1.0))

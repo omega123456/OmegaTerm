@@ -11,6 +11,7 @@ const DEFAULT_FONT_SIZE: f64 = 13.0;
 const DEFAULT_LINE_HEIGHT: f64 = 1.5;
 const DEFAULT_OPACITY: u8 = 100;
 const DEFAULT_PANE_PADDING: u8 = 12;
+const DEFAULT_APP_ZOOM: u16 = 100;
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -140,6 +141,13 @@ pub struct LookSettings {
     pub opacity: u8,
     pub pane_padding: u8,
     pub tab_rows: TabRows,
+    pub app_zoom: u16,
+}
+
+impl LookSettings {
+    pub const APP_ZOOM_STEPS: [u16; 19] = [
+        50, 60, 70, 75, 80, 85, 90, 95, 100, 105, 110, 115, 120, 125, 130, 140, 150, 175, 200,
+    ];
 }
 
 impl Default for LookSettings {
@@ -156,6 +164,7 @@ impl Default for LookSettings {
             opacity: DEFAULT_OPACITY,
             pane_padding: DEFAULT_PANE_PADDING,
             tab_rows: TabRows::default(),
+            app_zoom: DEFAULT_APP_ZOOM,
         }
     }
 }
@@ -259,6 +268,7 @@ pub enum SettingChange {
     Opacity(u8),
     PanePadding(u8),
     TabRows(TabRows),
+    AppZoom(u16),
     DefaultShell(ShellId),
     ShellPrompt(bool),
     AskBeforeStopping(bool),

@@ -1,17 +1,18 @@
 use gpui::{
-    App, ClickEvent, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Svg, Window, div, px,
+    App, ClickEvent, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Rems,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Svg, Window, div,
 };
 use gpui_component::tooltip::Tooltip;
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::ColourPalette;
 
 use super::cell_colours::role_colour;
+use crate::app_zoom::sized;
 
-const BUTTON_SIDE: Pixels = px(24.0);
-const ICON_SIDE: Pixels = px(14.0);
-const CORNER: Pixels = px(4.0);
-const FOCUS_OUTLINE: Pixels = px(2.0);
+const BUTTON_SIDE: Rems = sized(24.0);
+const ICON_SIDE: Rems = sized(14.0);
+const CORNER: Rems = sized(4.0);
+const FOCUS_OUTLINE: Rems = sized(2.0);
 const POINTED_AT_OPACITY: f32 = 0.07;
 
 type ClickListener = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;

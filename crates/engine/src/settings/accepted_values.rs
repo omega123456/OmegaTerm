@@ -1,7 +1,8 @@
 use toml_edit::{Item, Value};
 
 use crate::contract::settings::{
-    AlertSound, CursorShape, NumberLimits, OptionKey, RightClick, TabRows, ThemeName, UpdateChecks,
+    AlertSound, CursorShape, LookSettings, NumberLimits, OptionKey, RightClick, TabRows, ThemeName,
+    UpdateChecks,
 };
 use crate::contract::shells::{Platform, ShellId};
 
@@ -15,6 +16,7 @@ pub enum AcceptedValues {
     Shell(Platform),
     Number(NumberLimits),
     WholeNumber(NumberLimits),
+    Steps(&'static [u16]),
     Count,
 }
 
@@ -41,6 +43,7 @@ impl AcceptedValues {
             "line_height" => Self::Number(NumberLimits::LINE_HEIGHT),
             "opacity" => Self::WholeNumber(NumberLimits::OPACITY),
             "pane_padding" => Self::WholeNumber(NumberLimits::PANE_PADDING),
+            "app_zoom" => Self::Steps(&LookSettings::APP_ZOOM_STEPS),
             "scrollback_lines" => Self::Count,
             _ => Self::Switch,
         }
@@ -59,11 +62,25 @@ impl AcceptedValues {
                 .as_integer()
                 .filter(|_| number_in(item).is_some_and(|number| limits.allows(number)))
                 .map(Value::from),
+            Self::Steps(steps) => steps
+                .iter()
+                .find(|step| item.as_integer() == Some(i64::from(**step)))
+                .map(|step| Value::from(i64::from(*step))),
             Self::Count => item
                 .as_integer()
                 .filter(|count| !count.is_negative())
                 .map(Value::from),
         }
+    }
+
+    pub fn nearest(&self, item: &Item) -> Option<Value> {
+        let Self::Steps(steps) = self else {
+            return None;
+        };
+        let wanted = number_in(item)?;
+        let is_between_steps =
+            (f64::from(*steps.first()?)..=f64::from(*steps.last()?)).contains(&wanted);
+        is_between_steps.then(|| Value::from(i64::from(nearest_step(wanted, steps))))
     }
 
     pub fn description(&self) -> String {
@@ -82,9 +99,23 @@ impl AcceptedValues {
                 "a whole number from {} to {}",
                 limits.minimum, limits.maximum
             ),
+            Self::Steps(steps) => steps
+                .iter()
+                .map(u16::to_string)
+                .collect::<Vec<_>>()
+                .join(", "),
             Self::Count => "a whole number, 0 or more".into(),
         }
     }
+}
+
+pub fn nearest_step(wanted: f64, steps: &[u16]) -> u16 {
+    let distance = |step: u16| (f64::from(step) - wanted).abs();
+    steps
+        .iter()
+        .copied()
+        .min_by(|left, right| distance(*left).total_cmp(&distance(*right)))
+        .unwrap_or_default()
 }
 
 fn accepted_text(item: &Item, is_accepted: impl Fn(&str) -> bool) -> Option<Value> {

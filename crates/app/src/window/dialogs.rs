@@ -5,12 +5,13 @@ use std::time::Instant;
 use gpui::{
     AnyElement, App, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px,
+    prelude::FluentBuilder as _,
 };
 use gpui_component::WindowExt as _;
 use gpui_component::checkbox::Checkbox;
 use gpui_component::dialog::AlertDialog;
 
+use crate::app_zoom::{drawn_length, sized};
 use crate::appearance::WindowColours;
 use crate::application::questions::{Answer, Question, StoppedProgram};
 use crate::application::state::Application;
@@ -43,8 +44,8 @@ pub fn show_question(application: &Entity<Application>, window: &mut Window, cx:
         asks_again: Rc::new(Cell::new(true)),
         colours: *application.read(cx).appearance().colours(),
     };
-    window.open_alert_dialog(cx, move |dialog, _, cx| {
-        view.with_current_colours(cx).dialog(dialog)
+    window.open_alert_dialog(cx, move |dialog, window, cx| {
+        view.with_current_colours(cx).dialog(dialog, window)
     });
 }
 
@@ -64,18 +65,19 @@ impl QuestionView {
         }
     }
 
-    fn dialog(&self, dialog: AlertDialog) -> AlertDialog {
+    fn dialog(&self, dialog: AlertDialog, window: &Window) -> AlertDialog {
+        let width = drawn_length(WIDTH, window).min(window.viewport_size().width);
         let colours = self.colours;
         let canceller = self.clone();
         dialog
             .title(self.question.title.clone())
-            .width(px(WIDTH))
+            .width(width)
             .close_button(false)
             .centered()
             .bg(colours.raised)
             .border_color(colours.line)
-            .text_size(px(TEXT_SIZE))
-            .p(px(PADDING))
+            .text_size(sized(TEXT_SIZE))
+            .p(sized(PADDING))
             .on_ok(|_, _, _| false)
             .on_cancel(move |_, _, cx| {
                 canceller.give(Answer::Cancel, cx);
@@ -108,14 +110,14 @@ impl QuestionView {
         div()
             .flex()
             .flex_col()
-            .gap(px(GAP))
+            .gap(sized(GAP))
             .children(note)
             .children(preview)
             .when(question.stops_programs(), |body| {
                 body.child(
                     div()
                         .id("stopped-programs")
-                        .max_h(px(HIGHEST_LIST))
+                        .max_h(sized(HIGHEST_LIST))
                         .overflow_y_scroll()
                         .children(stopped),
                 )
@@ -127,9 +129,9 @@ impl QuestionView {
     fn preview(&self, preview: String, colours: &WindowColours) -> AnyElement {
         div()
             .truncate()
-            .px(px(GAP))
-            .py(px(BUTTON_GAP))
-            .rounded(px(CORNER))
+            .px(sized(GAP))
+            .py(sized(BUTTON_GAP))
+            .rounded(sized(CORNER))
             .border_1()
             .border_color(colours.line)
             .bg(colours.terminal)
@@ -142,7 +144,7 @@ impl QuestionView {
         Checkbox::new("skip-asking")
             .label(SKIP_LABEL)
             .checked(!asks_again.get())
-            .text_size(px(SMALL_TEXT_SIZE))
+            .text_size(sized(SMALL_TEXT_SIZE))
             .on_click(move |is_skipped, window, _| {
                 asks_again.set(!is_skipped);
                 window.refresh();
@@ -160,7 +162,7 @@ impl QuestionView {
             .flex()
             .w_full()
             .justify_end()
-            .gap(px(BUTTON_GAP))
+            .gap(sized(BUTTON_GAP))
             .child(self.button(answers.cancel, Answer::Cancel))
             .children(other)
             .child(confirm.when(self.question.stops_programs(), |button| {
@@ -174,8 +176,8 @@ impl QuestionView {
     fn button(&self, label: &'static str, answer: Answer) -> gpui::Stateful<gpui::Div> {
         let view = self.clone();
         text_button(label, label, &self.colours)
-            .min_h(px(BUTTON_HEIGHT))
-            .px(px(GAP))
+            .min_h(sized(BUTTON_HEIGHT))
+            .px(sized(GAP))
             .on_click(move |_, window, cx| {
                 window.close_dialog(cx);
                 view.give(answer, cx);
@@ -186,7 +188,7 @@ impl QuestionView {
 fn stopped_row(program: &StoppedProgram, colours: &WindowColours) -> AnyElement {
     let mark = Mark::plain(program.status)
         .drawn(colours)
-        .size(px(MARK_SIZE));
+        .size(sized(MARK_SIZE));
     let agent = program
         .agent
         .as_ref()
@@ -198,16 +200,16 @@ fn stopped_row(program: &StoppedProgram, colours: &WindowColours) -> AnyElement 
     div()
         .flex()
         .items_center()
-        .gap(px(ROW_GAP))
-        .py(px(ROW_PADDING))
+        .gap(sized(ROW_GAP))
+        .py(sized(ROW_PADDING))
         .child(
             div()
                 .flex()
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .gap(px(ROW_PADDING))
-                .min_w(px(MARK_FRAME))
+                .gap(sized(ROW_PADDING))
+                .min_w(sized(MARK_FRAME))
                 .children(agent)
                 .child(mark),
         )
@@ -232,7 +234,7 @@ fn stopped_row(program: &StoppedProgram, colours: &WindowColours) -> AnyElement 
 fn quiet_text(text: String, colours: &WindowColours) -> AnyElement {
     div()
         .truncate()
-        .text_size(px(SMALL_TEXT_SIZE))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .text_color(colours.quiet)
         .child(text)
         .into_any_element()

@@ -1,3 +1,5 @@
+mod app_zoom;
+
 use omegaterm_engine::contract::settings::{LookSettings, Settings, ThemeName};
 
 use crate::sample_window::sample_window;

@@ -7,6 +7,7 @@ use omegaterm_engine::contract::layout::SplitDirection;
 use omegaterm_engine::workspace::panes::Divider;
 use omegaterm_engine::workspace::split_tree::Side;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::tab_bar::dragging::NothingToShow;
 use crate::window::controls::FocusOutline as _;
@@ -175,15 +176,15 @@ fn placed_over_line(area: Stateful<Div>, direction: SplitDirection) -> Stateful<
             .cursor(CursorStyle::ResizeColumn)
             .top_0()
             .bottom_0()
-            .left(px(-GRAB_MARGIN))
-            .right(px(-GRAB_MARGIN)),
+            .left(sized(-GRAB_MARGIN))
+            .right(sized(-GRAB_MARGIN)),
         SplitDirection::Stacked => area
             .aria_orientation(Orientation::Horizontal)
             .cursor(CursorStyle::ResizeRow)
             .left_0()
             .right_0()
-            .top(px(-GRAB_MARGIN))
-            .bottom(px(-GRAB_MARGIN)),
+            .top(sized(-GRAB_MARGIN))
+            .bottom(sized(-GRAB_MARGIN)),
     }
 }
 
@@ -192,12 +193,12 @@ fn line_inside(line: Div, direction: SplitDirection) -> Div {
         SplitDirection::SideBySide => line
             .top_0()
             .bottom_0()
-            .left(px(GRAB_MARGIN))
+            .left(sized(GRAB_MARGIN))
             .w(px(DIVIDER_WIDTH)),
         SplitDirection::Stacked => line
             .left_0()
             .right_0()
-            .top(px(GRAB_MARGIN))
+            .top(sized(GRAB_MARGIN))
             .h(px(DIVIDER_WIDTH)),
     }
 }

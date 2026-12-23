@@ -1,7 +1,7 @@
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, Keystroke,
     ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Subscription, Window, div, prelude::FluentBuilder as _, px,
+    Subscription, Window, div, prelude::FluentBuilder as _,
 };
 use gpui_component::Sizable as _;
 use gpui_component::input::{Input, InputEvent, InputState};
@@ -15,6 +15,7 @@ use omegaterm_engine::settings::shortcut_details::ShortcutGroup;
 use omegaterm_engine::settings::shortcuts::KeysVerdict;
 
 use crate::actions::{RecordedKeys, recorded_keys};
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::icons::ControlIcon;
@@ -246,7 +247,7 @@ impl Drawing<'_, '_> {
         if groups.is_empty() {
             return vec![
                 hint("No shortcut matches.", &self.colours)
-                    .p(px(PADDING))
+                    .p(sized(PADDING))
                     .into_any_element(),
             ];
         }
@@ -279,14 +280,14 @@ impl Drawing<'_, '_> {
         let line = div()
             .flex()
             .items_center()
-            .gap(px(GAP))
-            .min_h(px(ROW_HEIGHT))
+            .gap(sized(GAP))
+            .min_h(sized(ROW_HEIGHT))
             .child(div().flex_1().min_w_0().child(action.label()))
             .child(self.keys_button(action))
             .child(
                 div()
                     .flex_none()
-                    .w(px(SPACE_FOR_RESTORE))
+                    .w(sized(SPACE_FOR_RESTORE))
                     .children(self.restore_button(action)),
             );
         div().child(line).children(message).into_any_element()
@@ -311,13 +312,13 @@ impl Drawing<'_, '_> {
             .flex()
             .flex_none()
             .items_center()
-            .min_h(px(KEYS_HEIGHT))
-            .px(px(PADDING))
-            .rounded(px(CORNER))
+            .min_h(sized(KEYS_HEIGHT))
+            .px(sized(PADDING))
+            .rounded(sized(CORNER))
             .border_1()
             .border_color(colours.line)
             .bg(colours.raised)
-            .text_size(px(SMALL_TEXT_SIZE))
+            .text_size(sized(SMALL_TEXT_SIZE))
             .font_weight(gpui::FontWeight::SEMIBOLD)
             .cursor_pointer()
             .hover(move |style| style.border_color(accent))
@@ -387,7 +388,7 @@ impl Drawing<'_, '_> {
         let refuse = text_button("keep-keys", "Keep as it was", colours)
             .on_click(self.cx.listener(|page, _, _, cx| page.stop_editing(cx)));
         question_frame(reason, colours)
-            .child(div().flex().gap(px(PADDING)).child(accept).child(refuse))
+            .child(div().flex().gap(sized(PADDING)).child(accept).child(refuse))
             .into_any_element()
     }
 }
@@ -399,13 +400,13 @@ fn question_frame(reason: &str, colours: &WindowColours) -> gpui::Stateful<gpui:
         .aria_label(reason.to_owned())
         .flex()
         .flex_col()
-        .gap(px(PADDING))
-        .mb(px(PADDING))
-        .p(px(PADDING))
-        .rounded(px(CORNER))
+        .gap(sized(PADDING))
+        .mb(sized(PADDING))
+        .p(sized(PADDING))
+        .rounded(sized(CORNER))
         .border_1()
         .border_color(colours.statuses.needs_you)
-        .text_size(px(SMALL_TEXT_SIZE))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .child(reason.to_owned())
 }
 
@@ -437,8 +438,8 @@ impl Render for KeysPage {
             "Click any keys, then press the new ones. These are for {system}; each system keeps its own set."
         );
         let search = div()
-            .h(px(SEARCH_HEIGHT))
-            .rounded(px(CORNER))
+            .h(sized(SEARCH_HEIGHT))
+            .rounded(sized(CORNER))
             .border_1()
             .border_color(colours.line)
             .child(
@@ -446,7 +447,7 @@ impl Render for KeysPage {
                     .aria_label(SEARCH_LABEL)
                     .appearance(false)
                     .h_full()
-                    .px(px(PADDING))
+                    .px(sized(PADDING))
                     .small(),
             );
         let restore_all = wide_button(
@@ -467,7 +468,7 @@ impl Render for KeysPage {
         };
         let groups = drawing.groups();
         div()
-            .child(hint(introduction, &colours).mt(px(PADDING)))
+            .child(hint(introduction, &colours).mt(sized(PADDING)))
             .child(search)
             .children(groups)
             .child(restore_all)
