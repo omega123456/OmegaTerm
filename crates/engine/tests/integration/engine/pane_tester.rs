@@ -4,9 +4,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Sender, bounded};
+use omegaterm_engine::agents::programs::{ProgramSource as _, SystemPrograms};
 use omegaterm_engine::command_line::session::PaneInput;
 use omegaterm_engine::contract::activity::{FinishedCommand, PaneActivity};
-use omegaterm_engine::contract::agents::PaneFacts;
+use omegaterm_engine::contract::agents::{PaneFacts, PaneProcesses};
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
@@ -25,6 +26,13 @@ use tempfile::TempDir;
 const LONGEST_WAIT: Duration = Duration::from_secs(8);
 const QUIET_TIME: Duration = Duration::from_millis(40);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(1);
+
+fn has_become_its_program(processes: PaneProcesses) -> bool {
+    let shell_names = [ShellId::Bash, ShellId::Zsh, ShellId::Fish].map(|shell| shell.to_string());
+    let programs = SystemPrograms::new().unwrap().programs_in(&[processes]);
+    let mut in_front = programs.iter().flatten().peekable();
+    in_front.peek().is_some() && in_front.all(|program| !shell_names.contains(&program.name))
+}
 
 #[derive(Default)]
 pub struct Seen {
@@ -235,8 +243,8 @@ impl PaneTester {
     pub fn is_program_in_front(&self) -> bool {
         let processes = self.facts().processes;
         let is_shell_in_front = processes.foreground_group == processes.shell;
-        let is_in_front = !is_shell_in_front || cfg!(windows);
-        self.activity().is_running() && is_in_front
+        let is_in_front = !is_shell_in_front && has_become_its_program(processes);
+        self.activity().is_running() && (is_in_front || cfg!(windows))
     }
 
     pub fn wait_until_quiet(&self) {
