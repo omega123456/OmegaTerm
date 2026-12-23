@@ -75,6 +75,32 @@ fn the_buttons_of_a_header_work_while_the_hand_moves(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_buttons_of_a_header_stand_side_by_side_at_every_width(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+    window.receive(running_event(pane, "cargo build --release --workspace"));
+    window.split_to_the_right();
+    let names = ["split_right", "split_down", "zoom", "pane-more"];
+
+    for window_width in [1200.0, 900.0, 740.0] {
+        window.cx.simulate_resize(size(px(window_width), px(500.0)));
+        window.cx.run_until_parked();
+        let shown = names.map(|name| format!("{name}-{pane}"));
+        let places: Vec<_> = shown
+            .iter()
+            .filter(|button| window.is_on_screen(button))
+            .cloned()
+            .collect::<Vec<_>>()
+            .iter()
+            .map(|button| window.place_of(button))
+            .collect();
+        let header = window.place_of(&format!("pane-header-{pane}"));
+        assert!(places.is_sorted_by(|left, right| left.right() <= right.left()));
+        assert!(places.last().unwrap().right() <= header.right());
+    }
+}
+
+#[gpui::test]
 fn a_split_without_room_is_refused_with_a_note(cx: &mut TestAppContext) {
     let mut window = WindowTester::open(SampleSetup::default(), cx);
     window.cx.simulate_resize(size(px(420.0), px(280.0)));

@@ -1,18 +1,18 @@
 use gpui::{
     AnyElement, ClickEvent, Context, ElementId, FontWeight, InteractiveElement as _,
-    IntoElement as _, MouseButton, MouseDownEvent, ParentElement as _, Role, Stateful,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+    IntoElement as _, ParentElement as _, Role, Stateful, StatefulInteractiveElement as _,
+    Styled as _, div, prelude::FluentBuilder as _, px,
 };
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::identifiers::GroupId;
 
-use crate::application::events::{MenuKind, RenamedItem};
+use crate::application::events::RenamedItem;
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, chevron};
 use crate::window::in_window::InWindow;
 use crate::window::marks::Mark;
 
 use super::dragging::{DraggedGroup, DraggedTab, marked_as_drop_place, preview_named};
-use super::row_view::MoreButton;
+use super::row_line::RowLine;
 use super::rows::{GroupRow, RowId};
 use super::{CORNER, DOUBLE_CLICK, EMPTY_TEXT_PADDING, MARK_SIZE, TabBar};
 
@@ -24,7 +24,6 @@ const DOT_SIZE: f32 = 10.0;
 const TABS_INDENT: f32 = 8.0;
 const TABS_PADDING: f32 = 6.0;
 const NARROW_TABS_PADDING: f32 = 2.0;
-const ROW_GROUP: &str = "row";
 
 #[derive(Clone, Copy)]
 struct RowFold {
@@ -83,26 +82,15 @@ impl TabBar {
         let colours = self.colours(cx);
         let is_icon_only = self.is_icon_only(cx);
         let id = row.id;
-        let open_menu = self.opens_menu(MenuKind::Group(id));
-        let more = MoreButton {
-            id: ElementId::NamedInteger("group-more".into(), id.number()),
-            row_name: row.name.clone(),
-            kind: MenuKind::Group(id),
+        let frame = RowLine {
+            row: RowId::Group(id),
+            name: row.name.clone(),
+            has_something_at_the_end: row.rolled_up.is_some(),
         };
-        div()
-            .id(ElementId::NamedInteger("group-head".into(), id.number()))
-            .group(ROW_GROUP)
-            .relative()
-            .flex()
-            .items_center()
-            .rounded(px(CORNER))
-            .hover(|style| style.bg(colours.hover))
-            .on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
-                open_menu(event.position, cx);
-            })
+        self.row_line(&frame, cx)
             .on_drag(DraggedGroup(id), preview_named(row.name.clone(), colours))
             .child(self.group_main(row, cx))
-            .when(!is_icon_only, |head| head.child(self.more_button(more, cx)))
+            .when(!is_icon_only, |head| head.child(self.three_dots(frame, cx)))
             .into_any_element()
     }
 

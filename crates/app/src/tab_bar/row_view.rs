@@ -1,24 +1,26 @@
+use std::sync::Arc;
+
 use gpui::{
     AnyElement, ClickEvent, Context, Div, ElementId, FontWeight, InteractiveElement as _,
     IntoElement as _, MouseButton, MouseDownEvent, ParentElement as _, Role, Stateful,
     StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
 };
-use omegaterm_engine::contract::agents::AgentStatus;
+use omegaterm_engine::contract::agents::{AgentDescription, AgentStatus};
 use omegaterm_engine::contract::identifiers::TabId;
 use omegaterm_engine::contract::settings::TabRows;
 use omegaterm_engine::workspace::state::Workspace;
 
 use crate::appearance::WindowColours;
 use crate::application::events::{MenuKind, RenamedItem};
-use crate::icons::{ControlIcon, tab_icon};
+use crate::icons::tab_icon;
 use crate::window::controls::{
-    FocusOutline as _, KeepsPressFromRow as _, SMALL_TEXT_SIZE, TOOL_SIZE, ToolLook, ToolName,
-    chevron, tool_button, tool_frame,
+    FocusOutline as _, KeepsPressFromRow as _, SMALL_TEXT_SIZE, ToolName, chevron, tool_frame,
 };
 use crate::window::in_window::InWindow;
 use crate::window::marks::{Mark, agent_mark};
 
 use super::dragging::{DraggedTab, marked_as_drop_place, preview_named};
+use super::row_line::RowLine;
 use super::rows::{PaneRow, RowId, TabPicture, TabRow};
 use super::{CORNER, DOUBLE_CLICK, TabBar};
 
@@ -38,16 +40,9 @@ const MARK_SIZE: f32 = 14.0;
 const SHOWN_LINE_WIDTH: f32 = 2.0;
 const SHOWN_LINE_INSET: f32 = 6.0;
 const UNFOLD_WIDTH: f32 = 36.0;
-const MORE_BUTTON_EDGE: f32 = 4.0;
-const ROOM_FOR_MORE_BUTTON: f32 = MORE_BUTTON_EDGE + TOOL_SIZE;
+const GAP_BETWEEN_MARKS: f32 = 4.0;
+const NARROWEST_WITH_AGENTS_BESIDE: f64 = 220.0;
 const BADGE_OFFSET: f32 = -5.0;
-const ROW_GROUP: &str = "row";
-
-pub(super) struct MoreButton {
-    pub id: ElementId,
-    pub row_name: String,
-    pub kind: MenuKind,
-}
 
 impl TabBar {
     pub(super) fn tab(&mut self, row: &TabRow, cx: &mut Context<Self>) -> AnyElement {
@@ -59,26 +54,18 @@ impl TabBar {
             .iter()
             .map(|pane| self.pane_row(pane, cx))
             .collect();
-        let open_menu = self.opens_menu(MenuKind::Tab(id));
         let shows_pane_rows = !is_icon_only && !pane_rows.is_empty();
-        let more = MoreButton {
-            id: ElementId::NamedInteger("tab-more".into(), id.number()),
-            row_name: row.name.clone(),
-            kind: MenuKind::Tab(id),
+        let has_marks = !self.marks_at_the_end(row, cx).is_empty();
+        let unfold = self.unfold_button(row, cx);
+        let frame = RowLine {
+            row: RowId::Tab(id),
+            name: row.name.clone(),
+            has_something_at_the_end: has_marks || unfold.is_some(),
         };
-        let line = div()
-            .id(ElementId::NamedInteger("tab".into(), id.number()))
-            .group(ROW_GROUP)
-            .relative()
-            .flex()
-            .items_center()
-            .rounded(px(CORNER))
-            .hover(|style| style.bg(colours.hover))
+        let line = self
+            .row_line(&frame, cx)
             .when(row.is_shown, |line| {
                 line.bg(colours.raised).child(shown_line(&colours))
-            })
-            .on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
-                open_menu(event.position, cx);
             })
             .on_drag(DraggedTab(id), preview_named(row.name.clone(), colours))
             .drag_over::<DraggedTab>(move |style, _, _, _| marked_as_drop_place(style, &colours))
@@ -88,8 +75,7 @@ impl TabBar {
             }))
             .child(self.tab_main(row, cx))
             .when(!is_icon_only, |line| {
-                line.children(self.unfold_button(row, cx))
-                    .child(self.more_button(more, cx))
+                line.children(unfold).child(self.three_dots(frame, cx))
             });
         div()
             .child(line)
@@ -110,6 +96,7 @@ impl TabBar {
         let id = row.id;
         let focus = self.focus_of(RowId::Tab(id), cx);
         let text = self.tab_text(row, cx);
+        let marks = self.marks_at_the_end(row, cx);
         div()
             .id(ElementId::NamedInteger("tab-main".into(), id.number()))
             .track_focus(&focus)
@@ -124,6 +111,7 @@ impl TabBar {
             .gap(px(ICON_GAP))
             .h(px(height))
             .px(px(ROW_PADDING))
+            .when(row.has_several_panes(), |main| main.pr_0())
             .rounded(px(CORNER))
             .when(is_icon_only, |main| main.justify_center().px_0())
             .focus_outline(&colours)
@@ -136,17 +124,35 @@ impl TabBar {
             .child(tab_picture(row, is_icon_only, &colours))
             .when(!is_icon_only, |main| {
                 main.child(text)
-                    .children(marks_at_the_end(row, has_one_line, &colours))
+                    .when(!marks.is_empty(), |main| main.child(marks.drawn(&colours)))
             })
+    }
+
+    fn marks_at_the_end<'row>(&self, row: &'row TabRow, cx: &Context<Self>) -> MarksAtTheEnd<'row> {
+        let application = self.application.read(cx);
+        let has_one_line = application.settings().look.tab_rows == TabRows::OneLine;
+        let shows_status = has_one_line && row.mark.status != AgentStatus::Idle;
+        let has_room_for_agents =
+            application.workspace().layout().tab_bar.width >= NARROWEST_WITH_AGENTS_BESIDE;
+        let agents = match has_room_for_agents {
+            true => row.agents_beside.as_slice(),
+            false => &[],
+        };
+        MarksAtTheEnd {
+            status: shows_status.then_some(row.mark),
+            agents,
+        }
     }
 
     fn tab_text(&self, row: &TabRow, cx: &mut Context<Self>) -> AnyElement {
         let colours = self.colours(cx);
         let has_one_line = self.application.read(cx).settings().look.tab_rows == TabRows::OneLine;
+        let tab = row.id;
         let name = self
-            .name_field(RenamedItem::Tab(row.id), cx)
+            .name_field(RenamedItem::Tab(tab), cx)
             .unwrap_or_else(|| {
                 div()
+                    .debug_selector(move || format!("tab-name-{}", tab.number()))
                     .truncate()
                     .font_weight(FontWeight::MEDIUM)
                     .child(row.name.clone())
@@ -163,7 +169,7 @@ impl TabBar {
     }
 
     fn unfold_button(&self, row: &TabRow, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if row.pane_count == 1 {
+        if !row.has_several_panes() {
             return None;
         }
         let colours = self.colours(cx);
@@ -178,7 +184,6 @@ impl TabBar {
             tool_frame(name, &colours)
                 .w(px(UNFOLD_WIDTH))
                 .text_size(px(SMALL_TEXT_SIZE))
-                .group_hover(ROW_GROUP, |style| style.mr(px(ROOM_FOR_MORE_BUTTON)))
                 .aria_expanded(lists_panes)
                 .keeps_press_from_row()
                 .on_click(
@@ -196,26 +201,6 @@ impl TabBar {
 
     fn show_tab(&self, tab: TabId, cx: &mut Context<Self>) {
         self.update_application(cx, |application, cx| application.show_tab(tab, cx));
-    }
-
-    pub(super) fn more_button(&self, more: MoreButton, cx: &Context<Self>) -> AnyElement {
-        let colours = self.colours(cx);
-        let open_menu = self.opens_menu(more.kind);
-        let look = ToolLook {
-            id: more.id,
-            icon: ControlIcon::More,
-            label: format!("More for {}", more.row_name).into(),
-        };
-        tool_button(look, &colours)
-            .absolute()
-            .right(px(MORE_BUTTON_EDGE))
-            .bg(colours.raised)
-            .opacity(0.0)
-            .group_hover(ROW_GROUP, |style| style.opacity(1.0))
-            .focus(|style| style.opacity(1.0))
-            .keeps_press_from_row()
-            .on_click(move |event, _, cx| open_menu(event.position(), cx))
-            .into_any_element()
     }
 
     fn pane_row(&mut self, row: &PaneRow, cx: &mut Context<Self>) -> AnyElement {
@@ -321,24 +306,30 @@ fn second_line(row: &TabRow, colours: &WindowColours) -> Div {
         .child(div().min_w_0().truncate().child(row.subtitle.clone()))
 }
 
-fn marks_at_the_end(row: &TabRow, has_one_line: bool, colours: &WindowColours) -> Option<Div> {
-    let shows_status = has_one_line && row.mark.status != AgentStatus::Idle;
-    if !shows_status && row.agents_beside.is_empty() {
-        return None;
+struct MarksAtTheEnd<'row> {
+    status: Option<Mark>,
+    agents: &'row [Arc<AgentDescription>],
+}
+
+impl MarksAtTheEnd<'_> {
+    const fn is_empty(&self) -> bool {
+        self.status.is_none() && self.agents.is_empty()
     }
-    let agents = row
-        .agents_beside
-        .iter()
-        .map(|agent| agent_mark(agent, AGENT_BESIDE_SIZE, colours));
-    Some(
+
+    fn drawn(&self, colours: &WindowColours) -> Div {
+        let status = self
+            .status
+            .map(|mark| mark.drawn(colours).size(px(MARK_SIZE)));
+        let agents = self
+            .agents
+            .iter()
+            .map(|agent| agent_mark(agent, AGENT_BESIDE_SIZE, colours));
         div()
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(MORE_BUTTON_EDGE))
-            .when(shows_status, |marks| {
-                marks.child(row.mark.drawn(colours).size(px(MARK_SIZE)))
-            })
-            .children(agents),
-    )
+            .gap(px(GAP_BETWEEN_MARKS))
+            .children(status)
+            .children(agents)
+    }
 }
