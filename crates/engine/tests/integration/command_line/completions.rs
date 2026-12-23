@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path};
 
-use omegaterm_engine::command_line::completions::files::{FilePlaces, batch_files_in, complete};
+use omegaterm_engine::command_line::completions::files::{FilePlaces, batch_files_in, complete, exe_files_in};
 use omegaterm_engine::command_line::completions::git::GitCompletions;
 use omegaterm_engine::command_line::completions::menu::{CompletionMenu, MenuMove, OpenedMenu};
 use omegaterm_engine::command_line::completions::{FoundCompletions, TypedText, plain_completion};
@@ -177,6 +177,12 @@ mod files_and_programs {
         let files = example();
         assert_eq!(batch_files_in(&files.path().join("programs")), ["STAGE"]);
         assert!(batch_files_in(Path::new("/missing")).is_empty());
+    }
+
+    #[test]
+    fn exe_files_are_known_by_their_name() {
+        let files = example();
+        assert_eq!(exe_files_in(&files.path().join("programs")), ["starter"]);
     }
 }
 

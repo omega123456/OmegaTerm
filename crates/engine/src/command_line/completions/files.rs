@@ -11,6 +11,7 @@ const QUOTE: char = '"';
 const PATH_SEPARATORS: [char; 2] = ['/', '\\'];
 const COMMAND_SEPARATORS: [char; 3] = ['&', '|', '('];
 const BATCH_FILE_ENDINGS: [&str; 3] = ["cmd", "bat", "ps1"];
+const EXE_FILE_ENDINGS: [&str; 1] = ["exe"];
 const PROGRAM_ENDINGS: [&str; 4] = ["exe", "cmd", "bat", "com"];
 
 #[derive(Clone, Debug, Default)]
@@ -47,22 +48,24 @@ pub fn programs(folders: &[PathBuf], start: &str) -> Vec<String> {
 }
 
 pub fn batch_files_in(folder: &Path) -> Vec<String> {
-    let Ok(files) = fs::read_dir(folder) else {
-        return Vec::new();
-    };
-    files
-        .flatten()
-        .filter_map(|file| name_with_ending(&file.path(), &BATCH_FILE_ENDINGS))
-        .collect()
+    names_with_ending(folder, &BATCH_FILE_ENDINGS)
+}
+
+pub fn exe_files_in(folder: &Path) -> Vec<String> {
+    names_with_ending(folder, &EXE_FILE_ENDINGS)
 }
 
 pub fn programs_in(folder: &Path) -> Vec<String> {
+    names_with_ending(folder, &PROGRAM_ENDINGS)
+}
+
+fn names_with_ending(folder: &Path, endings: &[&str]) -> Vec<String> {
     let Ok(files) = fs::read_dir(folder) else {
         return Vec::new();
     };
     files
         .flatten()
-        .filter_map(|file| name_with_ending(&file.path(), &PROGRAM_ENDINGS))
+        .filter_map(|file| name_with_ending(&file.path(), endings))
         .collect()
 }
 

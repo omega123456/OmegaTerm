@@ -13,6 +13,10 @@ use omegaterm_engine::shells::power_shell::{
 use super::pane_tester::{PaneTester, named};
 use super::stand_in;
 
+const COMMANDS_OF_POWER_SHELL: usize = 800;
+const FOLDERS_IN_A_LONG_PATH: usize = 5000;
+const LONGEST_TIME_TO_LEARN_NAMES: Duration = Duration::from_millis(1000);
+
 const STAND_IN_FOR_CMD: &str = r#"#!/bin/bash
 secret=${PROMPT#*;}
 secret=${secret%%;*}
@@ -208,4 +212,28 @@ fn power_shells_names_colour_its_commands() {
     tester.tell_session(PaneInput::Link(LinkMessage::Unfinished));
     tester.wait_until_quiet();
     assert!(tester.command_line().contains("Get-Something"));
+}
+
+#[test]
+fn many_names_and_a_long_path_do_not_hold_up_typing() {
+    let tester = waiting_pane();
+    let commands = (0..COMMANDS_OF_POWER_SHELL).map(|number| format!("Get-Thing{number}"));
+    let folders: Vec<String> = (0..FOLDERS_IN_A_LONG_PATH)
+        .map(|number| format!("/missing/folder{number}"))
+        .collect();
+    tester.tell_session(PaneInput::Link(LinkMessage::Names(PowerShellNames {
+        commands: commands.collect(),
+        variables: [("PATH".into(), folders.join(";"))].into(),
+    })));
+    tester.wait_until("the names are passed on", |tester| {
+        tester.pane_file("names.fish").contains("Get-Thing")
+    });
+    let passed_on = Instant::now();
+    tester.ask_text("Get-Thing7");
+    tester.wait_until("the command is known", |tester| {
+        tester.has_command_line_colour("Get-Thing7", "fish_color_command")
+    });
+    let time_to_learn = passed_on.elapsed();
+    println!("the names were known after {time_to_learn:?}");
+    assert!(time_to_learn < LONGEST_TIME_TO_LEARN_NAMES);
 }
