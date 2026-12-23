@@ -78,6 +78,7 @@ gpui_platform_apple.workspace = true
 
 [[bench]]
 name = "typing_and_drawing"
+path = "benches/typing_and_drawing/main.rs"
 harness = false
 
 [[test]]
