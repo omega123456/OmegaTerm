@@ -22,7 +22,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(8);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(5);
 pub const RUNNING_VERSION: Version = Version::new(0, 3, 0);
 pub const NEW_VERSION: &str = "0.4.0";
-const PACKAGE_BYTES: usize = 200_000;
+const PACKAGE_BYTES: usize = 1_000_000;
 pub const PACKAGE: &[u8] = &[b'n'; PACKAGE_BYTES];
 
 pub struct UpdateTester<'test> {
