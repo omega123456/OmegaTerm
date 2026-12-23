@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
+use crate::terminal::programs::StartedPrograms;
+
 const LIST_COMMANDS: &str = "Get-Command -CommandType Cmdlet,Function,Alias -ErrorAction Ignore | ForEach-Object { $_.Name }";
 
 type ListedCommands = Arc<OnceLock<Vec<String>>>;
@@ -42,9 +44,12 @@ impl ModuleSearch {
             .env("USERPROFILE", &self.home)
             .env("PSModulePath", &self.module_path)
             .stdin(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::null());
         run_unnoticed(&mut command);
-        let answer = command.output()?;
+        let listing = command.spawn()?;
+        let _ends_with_omega_term = StartedPrograms::of_shell(listing.id())?;
+        let answer = listing.wait_with_output()?;
         Ok(String::from_utf8_lossy(&answer.stdout)
             .lines()
             .map(|line| line.trim().to_owned())
