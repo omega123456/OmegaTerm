@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::colours::ColourPalette;
 use super::identifiers::PaneId;
-use super::input::{KeyPress, KeyboardLayout, MouseInput, Paste};
+use super::input::{KeyPress, KeyboardLayout, MouseInput, Paste, WheelTurn};
 use super::layout::Layout;
 use super::notices::NoticeRequest;
 use super::remembered_state::RememberRequest;
@@ -41,6 +41,7 @@ pub enum PaneRequest {
     ChooseCompletion(usize),
     FindLink(GridPoint),
     UseColours(Arc<ColourPalette>),
+    TurnWheel(WheelTurn),
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

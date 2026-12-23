@@ -19,11 +19,15 @@ use omegaterm_engine::contract::colours::ColourPalette;
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::settings::Settings;
-use omegaterm_engine::contract::shells::CommandLineKind;
+use omegaterm_engine::contract::shells::{CommandLineKind, Platform};
 use omegaterm_engine::contract::snapshot::{GridPoint, PaneSnapshot, TextArea};
 
 use crate::support::pointer_style::shown_pointer_style;
 
+pub const ONE_USUAL_NOTCH: f32 = match Platform::current() {
+    Platform::Mac => 1.0,
+    Platform::Windows => 3.0,
+};
 const WINDOW_WIDTH: Pixels = px(900.0);
 const WINDOW_HEIGHT: Pixels = px(500.0);
 const HALF: f32 = 0.5;
@@ -163,11 +167,21 @@ impl PaneTester {
     }
 
     pub fn turn_wheel(&mut self, lines: f32, modifiers: Modifiers) {
+        self.scroll(ScrollDelta::Lines(point(0.0, lines)), modifiers);
+    }
+
+    pub fn swipe_by_lines(&mut self, lines: f32, modifiers: Modifiers) {
+        let line_height = self.cell(1, 0).y - self.cell(0, 0).y;
+        let distance = point(px(0.0), line_height * lines);
+        self.scroll(ScrollDelta::Pixels(distance), modifiers);
+    }
+
+    fn scroll(&mut self, delta: ScrollDelta, modifiers: Modifiers) {
         let position = self.cell(0, 0);
         self.cx.simulate_event(ScrollEvent {
             position,
             modifiers,
-            delta: ScrollDelta::Lines(point(0.0, lines)),
+            delta,
             ..ScrollEvent::default()
         });
         self.cx.run_until_parked();

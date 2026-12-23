@@ -28,8 +28,8 @@ use super::messages::{PaneLook, PaneMessage, PaneSetup, RequestSender};
 use super::pointing::PointerState;
 use super::row_cache::RowCache;
 use super::scrollbar::ScrollbarState;
-use super::scrolling::Wheel;
 use super::typing::TypingState;
+use super::wheel::Wheel;
 
 const FULL_PERCENTAGE: f32 = 100.0;
 

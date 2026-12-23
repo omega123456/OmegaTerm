@@ -7,7 +7,7 @@ use omegaterm_engine::contract::requests::{PaneRequest, ScrollMove};
 use omegaterm_engine::contract::settings::LookSettings;
 use omegaterm_engine::contract::snapshot::{PaneSnapshot, ScrollPosition};
 
-use super::pane_tester::{PaneTester, pressed};
+use super::pane_tester::{ONE_USUAL_NOTCH, PaneTester, pressed};
 use super::snapshots::output;
 
 const TOTAL_LINES: usize = 1024;
@@ -32,18 +32,34 @@ fn tester_with_long_output(cx: &mut TestAppContext) -> PaneTester {
 }
 
 #[gpui::test]
-fn the_wheel_scrolls_line_by_line_and_keeps_small_turns(cx: &mut TestAppContext) {
+fn a_trackpad_scrolls_as_far_as_the_fingers_and_keeps_small_moves(cx: &mut TestAppContext) {
     let mut tester = tester_with_long_output(cx);
 
-    tester.turn_wheel(3.0, Modifiers::none());
-    tester.turn_wheel(-0.75, Modifiers::none());
-    tester.turn_wheel(-0.75, Modifiers::none());
+    tester.swipe_by_lines(3.0, Modifiers::none());
+    tester.swipe_by_lines(-0.75, Modifiers::none());
+    tester.swipe_by_lines(-0.75, Modifiers::none());
 
     assert_eq!(
         tester.take_requests(),
         [
             PaneRequest::Scroll(ScrollMove::LinesUp(3)),
             PaneRequest::Scroll(ScrollMove::LinesDown(1)),
+        ]
+    );
+}
+
+#[gpui::test]
+fn a_wheel_notch_scrolls_three_lines(cx: &mut TestAppContext) {
+    let mut tester = tester_with_long_output(cx);
+
+    tester.turn_wheel(ONE_USUAL_NOTCH, Modifiers::none());
+    tester.turn_wheel(-ONE_USUAL_NOTCH, Modifiers::none());
+
+    assert_eq!(
+        tester.take_requests(),
+        [
+            PaneRequest::Scroll(ScrollMove::LinesUp(3)),
+            PaneRequest::Scroll(ScrollMove::LinesDown(3)),
         ]
     );
 }
