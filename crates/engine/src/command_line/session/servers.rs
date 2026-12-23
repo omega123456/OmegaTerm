@@ -180,10 +180,6 @@ impl PaneSession {
         if self.has_connection(sender, &ended.number) {
             let after = self.finish_connection(sender, ended);
             self.go_on_after_connection(&after);
-            return;
-        }
-        if self.levels.is_current(sender) {
-            self.go_on_after_connection(&AfterConnection::without_a_line(ended));
         }
     }
 

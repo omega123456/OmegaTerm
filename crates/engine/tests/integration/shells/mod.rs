@@ -8,3 +8,4 @@ mod posix_paths;
 mod power_shell;
 mod program_environment;
 mod remote;
+mod ssh_function;

@@ -16,6 +16,7 @@ use crate::shells::environment::shell_command;
 use crate::shells::names::quoted_for_posix;
 
 const ENTER: u8 = b'\r';
+const ESCAPE_KEY_OF_SSH: char = '~';
 const LINUX_HOME: &str = "~";
 
 pub struct StartingDistribution {
@@ -81,7 +82,7 @@ impl ShellAdapter for RemoteShell {
 
     fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>> {
         if self.login_shell == LoginShell::OldBash {
-            return Ok(typed_into_bash(&command.text));
+            return Ok(typed_into_bash(&command.text, &[ESCAPE_KEY_OF_SSH]));
         }
         let mut typed = Question::RunCommand(command.text.clone()).typed();
         if self.login_shell == LoginShell::Bash {

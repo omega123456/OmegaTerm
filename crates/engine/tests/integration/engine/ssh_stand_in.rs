@@ -1,6 +1,7 @@
 use std::fs;
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::input::NamedKey;
@@ -8,7 +9,7 @@ use omegaterm_engine::contract::input::NamedKey;
 use super::pane_tester::PaneTester;
 
 const RUNNABLE: u32 = 0o700;
-const PROGRAMS: &str = "stand-in";
+const PROGRAMS: &str = "programs";
 const SERVERS: &str = "servers";
 const CONNECTIONS: &str = "connections";
 const LOGIN_SHELL: &str = "login-shell";
@@ -47,6 +48,8 @@ host, user, command = sys.argv[1:]
 stand_in = os.path.dirname(os.path.abspath(__file__))
 home = os.path.join(os.path.dirname(stand_in), "servers", host)
 SUSPEND = b"\x1a"
+ENTER = b"\r"
+ESCAPE_KEY = b"~"
 LOST = 255
 
 
@@ -59,6 +62,8 @@ def note_connection():
     kind = "with the script" if command else "plainly"
     with open(os.path.join(stand_in, "..", "connections"), "a") as connections:
         connections.write(f"{host} {kind}\n")
+    with open(os.path.join(home, "connection-id"), "w") as connection_id:
+        connection_id.write(str(os.getpid()))
 
 
 def log_in():
@@ -72,7 +77,7 @@ def start_shell():
     variables = {
         "HOME": home, "SHELL": shell, "USER": user, "LANG": "en_US.UTF-8",
         "TERM": os.environ["TERM"], "TMPDIR": os.path.join(home, "tmp"),
-        "PATH": f"{home}/bin:{stand_in}:/usr/bin:/bin", "STAND_IN": str(os.getppid()),
+        "PATH": f"{home}/bin:{stand_in}:/usr/bin:/bin",
     }
     arguments = [shell, "-c", command] if command else ["-" + os.path.basename(shell)]
     os.chdir(home)
@@ -99,20 +104,27 @@ def suspend():
     termios.tcsetattr(0, termios.TCSADRAIN, usual_mode)
     print("[suspend ssh]", flush=True)
     os.kill(os.getpid(), signal.SIGTSTP)
-    tty.setraw(0)
+    tty.setraw(0, termios.TCSADRAIN)
+
+
+def pass_on_key(key):
+    global before, held_back
+    if before == ENTER and key == ESCAPE_KEY and not held_back:
+        held_back = key
+        return
+    typed = held_back + key
+    before = key
+    held_back = b""
+    if typed == ESCAPE_KEY + SUSPEND:
+        before = ENTER
+        suspend()
+        return
+    os.write(terminal, typed)
 
 
 def pass_on_keys():
-    global after_enter
-    keys = os.read(0, 4096)
-    if after_enter and keys == b"~":
-        keys += os.read(0, 1)
-    if after_enter and keys == b"~" + SUSPEND:
-        suspend()
-        return
-    after_enter = keys.endswith(b"\r")
-    while keys:
-        keys = keys[os.write(terminal, keys):]
+    for number in os.read(0, 512):
+        pass_on_key(bytes([number]))
 
 
 def read_output():
@@ -139,9 +151,10 @@ if shell == 0:
     start_shell()
 signal.signal(signal.SIGWINCH, pass_on_size)
 signal.signal(signal.SIGUSR1, lose_connection)
-tty.setraw(0)
+tty.setraw(0, termios.TCSADRAIN)
 pass_on_size()
-after_enter = True
+before = ENTER
+held_back = b""
 is_open = True
 while is_open:
     ready, _, _ = select.select([0, terminal], [], [])
@@ -218,8 +231,6 @@ pub fn add_server(home: &Path, server: &Server<'_>) {
     fs::write(own_home.join("some file"), "").unwrap();
     let program = format!("{}-program", server.name);
     write_program(&own_home.join("bin").join(program), "#!/bin/sh\necho far\n");
-    let lose = "#!/bin/sh\nkill -USR1 $STAND_IN\nsleep 5\n";
-    write_program(&own_home.join("bin/lose-connection"), lose);
     let more = format!("alias {0}-alias='echo from {0}'", server.name);
     write_start_files(&own_home, &home.join(PROGRAMS), &more);
 }
@@ -238,8 +249,13 @@ pub fn name_the_account(home: &Path, server: &str, account: &str) {
     write_program(&programs.join("id"), &script);
 }
 
-pub fn give_two_names(home: &Path, server: &str, other_name: &str) {
-    symlink(server_home(home, server), server_home(home, other_name)).unwrap();
+pub fn cut_connection(tester: &PaneTester, server: &str) {
+    let connection = server_home(&tester.home, server).join("connection-id");
+    let connection = fs::read_to_string(connection).unwrap();
+    let cut = Command::new("/bin/kill")
+        .args(["-USR1", &connection])
+        .status();
+    assert!(cut.unwrap().success());
 }
 
 pub fn connections(tester: &PaneTester) -> Vec<String> {

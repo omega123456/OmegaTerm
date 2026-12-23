@@ -14,7 +14,7 @@ test-group = "windows-shells"
 
 [[profile.default.overrides]]
 platform = "cfg(unix)"
-filter = "test(engine::remote_shells::)"
+filter = "test(engine::remote_shells::) | test(engine::ssh_sessions::)"
 test-group = "shells-elsewhere"
 
 [[profile.default.overrides]]

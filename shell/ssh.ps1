@@ -7,6 +7,7 @@ $script:capturingParents = @(
 )
 $script:plainDestinations = @()
 $script:endsWithSsh = $false
+$script:hasTypedList = $false
 
 function Read-SshOption([string]$option) {
     $letters = $option.Substring(1)
@@ -36,10 +37,15 @@ function Read-SshArguments([string[]]$words) {
     @{ letters = $letters; destination = $destination; hasCommand = $plainWords.Count -gt 1 }
 }
 
+function Expand-SshArgument($given) {
+    if ($given -is [array] -and $script:hasTypedList) { return $given -join ',' }
+    $given
+}
+
 function Join-SshArguments($given) {
     $joined = @()
     $start = ''
-    foreach ($word in @($given | ForEach-Object { $_ })) {
+    foreach ($word in @($given | ForEach-Object { Expand-SshArgument $_ })) {
         $text = $start + [string]$word
         $isCutInTwo = -not $start -and $text -match '^-\S*:$'
         if ($isCutInTwo) { $start = $text; continue }
@@ -181,6 +187,10 @@ function Find-SshCalls($tree) {
     @($calls | Where-Object { (Get-CalledName $_) -eq 'ssh' })
 }
 
+function Test-HasTypedList($call) {
+    @($call.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.ArrayLiteralAst] }).Count -gt 0
+}
+
 function Test-IsLastCall($tree, $call) {
     $lastStatement = $tree.EndBlock.Statements | Select-Object -Last 1
     [object]::ReferenceEquals($lastStatement, $call.Parent)
@@ -190,7 +200,7 @@ function Remove-SshFunction {
     $current = Get-Item -Path Function:ssh -ErrorAction Ignore
     if (-not $current) { return $true }
     if ($current.ScriptBlock.ToString() -ne $script:sshFunction.ToString()) { return $false }
-    Remove-Item -Path Function:global:ssh
+    Remove-Item -Path Function:ssh
     $true
 }
 
@@ -204,4 +214,5 @@ function Update-SshFunction([string]$text) {
     if (-not (Get-SshProgram)) { return }
     Set-Item -Path Function:global:ssh -Value $script:sshFunction
     $script:endsWithSsh = Test-IsLastCall $tree $calls[-1]
+    $script:hasTypedList = @($calls | Where-Object { Test-HasTypedList $_ }).Count -gt 0
 }

@@ -133,8 +133,12 @@ omegaterm_announce_ssh() {
     omegaterm_tell "$message"
 }
 
+omegaterm_is_at_a_terminal() {
+    [ -t 0 ] && [ -t 1 ]
+}
+
 omegaterm_begin_ssh() {
-    [ -t 0 ] && [ -t 1 ] || return 1
+    omegaterm_is_at_a_terminal || return 1
     [ ! -e "$omegaterm_folder/plain-ssh" ] || return 1
     omegaterm_is_ssh_login "$@" || return 1
     omegaterm_is_plain_destination && return 1
@@ -190,7 +194,7 @@ omegaterm_run_ssh() {
         command ssh "$@" 2>&3 3>&-
         return
     fi
-    command ssh -t "$@" "$omegaterm_ssh_command" 2>&3 3>&- || omegaterm_ssh_status=$?
+    /usr/bin/env ssh -t "$@" "$omegaterm_ssh_command" 2>&3 3>&- || omegaterm_ssh_status=$?
     omegaterm_finish_ssh || return $omegaterm_ssh_status
     omegaterm_remember_plain_destination
     command ssh "$@" 2>&3 3>&-

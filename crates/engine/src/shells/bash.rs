@@ -12,7 +12,6 @@ const HOOKS_FILE: &str = "hooks.bash";
 const CLEAR_LINE: char = '\x15';
 const TAKE_NEXT_AS_TEXT: char = '\x16';
 const ENTER: char = '\r';
-const ESCAPE_KEY_OF_SSH: char = '~';
 const SILENCE_VARIABLE: &str = "BASH_SILENCE_DEPRECATION_WARNING";
 const SILENCED_BY_OMEGATERM_VARIABLE: &str = "OMEGATERM_SILENCES_BASH";
 const YES: &str = "1";
@@ -27,11 +26,11 @@ impl Bash {
     }
 }
 
-pub fn typed_into_bash(command: &str) -> Vec<u8> {
+pub fn typed_into_bash(command: &str, special_keys: &[char]) -> Vec<u8> {
     let mut typed = String::from(CLEAR_LINE);
     for character in command.chars() {
-        let has_a_meaning = character.is_control() || character == ESCAPE_KEY_OF_SSH;
-        typed.extend(has_a_meaning.then_some(TAKE_NEXT_AS_TEXT));
+        let is_special = character.is_control() || special_keys.contains(&character);
+        typed.extend(is_special.then_some(TAKE_NEXT_AS_TEXT));
         typed.push(character);
     }
     typed.push(ENTER);
@@ -54,7 +53,7 @@ impl ShellAdapter for Bash {
     }
 
     fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>> {
-        Ok(typed_into_bash(&command.text))
+        Ok(typed_into_bash(&command.text, &[]))
     }
 
     fn change_folder(&self, folder: &Path) -> String {
