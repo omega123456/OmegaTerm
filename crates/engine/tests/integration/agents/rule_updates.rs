@@ -144,6 +144,7 @@ impl Installation {
     }
 }
 
+#[cfg(unix)]
 pub fn publisher_of(files: &[(&str, &str)]) -> Publisher {
     let signer = Signer::new();
     let server = ScriptedServer::default();

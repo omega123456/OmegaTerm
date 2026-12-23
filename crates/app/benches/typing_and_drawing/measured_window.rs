@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -12,6 +13,7 @@ use gpui::{
     div, px, size,
 };
 use gpui_component::Root;
+use omegaterm_app::alerts::this_computer::ThisComputer;
 use omegaterm_app::application::events::{ApplicationEvent, ReceivedPaneEvent};
 use omegaterm_app::application::starting::open_application;
 use omegaterm_app::application::state::Application;
@@ -100,7 +102,7 @@ pub fn open_window(
         bundled,
         rule_publisher: None,
     };
-    let application = open_application(places, cx)?;
+    let application = open_application(places, Rc::new(ThisComputer::default()), cx)?;
     let panes = application.update(cx, open_four_panes);
     let bounds = Bounds::centered(None, size(px(1200.0), px(760.0)), cx);
     let options = WindowOptions {

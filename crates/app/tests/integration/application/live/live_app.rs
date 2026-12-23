@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{Context, Entity, TestAppContext};
+use omegaterm_app::alerts::permission::NotificationPermission;
 use omegaterm_app::application;
 use omegaterm_app::application::starting::open_application;
 use omegaterm_app::application::state::Application;
@@ -13,6 +15,8 @@ use omegaterm_engine::engine::EnginePlaces;
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use omegaterm_engine::workspace::state::Workspace;
 use omegaterm_engine::workspace::tab_room::{CellSpan, TabRoom};
+
+use crate::support::scripted_system::ScriptedSystem;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(8);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(5);
@@ -38,6 +42,10 @@ pub fn full_path(folder: &Path) -> PathBuf {
     text.strip_prefix(r"\\?\").unwrap_or(text).into()
 }
 
+fn quiet_system() -> ScriptedSystem {
+    ScriptedSystem::with_permission(NotificationPermission::Allowed)
+}
+
 impl<'test> LiveApp<'test> {
     pub fn start_in(home: &Path, cx: &'test mut TestAppContext) -> Self {
         cx.executor().allow_parking();
@@ -47,7 +55,9 @@ impl<'test> LiveApp<'test> {
             bundled: BundledFolders::of_current_program().unwrap(),
             rule_publisher: None,
         };
-        let application = cx.update(|cx| open_application(places, cx)).unwrap();
+        let application = cx
+            .update(|cx| open_application(places, Rc::new(quiet_system()), cx))
+            .unwrap();
         application.update(cx, |application, _| application.note_room(LARGE_ROOM));
         Self { application, cx }
     }

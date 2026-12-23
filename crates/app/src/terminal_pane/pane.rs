@@ -227,6 +227,7 @@ impl Render for TerminalPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = div()
             .id("terminal")
+            .debug_selector(|| "terminal".into())
             .role(Role::Terminal)
             .aria_label("Terminal")
             .relative()

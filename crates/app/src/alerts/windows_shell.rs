@@ -6,7 +6,7 @@ use std::ptr;
 
 use futures::channel::oneshot::channel;
 use gpui::Window;
-use raw_window_handle::{HasWindowHandle as _, RawWindowHandle};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
@@ -115,7 +115,7 @@ fn show_overlay(count: usize, window: &Window) -> windows::core::Result<()> {
 }
 
 fn system_window(window: &Window) -> Option<HWND> {
-    let handle = window.window_handle().ok()?;
+    let handle = HasWindowHandle::window_handle(window).ok()?;
     let RawWindowHandle::Win32(handle) = handle.as_raw() else {
         return None;
     };

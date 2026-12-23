@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AppContext as _, Bounds, Context, Entity, KeyUpEvent, Keystroke, Modifiers, MouseButton,
@@ -28,6 +28,8 @@ use super::scripted_system::ScriptedSystem;
 const WINDOW_WIDTH: f32 = 1200.0;
 const WINDOW_HEIGHT: f32 = 760.0;
 const HALF: f32 = 0.5;
+const LONGEST_WAIT: Duration = Duration::from_secs(8);
+const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(5);
 const MOST_KEY_PRESSES: usize = 60;
 
 fn record_events(
@@ -56,11 +58,16 @@ pub struct WindowTester<'test> {
 impl<'test> WindowTester<'test> {
     pub fn open(setup: SampleSetup, cx: &'test mut TestAppContext) -> Self {
         cx.update(application::prepare);
+        let sample = cx.update(|cx| setup.open(cx));
+        Self::show(sample, cx)
+    }
+
+    pub fn show(sample: SampleApplication, cx: &'test mut TestAppContext) -> Self {
         let SampleApplication {
             application,
             requests,
             system,
-        } = cx.update(|cx| setup.open(cx));
+        } = sample;
         let shown = application.clone();
         let window_size = size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT));
         let window = cx.open_window(window_size, |window, cx| {
@@ -77,6 +84,15 @@ impl<'test> WindowTester<'test> {
             requests,
             system,
             cx,
+        }
+    }
+
+    pub fn wait_until(&mut self, what: &str, is_true: impl Fn(&mut Self) -> bool) {
+        let give_up = Instant::now() + LONGEST_WAIT;
+        while !is_true(self) {
+            assert!(Instant::now() < give_up, "waited in vain until {what}");
+            std::thread::sleep(TIME_BETWEEN_LOOKS);
+            self.cx.run_until_parked();
         }
     }
 
@@ -147,6 +163,10 @@ impl<'test> WindowTester<'test> {
 
     pub fn double_click(&mut self, selector: &str) {
         let position = self.place_of(selector).center();
+        self.double_click_at(position);
+    }
+
+    pub fn double_click_at(&mut self, position: Point<Pixels>) {
         for click_count in 1..=2 {
             self.cx.simulate_event(MouseDownEvent {
                 button: MouseButton::Left,

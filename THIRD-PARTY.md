@@ -23,4 +23,6 @@ omegaTerm also contains these files:
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), in `assets/fonts/` | [OFL-1.1](assets/fonts/OFL.txt) |
 | Icons in the style of [Lucide](https://lucide.dev), in `assets/icons/` | [ISC](assets/icons/LICENSE) |
 
+The alert sounds in `assets/sounds/` are our own. [make-alert-sounds.mjs](scripts/make-alert-sounds.mjs) makes them.
+
 The Rust libraries that are linked into omegaTerm are listed in `Cargo.lock`. [deny.toml](deny.toml) has the licences they may use.
