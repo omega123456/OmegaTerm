@@ -86,11 +86,8 @@ impl Application {
         self.request(Request::Pane { pane, request });
     }
 
-    pub fn report_visible_panes(&self, is_app_in_front: bool) {
-        self.request(Request::ReportVisiblePanes(VisiblePanes {
-            panes: self.workspace.visible_panes(),
-            is_app_in_front,
-        }));
+    pub fn report_visible_panes(&self, visible: VisiblePanes) {
+        self.request(Request::ReportVisiblePanes(visible));
     }
 
     pub fn give_keyboard_to_pane(&self, cx: &mut Context<Self>) {
@@ -104,6 +101,10 @@ impl Application {
 
     pub fn open_default_tab(&mut self, cx: &mut Context<Self>) {
         self.open_tab(&self.workspace.default_shell().clone(), cx);
+    }
+
+    pub fn add_group(&mut self, cx: &mut Context<Self>) {
+        self.change_workspace(self.workspace.with_new_group(), cx);
     }
 
     pub fn show_tab(&mut self, tab: TabId, cx: &mut Context<Self>) {

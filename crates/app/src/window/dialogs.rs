@@ -92,9 +92,7 @@ impl QuestionView {
             .stopped
             .iter()
             .map(|program| stopped_row(program, colours));
-        let skip = question
-            .can_be_switched_off
-            .then(|| self.skip_choice());
+        let skip = question.can_be_switched_off.then(|| self.skip_choice());
         div()
             .flex()
             .flex_col()

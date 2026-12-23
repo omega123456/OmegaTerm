@@ -14,8 +14,7 @@ use super::state::Application;
 
 const LAYOUT_NOTE: &str =
     "Your tabs, groups and splits come back. What was running stops and doesn't restart.";
-const PASTE_NOTE: &str =
-    "The program gets each line as if you had typed it and pressed Enter.";
+const PASTE_NOTE: &str = "The program gets each line as if you had typed it and pressed Enter.";
 const PREVIEW_LENGTH: usize = 60;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

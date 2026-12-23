@@ -6,9 +6,8 @@ use gpui::{
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::settings::TabRows;
 
-use crate::application::events::{MenuKind, RenamedItem};
-use crate::application::state::Application;
 use crate::appearance::WindowColours;
+use crate::application::events::{MenuKind, RenamedItem};
 use crate::icons::{ControlIcon, tab_icon};
 use crate::window::controls::{
     FocusOutline as _, SMALL_TEXT_SIZE, ToolLook, ToolName, chevron, tool_button, tool_frame,
@@ -92,7 +91,12 @@ impl TabBar {
             .into_any_element()
     }
 
-    fn tab_main(&mut self, row: &TabRow, _window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn tab_main(
+        &mut self,
+        row: &TabRow,
+        _window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let colours = self.colours(cx);
         let is_icon_only = self.is_icon_only(cx);
         let has_one_line = self.application.read(cx).settings().look.tab_rows == TabRows::OneLine;
@@ -120,13 +124,15 @@ impl TabBar {
             .rounded(px(CORNER))
             .when(is_icon_only, |main| main.justify_center().px_0())
             .focus_outline(&colours)
-            .on_click(cx.listener(move |tab_bar, event: &gpui::ClickEvent, window, cx| {
-                if event.click_count() == 2 {
-                    tab_bar.start_renaming(RenamedItem::Tab(id), window, cx);
-                    return;
-                }
-                tab_bar.update_application(cx, |application, cx| application.show_tab(id, cx));
-            }))
+            .on_click(
+                cx.listener(move |tab_bar, event: &gpui::ClickEvent, window, cx| {
+                    if event.click_count() == 2 {
+                        tab_bar.start_renaming(RenamedItem::Tab(id), window, cx);
+                        return;
+                    }
+                    tab_bar.update_application(cx, |application, cx| application.show_tab(id, cx));
+                }),
+            )
             .child(tab_picture(row, is_icon_only, &colours))
             .when(!is_icon_only, |main| {
                 main.child(text)

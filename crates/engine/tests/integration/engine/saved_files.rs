@@ -52,9 +52,10 @@ fn a_changed_setting_is_reported_and_comes_back_after_a_restart() {
 
     first.engine.request(Request::Settings(change));
 
-    wait_for(&first.events, |event| {
-        matches!(event, Event::SettingsChanged(settings) if settings.look.theme == ThemeName::Nord)
-    });
+    wait_for(
+        &first.events,
+        |event| matches!(event, Event::SettingsChanged(settings) if settings.look.theme == ThemeName::Nord),
+    );
     drop(first);
     assert_eq!(
         open(&home).saved.settings.look.theme,

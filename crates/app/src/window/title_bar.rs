@@ -1,6 +1,6 @@
 use gpui::{
-    AnyElement, Context, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, div, px,
+    AnyElement, Context, Entity, FontWeight, IntoElement as _, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, div, px,
 };
 use gpui_component::TitleBar;
 use omegaterm_engine::contract::layout::Tab;
@@ -57,10 +57,7 @@ pub fn title_bar<View: 'static>(
         true => 1.0,
         false => BACKGROUND_OPACITY,
     };
-    let title = state
-        .workspace()
-        .active_tab()
-        .map(|tab| title(tab, state));
+    let title = state.workspace().active_tab().map(|tab| title(tab, state));
     let content = div()
         .flex()
         .flex_1()

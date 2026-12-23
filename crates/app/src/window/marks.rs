@@ -36,7 +36,9 @@ impl Mark {
     }
 
     pub fn drawn(self, colours: &WindowColours) -> Svg {
-        self.shape().flex_none().text_color(colours.mark(self.status))
+        self.shape()
+            .flex_none()
+            .text_color(colours.mark(self.status))
     }
 
     fn shape(self) -> Svg {

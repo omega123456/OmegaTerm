@@ -104,7 +104,11 @@ impl RenderOnce for ColouredLikeText {
     }
 }
 
-pub fn text_button(id: impl Into<ElementId>, label: impl Into<SharedString>, colours: &WindowColours) -> Stateful<Div> {
+pub fn text_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    colours: &WindowColours,
+) -> Stateful<Div> {
     let label = label.into();
     let hover = colours.hover;
     div()

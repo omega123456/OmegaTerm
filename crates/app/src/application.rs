@@ -1,81 +1,72 @@
+pub mod app_menu;
+pub mod arc_turn;
+pub mod changing;
+pub mod engine_link;
+pub mod events;
+pub mod feedback;
+pub mod pane_state;
+pub mod questions;
+mod quitting;
+mod receiving;
+pub mod shell_choice;
+pub mod single_copy;
+pub mod starting;
+pub mod state;
+mod strip_answers;
+pub mod window_placement;
+
 use anyhow::Context as _;
-use gpui::{
-    App, AppContext as _, Bounds, Context, IntoElement, Pixels, Render, Size, Styled as _, Task,
-    TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, px, rgb, size,
-};
-use gpui_component::Root;
-use omegaterm_engine::contract::colour_roles::ColourRole;
-use omegaterm_engine::contract::colours::ColourPalette;
+use gpui::App;
 use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::logging::{self, RunningLog};
 
+use crate::appearance::follow_reduced_motion;
 use crate::bundled_assets::{self, BundledAssets};
+use crate::panes::pane_host::leave_tab_key_to_panes;
+use crate::window::menus::bind_choice_keys;
 
-const WINDOW_TITLE: &str = "omegaTerm";
-const FIRST_WINDOW_SIZE: Size<Pixels> = size(px(1200.0), px(760.0));
+use single_copy::{RunningCopy, Start};
 
-struct EmptyWindow {
-    colours: ColourPalette,
-}
-
-impl Render for EmptyWindow {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        let background = self.colours.colour(ColourRole::Background);
-        div().size_full().bg(rgb(background.to_hex()))
+pub fn run() {
+    if let Err(problem) = start_first_copy() {
+        eprintln!("omegaTerm did not start: {problem:#}");
     }
 }
 
-pub fn run() {
-    let _running_log = start_log().inspect_err(|problem| eprintln!("No log: {problem:#}"));
-    gpui_platform::application()
-        .with_assets(BundledAssets)
-        .run(|cx| {
-            prepare(cx);
-            start(cx);
-        });
-}
-
-fn start_log() -> anyhow::Result<RunningLog> {
+fn start_first_copy() -> anyhow::Result<()> {
     let folders = PersonalFolders::of_current_person().context("there is no home folder")?;
     folders.create()?;
-    logging::leave_note_on_crash(&folders);
-    Ok(logging::start(&folders)?)
+    let Start::OnlyCopy(running_copy) = single_copy::claim(&folders)? else {
+        return Ok(());
+    };
+    let _running_log = start_log(&folders).inspect_err(|problem| eprintln!("No log: {problem:#}"));
+    show_app(folders, running_copy);
+    Ok(())
 }
 
-fn start(cx: &mut App) {
-    cx.on_window_closed(|cx, _window| cx.quit()).detach();
-    let opening = open_window(cx);
-    cx.spawn(async move |cx| {
-        if let Err(problem) = opening.await {
-            log::error!("The window did not open: {problem:#}");
-            cx.update(|cx| cx.quit());
-        }
-    })
-    .detach();
-    cx.activate(true);
+fn start_log(folders: &PersonalFolders) -> anyhow::Result<RunningLog> {
+    logging::leave_note_on_crash(folders);
+    Ok(logging::start(folders)?)
+}
+
+fn show_app(folders: PersonalFolders, running_copy: RunningCopy) {
+    gpui_platform::application()
+        .with_assets(BundledAssets)
+        .run(move |cx| {
+            prepare(cx);
+            follow_reduced_motion(cx);
+            if let Err(problem) = starting::start(folders, running_copy, cx) {
+                log::error!("omegaTerm did not start: {problem:#}");
+                cx.quit();
+            }
+        });
 }
 
 pub fn prepare(cx: &mut App) {
     gpui_component::init(cx);
+    leave_tab_key_to_panes(cx);
+    bind_choice_keys(cx);
     if let Err(problem) = bundled_assets::load_fonts(cx) {
         log::error!("The bundled font did not load: {problem:#}");
     }
-}
-
-pub fn open_window(cx: &mut App) -> Task<anyhow::Result<WindowHandle<Root>>> {
-    let bounds = Bounds::centered(None, FIRST_WINDOW_SIZE, cx);
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
-        titlebar: Some(TitlebarOptions {
-            title: Some(WINDOW_TITLE.into()),
-            ..TitlebarOptions::default()
-        }),
-        ..WindowOptions::default()
-    };
-    cx.open_window(options, |window, cx| {
-        let content = cx.new(|_cx| EmptyWindow {
-            colours: ColourPalette::default(),
-        });
-        cx.new(|cx| Root::new(content, window, cx))
-    })
 }

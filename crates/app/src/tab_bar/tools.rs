@@ -1,6 +1,6 @@
 use gpui::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
-    StatefulInteractiveElement as _, div, prelude::FluentBuilder as _, px,
+    AnyElement, Context, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
+    Styled as _, div, prelude::FluentBuilder as _, px,
 };
 use gpui_component::input::Input;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;

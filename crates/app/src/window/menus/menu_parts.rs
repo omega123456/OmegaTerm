@@ -1,52 +1,73 @@
+use std::rc::Rc;
+
 use gpui::{
-    App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div,
-    prelude::FluentBuilder as _, px, Role,
+    AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
+    KeyBinding, ParentElement as _, Role, SharedString, Stateful, StatefulInteractiveElement as _,
+    Styled as _, actions, div, px,
 };
-use gpui_component::actions::{Confirm, SelectLeft, SelectRight};
 use gpui_component::menu::PopupMenuItem;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::appearance::WindowColours;
-use crate::application::events::PaneCommand;
 use crate::application::state::Application;
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE};
 
+const CHOICE_CONTEXT: &str = "MenuChoice";
 const ITEM_HEIGHT: f32 = 32.0;
 const TEXT_SIZE: f32 = 13.0;
 const GAP: f32 = 12.0;
 const CHOICE_SIZE: f32 = 28.0;
 const CHOICE_GAP: f32 = 4.0;
 
-pub struct MenuParts {
-    pub application: Entity<Application>,
+actions!(menu_choice, [ChooseThis, NextChoice, PreviousChoice]);
+
+pub fn bind_choice_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("enter", ChooseThis, Some(CHOICE_CONTEXT)),
+        KeyBinding::new("space", ChooseThis, Some(CHOICE_CONTEXT)),
+        KeyBinding::new("right", NextChoice, Some(CHOICE_CONTEXT)),
+        KeyBinding::new("left", PreviousChoice, Some(CHOICE_CONTEXT)),
+    ]);
+}
+
+pub struct MenuParts<'state> {
+    pub application: &'state Entity<Application>,
+    pub state: &'state Application,
+}
+
+pub struct ChoiceParts {
+    application: Entity<Application>,
     pub colours: WindowColours,
 }
 
 pub struct ItemText {
     pub label: SharedString,
-    pub keys: Option<String>,
+    pub note: Option<SharedString>,
 }
 
-impl MenuParts {
-    pub fn new(application: &Entity<Application>, cx: &App) -> Self {
+pub struct ChoiceName {
+    pub label: SharedString,
+    pub is_chosen: bool,
+}
+
+impl ItemText {
+    pub fn plain(label: impl Into<SharedString>) -> Self {
         Self {
-            application: application.clone(),
-            colours: *application.read(cx).appearance().colours(),
+            label: label.into(),
+            note: None,
         }
     }
+}
 
-    pub fn plain(&self, label: impl Into<SharedString>) -> ItemText {
-        ItemText {
-            label: label.into(),
-            keys: None,
-        }
+impl MenuParts<'_> {
+    pub fn colours(&self) -> WindowColours {
+        *self.state.appearance().colours()
     }
 
-    pub fn with_keys(&self, label: &'static str, action: ShortcutAction, cx: &App) -> ItemText {
+    pub fn with_keys(&self, label: &'static str, action: ShortcutAction) -> ItemText {
         ItemText {
             label: label.into(),
-            keys: self.application.read(cx).keys_text(action),
+            note: self.state.keys_text(action).map(SharedString::from),
         }
     }
 
@@ -55,7 +76,7 @@ impl MenuParts {
         text: ItemText,
         run: impl Fn(&mut Application, &mut Context<Application>) + 'static,
     ) -> PopupMenuItem {
-        let colours = self.colours;
+        let colours = self.colours();
         let application = self.application.clone();
         let label = text.label.clone();
         PopupMenuItem::element(move |_, _| item_line(&text, &colours))
@@ -63,57 +84,70 @@ impl MenuParts {
             .on_click(move |_, _, cx| application.update(cx, &run))
     }
 
+    pub fn choices(&self) -> ChoiceParts {
+        ChoiceParts {
+            application: self.application.clone(),
+            colours: self.colours(),
+        }
+    }
+}
+
+impl ChoiceParts {
     pub fn choice(
         &self,
-        name: SharedString,
-        is_chosen: bool,
+        name: ChoiceName,
         choose: impl Fn(&mut Application, &mut Context<Application>) + 'static,
     ) -> Stateful<Div> {
-        let application = self.application.clone();
-        let choose = std::rc::Rc::new(choose);
-        let choose_by_keyboard = std::rc::Rc::clone(&choose);
-        let keyboard_application = self.application.clone();
+        let choose = self.chooses_and_types(choose);
+        let choose_by_keyboard = Rc::clone(&choose);
         div()
-            .id(name.clone())
+            .id(name.label.clone())
+            .key_context(CHOICE_CONTEXT)
             .focusable()
             .tab_stop(true)
             .role(Role::MenuItemRadio)
-            .aria_label(name)
-            .aria_toggled(is_chosen.into())
+            .aria_label(name.label)
+            .aria_toggled(name.is_chosen.into())
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
             .size(px(CHOICE_SIZE))
             .focus_outline(&self.colours)
-            .on_action(move |_: &Confirm, _, cx| {
-                keyboard_application.update(cx, |application, cx| choose_by_keyboard(application, cx));
-            })
-            .on_action(|_: &SelectLeft, window, cx| window.focus_prev(cx))
-            .on_action(|_: &SelectRight, window, cx| window.focus_next(cx))
-            .on_click(move |_, _, cx| {
-                application.update(cx, |application, cx| choose(application, cx));
-            })
+            .on_action(move |_: &ChooseThis, _, cx| choose_by_keyboard(cx))
+            .on_action(|_: &PreviousChoice, window, cx| window.focus_prev(cx))
+            .on_action(|_: &NextChoice, window, cx| window.focus_next(cx))
+            .on_click(move |_, _, cx| choose(cx))
+    }
+
+    fn chooses_and_types(
+        &self,
+        choose: impl Fn(&mut Application, &mut Context<Application>) + 'static,
+    ) -> Rc<dyn Fn(&mut App)> {
+        let application = self.application.clone();
+        Rc::new(move |cx| {
+            application.update(cx, |application, cx| {
+                choose(application, cx);
+                application.give_keyboard_to_pane(cx);
+            });
+        })
     }
 }
 
-pub fn row_of_choices(choices: Vec<Stateful<Div>>) -> Div {
-    div()
-        .flex()
-        .flex_wrap()
-        .gap(px(CHOICE_GAP))
-        .py(px(CHOICE_GAP))
-        .children(choices)
+pub fn row_of_choices(build: impl Fn() -> Vec<Stateful<Div>> + 'static) -> PopupMenuItem {
+    PopupMenuItem::element(move |_, _| {
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(px(CHOICE_GAP))
+            .py(px(CHOICE_GAP))
+            .children(build())
+    })
+    .disabled(true)
 }
 
-fn item_line(text: &ItemText, colours: &WindowColours) -> gpui::AnyElement {
-    let keys = text.keys.clone().map(|keys| {
-        div()
-            .flex_none()
-            .text_size(px(SMALL_TEXT_SIZE))
-            .text_color(colours.quiet)
-            .child(keys)
-    });
+pub fn item_line(text: &ItemText, colours: &WindowColours) -> AnyElement {
+    let note = text.note.clone().map(|note| quiet_note(note, colours));
     div()
         .flex()
         .w_full()
@@ -124,19 +158,14 @@ fn item_line(text: &ItemText, colours: &WindowColours) -> gpui::AnyElement {
         .text_size(px(TEXT_SIZE))
         .font_weight(FontWeight::NORMAL)
         .child(div().min_w_0().truncate().child(text.label.clone()))
-        .children(keys)
+        .children(note)
         .into_any_element()
 }
 
-impl Application {
-    pub fn command_pane(
-        &mut self,
-        wanted: crate::application::events::WantedPaneCommand,
-        cx: &mut Context<Self>,
-    ) {
-        self.focus_pane(wanted.pane, cx);
-        self.send_pane_command(wanted.command, cx);
-    }
+pub fn quiet_note(note: SharedString, colours: &WindowColours) -> Div {
+    div()
+        .flex_none()
+        .text_size(px(SMALL_TEXT_SIZE))
+        .text_color(colours.quiet)
+        .child(note)
 }
-
-pub const COPY: PaneCommand = PaneCommand::Copy;

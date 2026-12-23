@@ -5,16 +5,16 @@ mod pane_menu;
 mod tab_menu;
 
 use gpui::{
-    AnyElement, App, AppContext as _, Context, DismissEvent, Entity, Focusable as _,
-    IntoElement as _, ParentElement as _, Pixels, Point, Styled as _, Subscription, Window,
-    anchored, deferred, px,
+    AnyElement, App, Context, DismissEvent, Entity, Focusable as _, IntoElement as _,
+    ParentElement as _, Pixels, Point, Subscription, Window, anchored, deferred, div, px,
 };
-use gpui_component::menu::PopupMenu;
+use gpui_component::menu::{PopupMenu, PopupMenuItem};
 
 use crate::application::events::{MenuKind, WantedMenu};
 use crate::application::state::Application;
 
 use menu_parts::MenuParts;
+pub use menu_parts::bind_choice_keys;
 
 const MENU_WIDTH: f32 = 288.0;
 const MENU_MARGIN: f32 = 8.0;
@@ -37,14 +37,27 @@ impl OpenMenu {
             cx,
             on_dismissed,
         } = opening;
-        let parts = MenuParts::new(application, cx);
-        let menu = PopupMenu::build(window, cx, |menu, _, cx| {
-            let menu = menu.min_w(px(MENU_WIDTH)).max_w(px(MENU_WIDTH));
-            fill_menu(menu, wanted.kind, &parts, cx)
+        let items = items_of(
+            wanted.kind,
+            &MenuParts {
+                application,
+                state: application.read(cx),
+            },
+        );
+        let menu = PopupMenu::build(window, cx, |menu, _, _| {
+            let menu = menu
+                .min_w(px(MENU_WIDTH))
+                .max_w(px(MENU_WIDTH))
+                .accessibility_label(name_of(wanted.kind));
+            items.into_iter().fold(menu, PopupMenu::item)
         });
-        let dismissed = cx.subscribe_in(&menu, window, move |view, _, _: &DismissEvent, window, cx| {
-            on_dismissed(view, window, cx);
-        });
+        let dismissed = cx.subscribe_in(
+            &menu,
+            window,
+            move |view, _, _: &DismissEvent, window, cx| {
+                on_dismissed(view, window, cx);
+            },
+        );
         window.focus(&menu.focus_handle(cx), cx);
         Self {
             menu,
@@ -62,7 +75,7 @@ impl OpenMenu {
             anchored()
                 .position(self.position)
                 .snap_to_window_with_margin(px(MENU_MARGIN))
-                .child(gpui::div().child(self.menu.clone())),
+                .child(div().child(self.menu.clone())),
         )
         .with_priority(MENU_LAYER)
         .into_any_element()
@@ -75,11 +88,20 @@ pub struct MenuOpening<'opening, 'context, View> {
     pub on_dismissed: fn(&mut View, &mut Window, &mut Context<View>),
 }
 
-fn fill_menu(menu: PopupMenu, kind: MenuKind, parts: &MenuParts, cx: &App) -> PopupMenu {
+fn items_of(kind: MenuKind, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     match kind {
-        MenuKind::NewTab => new_tab_menu::fill(menu, parts, cx),
-        MenuKind::Tab(tab) => tab_menu::fill(menu, tab, parts),
-        MenuKind::Group(group) => group_menu::fill(menu, group, parts),
-        MenuKind::Pane(pane) => pane_menu::fill(menu, pane, parts),
+        MenuKind::NewTab => new_tab_menu::items(parts),
+        MenuKind::Tab(tab) => tab_menu::items(tab, parts),
+        MenuKind::Group(group) => group_menu::items(group, parts),
+        MenuKind::Pane(pane) => pane_menu::items(pane, parts),
+    }
+}
+
+const fn name_of(kind: MenuKind) -> &'static str {
+    match kind {
+        MenuKind::NewTab => "New tab",
+        MenuKind::Tab(_) => "Tab",
+        MenuKind::Group(_) => "Group",
+        MenuKind::Pane(_) => "Pane",
     }
 }

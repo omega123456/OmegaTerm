@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use gpui::{Context, EventEmitter, SharedString};
@@ -9,7 +10,7 @@ use omegaterm_engine::contract::identifiers::{PaneId, TabId};
 use omegaterm_engine::contract::layout::TabBarMode;
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::remembered_state::RememberedState;
-use omegaterm_engine::contract::requests::Request;
+use omegaterm_engine::contract::requests::{PaneRequest, Request};
 use omegaterm_engine::contract::settings::{Settings, SettingsRequest};
 use omegaterm_engine::contract::shells::{Platform, ShellDescription};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
@@ -30,7 +31,7 @@ use super::questions::Question;
 use super::shell_choice::ShellChoice;
 
 pub struct ApplicationSetup {
-    pub engine: Box<dyn EngineLink>,
+    pub engine: Rc<dyn EngineLink>,
     pub saved: SavedState,
     pub shells: Vec<ShellDescription>,
     pub platform: Platform,
@@ -39,7 +40,7 @@ pub struct ApplicationSetup {
 }
 
 pub struct Application {
-    pub(super) engine: Option<Box<dyn EngineLink>>,
+    pub(super) engine: Option<Rc<dyn EngineLink>>,
     pub(super) platform: Platform,
     pub(super) home: PathBuf,
     pub(super) settings_file: PathBuf,
@@ -125,6 +126,15 @@ impl Application {
     pub(super) fn request(&self, request: Request) {
         if let Some(engine) = &self.engine {
             engine.request(request);
+        }
+    }
+
+    pub fn sender_to(&self, pane: PaneId) -> impl Fn(PaneRequest) + 'static {
+        let engine = self.engine.as_ref().map(Rc::downgrade);
+        move |request| {
+            if let Some(engine) = engine.as_ref().and_then(Weak::upgrade) {
+                engine.request(Request::Pane { pane, request });
+            }
         }
     }
 

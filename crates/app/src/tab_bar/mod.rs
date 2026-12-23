@@ -20,9 +20,9 @@ use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::layout::TabBarLayout;
 
 use crate::appearance::WindowColours;
-use crate::application::events::{ApplicationEvent, MenuKind, RenamedItem, WantedMenu};
+use crate::application::events::{ApplicationEvent, MenuKind, WantedMenu};
 use crate::application::state::Application;
-use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE};
+use crate::window::controls::FocusOutline as _;
 use crate::window::marks::Mark;
 use crate::window::notice_strip::notice_strip;
 
@@ -128,7 +128,8 @@ impl TabBar {
 
     fn remember_shown_rows(&mut self, rows: &TabBarRows) {
         self.shown_rows = rows.ids_in_shown_order();
-        self.row_focus.retain(|row, _| self.shown_rows.contains(row));
+        self.row_focus
+            .retain(|row, _| self.shown_rows.contains(row));
     }
 
     fn open_menu(&self, wanted: WantedMenu, cx: &mut Context<Self>) {
@@ -148,12 +149,7 @@ impl TabBar {
         }
     }
 
-    fn move_between_rows(
-        &self,
-        event: &KeyDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn move_between_rows(&self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let focused_row = self.shown_rows.iter().position(|row| {
             self.row_focus
                 .get(row)
@@ -366,6 +362,8 @@ impl Render for TabBar {
             .child(self.tools(cx))
             .child(self.list(window, cx))
             .children(strip)
-            .when(!is_icon_only, |tab_bar| tab_bar.child(self.edge(layout, cx)))
+            .when(!is_icon_only, |tab_bar| {
+                tab_bar.child(self.edge(layout, cx))
+            })
     }
 }

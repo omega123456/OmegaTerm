@@ -9,9 +9,7 @@ use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::icons::control_icon;
 
-use super::controls::{
-    SMALL_TEXT_SIZE, ToolLook, text_button, tool_button,
-};
+use super::controls::{SMALL_TEXT_SIZE, ToolLook, text_button, tool_button};
 use super::strip_notice::{StripButton, StripNotice};
 
 const PADDING: f32 = 12.0;
@@ -68,16 +66,12 @@ fn whole_strip(
     application: &Entity<Application>,
     colours: &WindowColours,
 ) -> AnyElement {
-    let buttons = notice
-        .buttons
-        .iter()
-        .enumerate()
-        .map(|(position, button)| {
-            let is_first = position == 0;
-            strip_button(button, application, colours).when(is_first, |button| {
-                button.bg(colours.accent).text_color(colours.terminal)
-            })
-        });
+    let buttons = notice.buttons.iter().enumerate().map(|(position, button)| {
+        let is_first = position == 0;
+        strip_button(button, application, colours).when(is_first, |button| {
+            button.bg(colours.accent).text_color(colours.terminal)
+        })
+    });
     let progress = notice
         .downloaded
         .map(|downloaded| progress_bar(downloaded, &notice.text, colours));

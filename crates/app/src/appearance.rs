@@ -7,7 +7,7 @@ use omegaterm_engine::contract::colours::{ColourChanges, ColourPalette};
 use omegaterm_engine::contract::settings::{Settings, ThemeName};
 use omegaterm_engine::settings::themes::palette_with_changes;
 
-pub use system_look::SystemLook;
+pub use system_look::{SystemLook, follow_reduced_motion};
 pub use window_colours::WindowColours;
 
 const FULL_OPACITY: u8 = 100;

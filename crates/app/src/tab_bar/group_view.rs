@@ -85,9 +85,7 @@ impl TabBar {
             .pl(px(TABS_PADDING))
             .border_l_2()
             .border_color(rgb(row.colour.to_hex()))
-            .when(is_icon_only, |tabs| {
-                tabs.ml_0().pl(px(NARROW_TABS_PADDING))
-            })
+            .when(is_icon_only, |tabs| tabs.ml_0().pl(px(NARROW_TABS_PADDING)))
             .children(tabs)
             .children(hint)
             .into_any_element()
@@ -156,16 +154,18 @@ impl TabBar {
             .rounded(px(CORNER))
             .when(is_icon_only, |main| main.justify_center().px_0())
             .focus_outline(&colours)
-            .on_click(cx.listener(move |tab_bar, event: &gpui::ClickEvent, window, cx| {
-                if event.click_count() == 2 {
-                    tab_bar.start_renaming(RenamedItem::Group(id), window, cx);
-                    return;
-                }
-                tab_bar.update_application(cx, |application, cx| {
-                    let next = application.workspace().with_group_folded(id, is_unfolded);
-                    application.change_workspace(next, cx);
-                });
-            }))
+            .on_click(
+                cx.listener(move |tab_bar, event: &gpui::ClickEvent, window, cx| {
+                    if event.click_count() == 2 {
+                        tab_bar.start_renaming(RenamedItem::Group(id), window, cx);
+                        return;
+                    }
+                    tab_bar.update_application(cx, |application, cx| {
+                        let next = application.workspace().with_group_folded(id, is_unfolded);
+                        application.change_workspace(next, cx);
+                    });
+                }),
+            )
             .when(!is_icon_only, |main| {
                 main.child(div().text_color(colours.quiet).child(chevron(is_unfolded)))
             })

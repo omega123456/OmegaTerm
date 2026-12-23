@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use gpui::{Context, Task};
 
+use super::questions::Question;
 use super::state::Application;
 
 const STEPS_IN_A_TURN: u8 = 16;
@@ -82,7 +83,9 @@ impl Application {
         if turns {
             return Some(Pace::TurningArc);
         }
-        self.shows_passing_time().then_some(Pace::OnlySeconds)
+        let lists_programs = self.question().is_some_and(Question::stops_programs);
+        let shows_seconds = self.shows_passing_time() || lists_programs;
+        shows_seconds.then_some(Pace::OnlySeconds)
     }
 
     fn pass_time(&mut self, pace: Pace) {
