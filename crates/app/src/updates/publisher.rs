@@ -1,3 +1,5 @@
+use std::{env, io};
+
 use cargo_packager_updater::{Config, Update, UpdaterBuilder};
 use omegaterm_engine::agents::rule_updates::{SignatureError, SignedFile, SigningKey};
 use semver::Version;
@@ -23,8 +25,8 @@ pub enum UpdateError {
     UnreadableVersion(#[from] semver::Error),
     #[error("the work on the update ended early")]
     Interrupted,
-    #[error("the update could not be saved: {0}")]
-    NotSaved(#[from] std::io::Error),
+    #[error("a file could not be used: {0}")]
+    File(#[from] io::Error),
 }
 
 #[derive(Clone, Debug)]
@@ -47,7 +49,9 @@ impl UpdatePublisher {
             pubkey: self.key.clone(),
             windows: None,
         };
-        let updater = UpdaterBuilder::new(running.clone(), config).build()?;
+        let updater = UpdaterBuilder::new(running.clone(), config)
+            .executable_path(env::current_exe()?)
+            .build()?;
         Ok(updater.check()?)
     }
 
