@@ -55,6 +55,10 @@ impl Application {
                 cx.notify();
             }
             Event::OwnColoursRestored(own_colours) => self.use_own_colours(own_colours, cx),
+            Event::NextUndoChanged(next_undo) => {
+                self.next_undo = next_undo;
+                cx.notify();
+            }
             Event::ProblemFound(problem) => self.receive_problem(problem, cx),
         }
     }

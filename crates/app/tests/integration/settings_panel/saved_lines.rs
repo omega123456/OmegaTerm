@@ -39,15 +39,11 @@ fn field_with(scrollback_lines: usize, cx: &mut TestAppContext) -> PanelTester<'
 }
 
 fn type_instead(text: &str, window: &mut PanelTester<'_>) {
-    window.press("cmd-a backspace");
-    window.cx.simulate_input(text);
-    window.cx.run_until_parked();
+    window.type_instead(text);
 }
 
 fn shown_number(window: &mut PanelTester<'_>) -> String {
-    let elements = window.accessible_elements();
-    let field = elements.iter().find(|element| element.label() == LABEL);
-    field.unwrap().state("value").as_str().unwrap().into()
+    window.text_in_field(LABEL)
 }
 
 fn requested_numbers(window: &PanelTester<'_>) -> Vec<usize> {

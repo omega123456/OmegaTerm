@@ -1,7 +1,6 @@
 use gpui::{
-    AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Window, div,
+    AnyElement, App, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
 };
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::settings::{SettingChange, SettingsRequest, UpdateChecks};
@@ -16,8 +15,9 @@ use crate::window::strip_notice::update_text;
 use crate::window::update_stage::{UpdateRequest, UpdateStage};
 
 use super::controls::{checkbox, heading, hint, wide_button};
-use super::saved_lines_field::SavedLinesField;
+use super::saved_lines_field::{SavedLines, saved_lines_in_use, saved_lines_row};
 use super::select_row::{SelectContent, SelectItem, SelectRow};
+use super::typed_field::TypedField;
 
 const SHELL_LABEL: &str = "Opens in new tabs and splits";
 const SHELL_HINT: &str = "For another shell in one tab, use the arrow next to the plus.";
@@ -30,7 +30,7 @@ pub(super) struct GeneralPage {
     application: Entity<Application>,
     shell: SelectRow<ShellId>,
     update_checks: SelectRow<UpdateChecks>,
-    saved_lines: Entity<SavedLinesField>,
+    saved_lines: Entity<TypedField<SavedLines>>,
     _application_changed: Subscription,
 }
 
@@ -49,11 +49,13 @@ impl GeneralPage {
         let update_checks = SelectRow::new(update_checks, place, |page, checks, cx| {
             page.change(SettingChange::UpdateChecks(checks), cx)
         });
+        let lines_in_use = saved_lines_in_use(application.read(place.cx));
+        let saved_lines = TypedField::new(lines_in_use, application, place);
         Self {
             application: application.clone(),
             shell,
             update_checks,
-            saved_lines: cx.new(|cx| SavedLinesField::new(application, window, cx)),
+            saved_lines,
             _application_changed: cx.observe_in(application, window, |page, _, window, cx| {
                 page.follow_application(InWindow { window, cx });
             }),
@@ -64,8 +66,10 @@ impl GeneralPage {
         let application = self.application.read(place.cx);
         let shells = shells_to_choose(application);
         let update_checks = update_checks_to_choose(application);
+        let lines_in_use = saved_lines_in_use(application);
         self.shell.show(shells, &mut place);
         self.update_checks.show(update_checks, &mut place);
+        TypedField::follow(&self.saved_lines, lines_in_use, &mut place);
         place.cx.notify();
     }
 
@@ -257,7 +261,7 @@ impl Render for GeneralPage {
             )
             .child(hint(INPUT_FILE_HINT, &colours))
             .child(heading("Output"))
-            .child(self.saved_lines.clone())
+            .child(saved_lines_row(&self.saved_lines, &colours, cx))
             .child(heading("Closing"))
             .child(
                 checkbox(

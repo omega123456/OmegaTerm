@@ -8,6 +8,7 @@ mod mouse_page;
 mod page_view;
 mod saved_lines_field;
 mod select_row;
+mod typed_field;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, FontWeight,

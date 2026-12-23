@@ -6,7 +6,7 @@ use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::identifiers::{GroupId, TabId};
 use omegaterm_engine::contract::layout::{ColourOwner, OwnColours};
 use omegaterm_engine::contract::settings::{
-    ColourChange, CursorShape, SettingChange, SettingsRequest, ThemeName,
+    ColourChange, CursorShape, SettingChange, SettingsRequest, ThemeName, UndoStep,
 };
 
 use super::support::{Home, OpenStore, has_same_number, read};
@@ -107,6 +107,7 @@ fn colours_of_groups_and_tabs_share_the_same_undo_order() {
     let restored: Vec<Event> = open
         .wait_for(|event| *event == Event::OwnColoursRestored(group.clone()))
         .into_iter()
+        .filter(|event| !matches!(event, Event::NextUndoChanged(_)))
         .skip(1)
         .collect();
     assert_eq!(restored[0], Event::OwnColoursRestored(tab));
@@ -157,4 +158,100 @@ fn only_the_latest_hundred_steps_are_kept() {
     open.wait_for_settings(|settings| {
         !settings.look.blur && settings.terminal.scrollback_lines == 19
     });
+}
+
+#[test]
+fn a_reset_right_after_dragging_is_a_step_of_its_own() {
+    let home = Home::new();
+    let open = home.open_store();
+
+    open.change(SettingChange::FontSize(16.0));
+    open.change(SettingChange::FontSize(17.0));
+    open.store.request(SettingsRequest::ChangeInOneStep(vec![
+        SettingChange::FontSize(13.0),
+    ]));
+    open.change(SettingChange::FontSize(18.0));
+    undo(&open);
+    undo(&open);
+    undo(&open);
+
+    for size in [18.0, 13.0, 17.0, 13.0] {
+        open.wait_for_settings(|settings| has_same_number(settings.look.font_size, size));
+    }
+}
+
+#[test]
+fn several_changes_in_one_step_are_taken_back_together() {
+    let home = Home::with_settings("theme = \"Nord\"\nopacity = 60\n");
+    let open = home.open_store();
+
+    open.store.request(SettingsRequest::ChangeInOneStep(vec![
+        SettingChange::Theme(ThemeName::TokyoNight),
+        SettingChange::Opacity(100),
+    ]));
+    undo(&open);
+
+    open.wait_for_settings(|settings| {
+        settings.look.theme == ThemeName::TokyoNight && settings.look.opacity == 100
+    });
+    open.wait_for_settings(|settings| {
+        settings.look.theme == ThemeName::Nord && settings.look.opacity == 60
+    });
+}
+
+#[test]
+fn a_reset_of_a_tab_right_after_choosing_is_a_step_of_its_own() {
+    let home = Home::new();
+    let open = home.open_store();
+    let owner = ColourOwner::Tab(TabId::from_number(2));
+    let before_choosing = own_colours(owner, 0x000001);
+    let before_reset = own_colours(owner, 0x000002);
+
+    open.store
+        .request(SettingsRequest::RememberOwnColours(before_choosing.clone()));
+    open.store
+        .request(SettingsRequest::RememberOwnColoursInOneStep(
+            before_reset.clone(),
+        ));
+    undo(&open);
+    undo(&open);
+
+    open.wait_for(|event| *event == Event::OwnColoursRestored(before_reset.clone()));
+    open.wait_for(|event| *event == Event::OwnColoursRestored(before_choosing.clone()));
+}
+
+#[test]
+fn what_the_next_undo_brings_back_is_always_known() {
+    let home = Home::with_settings("theme = \"Nord\"\n");
+    let open = home.open_store();
+    let next_undo_is = |theme: Option<ThemeName>| {
+        open.wait_for(|event| match event {
+            Event::NextUndoChanged(None) => theme.is_none(),
+            Event::NextUndoChanged(Some(UndoStep::Settings(before))) => {
+                theme == Some(before.look.theme)
+            }
+            _ => false,
+        });
+    };
+
+    open.change(SettingChange::Theme(ThemeName::Paper));
+    next_undo_is(Some(ThemeName::Nord));
+    open.change(SettingChange::Theme(ThemeName::Mocha));
+    next_undo_is(Some(ThemeName::Paper));
+    undo(&open);
+    next_undo_is(Some(ThemeName::Nord));
+    undo(&open);
+    next_undo_is(None);
+}
+
+#[test]
+fn dragging_back_to_the_start_leaves_nothing_to_undo() {
+    let home = Home::new();
+    let open = home.open_store();
+
+    open.change(SettingChange::FontSize(14.0));
+    open.change(SettingChange::FontSize(13.0));
+
+    open.wait_for(|event| matches!(event, Event::NextUndoChanged(Some(_))));
+    open.wait_for(|event| *event == Event::NextUndoChanged(None));
 }

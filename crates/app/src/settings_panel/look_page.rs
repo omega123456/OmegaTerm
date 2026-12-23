@@ -1,5 +1,9 @@
+mod colour_picker;
+mod colour_place;
 mod colour_rows;
-mod colour_scope;
+mod colour_sliders;
+mod colour_swatches;
+mod colour_text;
 mod number_slider;
 mod theme_cards;
 
@@ -26,8 +30,10 @@ use super::controls::{Choice, SegmentedLook, checkbox, heading, hint, segmented}
 use super::fonts::monospace_fonts;
 use super::page_view::PageParts;
 use super::select_row::{SelectContent, SelectItem, SelectRow};
-use colour_rows::{ColourRows, RolePicker};
-use colour_scope::ColourScope;
+use super::typed_field::TypedField;
+use colour_place::{ColourPlace, ColourScope};
+use colour_rows::{ColourRows, OpenPicker};
+use colour_text::{ColourText, colour_text_in_use};
 use number_slider::{LookNumber, NumberSlider};
 use theme_cards::theme_cards;
 
@@ -43,7 +49,8 @@ pub(super) struct LookPage {
     application: Entity<Application>,
     colours_shown: ColoursShown,
     picked_row: ScrollAnchor,
-    pickers: HashMap<ColourRole, RolePicker>,
+    colour_texts: HashMap<ColourRole, Entity<TypedField<ColourText>>>,
+    open_picker: Option<OpenPicker>,
     sliders: Vec<NumberSlider>,
     fonts: Arc<[String]>,
     font: SelectRow<String>,
@@ -118,7 +125,8 @@ impl LookPage {
             application: application.clone(),
             colours_shown: ColoursShown::FIRST,
             picked_row: ScrollAnchor::for_handle(parts.scroll.clone()),
-            pickers: HashMap::new(),
+            colour_texts: HashMap::new(),
+            open_picker: None,
             sliders,
             fonts,
             font,
@@ -132,6 +140,10 @@ impl LookPage {
 
     fn follow_application(&mut self, mut place: InWindow<'_, '_, Self>) {
         let application = self.application.clone();
+        let scope = self.colours_shown.scope;
+        if !scope.is_possible_in(application.read(place.cx)) {
+            self.colours_shown.scope = ColourScope::Everywhere;
+        }
         let fonts = fonts_to_choose(&self.fonts, application.read(place.cx));
         self.font.show(fonts, &mut place);
         let zooms = zooms_to_choose(application.read(place.cx));
@@ -170,13 +182,19 @@ impl LookPage {
     }
 
     fn show_current_colours(&mut self, place: &mut InWindow<'_, '_, Self>) {
-        let palette = shown_palette(self.application.read(place.cx));
-        for role in self.colours_shown.roles() {
-            let picker = self
-                .pickers
+        let application = self.application.clone();
+        let shown = self.colours_shown;
+        for role in shown.roles() {
+            let colour = ColourPlace {
+                role,
+                scope: shown.scope,
+            };
+            let in_use = colour_text_in_use(colour, application.read(place.cx));
+            let field = self
+                .colour_texts
                 .entry(role)
-                .or_insert_with(|| RolePicker::new(role, place));
-            picker.show(palette.colour(role), place);
+                .or_insert_with(|| TypedField::new(in_use.clone(), &application, place));
+            TypedField::follow(field, in_use, place);
         }
     }
 
@@ -309,13 +327,6 @@ impl LookPage {
         });
         div().child(heading("Tab rows")).child(heights)
     }
-}
-
-fn shown_palette(application: &Application) -> omegaterm_engine::contract::colours::ColourPalette {
-    application.workspace().active_tab().map_or_else(
-        || application.appearance().palette().clone(),
-        |tab| application.palette_of_tab(tab.id),
-    )
 }
 
 fn look_for_fonts(place: &mut InWindow<'_, '_, LookPage>) -> Task<()> {

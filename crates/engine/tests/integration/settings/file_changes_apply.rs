@@ -111,7 +111,8 @@ fn our_own_changes_are_not_read_back_as_edits() {
 
     let events = open.wait_for_settings(|settings| settings.look.theme == ThemeName::Paper);
     assert_eq!(settings_events(&events), 2);
-    assert_eq!(events.len(), 2);
+    assert!(matches!(events[1], Event::NextUndoChanged(Some(_))));
+    assert_eq!(events.len(), 3);
 }
 
 #[test]

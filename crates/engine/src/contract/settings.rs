@@ -1,4 +1,5 @@
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -261,6 +262,35 @@ pub struct Settings {
     pub colors: ColourChanges,
 }
 
+named_choices! {
+    pub enum SettingName {
+        Theme => "theme",
+        FollowSystem => "follow_system",
+        FontFamily => "font_family",
+        FontSize => "font_size",
+        LineHeight => "line_height",
+        Ligatures => "ligatures",
+        Blur => "blur",
+        Cursor => "cursor",
+        Opacity => "opacity",
+        PanePadding => "pane_padding",
+        TabRows => "tab_rows",
+        AppZoom => "app_zoom",
+        DefaultShell => "shell",
+        ShellPrompt => "shell_prompt",
+        AskBeforeStopping => "ask_before_stopping",
+        UpdateChecks => "update_checks",
+        ScrollbackLines => "scrollback_lines",
+        OptionKey => "option_key",
+        DailyAgentRules => "daily_agent_rules",
+        CopyOnSelect => "copy_on_select",
+        RightClick => "right_click",
+        CtrlCCopies => "ctrl_c_copies",
+        WarnBeforePasting => "warn_before_pasting",
+        Sound => "sound",
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingChange {
     Theme(ThemeName),
@@ -314,8 +344,16 @@ pub struct ColourChange {
 #[derive(Clone, Debug, PartialEq)]
 pub enum SettingsRequest {
     Change(SettingChange),
+    ChangeInOneStep(Vec<SettingChange>),
     ChooseTheme(ThemeName),
     RestoreShortcuts(Platform),
     RememberOwnColours(OwnColours),
+    RememberOwnColoursInOneStep(OwnColours),
     Undo,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum UndoStep {
+    Settings(Arc<Settings>),
+    OwnColours(OwnColours),
 }

@@ -1,7 +1,7 @@
 use gpui::{
-    App, ClickEvent, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, relative,
+    App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
+    Window, div, prelude::FluentBuilder as _, relative,
 };
 use gpui_component::checkbox::Checkbox;
 
@@ -49,6 +49,22 @@ pub fn hint(text: impl Into<SharedString>, colours: &WindowColours) -> Div {
         .line_height(relative(HINT_LINE_HEIGHT))
         .text_color(colours.quiet)
         .child(text.into())
+}
+
+pub struct Explanation {
+    pub id: ElementId,
+    pub text: SharedString,
+    pub is_refusal: bool,
+}
+
+pub fn explanation(shown: Explanation, colours: &WindowColours) -> Stateful<Div> {
+    hint(shown.text.clone(), colours)
+        .id(shown.id)
+        .role(Role::Status)
+        .aria_label(shown.text)
+        .when(shown.is_refusal, |explanation| {
+            explanation.text_color(colours.statuses.needs_you)
+        })
 }
 
 pub fn wide_button(

@@ -52,9 +52,29 @@ impl<'test> PanelTester<'test> {
         self.press(keys);
     }
 
+    pub fn type_instead(&mut self, text: &str) {
+        self.press("cmd-a backspace");
+        self.cx.simulate_input(text);
+        self.cx.run_until_parked();
+    }
+
+    pub fn text_in_field(&mut self, label: &str) -> String {
+        let elements = self.accessible_elements();
+        let field = elements.iter().find(|element| element.label() == label);
+        field.unwrap().state("value").as_str().unwrap().into()
+    }
+
     pub fn assert_changed(&self, change: &SettingChange) {
         let wanted = SettingsRequest::Change(change.clone());
         assert!(self.has_requested(&wanted), "{change:?} was not requested");
+    }
+
+    pub fn assert_changed_in_one_step(&self, changes: &[SettingChange]) {
+        let wanted = SettingsRequest::ChangeInOneStep(changes.to_vec());
+        assert!(
+            self.has_requested(&wanted),
+            "{changes:?} were not requested"
+        );
     }
 
     pub fn has_requested(&self, wanted: &SettingsRequest) -> bool {

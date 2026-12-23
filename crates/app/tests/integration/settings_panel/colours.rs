@@ -20,7 +20,6 @@ use crate::support::pointer_style::shown_pointer_style;
 use super::panel_tester::PanelTester;
 
 const NEW_COLOUR: Colour = Colour::from_hex(0xf87171);
-const OPEN_AND_CHOOSE_THE_FIRST: &str = "enter tab tab enter";
 const FIRST_LETTER: gpui::Point<gpui::Pixels> = point(px(16.0), px(18.0));
 
 fn colour_change(role: ColourRole, colour: Option<Colour>) -> SettingChange {
@@ -60,7 +59,8 @@ fn screen_with_a_command(pane: PaneId) -> Event {
 fn a_chosen_colour_changes_everything(cx: &mut TestAppContext) {
     let mut window = PanelTester::open(SettingsPage::Look, cx);
 
-    window.use_control("Command colour", OPEN_AND_CHOOSE_THE_FIRST);
+    window.click("choose-fish_color_command");
+    window.click("swatch-#f87171");
 
     window.assert_changed(&colour_change(
         ColourRole::FishColorCommand,
@@ -76,7 +76,8 @@ fn a_colour_for_one_tab_changes_only_its_panes_and_can_be_undone(cx: &mut TestAp
     let before = window.workspace().own_colours(owner).unwrap();
 
     window.click("Where the colour changes: This tab");
-    window.use_control("Command colour", OPEN_AND_CHOOSE_THE_FIRST);
+    window.click("choose-fish_color_command");
+    window.click("swatch-#f87171");
 
     let own = window.workspace().own_colours(owner).unwrap();
     assert_eq!(
@@ -93,6 +94,7 @@ fn a_colour_for_one_tab_changes_only_its_panes_and_can_be_undone(cx: &mut TestAp
     });
     assert!(is_recoloured);
 
+    window.press("escape");
     window.click("reset-fish_color_command");
     let own = window.workspace().own_colours(owner).unwrap();
     assert!(own.colours.is_empty());
@@ -124,9 +126,9 @@ fn a_changed_colour_goes_back_to_the_theme(cx: &mut TestAppContext) {
     assert!(!window.is_on_screen("reset-fish_color_quote"));
     window.use_settings(with_colours(ColourChanges::from([(role, NEW_COLOUR)])));
 
-    window.click("reset-fish_color_quote");
+    window.use_control("Reset Quote to the theme's colour", "enter");
 
-    window.assert_changed(&colour_change(role, None));
+    window.assert_changed_in_one_step(&[colour_change(role, None)]);
 }
 
 #[gpui::test]
