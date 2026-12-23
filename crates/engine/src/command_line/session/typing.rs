@@ -99,6 +99,16 @@ impl PaneSession {
         self.deliver(HeldInput::Key(press));
     }
 
+    pub(super) fn press_in_program(&mut self, press: &KeyPress, times: usize) {
+        if self.destination() != Destination::Shell {
+            return;
+        }
+        self.show_latest_output();
+        let keys = self.key_encoding().encode(press).unwrap_or_default();
+        self.shell.write(keys.repeat(times));
+        self.expect_program_change();
+    }
+
     fn note_special_keys(&mut self, press: &KeyPress) {
         let now = Instant::now();
         if is_interrupt(press) {

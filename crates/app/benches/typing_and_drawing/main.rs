@@ -25,6 +25,8 @@ use measured_window::{DrawnFrame, open_window};
 const OFF_SCREEN_OPTION: &str = "--off-screen";
 const APP_ZOOM_OPTION: &str = "--app-zoom=";
 const USUAL_APP_ZOOM: &str = "100";
+const SAVED_LINES_OPTION: &str = "--saved-lines=";
+const USUAL_SAVED_LINES: usize = 10_000;
 const PICTURES_HEADING: &str =
     "Drawing one frame on the graphics chip and copying the picture back";
 const REPORT_FILE: &str = "../../test-results/typing_and_drawing.txt";
@@ -89,9 +91,17 @@ pub fn is_off_screen() -> bool {
 }
 
 pub fn wanted_app_zoom() -> String {
-    std::env::args()
-        .find_map(|argument| argument.strip_prefix(APP_ZOOM_OPTION).map(str::to_owned))
-        .unwrap_or_else(|| USUAL_APP_ZOOM.into())
+    option_value(APP_ZOOM_OPTION).unwrap_or_else(|| USUAL_APP_ZOOM.into())
+}
+
+pub fn wanted_saved_lines() -> usize {
+    option_value(SAVED_LINES_OPTION).map_or(USUAL_SAVED_LINES, |lines| {
+        lines.parse().expect("--saved-lines needs a number")
+    })
+}
+
+fn option_value(option: &str) -> Option<String> {
+    std::env::args().find_map(|argument| argument.strip_prefix(option).map(str::to_owned))
 }
 
 #[cfg(target_os = "macos")]
@@ -120,6 +130,8 @@ async fn measure_in_window(cx: &AsyncApp) -> anyhow::Result<String> {
     write!(report, "{typed}")?;
     let scrolled = scrolling::measure(&mut measurement).await?;
     write!(report, "{scrolled}")?;
+    let burst = scrolling::measure_burst(&mut measurement).await?;
+    write!(report, "{burst}")?;
     if let Ok(pictures) = pictures::measure(&mut measurement) {
         writeln!(report, "\n{PICTURES_HEADING}\n{pictures}")?;
     }

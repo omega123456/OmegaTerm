@@ -29,7 +29,7 @@ use omegaterm_engine::workspace::split_tree::{Edge, Neighbour};
 use omegaterm_engine::workspace::state::WorkspaceStep;
 use omegaterm_engine::workspace::tab_room::{CellSpan, TabRoom};
 
-use crate::wanted_app_zoom;
+use crate::{wanted_app_zoom, wanted_saved_lines};
 
 const LARGE_ROOM: TabRoom = TabRoom {
     whole_tab: CellSpan {
@@ -41,7 +41,6 @@ const LARGE_ROOM: TabRoom = TabRoom {
         rows: 0.0,
     },
 };
-const LINE_COUNT: usize = 10_000;
 const WORDS_PER_LINE: usize = 8;
 const COLOUR_COUNT: usize = 6;
 const FIRST_COLOUR_CODE: usize = 31;
@@ -104,7 +103,11 @@ pub fn open_window(
     let bundled = BundledFolders::of_current_program().context("no bundled programs")?;
     let folders = PersonalFolders::in_home(home);
     folders.create()?;
-    let settings = format!("app_zoom = {}\n", wanted_app_zoom());
+    let settings = format!(
+        "app_zoom = {}\n[terminal]\nscrollback_lines = {}\n",
+        wanted_app_zoom(),
+        wanted_saved_lines()
+    );
     fs::write(folders.settings_file(), settings)?;
     fs::write(folders.state_file(), STATE_AFTER_THE_FIRST_START)?;
     let places = EnginePlaces {
@@ -183,7 +186,7 @@ fn command_that_shows_the_text() -> String {
 
 fn coloured_text() -> Result<String, std::fmt::Error> {
     let mut text = String::new();
-    for line in 0..LINE_COUNT {
+    for line in 0..wanted_saved_lines() {
         write!(text, "{line:>6}")?;
         for word in 0..WORDS_PER_LINE {
             let colour = FIRST_COLOUR_CODE + (line + word) % COLOUR_COUNT;
@@ -228,7 +231,7 @@ impl MeasuredWindow {
         let are_all_panes_full = screens.len() == self.parts.panes.len()
             && screens
                 .iter()
-                .all(|screen| screen.scroll.total_lines >= LINE_COUNT);
+                .all(|screen| screen.scroll.total_lines >= wanted_saved_lines());
         let first = screens.first();
         DrawnFrame {
             snapshot_arrived: self.snapshot_arrived,

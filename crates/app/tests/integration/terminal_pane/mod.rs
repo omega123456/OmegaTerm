@@ -14,3 +14,4 @@ mod selecting;
 mod snapshots;
 mod tab_list;
 mod typing;
+mod wheel;

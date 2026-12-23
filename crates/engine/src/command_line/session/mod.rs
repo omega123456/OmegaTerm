@@ -228,6 +228,7 @@ impl PaneSession {
             PaneRequest::TypeText(text) => self.type_text(text),
             PaneRequest::Paste(paste) => self.paste(&paste),
             PaneRequest::UseMouse(input) => self.use_mouse(input),
+            PaneRequest::TurnWheel(turn) => self.turn_wheel(turn),
             PaneRequest::ChangeFocus { is_focused } => self.change_focus(is_focused),
             PaneRequest::Resize(size) => self.resize(size),
             PaneRequest::Scroll(scroll) => self.scroll(scroll),

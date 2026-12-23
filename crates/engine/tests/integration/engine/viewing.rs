@@ -1,7 +1,9 @@
 use std::fs;
 
 use omegaterm_engine::contract::events::PaneEvent;
-use omegaterm_engine::contract::input::{Modifiers, MouseAction, MouseInput};
+use omegaterm_engine::contract::input::{
+    Modifiers, MouseAction, MouseInput, WheelDirection, WheelTurn,
+};
 use omegaterm_engine::contract::requests::{
     PaneRequest, ScrollMove, SearchRequest, SelectionRequest, SelectionUnit,
 };
@@ -158,6 +160,29 @@ fn pages_and_the_wheel_move_through_the_output() {
     turn(MouseAction::ScrollDown);
     tester.wait_until("the wheel has moved the view", |tester| {
         tester.snapshot().scroll.lines_below == 3
+    });
+    tester.ask(PaneRequest::TurnWheel(WheelTurn {
+        direction: WheelDirection::Up,
+        steps: 7,
+        point: output_point(3, 3),
+        modifiers: Modifiers::default(),
+    }));
+    tester.wait_until("the view has moved by every line of the turn", |tester| {
+        tester.snapshot().scroll.lines_below == 10
+    });
+}
+
+#[test]
+fn scrolls_that_arrive_together_all_count() {
+    let tester = pane_with_numbers();
+    let scrolls = 50;
+
+    for _ in 0..scrolls {
+        tester.ask(PaneRequest::Scroll(ScrollMove::LinesUp(1)));
+    }
+
+    tester.wait_until("every scroll has moved the view", |tester| {
+        tester.snapshot().scroll.lines_below == scrolls
     });
 }
 
