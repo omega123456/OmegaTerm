@@ -11,7 +11,7 @@ use omegaterm_engine::contract::activity::{FinishedCommand, PaneActivity};
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::agents::{PaneFacts, PaneProcesses};
 use omegaterm_engine::contract::colour_roles::ColourRole;
-use omegaterm_engine::contract::events::{Event, PaneEvent};
+use omegaterm_engine::contract::events::{Event, EventReceiver, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey};
 use omegaterm_engine::contract::problems::Problem;
@@ -21,7 +21,7 @@ use omegaterm_engine::contract::shells::{PaneLaunch, Platform, ShellId};
 use omegaterm_engine::contract::snapshot::{
     CellColour, CellWidth, CompletionList, PaneSize, PaneSnapshot, SnapshotRow,
 };
-use omegaterm_engine::engine::{Engine, EngineSetup};
+use omegaterm_engine::engine::{Engine, EnginePlaces, EngineSetup};
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
@@ -58,6 +58,7 @@ pub struct Plan {
     pub settings: Settings,
     pub size: PaneSize,
     pub first_command: Option<String>,
+    pub finds_agents: bool,
     pub prepare_home: fn(&Path),
 }
 
@@ -71,9 +72,30 @@ impl Plan {
                 rows: 30,
             },
             first_command: None,
+            finds_agents: false,
             prepare_home: |_| {},
         }
     }
+}
+
+fn start_engine(plan: &Plan, home: &Path, send_event: EventReceiver) -> Engine {
+    let folders = PersonalFolders::in_home(home);
+    let bundled = BundledFolders::of_current_program().unwrap();
+    if plan.finds_agents {
+        let places = EnginePlaces {
+            folders,
+            bundled,
+            rule_publisher: None,
+        };
+        return Engine::open(places, send_event).unwrap().engine;
+    }
+    let setup = EngineSetup {
+        folders,
+        bundled,
+        settings: plan.settings.clone(),
+        send_event,
+    };
+    Engine::start(setup).unwrap()
 }
 
 impl PaneTester {
@@ -83,13 +105,11 @@ impl PaneTester {
         (plan.prepare_home)(&home);
         let seen = Arc::new(Mutex::new(Seen::default()));
         let receiver = Arc::clone(&seen);
-        let engine = Engine::start(EngineSetup {
-            folders: PersonalFolders::in_home(&home),
-            bundled: BundledFolders::of_current_program().unwrap(),
-            settings: plan.settings,
-            send_event: Arc::new(move |event| receiver.lock().unwrap().take(event)),
-        })
-        .unwrap();
+        let engine = start_engine(
+            &plan,
+            &home,
+            Arc::new(move |event| receiver.lock().unwrap().take(event)),
+        );
         let pane = PaneId::unique();
         engine.request(Request::OpenPane {
             launch: PaneLaunch {
