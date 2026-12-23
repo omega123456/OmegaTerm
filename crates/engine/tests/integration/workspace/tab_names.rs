@@ -141,6 +141,17 @@ fn the_names_older_versions_gave_are_automatic() {
         "New agent",
         "Terminal copy",
         "New agent copy copy",
+        "zsh",
+        "zsh copy",
+        "bash",
+        "fish",
+        "PowerShell",
+        "PowerShell 7",
+        "cmd",
+        "Git Bash",
+        "Git Bash copy",
+        "Ubuntu-24.04 (WSL)",
+        "Ubuntu-24.04 (WSL) copy",
     ];
     for name in given_names {
         let restored = restored_with_old_name(name);
@@ -154,7 +165,16 @@ fn the_names_older_versions_gave_are_automatic() {
 
 #[test]
 fn every_other_name_from_an_older_version_is_the_persons() {
-    for name in ["zsh", "Dev server", "Dev server copy", "Terminal 2", "copy"] {
+    let typed_names = [
+        "Dev server",
+        "Dev server copy",
+        "Terminal 2",
+        "copy",
+        "zsh 2",
+        "git_bash",
+        " (WSL)",
+    ];
+    for name in typed_names {
         let restored = restored_with_old_name(name);
         let origin = restored.active_tab().unwrap().name_origin;
         assert_eq!(origin, Some(NameOrigin::Person));

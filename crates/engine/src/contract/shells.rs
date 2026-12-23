@@ -7,6 +7,7 @@ use thiserror::Error;
 use super::identifiers::PaneId;
 
 const WSL_PREFIX: &str = "wsl:";
+const WSL_LABEL_ENDING: &str = " (WSL)";
 
 named_choices! {
     pub enum Platform {
@@ -45,6 +46,16 @@ pub enum CommandLineKind {
 }
 
 impl ShellId {
+    const WITH_A_FIXED_LABEL: [Self; 7] = [
+        Self::Zsh,
+        Self::Bash,
+        Self::Fish,
+        Self::PowerShell,
+        Self::PowerShell7,
+        Self::Cmd,
+        Self::GitBash,
+    ];
+
     pub const fn system_default(platform: Platform) -> Self {
         match platform {
             Platform::Mac => Self::Zsh,
@@ -76,9 +87,19 @@ impl ShellId {
             Self::PowerShell => "PowerShell".into(),
             Self::PowerShell7 => "PowerShell 7".into(),
             Self::GitBash => "Git Bash".into(),
-            Self::Wsl(distribution) => format!("{distribution} (WSL)"),
+            Self::Wsl(distribution) => format!("{distribution}{WSL_LABEL_ENDING}"),
             Self::Zsh | Self::Bash | Self::Fish | Self::Cmd => self.to_string(),
         }
+    }
+
+    pub fn is_label(name: &str) -> bool {
+        let is_a_linux_system = name
+            .strip_suffix(WSL_LABEL_ENDING)
+            .is_some_and(|distribution| !distribution.is_empty());
+        is_a_linux_system
+            || Self::WITH_A_FIXED_LABEL
+                .iter()
+                .any(|shell| shell.label() == name)
     }
 }
 

@@ -1,10 +1,11 @@
 use crate::contract::identifiers::{PaneId, TabId};
 use crate::contract::layout::{NameOrigin, Tab};
+use crate::contract::shells::ShellId;
 
 use super::state::Workspace;
 
 const COPY_ENDING: &str = " copy";
-const AUTOMATIC_NAMES_WITHOUT_ORIGIN: [&str; 2] = ["Terminal", "New agent"];
+const AUTOMATIC_NAMES_BESIDE_SHELLS: [&str; 2] = ["Terminal", "New agent"];
 
 impl Workspace {
     pub fn with_renamed_tab(&self, tab: TabId, name: &str) -> Self {
@@ -59,7 +60,9 @@ pub(super) fn copied_name(name: &str) -> String {
 
 fn origin_in_old_files(name: &str) -> NameOrigin {
     let first_name = name.trim_end_matches(COPY_ENDING);
-    if AUTOMATIC_NAMES_WITHOUT_ORIGIN.contains(&first_name) {
+    let was_given_by_itself =
+        AUTOMATIC_NAMES_BESIDE_SHELLS.contains(&first_name) || ShellId::is_label(first_name);
+    if was_given_by_itself {
         return NameOrigin::Automatic;
     }
     NameOrigin::Person
