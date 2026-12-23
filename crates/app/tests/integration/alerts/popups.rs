@@ -62,6 +62,20 @@ fn a_popup_leaves_after_seven_seconds_but_not_while_pointed_at(cx: &mut TestAppC
 }
 
 #[gpui::test]
+fn a_popup_stays_while_it_has_the_keyboard(cx: &mut TestAppContext) {
+    let (mut window, hidden_pane) = window_with_hidden_pane(cx);
+    window.receive(notice_event(hidden_pane, NoticeKind::Done));
+    window.go_to_with_tab_key_from_tab_bar("Claude Code has finished, Resize bug · main · 1m 47s");
+
+    window.let_time_pass(TIME_SHOWN * 2);
+    assert!(window.is_on_screen(&popup_of(hidden_pane)));
+
+    window.press("tab");
+    window.let_time_pass(TIME_SHOWN);
+    assert!(!window.is_on_screen(&popup_of(hidden_pane)));
+}
+
+#[gpui::test]
 fn only_the_two_newest_popups_show(cx: &mut TestAppContext) {
     let (mut window, first) = window_with_hidden_pane(cx);
     let second = window.focused_pane();

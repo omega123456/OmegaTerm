@@ -33,7 +33,9 @@ use crate::window::controls::{ToolLook, tool_button};
 use crate::window::in_window::InWindow;
 use crate::window::revealing::RevealFocusedControl;
 
-use controls::{SegmentedLook, choices_of, segmented, switched_off, underlined_button};
+use controls::{
+    SegmentedLook, UnderlinedName, choices_of, segmented, switched_off_button, underlined_button,
+};
 use page_view::{PageParts, PageView};
 use undo_text::undo_text;
 
@@ -151,12 +153,15 @@ impl SettingsPanel {
     }
 
     fn undo_button(&self, colours: &WindowColours, cx: &App) -> AnyElement {
-        let button = underlined_button("undo-settings", "Undo", colours);
+        let name = UnderlinedName {
+            id: "undo-settings",
+            label: "Undo",
+        };
         let Some(text) = undo_text(self.application.read(cx)) else {
-            return switched_off(button, NOTHING_TO_UNDO).into_any_element();
+            return switched_off_button(name, NOTHING_TO_UNDO, colours).into_any_element();
         };
         let application = self.application.clone();
-        button
+        underlined_button(name, colours)
             .aria_label(text.clone())
             .tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
             .on_click(move |_, _, cx| {

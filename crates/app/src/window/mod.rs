@@ -1,12 +1,15 @@
+pub mod click_look;
 pub mod controls;
 pub mod dialogs;
 pub mod elapsed;
 pub mod feedback_pill;
+pub mod floating;
 pub mod in_window;
 pub mod marks;
 pub mod menus;
 pub mod notice_strip;
 pub mod revealing;
+pub mod staying;
 pub mod strip_notice;
 pub mod system_buttons;
 pub mod title_bar;

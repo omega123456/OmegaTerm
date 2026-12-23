@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    KeyBinding, ParentElement as _, Role, SharedString, Stateful, StatefulInteractiveElement as _,
-    Styled as _, actions, div,
+    KeyBinding, ParentElement as _, Rems, Role, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, actions, div, rems,
 };
 use gpui_component::menu::PopupMenuItem;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
@@ -11,8 +11,10 @@ use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
-use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE};
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
+use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, row_that_shows_clicks};
 
+const SPACE_BESIDE_A_LINE: Rems = rems(0.5);
 const CHOICE_CONTEXT: &str = "MenuChoice";
 const ITEM_HEIGHT: f32 = 32.0;
 const TEXT_SIZE: f32 = 13.0;
@@ -80,9 +82,11 @@ impl MenuParts<'_> {
         let colours = self.colours();
         let application = self.application.clone();
         let label = text.label.clone();
-        PopupMenuItem::element(move |_, _| item_line(&text, &colours))
-            .accessibility_label(label)
-            .on_click(move |_, _, cx| application.update(cx, &run))
+        PopupMenuItem::element(move |_, _| {
+            clickable_line(&text.label, item_line(&text, &colours), &colours)
+        })
+        .accessibility_label(label)
+        .on_click(move |_, _, cx| application.update(cx, &run))
     }
 
     pub fn choices(&self) -> ChoiceParts {
@@ -101,8 +105,10 @@ impl ChoiceParts {
     ) -> Stateful<Div> {
         let choose = self.chooses_and_types(choose);
         let choose_by_keyboard = Rc::clone(&choose);
+        let selector = name.label.to_string();
         div()
             .id(name.label.clone())
+            .debug_selector(move || selector)
             .key_context(CHOICE_CONTEXT)
             .focusable()
             .tab_stop(true)
@@ -115,6 +121,7 @@ impl ChoiceParts {
             .justify_center()
             .size(sized(CHOICE_SIZE))
             .focus_outline(&self.colours)
+            .reacts_to_clicks(ClickLook::button_without_border(&self.colours))
             .on_action(move |_: &ChooseThis, _, cx| choose_by_keyboard(cx))
             .on_action(|_: &PreviousChoice, window, cx| window.focus_prev(cx))
             .on_action(|_: &NextChoice, window, cx| window.focus_next(cx))
@@ -145,6 +152,23 @@ pub fn row_of_choices(build: impl Fn() -> Vec<Stateful<Div>> + 'static) -> Popup
             .children(build())
     })
     .disabled(true)
+}
+
+pub fn clickable_line(
+    label: &SharedString,
+    line: impl IntoElement,
+    colours: &WindowColours,
+) -> Div {
+    let whole_row = row_that_shows_clicks(format!("menu item: {label}"), colours)
+        .left(-SPACE_BESIDE_A_LINE)
+        .right(-SPACE_BESIDE_A_LINE);
+    div()
+        .relative()
+        .flex()
+        .w_full()
+        .min_w_0()
+        .child(whole_row)
+        .child(line)
 }
 
 pub fn item_line(text: &ItemText, colours: &WindowColours) -> AnyElement {

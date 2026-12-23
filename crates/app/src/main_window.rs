@@ -1,7 +1,7 @@
 use gpui::{
-    App, AppContext as _, Context, DragMoveEvent, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, Keystroke, ParentElement as _, Render, Styled as _, Subscription, Task,
-    TitlebarOptions, Window, WindowHandle, WindowOptions, div, px, relative,
+    App, AppContext as _, Context, DragMoveEvent, Entity, FocusHandle, Focusable as _,
+    InteractiveElement as _, IntoElement, Keystroke, ParentElement as _, Render, Styled as _,
+    Subscription, Task, TitlebarOptions, Window, WindowHandle, WindowOptions, div, px, relative,
 };
 use gpui_component::live_region::LiveRegion;
 use gpui_component::{Root, TitleBar, WindowExt as _};
@@ -28,6 +28,7 @@ use crate::window::feedback_pill::feedback_pill;
 use crate::window::in_window::InWindow;
 use crate::window::menus::OpenMenu;
 use crate::window::revealing::reveal_after;
+use crate::window::staying::TouchOfMessage;
 use crate::window::system_buttons::place_of_system_buttons;
 use crate::window::title_bar::title_bar;
 
@@ -47,6 +48,7 @@ pub struct MainWindow {
     split_view: Entity<SplitView>,
     menu: Option<OpenMenu>,
     settings_panel: Option<Entity<SettingsPanel>>,
+    reopen_focus: FocusHandle,
     alert_centre: Entity<AlertCentre>,
     bell_list: Entity<BellList>,
     reported_panes: VisiblePanes,
@@ -95,7 +97,9 @@ impl MainWindow {
     ) -> Self {
         let tab_bar = cx.new(|cx| TabBar::new(application.clone(), window, cx));
         let split_view = cx.new(|cx| SplitView::new(application, window, cx));
+        let reopen_focus = cx.focus_handle().tab_stop(true);
         let mut subscriptions = Self::follow_window(window, cx);
+        subscriptions.extend(Self::follow_keyboard_in_feedback(&reopen_focus, window, cx));
         subscriptions.extend(Self::follow_application(application, window, cx));
         Self::ask_before_the_window_closes(application, window, cx);
         let mut main_window = Self {
@@ -104,6 +108,7 @@ impl MainWindow {
             split_view,
             menu: None,
             settings_panel: None,
+            reopen_focus,
             alert_centre: cx.new(|cx| AlertCentre::new(application, window, cx)),
             bell_list: cx.new(|cx| BellList::new(application, cx)),
             reported_panes: VisiblePanes::default(),
@@ -130,6 +135,27 @@ impl MainWindow {
                 reveal_after(&event.keystroke.key, window, cx);
             }),
         ]
+    }
+
+    fn follow_keyboard_in_feedback(
+        reopen_focus: &FocusHandle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> [Subscription; 2] {
+        [
+            cx.on_focus(reopen_focus, window, |main_window, _, cx| {
+                main_window.note_touched_feedback(TouchOfMessage::Keyboard(true), cx);
+            }),
+            cx.on_blur(reopen_focus, window, |main_window, _, cx| {
+                main_window.note_touched_feedback(TouchOfMessage::Keyboard(false), cx);
+            }),
+        ]
+    }
+
+    fn note_touched_feedback(&self, touch: TouchOfMessage, cx: &mut Context<Self>) {
+        self.application.update(cx, |application, cx| {
+            application.note_touched_feedback(touch, cx);
+        });
     }
 
     fn follow_application(
@@ -407,7 +433,7 @@ impl Render for MainWindow {
             .child(self.alert_centre.clone())
             .children(bell_list)
             .child(spoken_text(self.application.read(cx).spoken()))
-            .children(feedback_pill(&self.application, cx))
+            .children(feedback_pill(&self.application, &self.reopen_focus, cx))
             .children(menu)
     }
 }

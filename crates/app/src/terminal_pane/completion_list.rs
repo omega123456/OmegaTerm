@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Pixels,
-    Rems, Role, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
+    AnyElement, Context, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Pixels, Rems, Role, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
     UniformListScrollHandle, div, px, uniform_list,
 };
 use omegaterm_engine::contract::colour_roles::ColourRole;
@@ -10,6 +10,8 @@ use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::snapshot::{Completion, CompletionList, PaneSnapshot};
 
 use crate::app_zoom::{AppZoom, sized};
+use crate::appearance::WindowColours;
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 
 use super::cell_colours::role_colour;
 use super::grid::TextGrid;
@@ -24,6 +26,7 @@ const BORDER: Pixels = px(1.0);
 const CORNER: Pixels = px(6.0);
 const CHOSEN_BAR_WIDTH: Pixels = px(3.0);
 const LINE_OPACITY: f32 = 0.16;
+const SOLID: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ListPlace {
@@ -193,8 +196,15 @@ impl TerminalPane {
         let choose = cx.listener(move |pane, _, _window, _cx| {
             pane.send(PaneRequest::ChooseCompletion(position));
         });
+        let number = u64::try_from(position).unwrap_or(u64::MAX);
+        let row_look = ClickLook::row(&WindowColours::new(&self.look.palette, SOLID));
+        let look = ClickLook {
+            pressed: row_look.pressed.bg(colour(CHOSEN_COLOURS.background)),
+            ..row_look
+        };
         let row = div()
-            .id(position)
+            .id(ElementId::NamedInteger("completion".into(), number))
+            .debug_selector(move || format!("completion-{number}"))
             .role(Role::ListBoxOption)
             .aria_label(own(&entry.text))
             .relative()
@@ -207,6 +217,7 @@ impl TerminalPane {
             .overflow_hidden()
             .whitespace_nowrap()
             .bg(colour(colours.background))
+            .reacts_to_clicks(look)
             .on_click(choose)
             .child(name)
             .child(description)

@@ -96,7 +96,7 @@ impl TerminalPane {
             link_lines: self.link_lines(&canvas),
             cursor: self.prepare_cursor(&canvas, window),
             composition: self.prepare_composition(&canvas, window),
-            scrollbar: self.shown_scrollbar(),
+            scrollbar: self.drawn_scrollbar(),
             background: background.opacity(self.background_opacity()),
             pointer_style: self.pointer_style(),
             canvas,

@@ -35,7 +35,7 @@ pub fn nearest_readable(colour: Colour, compared: Colour) -> Colour {
         .unwrap_or(destination)
 }
 
-fn furthest_from(compared: Colour) -> Colour {
+pub fn furthest_from(compared: Colour) -> Colour {
     if is_dark(compared) {
         return WHITE;
     }

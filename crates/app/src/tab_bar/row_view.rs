@@ -14,6 +14,7 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::{MenuKind, RenamedItem};
 use crate::icons::tab_icon;
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::controls::{
     FocusOutline as _, KeepsPressFromRow as _, SMALL_TEXT_SIZE, ToolName, chevron, tool_frame,
 };
@@ -104,7 +105,7 @@ impl TabBar {
         let shows_buttons = self.shows_row_buttons(RenamedItem::Tab(id), cx);
         let has_unfold_button = shows_buttons && row.has_several_panes();
         div()
-            .id(ElementId::NamedInteger("tab-main".into(), id.number()))
+            .id(ElementId::NamedInteger("tab".into(), id.number()))
             .track_focus(&focus)
             .role(Role::Tab)
             .aria_label(row.accessible_name())
@@ -121,6 +122,7 @@ impl TabBar {
             .rounded(sized(CORNER))
             .when(is_icon_only, |main| main.justify_center().px_0())
             .focus_outline(&colours)
+            .shows_pressing(ClickLook::row(&colours))
             .on_click(cx.listener(move |tab_bar, event: &ClickEvent, window, cx| {
                 match event.click_count() {
                     DOUBLE_CLICK => tab_bar.rename_tab(id, InWindow { window, cx }),
@@ -238,7 +240,7 @@ impl TabBar {
             .when(row.is_focused, |line| {
                 line.font_weight(FontWeight::SEMIBOLD)
             })
-            .hover(|style| style.bg(colours.hover))
+            .reacts_to_clicks(ClickLook::row(&colours))
             .focus_outline(&colours)
             .on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
                 open_menu(event.position, cx);

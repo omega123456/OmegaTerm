@@ -1,9 +1,10 @@
-use gpui::{Hsla, rgb};
+use gpui::{Global, Hsla, rgb};
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourPalette};
 use omegaterm_engine::settings::contrast::{mix, nearest_readable};
 
+use super::control_colours::{ControlColours, FilledColours, FloatingColours};
 use super::exact_colour;
 
 const LINE_STRENGTH: f32 = 0.16;
@@ -12,8 +13,7 @@ const DROP_STRENGTH: f32 = 0.4;
 const SELECTED_TEXT_STRENGTH: f32 = 0.25;
 const WAITING_STRENGTH: f32 = 0.1;
 const THUMB_STRENGTH: f32 = 0.26;
-const VEIL_STRENGTH: f32 = 0.55;
-const PILL_BUTTON_STRENGTH: f32 = 0.18;
+const POINTED_AT_THUMB_STRENGTH: f32 = 0.5;
 const LINE_THOUSANDTHS: u32 = 160;
 const RAISED_THOUSANDTHS: u32 = 80;
 const STRIP_THOUSANDTHS: u32 = 80;
@@ -34,8 +34,9 @@ pub struct WindowColours {
     pub selected_text: Hsla,
     pub waiting_bar: Hsla,
     pub scrollbar_thumb: Hsla,
-    pub veil: Hsla,
-    pub pill_button: Hsla,
+    pub scrollbar_thumb_pointed_at: Hsla,
+    pub controls: ControlColours,
+    pub floating: FloatingColours,
     pub see_through: SeeThroughSurfaces,
 }
 
@@ -53,6 +54,8 @@ pub struct SeeThroughSurfaces {
     pub pane: Hsla,
     pub divider: Hsla,
 }
+
+impl Global for WindowColours {}
 
 impl WindowColours {
     pub fn new(palette: &ColourPalette, opacity: f32) -> Self {
@@ -84,8 +87,13 @@ impl WindowColours {
             selected_text: hsla_of(accent).opacity(SELECTED_TEXT_STRENGTH),
             waiting_bar: colour_of(ColourRole::AgentNeedsYou).opacity(WAITING_STRENGTH),
             scrollbar_thumb: ink.opacity(THUMB_STRENGTH),
-            veil: terminal.opacity(VEIL_STRENGTH),
-            pill_button: terminal.opacity(PILL_BUTTON_STRENGTH),
+            scrollbar_thumb_pointed_at: ink.opacity(POINTED_AT_THUMB_STRENGTH),
+            controls: ControlColours::with_ink(
+                ink,
+                FilledColours::new(accent, background),
+                FilledColours::new(palette.colour(ColourRole::AgentFailed), background),
+            ),
+            floating: FloatingColours::over(background, ink),
             see_through: SeeThroughSurfaces {
                 tab_bar: hsla_of(tab_bar).opacity(opacity),
                 pane: terminal.opacity(opacity),
@@ -121,6 +129,6 @@ impl WindowColours {
     }
 }
 
-fn hsla_of(colour: Colour) -> Hsla {
+pub(super) fn hsla_of(colour: Colour) -> Hsla {
     rgb(colour.to_hex()).into()
 }

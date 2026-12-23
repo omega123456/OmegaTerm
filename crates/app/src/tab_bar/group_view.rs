@@ -8,6 +8,7 @@ use omegaterm_engine::contract::identifiers::GroupId;
 
 use crate::app_zoom::sized;
 use crate::application::events::RenamedItem;
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, chevron};
 use crate::window::marks::Mark;
 
@@ -115,7 +116,7 @@ impl TabBar {
         let rolled_up = row.rolled_up.map(|status| self.rolled_up(status, cx));
         let name = self.group_name(row, cx);
         div()
-            .id(ElementId::NamedInteger("group-main".into(), id.number()))
+            .id(ElementId::NamedInteger("group".into(), id.number()))
             .track_focus(&focus)
             .role(Role::Button)
             .aria_label(accessible_name(row))
@@ -131,6 +132,7 @@ impl TabBar {
             .rounded(sized(CORNER))
             .when(is_icon_only, |main| main.justify_center().px_0())
             .focus_outline(&colours)
+            .shows_pressing(ClickLook::row(&colours))
             .on_click(cx.listener(move |tab_bar, _, _, cx| tab_bar.switch_fold(row_fold, cx)))
             .when(!is_icon_only, |main| {
                 main.child(div().text_color(colours.quiet).child(chevron(is_unfolded)))

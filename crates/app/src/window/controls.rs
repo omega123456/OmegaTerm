@@ -3,12 +3,15 @@ use gpui::{
     ParentElement as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement,
     Styled, Svg, Transformation, Window, div, percentage, point, px,
 };
+use gpui_component::Disableable as _;
+use gpui_component::checkbox::Checkbox;
 use gpui_component::tooltip::Tooltip;
 
 use crate::app_zoom::sized;
-use crate::appearance::WindowColours;
+use crate::appearance::{FilledColours, WindowColours};
 use crate::icons::{ControlIcon, control_icon};
 
+use super::click_look::{ClickLook, ReactsToClicks as _};
 use super::revealing::ScrollsIntoView as _;
 
 pub const TOOL_SIZE: f32 = 28.0;
@@ -21,6 +24,8 @@ const QUARTER_TURN: f32 = 0.25;
 const FOCUS_OUTLINE_WIDTH: f32 = 2.0;
 const TEXT_BUTTON_HEIGHT: f32 = 28.0;
 const TEXT_BUTTON_PADDING: f32 = 10.0;
+const PILL_BUTTON_HEIGHT: f32 = 24.0;
+const ROOM_AROUND_CHECKBOX: f32 = 4.0;
 
 pub fn focus_outline(colours: &WindowColours) -> Vec<BoxShadow> {
     vec![BoxShadow {
@@ -88,7 +93,7 @@ pub fn tool_frame(name: ToolName, colours: &WindowColours) -> Stateful<Div> {
         .p(sized(TOOL_PADDING))
         .rounded(sized(CORNER))
         .text_color(colours.quiet)
-        .hover(move |style| style.bg(colours.hover).text_color(colours.ink))
+        .reacts_to_clicks(ClickLook::button_without_border(&colours))
         .focus_outline(&colours)
         .scrolls_into_view()
         .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
@@ -127,8 +132,53 @@ pub fn text_button(
     label: impl Into<SharedString>,
     colours: &WindowColours,
 ) -> Stateful<Div> {
+    resting_button(id, label, colours).reacts_to_clicks(ClickLook::button(colours))
+}
+
+pub fn main_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    colours: &WindowColours,
+) -> Stateful<Div> {
+    filled_with(&colours.controls.main, resting_button(id, label, colours))
+}
+
+pub fn dangerous_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    colours: &WindowColours,
+) -> Stateful<Div> {
+    filled_with(
+        &colours.controls.dangerous,
+        resting_button(id, label, colours),
+    )
+}
+
+pub fn pill_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    colours: &WindowColours,
+) -> Stateful<Div> {
+    text_button(id, label, colours)
+        .min_h(sized(PILL_BUTTON_HEIGHT))
+        .rounded_full()
+        .border_color(colours.floating.edge)
+}
+
+fn filled_with(fill: &FilledColours, button: Stateful<Div>) -> Stateful<Div> {
+    button
+        .bg(fill.resting)
+        .text_color(fill.label)
+        .border_color(fill.resting)
+        .reacts_to_clicks(ClickLook::filled_button(fill))
+}
+
+fn resting_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    colours: &WindowColours,
+) -> Stateful<Div> {
     let label = label.into();
-    let hover = colours.hover;
     let id = id.into();
     let selector = id.to_string();
     div()
@@ -148,8 +198,47 @@ pub fn text_button(
         .border_1()
         .border_color(colours.line)
         .font_weight(FontWeight::SEMIBOLD)
-        .hover(move |style| style.bg(hover))
         .focus_outline(colours)
         .scrolls_into_view()
         .child(label)
+}
+
+pub struct CheckboxName {
+    pub id: &'static str,
+    pub label: &'static str,
+}
+
+pub fn checkbox(name: CheckboxName, is_checked: bool, colours: &WindowColours) -> Checkbox {
+    resting_checkbox(name, is_checked).reacts_to_clicks(ClickLook::button_without_border(colours))
+}
+
+pub fn switched_off_checkbox(name: CheckboxName, is_checked: bool) -> Checkbox {
+    resting_checkbox(name, is_checked).disabled(true)
+}
+
+fn resting_checkbox(name: CheckboxName, is_checked: bool) -> Checkbox {
+    let CheckboxName { id, label } = name;
+    Checkbox::new(id)
+        .debug_selector(move || id.into())
+        .label(label)
+        .checked(is_checked)
+        .text_size(sized(SMALL_TEXT_SIZE))
+        .p(sized(ROOM_AROUND_CHECKBOX))
+        .m(sized(-ROOM_AROUND_CHECKBOX))
+        .rounded(sized(CORNER))
+}
+
+pub fn row_that_shows_clicks(
+    name: impl Into<SharedString>,
+    colours: &WindowColours,
+) -> Stateful<Div> {
+    let name = name.into();
+    let selector = name.to_string();
+    div()
+        .id(name)
+        .debug_selector(move || selector)
+        .absolute()
+        .inset_0()
+        .rounded(sized(CORNER))
+        .reacts_to_clicks(ClickLook::row(colours))
 }

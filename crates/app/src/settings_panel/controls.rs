@@ -1,13 +1,13 @@
 use gpui::{
-    App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement as _, ParentElement as _, Role,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, relative,
+    App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
+    Window, div, prelude::FluentBuilder as _, relative, transparent_black,
 };
-use gpui_component::checkbox::Checkbox;
 use gpui_component::tooltip::Tooltip;
 
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, text_button};
 use crate::window::revealing::ScrollsIntoView as _;
 
@@ -22,6 +22,8 @@ const CORNER: f32 = 6.0;
 const UNDERLINED_SIDE_PADDING: f32 = 8.0;
 const UNDERLINED_PADDING: f32 = 4.0;
 const SWITCHED_OFF_OPACITY: f32 = 0.5;
+const ROOM_BESIDE_SLIDER: f32 = 8.0;
+const SLIDER_HEIGHT: f32 = 24.0;
 const HINT_LINE_HEIGHT: f32 = 1.35;
 
 pub struct Choice<Value> {
@@ -80,12 +82,28 @@ pub fn wide_button(
         .font_weight(FontWeight::NORMAL)
 }
 
-pub fn underlined_button(
-    id: &'static str,
-    label: &'static str,
+pub struct UnderlinedName {
+    pub id: &'static str,
+    pub label: &'static str,
+}
+
+pub fn underlined_button(name: UnderlinedName, colours: &WindowColours) -> Stateful<Div> {
+    underlined_text(name, colours).reacts_to_clicks(ClickLook::button_without_border(colours))
+}
+
+pub fn switched_off_button(
+    name: UnderlinedName,
+    reason: &'static str,
     colours: &WindowColours,
 ) -> Stateful<Div> {
-    let ink = colours.ink;
+    underlined_text(name, colours)
+        .text_decoration_none()
+        .opacity(SWITCHED_OFF_OPACITY)
+        .tooltip(move |window, cx| Tooltip::new(reason).build(window, cx))
+}
+
+fn underlined_text(name: UnderlinedName, colours: &WindowColours) -> Stateful<Div> {
+    let UnderlinedName { id, label } = name;
     div()
         .id(id)
         .debug_selector(move || id.into())
@@ -98,25 +116,9 @@ pub fn underlined_button(
         .rounded(sized(CORNER))
         .underline()
         .text_color(colours.quiet)
-        .hover(move |style| style.text_color(ink))
         .focus_outline(colours)
         .scrolls_into_view()
         .child(label)
-}
-
-pub fn switched_off(button: Stateful<Div>, reason: &'static str) -> Stateful<Div> {
-    button
-        .text_decoration_none()
-        .opacity(SWITCHED_OFF_OPACITY)
-        .tooltip(move |window, cx| Tooltip::new(reason).build(window, cx))
-}
-
-pub fn checkbox(id: &'static str, label: &'static str, is_checked: bool) -> Checkbox {
-    Checkbox::new(id)
-        .label(label)
-        .checked(is_checked)
-        .text_size(sized(SMALL_TEXT_SIZE))
-        .debug_selector(move || id.into())
 }
 
 pub fn segmented<Value, Handler>(
@@ -148,7 +150,7 @@ fn segment(label: &'static str, is_chosen: bool, look: &SegmentedLook<'_>) -> St
     let colours = look.colours;
     let selector = format!("{}: {label}", look.name);
     div()
-        .id(label)
+        .id(SharedString::from(selector.clone()))
         .debug_selector(move || selector)
         .focusable()
         .tab_stop(true)
@@ -164,7 +166,7 @@ fn segment(label: &'static str, is_chosen: bool, look: &SegmentedLook<'_>) -> St
         .rounded(sized(CORNER))
         .text_size(sized(SMALL_TEXT_SIZE))
         .text_color(colours.quiet)
-        .cursor_pointer()
+        .reacts_to_clicks(ClickLook::button_without_border(colours))
         .when(is_chosen, |segment| {
             segment
                 .bg(colours.raised)
@@ -174,6 +176,32 @@ fn segment(label: &'static str, is_chosen: bool, look: &SegmentedLook<'_>) -> St
         .focus_outline(colours)
         .scrolls_into_view()
         .child(label)
+}
+
+pub fn framed_slider(
+    label: &'static str,
+    slider: impl IntoElement,
+    colours: &WindowColours,
+) -> Div {
+    let selector = format!("slider: {label}");
+    let layer_that_shows_clicks = div()
+        .id(SharedString::from(selector.clone()))
+        .debug_selector(move || selector)
+        .absolute()
+        .inset_0()
+        .rounded(sized(CORNER))
+        .border_1()
+        .border_color(transparent_black())
+        .reacts_to_clicks(ClickLook::layer_on_top(colours));
+    div()
+        .relative()
+        .flex()
+        .items_center()
+        .h(sized(SLIDER_HEIGHT))
+        .px(sized(ROOM_BESIDE_SLIDER))
+        .mx(sized(-ROOM_BESIDE_SLIDER))
+        .child(slider)
+        .child(layer_that_shows_clicks)
 }
 
 pub fn question_frame(

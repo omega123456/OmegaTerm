@@ -2,8 +2,8 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, AsyncApp, Context, Entity,
-    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
+    Animation, AnimationExt as _, AnyElement, App, AsyncApp, Context, Entity, FocusHandle,
+    HoverListenerMode, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
     StatefulInteractiveElement as _, Styled as _, Subscription, SystemNotification,
     SystemNotificationResponse, Task, WeakEntity, Window, div, ease_out_quint, px,
 };
@@ -15,7 +15,10 @@ use crate::application::events::ApplicationEvent;
 use crate::application::state::Application;
 use crate::application::system_link::{PermissionAnswer, SystemLink};
 use crate::settings_panel::width_covered_by_settings;
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
+use crate::window::floating::FloatsOverWindow as _;
 use crate::window::in_window::InWindow;
+use crate::window::staying::{ReasonsToStay, TouchOfMessage};
 
 use super::notice_list::{headline, place_text};
 use super::notice_row::notice_button;
@@ -40,7 +43,54 @@ pub struct AlertCentre {
 
 struct Popup {
     notice: Notice,
+    focus: FocusHandle,
+    reasons_to_stay: ReasonsToStay,
     _hiding: Option<Task<()>>,
+    _keyboard: [Subscription; 2],
+}
+
+struct TouchedPopup {
+    pane: PaneId,
+    touch: TouchOfMessage,
+}
+
+impl TouchedPopup {
+    const fn by_keyboard(pane: PaneId, has_keyboard: bool) -> Self {
+        Self {
+            pane,
+            touch: TouchOfMessage::Keyboard(has_keyboard),
+        }
+    }
+
+    const fn by_pointer(pane: PaneId, is_pointed_at: bool) -> Self {
+        Self {
+            pane,
+            touch: TouchOfMessage::Pointer(is_pointed_at),
+        }
+    }
+}
+
+impl Popup {
+    fn new(notice: Notice, place: InWindow<'_, '_, AlertCentre>) -> Self {
+        let InWindow { window, cx } = place;
+        let pane = notice.pane;
+        let focus = cx.focus_handle().tab_stop(true);
+        let keyboard = [
+            cx.on_focus(&focus, window, move |alerts, _, cx| {
+                alerts.note(TouchedPopup::by_keyboard(pane, true), cx);
+            }),
+            cx.on_blur(&focus, window, move |alerts, _, cx| {
+                alerts.note(TouchedPopup::by_keyboard(pane, false), cx);
+            }),
+        ];
+        Self {
+            notice,
+            focus,
+            reasons_to_stay: ReasonsToStay::default(),
+            _hiding: Some(hide_later(pane, cx)),
+            _keyboard: keyboard,
+        }
+    }
 }
 
 impl AlertCentre {
@@ -84,7 +134,7 @@ impl AlertCentre {
         let InWindow { window, cx } = place;
         match event {
             ApplicationEvent::NoticeReceived(event) => {
-                self.receive_notice(event, cx);
+                self.receive_notice(event, InWindow { window, cx });
                 self.show_unread_count(window, cx);
             }
             ApplicationEvent::NotificationsAccepted => {
@@ -94,15 +144,17 @@ impl AlertCentre {
         }
     }
 
-    fn receive_notice(&mut self, event: &NoticeEvent, cx: &mut Context<Self>) {
+    fn receive_notice(&mut self, event: &NoticeEvent, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
         match event {
-            NoticeEvent::Created(notice) => self.announce(notice, cx),
+            NoticeEvent::Created(notice) => self.announce(notice, InWindow { window, cx }),
             NoticeEvent::Read(pane) | NoticeEvent::Removed(pane) => self.take_back(*pane, cx),
             NoticeEvent::AllRead => self.take_all_back(cx),
         }
     }
 
-    fn announce(&mut self, notice: &Notice, cx: &mut Context<Self>) {
+    fn announce(&mut self, notice: &Notice, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
         self.application
             .update(cx, |application, cx| application.say(headline(notice), cx));
         if !notice.kind.asks_for_attention() {
@@ -111,7 +163,7 @@ impl AlertCentre {
         self.play_tune_for(notice, cx);
         let application = self.application.read(cx);
         if application.is_in_front() {
-            self.show_popup(notice.clone(), cx);
+            self.show_popup(notice.clone(), InWindow { window, cx });
             return;
         }
         let permission = application.notification_permission();
@@ -128,13 +180,11 @@ impl AlertCentre {
         }
     }
 
-    fn show_popup(&mut self, notice: Notice, cx: &mut Context<Self>) {
+    fn show_popup(&mut self, notice: Notice, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
         let pane = notice.pane;
         self.newest_first.retain(|popup| popup.notice.pane != pane);
-        let popup = Popup {
-            notice,
-            _hiding: Some(hide_later(pane, cx)),
-        };
+        let popup = Popup::new(notice, InWindow { window, cx });
         self.newest_first.insert(0, popup);
         self.newest_first.truncate(MOST_POPUPS);
         cx.notify();
@@ -161,13 +211,16 @@ impl AlertCentre {
         self.system.show_unread_count(count, window);
     }
 
-    fn hide_when(&mut self, pane: PaneId, hiding: Option<Task<()>>) {
+    fn note(&mut self, touched: TouchedPopup, cx: &Context<Self>) {
+        let TouchedPopup { pane, touch } = touched;
         let popup = self
             .newest_first
             .iter_mut()
             .find(|popup| popup.notice.pane == pane);
         if let Some(popup) = popup {
-            popup._hiding = hiding;
+            popup.reasons_to_stay = popup.reasons_to_stay.after(touch);
+            let may_leave = !popup.reasons_to_stay.must_stay();
+            popup._hiding = may_leave.then(|| hide_later(pane, cx));
         }
     }
 
@@ -175,17 +228,16 @@ impl AlertCentre {
         let colours = *self.application.read(cx).appearance().colours();
         let pane = popup.notice.pane;
         let button = notice_button("popup", &popup.notice, &colours)
+            .track_focus(&popup.focus)
             .w_full()
             .p(sized(PADDING))
             .rounded(sized(CORNER))
-            .border_1()
-            .border_color(colours.line)
-            .bg(colours.raised)
-            .shadow_lg()
+            .floats_over_window(&colours)
             .occlude()
+            .reacts_to_clicks(ClickLook::floating_row(&colours))
+            .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
             .on_hover(cx.listener(move |alerts, is_pointed_at: &bool, _, cx| {
-                let hiding = (!is_pointed_at).then(|| hide_later(pane, cx));
-                alerts.hide_when(pane, hiding);
+                alerts.note(TouchedPopup::by_pointer(pane, *is_pointed_at), cx);
             }))
             .on_click(cx.listener(move |alerts, _, _, cx| alerts.open(pane, cx)));
         if cx.reduce_motion() {

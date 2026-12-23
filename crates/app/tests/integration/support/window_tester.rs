@@ -276,13 +276,7 @@ impl<'test> WindowTester<'test> {
     }
 
     fn accessibility_tree(&mut self) -> Value {
-        self.cx.update(|window, _| window.refresh());
-        self.cx.run_until_parked();
-        let tree = self
-            .cx
-            .update(|window, _| window.debug_a11y_tree_json())
-            .unwrap();
-        serde_json::from_str(&tree).unwrap()
+        accessibility_tree(self.cx)
     }
 
     pub fn accessible_elements(&mut self) -> Vec<AccessibleElement> {
@@ -387,12 +381,26 @@ impl<'test> WindowTester<'test> {
     }
 }
 
+fn accessibility_tree(cx: &mut VisualTestContext) -> Value {
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap();
+    serde_json::from_str(&tree).unwrap()
+}
+
 #[derive(Clone, Debug)]
 pub struct AccessibleElement {
     details: Value,
+    element_id: String,
 }
 
 impl AccessibleElement {
+    pub fn all_in_window(cx: &mut VisualTestContext) -> Vec<Self> {
+        Self::all_in(&accessibility_tree(cx))
+    }
+
     fn all_in(value: &Value) -> Vec<Self> {
         let Value::Object(fields) = value else {
             return Vec::new();
@@ -406,6 +414,7 @@ impl AccessibleElement {
     fn from_node(node: &Value) -> Option<Self> {
         node.get("aria").map(|details| Self {
             details: details.clone(),
+            element_id: node["element_id"].as_str().unwrap_or_default().to_owned(),
         })
     }
 
@@ -415,6 +424,16 @@ impl AccessibleElement {
 
     pub fn label(&self) -> &str {
         self.details["label"].as_str().unwrap_or_default()
+    }
+
+    pub fn id(&self) -> &str {
+        &self.element_id
+    }
+
+    pub fn can_be_clicked(&self) -> bool {
+        self.details["on_action"]
+            .as_array()
+            .is_some_and(|actions| actions.contains(&"Click".into()))
     }
 
     pub fn can_be_used(&self) -> bool {

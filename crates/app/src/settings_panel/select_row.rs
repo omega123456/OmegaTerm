@@ -2,7 +2,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    AnyElement, App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Pixels, RenderOnce, SharedString, StatefulInteractiveElement as _,
     Styled as _, Subscription, Window, div, prelude::FluentBuilder as _, px,
 };
@@ -13,9 +13,13 @@ use gpui_component::tooltip::Tooltip;
 use gpui_component::{ElementExt as _, Sizable as _};
 
 use crate::app_zoom::{drawn_length, sized};
+use crate::appearance::WindowColours;
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
+use crate::window::controls::row_that_shows_clicks;
 use crate::window::in_window::InWindow;
 use crate::window::whole_name::{NamePlace, natural_width};
 
+const CORNER: f32 = 6.0;
 const ROW_BOTTOM: f32 = 8.0;
 const SPACE_BESIDE_A_NAME: f32 = 48.0;
 const MARGIN_IN_WINDOW: f32 = 8.0;
@@ -38,19 +42,33 @@ impl<Value: Clone + PartialEq + 'static> SearchableListItem for SelectItem<Value
         &self.value
     }
 
-    fn render(&self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        self.place_in_list(window).filled_with(self.title(), window)
+    fn render(&self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let name = self.place_in_list(window).filled_with(self.title(), window);
+        choice_in_list(self.title(), name, cx)
     }
 
     fn render_highlighted(
         &self,
         query: &str,
         window: &mut Window,
-        _cx: &mut App,
+        cx: &mut App,
     ) -> impl IntoElement {
         let highlighted = Label::new(self.title()).highlights(query.to_owned());
-        self.place_in_list(window).filled_with(highlighted, window)
+        let name = self.place_in_list(window).filled_with(highlighted, window);
+        choice_in_list(self.title(), name, cx)
     }
+}
+
+fn choice_in_list(title: SharedString, name: AnyElement, cx: &App) -> Div {
+    div()
+        .relative()
+        .w_full()
+        .min_w_0()
+        .child(row_that_shows_clicks(
+            format!("choice: {title}"),
+            cx.global::<WindowColours>(),
+        ))
+        .child(name)
 }
 
 impl<Value> SelectItem<Value> {
@@ -167,11 +185,12 @@ impl<Value: Clone + PartialEq + 'static> SelectField<Value> {
 }
 
 impl<Value: Clone + PartialEq + 'static> RenderOnce for SelectField<Value> {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let list_width = self.list_width(window);
         let cut_name = self.cut_name(window);
         let label = self.content.label;
         let width = self.width;
+        let look = ClickLook::button_without_border(cx.global::<WindowColours>());
         let select = Select::new(&self.state)
             .accessibility_label(label)
             .small()
@@ -180,6 +199,8 @@ impl<Value: Clone + PartialEq + 'static> RenderOnce for SelectField<Value> {
         div()
             .id(label)
             .debug_selector(move || label.into())
+            .rounded(sized(CORNER))
+            .reacts_to_clicks(look)
             .on_prepaint(move |bounds, _, _| width.set(bounds.size.width))
             .child(select)
             .when_some(cut_name, |field, name| {

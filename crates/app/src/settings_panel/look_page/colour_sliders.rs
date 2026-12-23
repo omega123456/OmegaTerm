@@ -7,6 +7,7 @@ use gpui_component::slider::{Slider, SliderState};
 
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
+use crate::settings_panel::controls::framed_slider;
 use crate::window::controls::SMALL_TEXT_SIZE;
 
 const TRACK_PARTS: u8 = 48;
@@ -64,6 +65,13 @@ impl Component<'_> {
             .accessibility_label(self.label)
             .w_full()
             .bg(gpui::transparent_black());
+        let slider_on_track = div()
+            .relative()
+            .flex()
+            .w_full()
+            .items_center()
+            .child(self.track(shown))
+            .child(slider);
         let quiet = colours.quiet;
         div()
             .flex()
@@ -78,14 +86,9 @@ impl Component<'_> {
                     .child(self.label),
             )
             .child(
-                div()
-                    .relative()
-                    .flex()
+                framed_slider(self.label, slider_on_track, colours)
                     .flex_1()
-                    .items_center()
-                    .h_full()
-                    .child(self.track(shown))
-                    .child(slider),
+                    .mx_0(),
             )
             .child(
                 div()

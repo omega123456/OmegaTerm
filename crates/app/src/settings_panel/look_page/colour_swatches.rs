@@ -10,6 +10,7 @@ use omegaterm_engine::contract::colours::Colour;
 use crate::app_zoom::sized;
 use crate::appearance::{WindowColours, exact_colour};
 use crate::terminal_pane::cell_colours::drawing_colour;
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::controls::FocusOutline as _;
 use crate::window::in_window::InWindow;
 use crate::window::revealing::ScrollsIntoView as _;
@@ -120,7 +121,7 @@ impl SwatchGrid {
         let selector = format!("swatch-{hex}");
         let is_chosen = colour == look.chosen;
         coloured_square(colour, look.colours)
-            .id(hex.clone())
+            .id(selector.clone())
             .debug_selector(move || selector)
             .flex_1()
             .h(sized(HEIGHT))
@@ -128,7 +129,7 @@ impl SwatchGrid {
             .role(Role::RadioButton)
             .aria_label(hex.clone())
             .aria_selected(is_chosen)
-            .cursor_pointer()
+            .reacts_to_clicks(ClickLook::picture(look.colours))
             .when(is_chosen, |swatch| swatch.border_color(look.colours.ink))
             .focus_outline(look.colours)
             .scrolls_into_view()
@@ -163,7 +164,6 @@ pub(super) fn coloured_square(colour: Colour, colours: &WindowColours) -> Div {
 pub(super) fn swatch_button(colour: Colour, look: SwatchLook<'_>) -> Stateful<Div> {
     let SwatchLook { id, label, colours } = look;
     let selector = id.clone();
-    let accent = colours.accent;
     coloured_square(colour, colours)
         .id(id)
         .debug_selector(move || selector)
@@ -171,8 +171,7 @@ pub(super) fn swatch_button(colour: Colour, look: SwatchLook<'_>) -> Stateful<Di
         .tab_stop(true)
         .role(Role::Button)
         .aria_label(label)
-        .cursor_pointer()
-        .hover(move |style| style.border_color(accent))
+        .reacts_to_clicks(ClickLook::picture(colours))
         .focus_outline(colours)
         .scrolls_into_view()
 }

@@ -7,15 +7,14 @@ use omegaterm_engine::contract::settings::{
     LookSettings, NumberLimits, SettingChange, SettingName,
 };
 
-use crate::app_zoom::sized;
 use crate::application::state::Application;
+use crate::settings_panel::controls::framed_slider;
 use crate::settings_panel::resetting::{Resetting, SettingTitle};
 use crate::window::in_window::InWindow;
 
 use super::LookPage;
 
 const HUNDREDTHS: f64 = 100.0;
-const SLIDER_HEIGHT: f32 = 24.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum LookNumber {
@@ -156,13 +155,10 @@ impl NumberSlider {
         let value = self.number.value_in(look);
         let text = format!("{value}{}", self.number.unit());
         let title = SettingTitle::label(self.number.setting(), label).with_value(text);
-        div().child(resetting.title(title).mb_0()).child(
-            div()
-                .flex()
-                .items_center()
-                .h(sized(SLIDER_HEIGHT))
-                .child(Slider::new(&self.state).accessibility_label(label).w_full()),
-        )
+        let slider = Slider::new(&self.state).accessibility_label(label).w_full();
+        div()
+            .child(resetting.title(title).mb_0())
+            .child(framed_slider(label, slider, resetting.colours()))
     }
 }
 
