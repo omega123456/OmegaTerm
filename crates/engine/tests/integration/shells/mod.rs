@@ -1,4 +1,4 @@
-mod adapters;
+pub mod adapters;
 mod catalogue;
 mod cmd;
 #[cfg(unix)]
@@ -7,3 +7,4 @@ mod names;
 mod posix_paths;
 mod power_shell;
 mod program_environment;
+mod remote;

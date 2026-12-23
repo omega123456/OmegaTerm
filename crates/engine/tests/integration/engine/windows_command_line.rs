@@ -2,6 +2,7 @@ use std::fs;
 use std::time::{Duration, Instant};
 
 use omegaterm_engine::command_line::session::PaneInput;
+use omegaterm_engine::command_line::session::levels::{Answer, LevelAnswer, LevelNumber};
 use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::input::{Modifiers, NamedKey};
 use omegaterm_engine::contract::requests::PaneRequest;
@@ -39,11 +40,18 @@ fn waiting_pane() -> PaneTester {
     tester
 }
 
+fn tell_first_level(tester: &PaneTester, answer: Answer) {
+    tester.tell_session(PaneInput::Answer(LevelAnswer {
+        level: LevelNumber::FIRST,
+        answer,
+    }));
+}
+
 fn report_names(tester: &PaneTester, names: WindowsNames) {
     tester.wait_until("cmd's own names are known", |tester| {
         tester.pane_file("names.fish").contains("'assoc'")
     });
-    tester.tell_session(PaneInput::Link(LinkMessage::Names(names)));
+    tell_first_level(tester, Answer::Link(LinkMessage::Names(names)));
 }
 
 fn wait_until_known(tester: &PaneTester, command: &str) {
@@ -204,7 +212,10 @@ fn power_shells_answers_open_the_same_list() {
         items: vec![item("xyz-one"), item("xyz-two")],
     };
     tester.wait_until("the list is open", |tester| {
-        tester.tell_session(PaneInput::Link(LinkMessage::Completions(answer.clone())));
+        tell_first_level(
+            tester,
+            Answer::Link(LinkMessage::Completions(answer.clone())),
+        );
         tester.completions().entries.len() == 2
     });
     let entry = tester.completions().entries.remove(0);
@@ -214,10 +225,13 @@ fn power_shells_answers_open_the_same_list() {
 #[test]
 fn power_shells_names_colour_its_commands() {
     let tester = waiting_pane();
-    tester.tell_session(PaneInput::Link(LinkMessage::Names(WindowsNames {
-        commands: vec!["Get-Something".into()],
-        ..WindowsNames::default()
-    })));
+    tell_first_level(
+        &tester,
+        Answer::Link(LinkMessage::Names(WindowsNames {
+            commands: vec!["Get-Something".into()],
+            ..WindowsNames::default()
+        })),
+    );
     tester.wait_until("the names are passed on", |tester| {
         tester.pane_file("names.fish").contains("Get-Something")
     });
@@ -225,7 +239,7 @@ fn power_shells_names_colour_its_commands() {
     tester.wait_until("the command is known", |tester| {
         tester.has_command_line_colour("Get-Something", "fish_color_command")
     });
-    tester.tell_session(PaneInput::Link(LinkMessage::Unfinished));
+    tell_first_level(&tester, Answer::Link(LinkMessage::Unfinished));
     tester.wait_until_quiet();
     assert!(tester.command_line().contains("Get-Something"));
 }
@@ -237,10 +251,13 @@ fn many_names_and_a_long_path_do_not_hold_up_typing() {
     let folders: Vec<String> = (0..FOLDERS_IN_A_LONG_PATH)
         .map(|number| format!("/missing/folder{number}"))
         .collect();
-    tester.tell_session(PaneInput::Link(LinkMessage::Names(WindowsNames {
-        commands: commands.collect(),
-        variables: [("PATH".into(), folders.join(";"))].into(),
-    })));
+    tell_first_level(
+        &tester,
+        Answer::Link(LinkMessage::Names(WindowsNames {
+            commands: commands.collect(),
+            variables: [("PATH".into(), folders.join(";"))].into(),
+        })),
+    );
     tester.wait_until("the names are passed on", |tester| {
         tester.pane_file("names.fish").contains("Get-Thing")
     });
@@ -290,7 +307,10 @@ fn commands_of_modules_that_are_not_loaded_become_known_later() {
             ..WindowsNames::default()
         },
     );
-    tester.tell_session(PaneInput::ModuleCommands(vec!["Compress-Things".into()]));
+    tell_first_level(
+        &tester,
+        Answer::ModuleCommands(vec!["Compress-Things".into()]),
+    );
 
     tester.wait_until("the typed command is known", |tester| {
         tester.has_command_line_colour("Compress-Things", "fish_color_command")

@@ -7,6 +7,7 @@ use portable_pty::CommandBuilder;
 
 use super::bash::Bash;
 use super::cmd::Cmd;
+use super::module_commands::ModuleSearch;
 use super::plain::PlainShell;
 use super::power_shell::{LinkMessage, PowerShell};
 use super::zsh::Zsh;
@@ -95,6 +96,10 @@ pub trait ShellAdapter: Send {
     }
 
     fn ask_for_completions(&mut self, _question: CompletionQuestion<'_>) {}
+
+    fn module_search(&self, _module_path: &str) -> Option<ModuleSearch> {
+        None
+    }
 
     fn time_until_control_c_works(&self) -> Duration {
         Duration::ZERO

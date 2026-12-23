@@ -153,7 +153,7 @@ impl PersonalFolders {
     }
 }
 
-fn create_private_folder(folder: &Path) -> io::Result<()> {
+pub fn create_private_folder(folder: &Path) -> io::Result<()> {
     let mut builder = DirBuilder::new();
     builder.recursive(true);
     allow_only_the_owner(&mut builder);

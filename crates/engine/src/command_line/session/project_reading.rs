@@ -1,11 +1,12 @@
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, RecvError, Sender, unbounded};
 
 use super::PaneSession;
+use super::levels::{LevelNumber, ShellLevel};
 use super::stages::Stage;
 use crate::contract::events::PaneEvent;
 use crate::project::{ProjectFacts, knows_its_folder_at_start};
@@ -27,12 +28,14 @@ struct ReadingWorker {
 }
 
 struct Question {
+    level: LevelNumber,
     number: u64,
     folder: PathBuf,
 }
 
 #[derive(Debug)]
 pub struct ReadProject {
+    level: LevelNumber,
     number: u64,
     folder: PathBuf,
     facts: ProjectFacts,
@@ -62,17 +65,18 @@ impl ProjectReader {
         self.answers.clone()
     }
 
-    pub fn ask(&mut self, folder: &Path) {
+    fn ask(&mut self, level: &ShellLevel) {
         self.last_asked += 1;
         let _ = self.questions.send(Question {
             number: self.last_asked,
-            folder: folder.into(),
+            level: level.identity.number,
+            folder: level.facts.folder.clone(),
         });
     }
 
-    fn ask_and_wait_shortly(&mut self, folder: &Path) -> Option<ProjectFacts> {
+    fn ask_and_wait_shortly(&mut self, level: &ShellLevel) -> Option<ProjectFacts> {
         let is_folder_slow = self.last_answered < self.last_asked;
-        self.ask(folder);
+        self.ask(level);
         if is_folder_slow {
             return None;
         }
@@ -97,6 +101,7 @@ impl ReadingWorker {
 
     fn answer_to(&self, question: Question) -> ReadProject {
         ReadProject {
+            level: question.level,
             number: question.number,
             facts: ProjectFacts::read(&question.folder, &self.home),
             folder: question.folder,
@@ -107,50 +112,59 @@ impl ReadingWorker {
 impl PaneSession {
     pub(super) fn ask_for_project_at_start(&mut self) {
         if knows_its_folder_at_start(&self.setup.shell.id) {
-            self.projects.ask(&self.facts.folder);
+            self.projects.ask(self.levels.current());
         }
     }
 
     pub(super) fn use_folder(&mut self, folder: PathBuf) {
-        if folder != self.facts.folder {
-            self.facts.folder.clone_from(&folder);
+        let level = self.levels.current_mut();
+        if folder != level.facts.folder {
+            level.facts.folder.clone_from(&folder);
             self.events.folder_changed(folder);
         }
-        if self.is_wsl() {
-            self.use_project(ProjectFacts::in_linux(&self.facts.folder));
+        if level.is_in_distribution() {
+            let place = ProjectFacts::in_linux(&level.facts.folder);
+            self.use_project(place);
             return;
         }
-        let folder = &self.facts.folder;
-        let home = &self.setup.places.home;
-        let facts = self
+        let place = self
             .projects
-            .ask_and_wait_shortly(folder)
-            .unwrap_or_else(|| self.facts.place.expected_in(folder, home));
-        self.use_project(facts);
+            .ask_and_wait_shortly(level)
+            .unwrap_or_else(|| level.facts.expected_place(&self.setup.places.home));
+        self.use_project(place);
     }
 
     pub(super) fn take_read_project(&mut self, read: Result<ReadProject, RecvError>) {
         let Ok(read) = read else { return };
         self.projects.last_answered = read.number;
-        if read.folder != self.facts.folder {
+        let is_current = self.levels.is_current(read.level);
+        let Some(level) = self.levels.numbered(read.level) else {
+            return;
+        };
+        if read.folder != level.facts.folder {
             return;
         }
-        let has_new_branch = read.facts.branch != self.facts.place.branch;
+        if !is_current {
+            level.facts.place = read.facts;
+            return;
+        }
+        let has_new_branch = read.facts.branch != level.facts.place.branch;
+        let shows_prompt = level.fish.is_some() && matches!(level.stage, Stage::Typing);
         self.use_project(read.facts);
-        let shows_prompt = self.fish.is_some() && matches!(self.stage, Stage::Typing);
         if has_new_branch && shows_prompt {
             self.refresh_prompt();
             self.note_change();
         }
     }
 
-    fn use_project(&mut self, facts: ProjectFacts) {
-        let before = std::mem::replace(&mut self.facts.place, facts.clone());
-        if facts.project != before.project {
-            self.events.send(PaneEvent::ProjectChanged(facts.project));
+    fn use_project(&mut self, place: ProjectFacts) {
+        let known = &mut self.levels.current_mut().facts.place;
+        let before = std::mem::replace(known, place.clone());
+        if place.project != before.project {
+            self.events.send(PaneEvent::ProjectChanged(place.project));
         }
-        if facts.branch != before.branch {
-            self.events.send(PaneEvent::BranchChanged(facts.branch));
+        if place.branch != before.branch {
+            self.events.send(PaneEvent::BranchChanged(place.branch));
         }
     }
 }

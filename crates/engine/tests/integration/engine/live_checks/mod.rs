@@ -6,6 +6,7 @@ mod cmd;
 mod commands;
 #[cfg(unix)]
 mod mac_checks;
+mod passage;
 #[cfg(windows)]
 mod power_shell;
 #[cfg(windows)]

@@ -1,12 +1,17 @@
 use std::fs;
 use std::process::Command;
 
+use omegaterm_engine::contract::activity::PaneActivity;
+use omegaterm_engine::contract::input::NamedKey;
+use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::ShellId;
 
 use super::pane_tester::{PaneTester, Plan, default_shell};
 use super::project_names::{latest_branch, projects, wait_for_project, write_repository};
-use super::stand_in;
+use super::stand_in::{self, StandIn};
 
+const SHOWS_HOW_IT_WAS_STARTED: &str =
+    "#!/bin/bash\necho \"started with $*\"\nread -r\nkill -9 $$\n";
 const PLAIN_SHELL: &str = "#!/bin/bash\nexec /bin/bash --norc --noprofile -i\n";
 
 #[test]
@@ -71,4 +76,30 @@ fn a_linux_folder_is_never_looked_up_on_this_computer() {
 
     wait_for_project(&tester, "inner");
     assert_eq!(latest_branch(&tester), None);
+}
+
+fn wait_for_start_in(tester: &PaneTester, folder: &str, times: usize) {
+    let arguments = format!("started with --distribution Ubuntu --cd {folder}\n");
+    tester.wait_until(&format!("it started in {folder}"), |tester| {
+        tester.output().matches(&arguments).count() == times
+    });
+}
+
+#[test]
+fn a_reopened_linux_pane_starts_in_its_linux_folder_each_time() {
+    let tester = stand_in::start(StandIn {
+        shell: ShellId::Wsl("Ubuntu".into()),
+        script: SHOWS_HOW_IT_WAS_STARTED,
+        start_folder: Some(r"\home\me\api".into()),
+        settings: Settings::default(),
+    });
+    wait_for_start_in(&tester, "/home/me/api", 1);
+
+    tester.press_named(NamedKey::Enter);
+    tester.wait_until("the shell has ended", |tester| {
+        matches!(tester.activity(), PaneActivity::Ended(_))
+    });
+    tester.press_named(NamedKey::Enter);
+
+    wait_for_start_in(&tester, "/home/me/api", 2);
 }

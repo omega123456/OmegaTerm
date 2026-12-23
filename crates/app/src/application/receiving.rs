@@ -88,7 +88,10 @@ impl Application {
             PaneEvent::TitleChanged(_)
             | PaneEvent::BranchChanged(_)
             | PaneEvent::ActivityChanged(_)
-            | PaneEvent::ProgressChanged(_) => cx.notify(),
+            | PaneEvent::ProgressChanged(_)
+            | PaneEvent::ServerChanged(_)
+            | PaneEvent::ShownFolderChanged(_)
+            | PaneEvent::CommandLineChanged(_) => cx.notify(),
         }
         cx.emit(ApplicationEvent::PaneChanged(ReceivedPaneEvent {
             pane,

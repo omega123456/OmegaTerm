@@ -89,7 +89,8 @@ impl PaneSession {
 
     fn run_first_command_when_typed(&mut self) {
         let is_typed = self.view.runs_when_drawn && self.is_fish_showing_prompt();
-        let Some(fish) = self.fish.as_mut().filter(|_| is_typed) else {
+        let fish = self.levels.current_mut().fish.as_mut();
+        let Some(fish) = fish.filter(|_| is_typed) else {
             return;
         };
         fish.press(RUN_TYPED_COMMAND.into());
@@ -98,9 +99,7 @@ impl PaneSession {
 
     fn is_fish_showing_prompt(&self) -> bool {
         let has_submitted = self.view.waiting_submission.is_some();
-        let is_typing = matches!(self.stage, Stage::Typing) && !has_submitted;
-        let is_ready = |fish: &HiddenFish| fish.has_current_prompt() && fish.is_settled();
-        is_typing && self.fish.as_ref().is_some_and(is_ready)
+        !has_submitted && self.levels.current().is_fish_showing_prompt()
     }
 
     fn command_line(&mut self) -> Option<CommandLineSnapshot> {
@@ -110,13 +109,14 @@ impl PaneSession {
         if let Some(frozen) = &self.view.frozen_command_line {
             return Some(frozen.clone());
         }
-        let is_typing = matches!(self.stage, Stage::Typing);
-        let fish = self
+        let level = self.levels.current_mut();
+        let is_typing = matches!(level.stage, Stage::Typing);
+        let fish = level
             .fish
             .as_mut()
             .filter(|fish| is_typing && fish.has_current_prompt())?;
         let mut command_line = fish.snapshot();
-        command_line.completions = self.completing.menu().map(|menu| menu.list());
+        command_line.completions = level.completing.menu().map(|menu| menu.list());
         Some(command_line)
     }
 
@@ -176,7 +176,7 @@ impl PaneSession {
         if !has_command_line {
             return emulator.rows_with_content().max(emulator.cursor_row() + 1);
         }
-        if self.shell.adapter.shows_prompt_line() {
+        if self.levels.current().adapter.shows_prompt_line() {
             return emulator.first_row_of_cursor_line();
         }
         emulator.rows_with_content().max(emulator.cursor_row())
@@ -192,7 +192,7 @@ impl PaneSession {
     }
 
     pub(super) fn visible_command_line(&self) -> Option<VisibleLines> {
-        let fish = self.fish.as_ref()?;
+        let fish = self.levels.current().fish.as_ref()?;
         let first_row = fish.first_row() + self.view.window.first_command_line_row;
         Some(VisibleLines {
             area: TextArea::CommandLine,
@@ -209,7 +209,7 @@ impl PaneSession {
                 self.visible_output().selected_cells(selection)
             }
             TextArea::CommandLine => {
-                let selection = selection::range(self.fish.as_ref()?.emulator())?;
+                let selection = selection::range(self.levels.current().fish.as_ref()?.emulator())?;
                 self.visible_command_line()?.selected_cells(selection)
             }
         }

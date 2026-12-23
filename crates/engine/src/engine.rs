@@ -4,7 +4,7 @@ mod saved_files;
 
 use std::collections::{HashMap, HashSet};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -29,6 +29,7 @@ use crate::contract::snapshot::PaneSize;
 use crate::folders::{BundledFolders, PersonalFolders};
 use crate::settings::themes::palette_with_changes;
 use crate::shells::catalogue::PlacesToLook;
+use crate::shells::remote::linux_folder::WantedFolder;
 
 use agent_rules::{RefreshSetup, RuleRefresh};
 use agent_watch::{AgentWatch, WatchMessage, WatchSetup, tab_names_in};
@@ -406,9 +407,15 @@ impl PanePlan {
                     format!("{name} is not installed on this computer"),
                 )
             })?;
+        let folder = WantedFolder {
+            shell: &shell.id,
+            folder: &self.launch.folder,
+            otherwise: &self.places.home,
+        }
+        .start_folder();
         Ok(SessionSetup {
             launch: PaneLaunch {
-                folder: existing_folder(self.launch.folder, &self.places.home),
+                folder,
                 ..self.launch
             },
             shell,
@@ -419,11 +426,4 @@ impl PanePlan {
             links: self.links,
         })
     }
-}
-
-fn existing_folder(folder: PathBuf, home: &Path) -> PathBuf {
-    if folder.is_dir() {
-        return folder;
-    }
-    home.into()
 }

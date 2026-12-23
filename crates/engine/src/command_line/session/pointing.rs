@@ -77,7 +77,8 @@ impl PaneSession {
     }
 
     fn is_at_command_line(&self) -> bool {
-        self.fish.is_some() && !self.stage.is_running()
+        let level = self.levels.current();
+        level.fish.is_some() && !level.stage.is_running()
     }
 
     fn move_by_wheel(&mut self, direction: WheelDirection, lines: usize) {
@@ -200,7 +201,7 @@ impl PaneSession {
     fn selected_emulator(&mut self) -> Option<&mut Emulator> {
         match self.view.selected_area? {
             TextArea::Output => Some(&mut self.shell.emulator),
-            TextArea::CommandLine => Some(self.fish.as_mut()?.emulator_mut()),
+            TextArea::CommandLine => Some(self.levels.current_mut().fish.as_mut()?.emulator_mut()),
         }
     }
 
@@ -243,8 +244,10 @@ impl PaneSession {
     }
 
     fn known_folder(&self) -> Option<std::path::PathBuf> {
-        let has_ended = matches!(self.stage, Stage::Ended(_));
-        (!self.is_wsl() && !has_ended).then(|| self.facts.folder.clone())
+        let level = self.levels.current();
+        let has_ended = matches!(level.stage, Stage::Ended(_));
+        let is_here = !level.is_in_distribution() && !has_ended;
+        is_here.then(|| level.facts.folder.clone())
     }
 }
 

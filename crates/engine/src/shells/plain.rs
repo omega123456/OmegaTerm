@@ -23,6 +23,7 @@ impl ShellAdapter for PlainShell {
         let mut command = shell_command(&self.setup);
         match &self.setup.shell.id {
             ShellId::Wsl(distribution) => {
+                command.cwd(&self.setup.home);
                 command.args(["--distribution", distribution, "--cd"]);
                 command.arg(&self.setup.folder);
             }

@@ -6,6 +6,7 @@ use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::agents::{AgentReport, AgentStatus, Percentage, Progress};
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::remote::{ServerName, ShownFolder};
 use omegaterm_engine::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSnapshot;
 use omegaterm_engine::project::{HOME_MARK, ProjectFacts};
@@ -19,6 +20,9 @@ pub struct PaneState {
     pub folder: PathBuf,
     pub project: Option<String>,
     pub branch: Option<String>,
+    pub server: Option<ServerName>,
+    pub shown_folder: Option<ShownFolder>,
+    pub command_line: CommandLineKind,
     pub activity: PaneActivity,
     pub agent: Option<AgentReport>,
     pub start_problem: Option<String>,
@@ -34,6 +38,9 @@ impl PaneState {
             shell: launch.shell.clone(),
             folder: launch.folder.clone(),
             branch: None,
+            server: None,
+            shown_folder: None,
+            command_line: launch.shell.command_line(),
             activity: PaneActivity::default(),
             agent: None,
             start_problem: None,
@@ -51,6 +58,9 @@ impl PaneState {
             PaneEvent::FolderChanged(folder) => self.folder.clone_from(folder),
             PaneEvent::ProjectChanged(project) => self.project.clone_from(project),
             PaneEvent::BranchChanged(branch) => self.branch.clone_from(branch),
+            PaneEvent::ServerChanged(server) => self.server.clone_from(server),
+            PaneEvent::ShownFolderChanged(folder) => self.shown_folder.clone_from(folder),
+            PaneEvent::CommandLineChanged(command_line) => self.command_line = *command_line,
             PaneEvent::ActivityChanged(activity) => self.activity = activity.clone(),
             PaneEvent::ProgressChanged(progress) => self.progress.clone_from(progress),
             PaneEvent::AgentChanged(agent) => self.agent.clone_from(agent),

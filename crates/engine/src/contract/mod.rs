@@ -12,6 +12,7 @@ pub mod layout;
 pub mod notices;
 pub mod problems;
 pub mod remembered_state;
+pub mod remote;
 pub mod requests;
 pub mod settings;
 pub mod shells;

@@ -19,6 +19,7 @@
     "check:else": "node scripts/check-rust-else.mjs",
     "check:engine-dependencies": "node scripts/check-engine-dependencies.mjs",
     "check:shells": "node scripts/check-shells.mjs",
+    "check:ssh": "node scripts/check-ssh.mjs",
     "check:licences": "node scripts/run-cargo.mjs deny --locked check licenses bans sources",
     "check": "pnpm format && pnpm lint && pnpm check:else && pnpm check:dependencies && pnpm check:engine-dependencies && pnpm check:licences",
     "agents:sync": "node scripts/sync-agent-rules.mjs",

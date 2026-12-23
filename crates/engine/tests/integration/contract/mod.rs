@@ -5,6 +5,7 @@ mod identifiers;
 mod layout;
 mod notices;
 mod remembered_state;
+mod remote;
 mod settings;
 mod shells;
 mod shortcuts;

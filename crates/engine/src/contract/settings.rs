@@ -179,6 +179,7 @@ pub struct GeneralSettings {
     pub shell_mac: ShellId,
     pub shell_windows: ShellId,
     pub shell_prompt: bool,
+    pub ssh_command_line: bool,
     pub ask_before_stopping: bool,
     pub update_checks: UpdateChecks,
 }
@@ -198,6 +199,7 @@ impl Default for GeneralSettings {
             shell_mac: ShellId::system_default(Platform::Mac),
             shell_windows: ShellId::system_default(Platform::Windows),
             shell_prompt: false,
+            ssh_command_line: true,
             ask_before_stopping: true,
             update_checks: UpdateChecks::default(),
         }
@@ -279,6 +281,7 @@ named_choices! {
         AppZoom => "app_zoom",
         DefaultShell => "shell",
         ShellPrompt => "shell_prompt",
+        SshCommandLine => "ssh_command_line",
         AskBeforeStopping => "ask_before_stopping",
         UpdateChecks => "update_checks",
         ScrollbackLines => "scrollback_lines",
@@ -308,6 +311,7 @@ pub enum SettingChange {
     AppZoom(u16),
     DefaultShell(ShellId),
     ShellPrompt(bool),
+    SshCommandLine(bool),
     AskBeforeStopping(bool),
     UpdateChecks(UpdateChecks),
     ScrollbackLines(usize),
