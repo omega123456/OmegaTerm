@@ -114,8 +114,8 @@ impl StatusHistory {
         self.with_status(AgentStatus::Idle, now)
     }
 
-    pub(super) fn after_failure(self, now: Instant) -> Self {
-        self.recognised_as(AgentStatus::Failed, now)
+    pub(super) fn after_program_ended(self, status: AgentStatus, now: Instant) -> Self {
+        self.recognised_as(status, now)
     }
 
     pub(super) fn after_standing_still(self, still_since: Instant, now: Instant) -> Self {

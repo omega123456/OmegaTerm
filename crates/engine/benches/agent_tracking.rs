@@ -8,7 +8,9 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use omegaterm_engine::agents::catalogue::Catalogue;
-use omegaterm_engine::agents::programs::{ProgramSource, RunningProgram, SystemPrograms};
+use omegaterm_engine::agents::programs::{
+    FollowedProgram, ProgramSource, RunningProgram, SystemPrograms,
+};
 use omegaterm_engine::agents::rules::{RuleFolders, RuleLibrary};
 use omegaterm_engine::agents::tracker::{AgentKnowledge, AgentTracker, Moment};
 use omegaterm_engine::contract::agents::{PaneFacts, PaneProcesses, ScreenText};
@@ -123,10 +125,14 @@ impl ProgramSource for ProgramsThatPoseAsAgents {
             .iter()
             .map(|agent| RunningProgram {
                 name: agent.clone(),
-                arguments: Vec::new(),
+                ..RunningProgram::default()
             })
             .map(|program| vec![program])
             .collect()
+    }
+
+    fn follow(&self, program: u32) -> Option<Box<dyn FollowedProgram>> {
+        self.system.follow(program)
     }
 }
 

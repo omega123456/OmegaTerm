@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::PaneSession;
 use super::stages::Stage;
-use crate::contract::activity::{ExitStatus, FinishedCommand};
+use crate::contract::activity::ExitStatus;
 use crate::contract::agents::{
     CommandFacts, PaneFacts, PanePlace, PaneProcesses, PaneVisibility, Progress, ScreenFacts,
     ScreenText,
@@ -170,8 +170,16 @@ impl PaneSession {
         }
         let has_changed = is_running != self.stage.is_running();
         if has_changed && !self.facts.reports_commands {
-            self.note_plain_command(is_running, None);
+            self.note_found_programs(is_running);
         }
+    }
+
+    fn note_found_programs(&mut self, is_running: bool) {
+        if is_running {
+            self.note_plain_command(is_running, None);
+            return;
+        }
+        self.finish_plain_command(None);
     }
 
     pub(super) fn finish_plain_command(&mut self, status: Option<ExitStatus>) {
@@ -179,12 +187,8 @@ impl PaneSession {
             return;
         };
         self.facts.last_status = status;
-        self.events
-            .send(PaneEvent::CommandFinished(FinishedCommand {
-                text: command.text.clone(),
-                exit_status: status.unwrap_or(ExitStatus::SUCCESS),
-                duration: command.started.elapsed(),
-            }));
+        let finished = command.finished_with(status);
+        self.events.send(PaneEvent::CommandFinished(finished));
         self.note_plain_command(false, None);
     }
 

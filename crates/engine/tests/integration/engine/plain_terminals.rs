@@ -69,6 +69,9 @@ fn a_plain_terminal_runs_while_its_shell_has_programs() {
     tester.wait_until("its end is noticed", |tester| {
         tester.activity() == PaneActivity::WaitingForCommand
     });
+    let finished = tester.finished_commands();
+    assert_eq!(finished.len(), 1);
+    assert_eq!(finished[0].known_exit_status(), None);
 }
 
 #[test]

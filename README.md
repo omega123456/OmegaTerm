@@ -35,6 +35,11 @@ The installer needs no administrator rights and installs omegaTerm for you only.
 
 omegaTerm looks for new versions once a day and tells you at the bottom of the tab bar. It installs a new version only if you download it, and only if it is signed with the project's key. You can change how often it looks in Settings, General.
 
+### What omegaTerm can't know on Windows
+
+- **The result of a command in cmd.** cmd doesn't tell omegaTerm whether a command worked. omegaTerm says that the command has ended and never shows the failure mark. The same is true for Git Bash and WSL, unless your own setup makes the shell report it.
+- **How an agent ended there.** omegaTerm asks Windows for the result of the agent's program. If Windows can't tell, the agent shows "Stopped".
+
 ### Removing it
 
 On a Mac, quit omegaTerm and move it to the Trash. On Windows, remove it in Settings, Apps. Your settings, layout and history stay in the `.omegaterm` folder in your home folder. Delete that folder too if you don't want to keep them.

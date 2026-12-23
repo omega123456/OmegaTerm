@@ -7,8 +7,8 @@ use super::notice_board::NoticeBoard;
 use super::pane_watch::has_something_running;
 use super::programs::{ProgramSource, RunningProgram};
 use super::rules::RuleLibrary;
-use super::tracked_pane::{FoundAgent, Scene, TrackedPane};
-use crate::contract::agents::{AgentDescription, AgentReport, PaneFacts, PaneProcesses};
+use super::tracked_pane::{FoundAgent, Scene, Search, TrackedPane};
+use crate::contract::agents::{AgentReport, PaneFacts, PaneProcesses};
 use crate::contract::identifiers::PaneId;
 use crate::contract::notices::{Notice, NoticeEvent, NoticeKind, NoticeRequest};
 
@@ -132,16 +132,27 @@ impl AgentTracker {
             .collect();
         let programs = self.programs.programs_in(&processes);
         for (facts, programs) in busy_panes.iter().zip(programs) {
-            let agent = self.agent_among(&programs);
-            self.tracked(facts.pane)
-                .check_agent(FoundAgent { agent, facts, now });
+            let found = self.agent_among(&programs);
+            let search = Search {
+                programs: self.programs.as_ref(),
+                facts,
+                now,
+            };
+            self.panes
+                .entry(facts.pane)
+                .or_default()
+                .check_agent(found, &search);
         }
     }
 
-    fn agent_among(&self, programs: &[RunningProgram]) -> Option<Arc<AgentDescription>> {
-        programs
-            .iter()
-            .find_map(|program| self.knowledge.catalogue.agent_running_as(program))
+    fn agent_among(&self, programs: &[RunningProgram]) -> Option<FoundAgent> {
+        programs.iter().find_map(|program| {
+            let agent = self.knowledge.catalogue.agent_running_as(program)?;
+            Some(FoundAgent {
+                agent,
+                program: program.id,
+            })
+        })
     }
 
     fn update_pane(&mut self, facts: &PaneFacts, moment: Moment) -> PaneChange {

@@ -278,6 +278,31 @@ fn progress_gives_a_percentage_while_the_agent_runs() {
 }
 
 #[test]
+fn an_agent_that_ends_without_a_known_status_shows_that_it_stopped() {
+    let mut stage = claude_at_work();
+    stage.look_from(IN_ANOTHER_TAB);
+    stage.end_command_without_status();
+    assert_eq!(stage.status(), Some(AgentStatus::Stopped));
+    assert!(stage.notices.is_empty());
+
+    stage.start_command("ls");
+    assert_eq!(stage.reports.last(), Some(&None));
+}
+
+#[test]
+fn the_status_of_the_program_counts_when_the_shell_gives_none() {
+    let mut stage = claude_at_work();
+    stage.program_ends_with(ERROR);
+    stage.end_command_without_status();
+    assert_eq!(stage.status(), Some(AgentStatus::Failed));
+
+    let mut stage = claude_at_work();
+    stage.program_ends_with(SUCCESS);
+    stage.end_command_without_status();
+    assert_eq!(stage.reports.last(), Some(&None));
+}
+
+#[test]
 fn an_unchanged_agent_is_reported_once() {
     let mut stage = claude_at_work();
     let reports_before = stage.reports.len();

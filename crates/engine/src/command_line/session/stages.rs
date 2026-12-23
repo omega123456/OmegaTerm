@@ -34,6 +34,17 @@ pub struct StartedCommand {
     pub started: Instant,
 }
 
+impl StartedCommand {
+    pub fn finished_with(&self, status: Option<ExitStatus>) -> FinishedCommand {
+        FinishedCommand {
+            text: self.text.clone(),
+            exit_status: status.unwrap_or(ExitStatus::SUCCESS),
+            is_exit_status_known: status.is_some(),
+            duration: self.started.elapsed(),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Stage {
     Starting,
@@ -335,11 +346,7 @@ impl PaneSession {
         if is_empty {
             return;
         }
-        let finished = FinishedCommand {
-            text: command.text.clone(),
-            exit_status: status.unwrap_or(ExitStatus::SUCCESS),
-            duration: command.started.elapsed(),
-        };
+        let finished = command.finished_with(status);
         self.events.send(PaneEvent::CommandFinished(finished));
     }
 

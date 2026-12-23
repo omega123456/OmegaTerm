@@ -23,7 +23,14 @@ pub struct RunningCommand {
 pub struct FinishedCommand {
     pub text: Option<String>,
     pub exit_status: ExitStatus,
+    pub is_exit_status_known: bool,
     pub duration: Duration,
+}
+
+impl FinishedCommand {
+    pub fn known_exit_status(&self) -> Option<ExitStatus> {
+        self.is_exit_status_known.then_some(self.exit_status)
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]

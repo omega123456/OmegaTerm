@@ -7,19 +7,28 @@ mod pane_members;
 mod pane_members;
 
 use std::ffi::OsStr;
+use std::fmt::Debug;
 
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+use crate::contract::activity::ExitStatus;
 use crate::contract::agents::PaneProcesses;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RunningProgram {
+    pub id: u32,
     pub name: String,
     pub arguments: Vec<String>,
 }
 
 pub trait ProgramSource: Send {
     fn programs_in(&mut self, panes: &[PaneProcesses]) -> Vec<Vec<RunningProgram>>;
+
+    fn follow(&self, program: u32) -> Option<Box<dyn FollowedProgram>>;
+}
+
+pub trait FollowedProgram: Debug + Send {
+    fn exit_status(&self) -> Option<ExitStatus>;
 }
 
 pub struct SystemPrograms {
@@ -78,6 +87,10 @@ impl ProgramSource for SystemPrograms {
             .map(|members| self.programs_of(members))
             .collect()
     }
+
+    fn follow(&self, program: u32) -> Option<Box<dyn FollowedProgram>> {
+        pane_members::follow(program)
+    }
 }
 
 struct PaneMembers {
@@ -95,6 +108,7 @@ impl From<&Process> for RunningProgram {
     fn from(process: &Process) -> Self {
         let to_text = |text: &OsStr| text.to_string_lossy().into_owned();
         Self {
+            id: process.pid().as_u32(),
             name: to_text(process.name()),
             arguments: process
                 .cmd()

@@ -13,13 +13,21 @@ use crate::support::sample_events::{agent_event, notice_event};
 use crate::support::window_tester::WindowTester;
 
 fn finished_event(pane: PaneId, code: i32) -> Event {
-    Event::Pane {
+    ending_event(
         pane,
-        event: PaneEvent::CommandFinished(FinishedCommand {
+        FinishedCommand {
             text: Some("cargo build".into()),
             exit_status: ExitStatus(code),
+            is_exit_status_known: true,
             duration: Duration::from_secs(4),
-        }),
+        },
+    )
+}
+
+fn ending_event(pane: PaneId, finished: FinishedCommand) -> Event {
+    Event::Pane {
+        pane,
+        event: PaneEvent::CommandFinished(finished),
     }
 }
 
@@ -43,6 +51,22 @@ fn finished_commands_are_announced_with_their_result(cx: &mut TestAppContext) {
 
     window.receive(finished_event(pane, 101));
     assert_eq!(spoken(&mut window), "cargo build failed with exit code 101");
+}
+
+#[gpui::test]
+fn a_command_with_an_unknown_result_is_announced_without_claiming_one(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+    let finished = FinishedCommand {
+        text: Some("cargo build".into()),
+        exit_status: ExitStatus::SUCCESS,
+        is_exit_status_known: false,
+        duration: Duration::from_secs(4),
+    };
+
+    window.receive(ending_event(pane, finished));
+
+    assert_eq!(spoken(&mut window), "cargo build ended");
 }
 
 #[gpui::test]

@@ -1,11 +1,15 @@
 use std::fs;
 use std::path::Path;
 
+use omegaterm_engine::contract::agents::AgentStatus;
+
 use super::checks::start;
 use super::commands::Commands;
 
 const POLICY_VARIABLE: &str = "PSExecutionPolicyPreference";
 const PROFILE_FILE: &str = "Microsoft.PowerShell_profile.ps1";
+const COMMAND_PROCESSOR: &str = r"C:\Windows\System32\cmd.exe";
+const PRETEND_CLAUDE: &str = r#".\claude.exe /c "ping -n 4 127.0.0.1 >nul & exit 3""#;
 const BLOCKED_ANSWER: &str = "the blocked profile ran";
 
 pub struct ExpectedCompletion {
@@ -27,6 +31,25 @@ pub fn completes_a_git_command(commands: &Commands) {
     };
     tester.ask_text("git check");
     tester.press_tab_until_completed("git checkout ");
+}
+
+pub fn claims_no_result(commands: &Commands) {
+    let Some(tester) = start(commands) else {
+        return;
+    };
+    let finished = tester.run(commands.fail);
+    assert_eq!(finished.known_exit_status(), None);
+}
+
+pub fn shows_that_an_agent_failed(commands: &Commands) {
+    let Some(tester) = start(commands) else {
+        return;
+    };
+    fs::copy(COMMAND_PROCESSOR, tester.home.join("claude.exe")).unwrap();
+    tester.run(PRETEND_CLAUDE);
+    tester.wait_until("the agent has failed", |tester| {
+        tester.agent_status() == Some(AgentStatus::Failed)
+    });
 }
 
 pub fn works_with_the_restricted_policy(commands: &Commands) {
