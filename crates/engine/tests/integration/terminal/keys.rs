@@ -208,6 +208,36 @@ fn enhanced_programs_can_tell_modified_keys_apart() {
 }
 
 #[test]
+fn pi_receives_text_on_press_and_repeat_but_not_release() {
+    let pi = KeyEncoding {
+        modes: TermMode::DISAMBIGUATE_ESC_CODES
+            | TermMode::REPORT_EVENT_TYPES
+            | TermMode::REPORT_ALTERNATE_KEYS,
+        ..MAC
+    };
+    let typing_keys = [
+        (typed('a', NONE, "a"), "a"),
+        (typed('a', SHIFT, "A"), "A"),
+        (named(NamedKey::Space, NONE), " "),
+        (named(NamedKey::Enter, NONE), "\r"),
+        (named(NamedKey::Tab, NONE), "\t"),
+        (named(NamedKey::Backspace, NONE), "\x7f"),
+    ];
+    for (mut key, text) in typing_keys {
+        assert_eq!(encoded(pi, &key), text);
+        key.action = KeyAction::Repeat;
+        assert_eq!(encoded(pi, &key), text);
+        key.action = KeyAction::Release;
+        assert_eq!(pi.encode(&key), None, "{key:?}");
+    }
+    let release = KeyPress {
+        action: KeyAction::Release,
+        ..named(NamedKey::Up, NONE)
+    };
+    assert_eq!(encoded(pi, &release), "\x1b[1;1:3A");
+}
+
+#[test]
 fn programs_can_ask_for_every_detail_of_a_key() {
     let everything = KeyEncoding {
         modes: TermMode::KITTY_KEYBOARD_PROTOCOL,
