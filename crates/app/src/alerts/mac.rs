@@ -5,7 +5,7 @@ use std::ptr::NonNull;
 
 use block2::RcBlock;
 use futures::channel::oneshot::{Sender, channel};
-use gpui::Window;
+use gpui::{App, Window};
 use objc2::rc::Retained;
 use objc2::runtime::Bool;
 use objc2::{AnyThread as _, MainThreadMarker};
@@ -14,7 +14,9 @@ use objc2_foundation::{NSBundle, NSData, NSError, NSString, NSURL};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNAuthorizationStatus, UNNotificationSettings, UNUserNotificationCenter,
 };
+use url::Url;
 
+use crate::application::link_opening::LinkOpening;
 use crate::application::system_link::PermissionAnswer;
 
 use super::permission::NotificationPermission;
@@ -133,5 +135,20 @@ pub fn open_in_editor(file: &Path) {
         .status();
     if let Err(problem) = opening {
         log::warn!("the plain text editor did not start: {problem}");
+    }
+}
+
+pub fn open_link(opening: LinkOpening, cx: &App) {
+    match opening {
+        LinkOpening::OpenAddress(address) => open_address(&address, cx),
+        LinkOpening::OpenFile(file) => cx.open_with_system(&file),
+        LinkOpening::ShowInFolder(file) => cx.reveal_path(&file),
+    }
+}
+
+fn open_address(address: &str, cx: &App) {
+    match Url::parse(address) {
+        Ok(address) => cx.open_url(address.as_str()),
+        Err(_) => log::warn!("an address could not be opened"),
     }
 }

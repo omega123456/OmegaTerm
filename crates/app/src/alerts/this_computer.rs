@@ -2,6 +2,7 @@ use std::path::Path;
 
 use gpui::{App, SystemNotification, Window};
 
+use crate::application::link_opening::LinkOpening;
 use crate::application::system_link::{PermissionAnswer, SystemLink};
 
 #[cfg(target_os = "macos")]
@@ -43,6 +44,10 @@ impl SystemLink for ThisComputer {
 
     fn play(&self, tune: Tune) {
         self.player.play(tune);
+    }
+
+    fn open_link(&self, opening: LinkOpening, cx: &App) {
+        system::open_link(opening, cx);
     }
 
     fn open_in_editor(&self, file: &Path) {

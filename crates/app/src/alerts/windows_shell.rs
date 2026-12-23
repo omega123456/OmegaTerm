@@ -1,11 +1,13 @@
 use std::cell::Cell;
+use std::ffi::OsStr;
 use std::os::windows::ffi::OsStrExt as _;
-use std::path::Path;
+use std::os::windows::process::CommandExt as _;
+use std::path::{self, Path};
 use std::process::Command;
 use std::ptr;
 
 use futures::channel::oneshot::channel;
-use gpui::Window;
+use gpui::{App, Window};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
@@ -17,6 +19,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{CreateIcon, DestroyIcon, HICON, SW_SHOWNORMAL};
 use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
+use crate::application::link_opening::LinkOpening;
 use crate::application::system_link::PermissionAnswer;
 
 use super::badge_picture::{PICTURE_SIDE, blue_green_red_alpha};
@@ -25,6 +28,7 @@ use super::sound::Tune;
 
 pub const NOTIFICATION_SETTINGS_ADDRESS: &str = "ms-settings:notifications";
 const PLAIN_TEXT_EDITOR: &str = "notepad.exe";
+const FILE_EXPLORER: &str = "explorer.exe";
 const PROGRAM_THAT_ASKS_FOR_AN_APP: &str = "openwith.exe";
 const LONGEST_PROGRAM_PATH: usize = 1024;
 const LAST_FAILURE_CODE: usize = 32;
@@ -156,13 +160,44 @@ fn has_default_app(file: &Path) -> bool {
     answer.is_ok() && !program.ends_with(PROGRAM_THAT_ASKS_FOR_AN_APP)
 }
 
-fn open_with_default_app(file: &Path) -> bool {
-    let path: Vec<u16> = file.as_os_str().encode_wide().chain([0]).collect();
+pub fn open_link(opening: LinkOpening, cx: &App) {
+    cx.background_executor()
+        .spawn(async move { carry_out(&opening) })
+        .detach();
+}
+
+fn carry_out(opening: &LinkOpening) {
+    match opening {
+        LinkOpening::OpenAddress(address) => {
+            if !open_with_default_app(address) {
+                log::warn!("an address could not be opened");
+            }
+        }
+        LinkOpening::OpenFile(file) => {
+            if !open_with_default_app(file) {
+                show_in_folder(file);
+            }
+        }
+        LinkOpening::ShowInFolder(file) => show_in_folder(file),
+    }
+}
+
+fn show_in_folder(file: &Path) {
+    let file = path::absolute(file).unwrap_or_else(|_| file.into());
+    let mut explorer = Command::new(FILE_EXPLORER);
+    explorer.raw_arg(format!("/select,\"{}\"", file.display()));
+    if let Err(problem) = explorer.spawn() {
+        log::warn!("the file explorer did not start: {problem}");
+    }
+}
+
+fn open_with_default_app(target: impl AsRef<OsStr>) -> bool {
+    let target: Vec<u16> = target.as_ref().encode_wide().chain([0]).collect();
     let answer = unsafe {
         ShellExecuteW(
             None,
             w!("open"),
-            PCWSTR(path.as_ptr()),
+            PCWSTR(target.as_ptr()),
             PCWSTR::null(),
             PCWSTR::null(),
             SW_SHOWNORMAL,

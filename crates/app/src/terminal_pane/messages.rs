@@ -7,6 +7,7 @@ use omegaterm_engine::contract::colours::ColourPalette;
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::CommandLineKind;
+use omegaterm_engine::contract::snapshot::LinkTarget;
 
 pub type RequestSender = Rc<dyn Fn(PaneRequest)>;
 
@@ -27,4 +28,5 @@ pub enum PaneMessage {
     AsksToPaste { text: String },
     AsksForMenu { position: Point<Pixels> },
     ColourRoleChosen(ColourRole),
+    LinkChosen(LinkTarget),
 }

@@ -6,6 +6,8 @@ use gpui::{App, SystemNotification, Window};
 use crate::alerts::permission::NotificationPermission;
 use crate::alerts::sound::Tune;
 
+use super::link_opening::LinkOpening;
+
 pub type PermissionAnswer = Receiver<NotificationPermission>;
 
 pub trait SystemLink {
@@ -16,5 +18,6 @@ pub trait SystemLink {
     fn dismiss_notification(&self, tag: &str, cx: &App);
     fn show_unread_count(&self, count: usize, window: &Window);
     fn play(&self, tune: Tune);
+    fn open_link(&self, opening: LinkOpening, cx: &App);
     fn open_in_editor(&self, file: &Path);
 }

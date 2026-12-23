@@ -5,6 +5,7 @@ pub mod engine_link;
 pub mod events;
 pub mod feedback;
 mod first_start;
+pub mod link_opening;
 mod notices;
 pub mod pane_state;
 pub mod questions;

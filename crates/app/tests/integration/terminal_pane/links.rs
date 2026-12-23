@@ -1,4 +1,5 @@
 use gpui::{Modifiers, MouseButton, MouseDownEvent, TestAppContext};
+use omegaterm_app::terminal_pane::messages::PaneMessage;
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::snapshot::{CellRange, Link, LinkTarget};
@@ -54,7 +55,23 @@ impl LinkTester {
     }
 
     fn opened_address(&self) -> Option<String> {
-        self.tester.cx.opened_url()
+        self.chosen_targets()
+            .into_iter()
+            .find_map(|target| match target {
+                LinkTarget::Address(address) => Some(address),
+                LinkTarget::File { .. } => None,
+            })
+    }
+
+    fn chosen_targets(&self) -> Vec<LinkTarget> {
+        self.tester
+            .take_messages()
+            .into_iter()
+            .filter_map(|message| match message {
+                PaneMessage::LinkChosen(target) => Some(target),
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -85,18 +102,18 @@ fn a_click_before_the_answer_opens_the_link_when_it_arrives(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn a_file_opens_in_the_app_of_the_system(cx: &mut TestAppContext) {
+fn a_click_on_a_file_passes_its_path_on(cx: &mut TestAppContext) {
     let mut links = LinkTester::open(cx);
-
-    links.point_at(10);
-    links.tester.receive(link_to(LinkTarget::File {
+    let file = LinkTarget::File {
         path: "/project/main.rs".into(),
         position: None,
-    }));
+    };
+
+    links.point_at(10);
+    links.tester.receive(link_to(file.clone()));
     links.click(10);
 
-    let opened = links.tester.cx.opened_path().unwrap();
-    assert_eq!(opened, std::path::Path::new("/project/main.rs"));
+    assert_eq!(links.chosen_targets(), [file]);
 }
 
 #[gpui::test]

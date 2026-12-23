@@ -213,6 +213,7 @@ impl PaneHost {
                     cx.emit(ApplicationEvent::MenuWanted(WantedMenu { kind, position }));
                 }
                 PaneMessage::ColourRoleChosen(role) => application.pick_colour_role(role, cx),
+                PaneMessage::LinkChosen(target) => application.open_link(&target, cx),
             });
     }
 }

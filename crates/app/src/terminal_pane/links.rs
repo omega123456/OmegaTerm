@@ -1,8 +1,9 @@
 use gpui::{Context, Modifiers, Pixels, Point};
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::shells::Platform;
-use omegaterm_engine::contract::snapshot::{CellRange, GridPoint, Link, LinkTarget};
+use omegaterm_engine::contract::snapshot::{CellRange, GridPoint, Link};
 
+use super::messages::PaneMessage;
 use super::pane::TerminalPane;
 
 #[derive(Default)]
@@ -74,7 +75,7 @@ impl TerminalPane {
         }
         let opens_now = std::mem::take(&mut self.links.opens_when_found);
         if let Some(link) = self.links.found().filter(|_| opens_now) {
-            open(&link.target, cx);
+            cx.emit(PaneMessage::LinkChosen(link.target.clone()));
         }
     }
 
@@ -92,15 +93,8 @@ impl TerminalPane {
         }
         let place = self.place_at(position);
         if let Some(link) = place.and_then(|place| self.links.link_at(place)) {
-            open(&link.target, cx);
+            cx.emit(PaneMessage::LinkChosen(link.target.clone()));
         }
-    }
-}
-
-fn open(target: &LinkTarget, cx: &Context<TerminalPane>) {
-    match target {
-        LinkTarget::Address(address) => cx.open_url(address),
-        LinkTarget::File { path, .. } => cx.open_with_system(path),
     }
 }
 
