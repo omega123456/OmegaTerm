@@ -19,7 +19,7 @@ use crate::support::{Screen, assert_matches_accepted, press_in_window};
 
 const FONTS_OF_PICTURES: [&str; 4] = ["Wingdings", "Wingdings 2", "Wingdings 3", "Webdings"];
 const CONTROLS_UP_TO_THE_SAVED_LINES: usize = 11;
-const CONTROLS_UP_TO_THE_COMMAND_COLOUR: usize = 23;
+const CONTROLS_UP_TO_THE_COMMAND_COLOUR: usize = 24;
 const PART_OF_THE_ARRIVAL: Duration = Duration::from_millis(25);
 
 fn assert_page_matches(name: &str, page: SettingsPage, settings: Settings) {
@@ -160,7 +160,7 @@ fn resetting_the_look_page_asks_first() {
         ChangedPage {
             page: SettingsPage::Look,
             settings: changed_look(),
-            controls_up_to_the_reset: 63,
+            controls_up_to_the_reset: 64,
         },
     );
 }
