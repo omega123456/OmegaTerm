@@ -60,6 +60,15 @@ impl ControlIcon {
     }
 }
 
+pub fn agent_icon_path(agent_id: &str) -> Option<SharedString> {
+    match agent_id {
+        "agy" | "claude" | "codex" | "gemini" | "pi" => {
+            Some(own_icon_path(&format!("agent/{agent_id}.svg")))
+        }
+        _ => None,
+    }
+}
+
 pub fn tab_icon_path(icon: TabIcon) -> SharedString {
     own_icon_path(&format!("tab/{icon}.svg"))
 }

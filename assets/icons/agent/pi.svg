@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24" fill="currentColor">
+  <title>Pi</title>
+  <path fill-rule="evenodd" d="M2 3h7a6.5 6.5 0 0 1 0 13H6v5H2zm4 3.5v6h3a3 3 0 0 0 0-6Z"/>
+  <circle cx="20" cy="5" r="2.25"/>
+  <path d="M18 9h4v12h-4Z"/>
+</svg>
