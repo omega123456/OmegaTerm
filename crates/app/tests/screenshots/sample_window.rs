@@ -28,6 +28,9 @@ use omegaterm_engine::folders::PersonalFolders;
 
 use crate::sample_events::{agent_event, branch_event, home, project_event, running_event};
 
+const HALF: f64 = 0.5;
+const ONE_THIRD: f64 = 1.0 / 3.0;
+
 struct NoEngine;
 
 impl EngineLink for NoEngine {
@@ -70,36 +73,49 @@ fn described(id: ShellId) -> ShellDescription {
 }
 
 pub fn sample_window(settings: Settings, cx: &mut App) -> Entity<Application> {
-    let setup = ApplicationSetup {
-        version: "0.0.1",
-        engine: Rc::new(NoEngine),
-        saved: SavedState {
-            settings: Arc::new(settings),
-            settings_problems: Vec::new(),
-            layout: sample_layout(),
-            remembered: RememberedState {
-                tips_shown: true,
-                ..RememberedState::default()
-            },
-        },
-        shells: [ShellId::Zsh, ShellId::Bash, ShellId::Fish]
-            .map(described)
-            .to_vec(),
-        platform: Platform::Mac,
-        home: home(),
-        folders: PersonalFolders::in_home(&home()),
-        system: Rc::new(QuietSystem),
-    };
-    let application = cx.new(|cx| Application::new(setup, cx));
-    application.update(cx, |application, cx| {
-        for event in sample_events(application) {
-            application.receive(event, cx);
-        }
-    });
-    application
+    SampleWindow {
+        settings,
+        shown_panes: three_panes(),
+    }
+    .open(cx)
 }
 
-fn sample_layout() -> Layout {
+pub struct SampleWindow {
+    pub settings: Settings,
+    pub shown_panes: SplitTree,
+}
+
+impl SampleWindow {
+    pub fn open(self, cx: &mut App) -> Entity<Application> {
+        let setup = ApplicationSetup {
+            version: "0.0.1",
+            engine: Rc::new(NoEngine),
+            saved: SavedState {
+                settings: Arc::new(self.settings),
+                settings_problems: Vec::new(),
+                layout: sample_layout(self.shown_panes),
+                remembered: RememberedState {
+                    tips_shown: true,
+                    ..RememberedState::default()
+                },
+            },
+            shells: [ShellId::Zsh, ShellId::Bash, ShellId::Fish]
+                .map(described)
+                .to_vec(),
+            platform: Platform::Mac,
+            home: home(),
+            folders: PersonalFolders::in_home(&home()),
+            system: Rc::new(QuietSystem),
+        };
+        let application = cx.new(|cx| Application::new(setup, cx));
+        application.update(cx, |application, cx| {
+            application.receive_all(sample_events(application), cx);
+        });
+        application
+    }
+}
+
+fn sample_layout(shown_panes: SplitTree) -> Layout {
     let project = group("omegaTerm", 0);
     let shop = group("Shop website", 1);
     let servers = Group {
@@ -109,10 +125,7 @@ fn sample_layout() -> Layout {
     let tabs = vec![
         Tab {
             lists_panes: true,
-            ..tab_in(
-                &project,
-                tab("Tab bar", Some(TabIcon::Wrench), three_panes()),
-            )
+            ..tab_in(&project, tab("Tab bar", Some(TabIcon::Wrench), shown_panes))
         },
         tab_in(&project, tab("Resize bug", None, pane())),
         tab_in(&shop, tab("Checkout tests", None, pane())),
@@ -167,6 +180,26 @@ fn pane() -> SplitTree {
         shell: ShellId::Zsh,
         folder: home(),
     })
+}
+
+pub fn two_panes(first_share: f64) -> SplitTree {
+    SplitTree::Split(Box::new(Split {
+        first_share,
+        ..Split::in_half(SplitDirection::SideBySide, pane(), pane())
+    }))
+}
+
+pub fn six_panes() -> SplitTree {
+    let rows = Split::in_half(SplitDirection::Stacked, three_columns(), three_columns());
+    SplitTree::Split(Box::new(rows))
+}
+
+fn three_columns() -> SplitTree {
+    let columns = Split {
+        first_share: ONE_THIRD,
+        ..Split::in_half(SplitDirection::SideBySide, pane(), two_panes(HALF))
+    };
+    SplitTree::Split(Box::new(columns))
 }
 
 fn three_panes() -> SplitTree {

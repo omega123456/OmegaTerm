@@ -3,14 +3,14 @@ mod app_zoom;
 use omegaterm_engine::contract::settings::{LookSettings, Settings, ThemeName};
 
 use crate::sample_window::sample_window;
-use crate::support::{Screen, assert_matches_accepted};
+use crate::support::{Screen, assert_matches_accepted, bring_to_the_front};
 
 #[test]
 fn the_window_with_split_panes_looks_as_accepted() {
     let mut screen = Screen::new();
     let application = screen.update(|cx| sample_window(Settings::default(), cx));
 
-    let screenshot = screen.show_main_window(&application, |_| {});
+    let screenshot = screen.show_main_window(&application, bring_to_the_front);
 
     assert_matches_accepted("main_window", &screenshot);
 }
@@ -26,7 +26,7 @@ fn assert_theme_matches(name: &str, theme: ThemeName) {
     };
     let application = screen.update(|cx| sample_window(settings, cx));
 
-    let screenshot = screen.show_main_window(&application, |_| {});
+    let screenshot = screen.show_main_window(&application, bring_to_the_front);
 
     assert_matches_accepted(name, &screenshot);
 }

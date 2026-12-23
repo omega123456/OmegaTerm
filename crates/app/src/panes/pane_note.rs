@@ -47,7 +47,7 @@ pub fn small_label(text: impl Into<SharedString>, colours: &WindowColours) -> gp
         .flex_none()
         .px(sized(LABEL_PADDING))
         .rounded(sized(LABEL_CORNER))
-        .bg(colours.raised)
+        .bg(colours.label)
         .text_size(sized(SMALL_TEXT_SIZE))
         .child(text.into())
 }

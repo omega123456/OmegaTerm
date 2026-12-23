@@ -90,6 +90,20 @@ fn blur_needs_a_see_through_window() {
     );
 }
 
+#[test]
+fn the_lifted_header_is_as_see_through_as_the_other_headers() {
+    for opacity in [60, 80, 100] {
+        let look = LookSettings {
+            opacity,
+            ..LookSettings::default()
+        };
+        let appearance = Appearance::new(&settings_with(look), DARK);
+        let surfaces = appearance.colours().see_through;
+
+        assert_eq!(surfaces.raised.a.to_bits(), surfaces.tab_bar.a.to_bits());
+    }
+}
+
 #[gpui::test]
 fn open_panes_change_colours_with_the_system(cx: &mut TestAppContext) {
     let setup = SampleSetup {

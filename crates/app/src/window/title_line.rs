@@ -37,19 +37,26 @@ impl TitleLinePlace {
 
 impl TitleLine {
     pub fn drawn(self, colours: &WindowColours) -> Div {
-        let title = self
-            .part("title")
-            .flex_none()
-            .max_w_full()
-            .child(self.title.clone());
         let details = self
             .project
             .as_ref()
             .map(|project| self.details(project, colours));
         line_that_hides_what_has_no_room()
             .gap_x(sized(GAP))
-            .child(title)
+            .child(self.title_part())
             .children(details)
+    }
+
+    fn title_part(&self) -> Div {
+        let title = self.part("title").flex_none().max_w_full();
+        match self.place {
+            TitleLinePlace::TabBar => title.child(self.title.clone()),
+            TitleLinePlace::Header => title
+                .flex()
+                .flex_col()
+                .child(room_for_the_semibold_title(&self.title))
+                .child(div().truncate().child(self.title.clone())),
+        }
     }
 
     fn details(&self, project: &str, colours: &WindowColours) -> Div {
@@ -77,6 +84,14 @@ impl TitleLine {
         let selector = format!("{}-{name}-{}", self.place.name(), self.pane.number());
         div().debug_selector(move || selector).truncate()
     }
+}
+
+fn room_for_the_semibold_title(title: &str) -> Div {
+    div()
+        .h_0()
+        .invisible()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(title.to_owned())
 }
 
 fn line_that_hides_what_has_no_room() -> Div {

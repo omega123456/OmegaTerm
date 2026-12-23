@@ -8,6 +8,7 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use crate::application::changing::PaneMove;
 use crate::application::state::Application;
 
+use super::focus_mark::FocusMark;
 use super::pane_host::PaneHost;
 use super::room::{space_for_panes, tab_room};
 use super::shown_tab::ShownTab;
@@ -58,7 +59,7 @@ impl Render for SplitView {
         let application = self.application.read(cx);
         let space = space_for_panes(window, application);
         let keeps_its_width = application.are_settings_arriving();
-        let shown_tab = ShownTab::new(self.application.read(cx), space);
+        let shown_tab = ShownTab::new(application, space, FocusMark::of(window));
         let panes = shown_tab.map(|shown| shown.drawn_in(self, cx));
         div()
             .id("panes")

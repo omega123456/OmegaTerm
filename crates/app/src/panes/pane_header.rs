@@ -1,6 +1,7 @@
 use gpui::{
     AnyElement, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Pixels, Stateful, StatefulInteractiveElement as _, Styled as _, div, px,
+    ParentElement as _, Pixels, Stateful, StatefulInteractiveElement as _, Styled as _, div,
+    prelude::FluentBuilder as _, px,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
@@ -73,11 +74,21 @@ impl Drawing<'_, '_> {
             project: state.project.clone(),
             branch: state.branch.clone(),
         };
+        let focus_mark = self.shown.focus_mark(pane);
+        let title_weight = match focus_mark {
+            Some(_) => FontWeight::SEMIBOLD,
+            None => FontWeight::MEDIUM,
+        };
         let frame = header_frame(pane, &colours)
+            .when_some(focus_mark, |header, focus_mark| {
+                header
+                    .bg(colours.see_through.raised)
+                    .child(focus_mark.drawn(pane, &colours))
+            })
             .on_drag(DraggedPane(pane), preview_named(state.title(), colours))
             .child(mark.drawn(&colours).size(sized(MARK_SIZE)))
             .children(agent)
-            .child(title.drawn(&colours).font_weight(FontWeight::MEDIUM))
+            .child(title.drawn(&colours).font_weight(title_weight))
             .children(pane_note(state, &colours))
             .children(zoomed)
             .children(self.header_tools(pane));

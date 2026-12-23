@@ -8,6 +8,7 @@ use super::exact_colour;
 
 const LINE_STRENGTH: f32 = 0.16;
 const HOVER_STRENGTH: f32 = 0.05;
+const LABEL_STRENGTH: f32 = 0.08;
 const DROP_STRENGTH: f32 = 0.4;
 const SELECTED_TEXT_STRENGTH: f32 = 0.25;
 const WAITING_STRENGTH: f32 = 0.1;
@@ -30,6 +31,7 @@ pub struct WindowColours {
     pub strip: Hsla,
     pub line: Hsla,
     pub hover: Hsla,
+    pub label: Hsla,
     pub drop_area: Hsla,
     pub selected_text: Hsla,
     pub waiting_bar: Hsla,
@@ -50,6 +52,7 @@ pub struct StatusColours {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SeeThroughSurfaces {
     pub tab_bar: Hsla,
+    pub raised: Hsla,
     pub pane: Hsla,
     pub divider: Hsla,
 }
@@ -63,6 +66,7 @@ impl WindowColours {
         let accent = palette.colour(ColourRole::Accent);
         let ink = hsla_of(foreground);
         let terminal = hsla_of(background);
+        let raised = hsla_of(mix(tab_bar, foreground, RAISED_THOUSANDTHS));
         let divider = hsla_of(mix(background, foreground, LINE_THOUSANDTHS));
         Self {
             terminal,
@@ -76,10 +80,11 @@ impl WindowColours {
                 done: colour_of(ColourRole::AgentDone),
                 failed: colour_of(ColourRole::AgentFailed),
             },
-            raised: hsla_of(mix(tab_bar, foreground, RAISED_THOUSANDTHS)),
+            raised,
             strip: hsla_of(mix(tab_bar, accent, STRIP_THOUSANDTHS)),
             line: ink.opacity(LINE_STRENGTH),
             hover: ink.opacity(HOVER_STRENGTH),
+            label: ink.opacity(LABEL_STRENGTH),
             drop_area: hsla_of(accent).opacity(DROP_STRENGTH),
             selected_text: hsla_of(accent).opacity(SELECTED_TEXT_STRENGTH),
             waiting_bar: colour_of(ColourRole::AgentNeedsYou).opacity(WAITING_STRENGTH),
@@ -88,6 +93,7 @@ impl WindowColours {
             pill_button: terminal.opacity(PILL_BUTTON_STRENGTH),
             see_through: SeeThroughSurfaces {
                 tab_bar: hsla_of(tab_bar).opacity(opacity),
+                raised: raised.opacity(opacity),
                 pane: terminal.opacity(opacity),
                 divider: divider.opacity(opacity),
             },

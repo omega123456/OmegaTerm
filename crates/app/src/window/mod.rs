@@ -7,6 +7,7 @@ pub mod marks;
 pub mod menus;
 pub mod notice_strip;
 pub mod revealing;
+pub mod shown_line;
 pub mod strip_notice;
 pub mod system_buttons;
 pub mod title_bar;
