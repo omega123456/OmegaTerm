@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-const SHARED_FOLDERS = ['.agent', '.claude', '.pi', 'runtime', 'node_modules']
+const SHARED_FOLDERS = ['.agent', '.claude', '.pi', 'runtime']
 const CLAUDE_WORKTREES = '.claude/worktrees'
 const CLAUDE_SETTINGS = '.claude/settings.json'
 const HOOKS_DIRECTORY = import.meta.dirname
