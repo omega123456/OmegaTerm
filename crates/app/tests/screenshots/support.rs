@@ -4,7 +4,8 @@ use std::time::Duration;
 use std::{env, fs};
 
 use gpui::{
-    AnyWindowHandle, App, Entity, HeadlessAppContext, Pixels, Render, Size, Window, px, size,
+    AnyWindowHandle, App, Entity, HeadlessAppContext, Pixels, Render, Size, TextSystem, Window, px,
+    size,
 };
 use gpui_platform_apple::AppleTextSystem;
 use image::{Rgba, RgbaImage};
@@ -68,6 +69,10 @@ impl Screen {
         self.cx.run_until_parked();
         self.cx.update(after_opening);
         self.capture(window.into())
+    }
+
+    pub fn text_system(&self) -> &TextSystem {
+        self.cx.text_system()
     }
 
     pub fn update<Answer>(&mut self, change: impl FnOnce(&mut App) -> Answer) -> Answer {
