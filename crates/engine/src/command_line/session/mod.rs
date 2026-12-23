@@ -41,6 +41,7 @@ use crate::contract::snapshot::PaneSize;
 use crate::folders::{BundledFolders, PersonalFolders};
 use crate::shells::power_shell::LinkMessage;
 use crate::shells::secret::new_secret;
+use crate::terminal::drawing_clock::DrawingClock;
 use crate::terminal::pseudo_terminal::TerminalOutput;
 
 #[derive(Clone, Debug)]
@@ -180,12 +181,16 @@ impl PaneSession {
     }
 
     pub fn run(mut self, inputs: &Receiver<PaneInput>, outputs: &Receiver<PaneOutput>) {
+        let mut clock = DrawingClock::start();
+        let clock_rings = clock.rings();
         while !self.is_closed {
+            clock.ring_at(self.view.drawing_due());
             let deadline = self
                 .next_deadline()
                 .map_or_else(never, crossbeam_channel::at);
             select_biased! {
                 recv(inputs) -> input => self.take_input(input.unwrap_or(PaneInput::Close)),
+                recv(clock_rings) -> _ => clock.note_ring(),
                 recv(deadline) -> _ => {}
                 recv(outputs) -> output => self.take_output(output),
             }
@@ -274,7 +279,7 @@ impl PaneSession {
 
     fn next_deadline(&self) -> Option<Instant> {
         [
-            self.view.due(),
+            self.view.next_search(),
             self.shell.due(),
             self.fish_update_ends(),
             self.fish_repeat_due(),

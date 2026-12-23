@@ -4,6 +4,7 @@ mod off_screen;
 mod pictures;
 mod report;
 mod scrolling;
+mod steps;
 mod typing;
 
 use std::fmt::Write as _;
@@ -122,6 +123,8 @@ async fn measure_in_window(cx: &AsyncApp) -> anyhow::Result<String> {
     if let Ok(pictures) = pictures::measure(&mut measurement) {
         writeln!(report, "\n{PICTURES_HEADING}\n{pictures}")?;
     }
+    let steps = steps::measure(home.path(), cx).await?;
+    write!(report, "{steps}")?;
     save(&report)?;
     close(&measurement)?;
     Ok(report)

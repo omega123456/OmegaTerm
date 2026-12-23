@@ -1,4 +1,5 @@
 mod colour_marks;
+mod drawing_clock;
 mod drawing_pace;
 mod emulator;
 mod keys;

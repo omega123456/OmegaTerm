@@ -23,6 +23,7 @@
     "check": "pnpm format && pnpm lint && pnpm check:else && pnpm check:dependencies && pnpm check:engine-dependencies && pnpm check:licences",
     "agents:sync": "node scripts/sync-agent-rules.mjs",
     "agents:measure": "node scripts/run-cargo.mjs bench --locked --package omegaterm-engine --bench agent_tracking",
+    "typing:measure": "node scripts/measure-typing.mjs",
     "app:measure": "node scripts/measure-app.mjs",
     "runtime:fetch": "node scripts/fetch-runtime.mjs",
     "runtime:check": "node scripts/check-runtime.mjs"

@@ -1,4 +1,5 @@
 pub mod colour_marks;
+pub mod drawing_clock;
 pub mod drawing_pace;
 pub mod emulator;
 pub mod keys;
