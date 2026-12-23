@@ -1,7 +1,7 @@
 use std::io;
 
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System};
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Foundation::{CloseHandle, ERROR_MORE_DATA, HANDLE};
 use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
@@ -57,8 +57,13 @@ impl StartedPrograms {
         })
     }
 
+    pub fn known_programs(&self) -> Option<Vec<u32>> {
+        let programs = self.running()?;
+        Some(programs.into_iter().map(Pid::as_u32).collect())
+    }
+
     pub fn has_more_than_shell(&self) -> bool {
-        let programs = self.running();
+        let programs = self.running().unwrap_or_default();
         let Ok(mut system) = System::new() else {
             return false;
         };
@@ -78,7 +83,7 @@ impl StartedPrograms {
         program.pid() == self.shell || is_started_by_launcher
     }
 
-    fn running(&self) -> Vec<Pid> {
+    fn running(&self) -> Option<Vec<Pid>> {
         let mut list = ProgramList::EMPTY;
         let size = u32::try_from(size_of_val(&list)).unwrap_or_default();
         let result = unsafe {
@@ -90,10 +95,13 @@ impl StartedPrograms {
                 None,
             )
         };
-        if let Err(error) = result {
-            log::warn!("the programs of a pane could not be listed completely: {error}");
+        match result {
+            Err(error) if !has_more_programs(&error) => {
+                log::warn!("the programs of a pane could not be listed: {error}");
+                None
+            }
+            _ => Some(list.into_programs()),
         }
-        list.into_programs()
     }
 
     pub fn stop_all(&self) {
@@ -101,6 +109,10 @@ impl StartedPrograms {
             log::warn!("the programs of a pane could not be stopped: {error}");
         }
     }
+}
+
+fn has_more_programs(error: &windows::core::Error) -> bool {
+    error.code() == ERROR_MORE_DATA.to_hresult()
 }
 
 fn end_programs_with_job(job: &OwnedHandle) -> io::Result<()> {

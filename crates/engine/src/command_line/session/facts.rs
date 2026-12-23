@@ -88,6 +88,7 @@ impl PaneSession {
             processes: PaneProcesses {
                 shell: self.shell.program(),
                 foreground_group: self.shell.foreground_group(),
+                known_programs: self.shell.known_programs(),
             },
             command: CommandFacts {
                 running_since: self.stage.running_since(),

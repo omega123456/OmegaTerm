@@ -76,6 +76,10 @@ impl ShellSide {
         self.terminal.as_ref()?.foreground_group()
     }
 
+    pub fn known_programs(&self) -> Option<Vec<u32>> {
+        self.terminal.as_ref()?.known_programs()
+    }
+
     pub fn has_running_program(&self) -> bool {
         self.terminal
             .as_ref()

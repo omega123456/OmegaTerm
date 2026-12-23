@@ -104,6 +104,10 @@ impl PseudoTerminal {
         None
     }
 
+    pub fn known_programs(&self) -> Option<Vec<u32>> {
+        self.started_programs.as_ref()?.known_programs()
+    }
+
     #[cfg(unix)]
     pub fn has_running_program(&self) -> bool {
         self.foreground_group() != self.program

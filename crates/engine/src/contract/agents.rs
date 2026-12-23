@@ -112,6 +112,7 @@ pub struct PanePlace {
 pub struct PaneProcesses {
     pub shell: Option<u32>,
     pub foreground_group: Option<u32>,
+    pub known_programs: Option<Vec<u32>>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
