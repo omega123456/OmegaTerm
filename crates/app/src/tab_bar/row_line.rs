@@ -18,6 +18,7 @@ const ROW_GROUP: &str = "row";
 pub(super) struct RowLine {
     pub row: RowId,
     pub name: String,
+    pub shows_buttons: bool,
     pub has_something_at_the_end: bool,
 }
 
@@ -50,10 +51,10 @@ impl RowId {
 impl TabBar {
     pub(super) fn row_line(&self, line: &RowLine, cx: &Context<Self>) -> Stateful<Div> {
         let hover = self.colours(cx).hover;
-        let has_dots = !self.is_icon_only(cx);
         let have_dots_the_keyboard = self.row_with_focused_dots == Some(line.row);
-        let keeps_room = has_dots && (line.has_something_at_the_end || have_dots_the_keyboard);
-        let room_when_pointed_at = match has_dots {
+        let needs_room_all_the_time = line.has_something_at_the_end || have_dots_the_keyboard;
+        let keeps_room = line.shows_buttons && needs_room_all_the_time;
+        let room_when_pointed_at = match line.shows_buttons {
             true => px(ROOM_FOR_DOTS),
             false => px(0.0),
         };

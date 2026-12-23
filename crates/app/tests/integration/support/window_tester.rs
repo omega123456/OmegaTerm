@@ -243,6 +243,10 @@ impl<'test> WindowTester<'test> {
 
     pub fn drag_without_letting_go(&mut self, selector: &str, target: Point<Pixels>) {
         let start = self.place_of(selector).center();
+        self.press_and_drag(start, target);
+    }
+
+    pub fn press_and_drag(&mut self, start: Point<Pixels>, target: Point<Pixels>) {
         self.cx
             .simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
         let on_the_way = start + (target - start) * HALF;

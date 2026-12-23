@@ -74,18 +74,26 @@ impl TabBar {
         cx.notify();
     }
 
+    fn renaming_of(&self, item: RenamedItem) -> Option<&Renaming> {
+        self.renaming
+            .as_ref()
+            .filter(|renaming| renaming.item == item)
+    }
+
+    pub(super) fn shows_row_buttons(&self, item: RenamedItem, cx: &Context<Self>) -> bool {
+        !self.is_icon_only(cx) && self.renaming_of(item).is_none()
+    }
+
     pub(super) fn name_field(
         &self,
         item: RenamedItem,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let renaming = self
-            .renaming
-            .as_ref()
-            .filter(|renaming| renaming.item == item)?;
+        let renaming = self.renaming_of(item)?;
         let colours = self.colours(cx);
         Some(
             div()
+                .debug_selector(|| "name-field".into())
                 .w_full()
                 .h(px(FIELD_HEIGHT))
                 .rounded(px(FIELD_PADDING))

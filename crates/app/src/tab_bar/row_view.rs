@@ -57,9 +57,11 @@ impl TabBar {
         let shows_pane_rows = !is_icon_only && !pane_rows.is_empty();
         let has_marks = !self.marks_at_the_end(row, cx).is_empty();
         let unfold = self.unfold_button(row, cx);
+        let shows_buttons = self.shows_row_buttons(RenamedItem::Tab(id), cx);
         let frame = RowLine {
             row: RowId::Tab(id),
             name: row.name.clone(),
+            shows_buttons,
             has_something_at_the_end: has_marks || unfold.is_some(),
         };
         let line = self
@@ -74,7 +76,7 @@ impl TabBar {
                 tab_bar.change_workspace(cx, |workspace| workspace.with_tab_before(moved, id));
             }))
             .child(self.tab_main(row, cx))
-            .when(!is_icon_only, |line| {
+            .when(shows_buttons, |line| {
                 line.children(unfold).child(self.three_dots(frame, cx))
             });
         div()
@@ -97,6 +99,8 @@ impl TabBar {
         let focus = self.focus_of(RowId::Tab(id), cx);
         let text = self.tab_text(row, cx);
         let marks = self.marks_at_the_end(row, cx);
+        let shows_buttons = self.shows_row_buttons(RenamedItem::Tab(id), cx);
+        let has_unfold_button = shows_buttons && row.has_several_panes();
         div()
             .id(ElementId::NamedInteger("tab-main".into(), id.number()))
             .track_focus(&focus)
@@ -111,7 +115,7 @@ impl TabBar {
             .gap(px(ICON_GAP))
             .h(px(height))
             .px(px(ROW_PADDING))
-            .when(row.has_several_panes(), |main| main.pr_0())
+            .when(has_unfold_button, |main| main.pr_0())
             .rounded(px(CORNER))
             .when(is_icon_only, |main| main.justify_center().px_0())
             .focus_outline(&colours)
