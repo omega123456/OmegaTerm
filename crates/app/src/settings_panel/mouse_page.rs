@@ -6,8 +6,9 @@ use omegaterm_engine::contract::settings::{
 };
 
 use crate::application::state::Application;
+use crate::window::controls::{CheckboxName, checkbox};
 
-use super::controls::{SegmentedLook, checkbox, choices_of, heading, hint, segmented};
+use super::controls::{SegmentedLook, choices_of, heading, hint, segmented};
 use super::resetting::{Resetting, SettingTitle};
 use super::setting_texts::right_click_text;
 
@@ -60,21 +61,30 @@ impl Render for MousePage {
             cx.listener(move |page, is_on: &bool, _, cx| page.change(change(*is_on), cx))
         };
         let copy_on_select = checkbox(
-            "copy-on-select",
-            "Copies it straight away",
+            CheckboxName {
+                id: "copy-on-select",
+                label: "Copies it straight away",
+            },
             mouse.copy_on_select,
+            &colours,
         )
         .on_click(toggle(SettingChange::CopyOnSelect));
         let warn_before_pasting = checkbox(
-            "warn-before-pasting",
-            "Warn before pasting several lines",
+            CheckboxName {
+                id: "warn-before-pasting",
+                label: "Warn before pasting several lines",
+            },
             mouse.warn_before_pasting,
+            &colours,
         )
         .on_click(toggle(SettingChange::WarnBeforePasting));
         let ctrl_c_copies = checkbox(
-            "ctrl-c-copies",
-            "Copies if text is selected, otherwise stops the command",
+            CheckboxName {
+                id: "ctrl-c-copies",
+                label: "Copies if text is selected, otherwise stops the command",
+            },
             mouse.ctrl_c_copies,
+            &colours,
         )
         .on_click(toggle(SettingChange::CtrlCCopies));
         let right_click_title = SettingTitle::heading(SettingName::RightClick, look.name);

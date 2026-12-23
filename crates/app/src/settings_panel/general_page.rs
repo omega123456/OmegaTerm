@@ -12,11 +12,12 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::window::controls::SMALL_TEXT_SIZE;
+use crate::window::controls::{CheckboxName, checkbox};
 use crate::window::in_window::InWindow;
 use crate::window::strip_notice::update_text;
 use crate::window::update_stage::{UpdateRequest, UpdateStage};
 
-use super::controls::{checkbox, heading, hint, wide_button};
+use super::controls::{heading, hint, wide_button};
 use super::resetting::{Resetting, SettingTitle};
 use super::saved_lines_field::{SavedLines, saved_lines_in_use, saved_lines_row};
 use super::select_row::{SelectContent, SelectItem, SelectRow};
@@ -237,15 +238,21 @@ impl Render for GeneralPage {
             cx.listener(move |page, is_on: &bool, _, cx| page.change(change(*is_on), cx))
         };
         let shell_prompt = checkbox(
-            "shell-prompt",
-            "Show my shell's own prompt",
+            CheckboxName {
+                id: "shell-prompt",
+                label: "Show my shell's own prompt",
+            },
             general.shell_prompt,
+            &colours,
         )
         .on_click(toggle(SettingChange::ShellPrompt));
         let ask_before_stopping = checkbox(
-            "ask-before-stopping",
-            "Ask before stopping a running command",
+            CheckboxName {
+                id: "ask-before-stopping",
+                label: "Ask before stopping a running command",
+            },
             general.ask_before_stopping,
+            &colours,
         )
         .on_click(toggle(SettingChange::AskBeforeStopping));
         let update_checks_title =

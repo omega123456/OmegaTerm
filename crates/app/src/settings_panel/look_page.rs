@@ -14,7 +14,6 @@ use gpui::{
     App, ClickEvent, Context, Entity, IntoElement, ParentElement as _, Render, ScrollAnchor,
     Styled as _, Subscription, Task, Window, div,
 };
-use gpui_component::Disableable as _;
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::settings::{
     CursorShape, LookSettings, NumberLimits, SettingChange, SettingName, SettingsRequest, TabRows,
@@ -25,9 +24,10 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::ApplicationEvent;
 use crate::application::state::Application;
+use crate::window::controls::{CheckboxName, checkbox, switched_off_checkbox};
 use crate::window::in_window::InWindow;
 
-use super::controls::{Choice, SegmentedLook, checkbox, choices_of, heading, hint, segmented};
+use super::controls::{Choice, SegmentedLook, choices_of, heading, hint, segmented};
 use super::fonts::monospace_fonts;
 use super::page_view::PageParts;
 use super::resetting::{Resetting, SettingTitle};
@@ -43,10 +43,19 @@ use theme_cards::theme_cards;
 const PAGE_TOP: f32 = 4.0;
 const APP_ZOOM_LABEL: &str = "Zoom";
 const FONT_LABEL: &str = "Font";
-const FOLLOW_SYSTEM_LABEL: &str = "Light by day, dark by night, with the system";
+const FOLLOW_SYSTEM: CheckboxName = CheckboxName {
+    id: "follow-system",
+    label: "Light by day, dark by night, with the system",
+};
 const PICKING_HINT: &str = "Click any word in the terminal to find its colour here.";
-const LIGATURES_LABEL: &str = "Join symbols such as => and != (ligatures)";
-const BLUR_LABEL: &str = "Blur what's behind the window";
+const LIGATURES: CheckboxName = CheckboxName {
+    id: "ligatures",
+    label: "Join symbols such as => and != (ligatures)",
+};
+const BLUR: CheckboxName = CheckboxName {
+    id: "blur",
+    label: "Blur what's behind the window",
+};
 const SOLID_HINT: &str = "Lower the opacity first. A solid background hides what's behind it.";
 
 pub(super) struct LookPage {
@@ -265,24 +274,25 @@ impl LookPage {
     fn theme_settings(&self, colours: &WindowColours, cx: &Context<Self>) -> gpui::Div {
         let resetting = self.resetting(cx);
         let look = &self.application.read(cx).settings().look;
-        let follow_system = checkbox("follow-system", FOLLOW_SYSTEM_LABEL, look.follow_system)
-            .on_click(cx.listener(|page, is_on: &bool, _, cx| {
+        let follow_system = checkbox(FOLLOW_SYSTEM, look.follow_system, colours).on_click(
+            cx.listener(|page, is_on: &bool, _, cx| {
                 page.change(SettingChange::FollowSystem(*is_on), cx);
-            }));
+            }),
+        );
         div()
             .child(resetting.title(SettingTitle::heading(SettingName::Theme, "Theme")))
             .child(theme_cards(&self.application, colours, cx))
             .child(resetting.beside(SettingName::FollowSystem, follow_system))
     }
 
-    fn text_settings(&self, cx: &Context<Self>) -> gpui::Div {
+    fn text_settings(&self, colours: &WindowColours, cx: &Context<Self>) -> gpui::Div {
         let resetting = self.resetting(cx);
         let look = &self.application.read(cx).settings().look;
-        let ligatures = checkbox("ligatures", LIGATURES_LABEL, look.ligatures).on_click(
-            cx.listener(|page, is_on: &bool, _, cx| {
+        let ligatures = checkbox(LIGATURES, look.ligatures, colours).on_click(cx.listener(
+            |page, is_on: &bool, _, cx| {
                 page.change(SettingChange::Ligatures(*is_on), cx);
-            }),
-        );
+            },
+        ));
         div()
             .child(heading("Text"))
             .child(resetting.title(SettingTitle::label(SettingName::FontFamily, FONT_LABEL)))
@@ -297,11 +307,13 @@ impl LookPage {
         let look = &self.application.read(cx).settings().look;
         let is_solid = f64::from(look.opacity) >= NumberLimits::OPACITY.maximum;
         let solid_hint = is_solid.then(|| hint(SOLID_HINT, colours));
-        let blur = checkbox("blur", BLUR_LABEL, look.blur)
-            .disabled(is_solid)
-            .on_click(cx.listener(|page, is_on: &bool, _, cx| {
-                page.change(SettingChange::Blur(*is_on), cx);
-            }));
+        let checkbox = match is_solid {
+            true => switched_off_checkbox(BLUR, look.blur),
+            false => checkbox(BLUR, look.blur, colours),
+        };
+        let blur = checkbox.on_click(cx.listener(|page, is_on: &bool, _, cx| {
+            page.change(SettingChange::Blur(*is_on), cx);
+        }));
         div()
             .child(heading("Window"))
             .children(self.slider(LookNumber::Opacity, cx))
@@ -389,7 +401,7 @@ impl Render for LookPage {
             .child(self.app_zoom.drawn())
             .child(self.theme_settings(&colours, cx))
             .child(self.colours(&colours, cx))
-            .child(self.text_settings(cx))
+            .child(self.text_settings(&colours, cx))
             .child(self.window_settings(&colours, cx))
             .child(self.cursor_settings(&colours, cx))
             .child(self.tab_row_settings(&colours, cx))

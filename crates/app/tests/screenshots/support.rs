@@ -5,7 +5,8 @@ use std::{env, fs};
 
 use gpui::{
     AnyWindowHandle, App, Entity, HeadlessAppContext, InputEvent as _, KeyUpEvent, Keystroke,
-    Pixels, Render, Size, TextSystem, Window, px, size,
+    MouseDownEvent, MouseMoveEvent, Pixels, PlatformInput, Point, Render, Size, TextSystem, Window,
+    px, size,
 };
 use gpui_platform_apple::AppleTextSystem;
 use image::{Rgba, RgbaImage};
@@ -126,6 +127,34 @@ pub fn press_in_window(keys: &'static str, cx: &mut App) {
             .update(cx, |_, window, cx| window.draw(cx).clear(cx))
             .unwrap();
     }
+}
+
+pub fn point_at(position: Point<Pixels>, cx: &mut App) {
+    let movement = MouseMoveEvent {
+        position,
+        ..MouseMoveEvent::default()
+    };
+    send_to_window(movement.to_platform_input(), cx);
+}
+
+pub fn press_mouse_at(position: Point<Pixels>, cx: &mut App) {
+    point_at(position, cx);
+    let press = MouseDownEvent {
+        position,
+        click_count: 1,
+        ..MouseDownEvent::default()
+    };
+    send_to_window(press.to_platform_input(), cx);
+}
+
+fn send_to_window(event: PlatformInput, cx: &mut App) {
+    cx.windows()[0]
+        .update(cx, |_, window, cx| {
+            window.draw(cx).clear(cx);
+            window.dispatch_event(event, cx);
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
 }
 
 pub fn assert_matches_accepted(name: &str, screenshot: &RgbaImage) {

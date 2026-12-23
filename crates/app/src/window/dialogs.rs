@@ -3,12 +3,11 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window, div,
+    AnyElement, App, Div, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
     prelude::FluentBuilder as _,
 };
 use gpui_component::WindowExt as _;
-use gpui_component::checkbox::Checkbox;
 use gpui_component::dialog::AlertDialog;
 
 use crate::app_zoom::{drawn_length, sized};
@@ -16,8 +15,9 @@ use crate::appearance::WindowColours;
 use crate::application::questions::{Answer, Question, StoppedProgram};
 use crate::application::state::Application;
 
-use super::controls::{SMALL_TEXT_SIZE, text_button};
+use super::controls::{CheckboxName, SMALL_TEXT_SIZE, checkbox, dangerous_button, text_button};
 use super::elapsed::elapsed_text;
+use super::floating::floating_shadow;
 use super::marks::{Mark, agent_mark};
 
 const WIDTH: f32 = 420.0;
@@ -75,7 +75,8 @@ impl QuestionView {
             .close_button(false)
             .centered()
             .bg(colours.raised)
-            .border_color(colours.line)
+            .border_color(colours.floating.edge)
+            .shadow(floating_shadow(&colours))
             .text_size(sized(TEXT_SIZE))
             .p(sized(PADDING))
             .on_ok(|_, _, _| false)
@@ -141,10 +142,12 @@ impl QuestionView {
 
     fn skip_choice(&self) -> AnyElement {
         let asks_again = Rc::clone(&self.asks_again);
-        Checkbox::new("skip-asking")
-            .label(SKIP_LABEL)
-            .checked(!asks_again.get())
-            .text_size(sized(SMALL_TEXT_SIZE))
+        let is_skipped = !asks_again.get();
+        let name = CheckboxName {
+            id: "skip-asking",
+            label: SKIP_LABEL,
+        };
+        checkbox(name, is_skipped, &self.colours)
             .on_click(move |is_skipped, window, _| {
                 asks_again.set(!is_skipped);
                 window.refresh();
@@ -155,27 +158,27 @@ impl QuestionView {
     fn buttons(&self) -> AnyElement {
         let colours = &self.colours;
         let answers = self.question.answers;
-        let other = answers.other.map(|label| self.button(label, Answer::Other));
+        let plain = |label, answer| self.answering(answer, text_button(label, label, colours));
+        let other = answers.other.map(|label| plain(label, Answer::Other));
         let asks_again = self.asks_again.get();
-        let confirm = self.button(answers.confirm, Answer::Confirm { asks_again });
+        let confirm = match self.question.stops_programs() {
+            true => dangerous_button(answers.confirm, answers.confirm, colours),
+            false => text_button(answers.confirm, answers.confirm, colours),
+        };
         div()
             .flex()
             .w_full()
             .justify_end()
             .gap(sized(BUTTON_GAP))
-            .child(self.button(answers.cancel, Answer::Cancel))
+            .child(plain(answers.cancel, Answer::Cancel))
             .children(other)
-            .child(confirm.when(self.question.stops_programs(), |button| {
-                button
-                    .bg(colours.statuses.failed)
-                    .text_color(colours.terminal)
-            }))
+            .child(self.answering(Answer::Confirm { asks_again }, confirm))
             .into_any_element()
     }
 
-    fn button(&self, label: &'static str, answer: Answer) -> gpui::Stateful<gpui::Div> {
+    fn answering(&self, answer: Answer, button: Stateful<Div>) -> Stateful<Div> {
         let view = self.clone();
-        text_button(label, label, &self.colours)
+        button
             .min_h(sized(BUTTON_HEIGHT))
             .px(sized(GAP))
             .on_click(move |_, window, cx| {

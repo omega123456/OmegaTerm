@@ -18,6 +18,7 @@ use crate::actions::{RecordedKeys, recorded_keys};
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, text_button};
 
 use crate::window::revealing::ScrollsIntoView as _;
@@ -304,7 +305,10 @@ impl Drawing<'_, '_> {
             true => "Press new keys".into(),
             false => keys.unwrap_or_else(|| "None".into()),
         };
-        let accent = colours.accent;
+        let look = match is_listening {
+            true => ClickLook::filled_button(&colours.controls.main),
+            false => ClickLook::button(colours),
+        };
         div()
             .id(SharedString::from(format!("keys-{action}")))
             .debug_selector(move || format!("keys-{action}"))
@@ -323,8 +327,7 @@ impl Drawing<'_, '_> {
             .bg(colours.raised)
             .text_size(sized(SMALL_TEXT_SIZE))
             .font_weight(gpui::FontWeight::SEMIBOLD)
-            .cursor_pointer()
-            .hover(move |style| style.border_color(accent))
+            .reacts_to_clicks(look)
             .when(is_listening, |button| {
                 button.bg(colours.accent).text_color(colours.terminal)
             })

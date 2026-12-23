@@ -19,6 +19,7 @@ use crate::settings_panel::controls::{Choice, SegmentedLook, explanation, segmen
 use crate::settings_panel::typed_field::{InUse, TypedField};
 use crate::terminal_pane::cell_colours::drawing_colour;
 use crate::window::controls::{SMALL_TEXT_SIZE, text_button};
+use crate::window::floating::FloatsOverWindow as _;
 use crate::window::in_window::InWindow;
 use crate::window::revealing::RevealFocusedControl;
 
@@ -344,11 +345,7 @@ impl Render for ColourPicker {
             .max_h(room.height)
             .p(sized(PADDING))
             .rounded(sized(CORNER))
-            .border_1()
-            .border_color(colours.line)
-            .bg(colours.raised)
-            .text_color(colours.ink)
-            .shadow_lg()
+            .floats_over_window(&colours)
             .child(self.colour_line(&colours, cx))
             .child(self.line_before(&colours, cx))
             .child(self.parts(&colours, cx))

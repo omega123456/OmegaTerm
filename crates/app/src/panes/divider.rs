@@ -162,11 +162,14 @@ impl Drawing<'_, '_> {
     }
 }
 
-fn pointed_line(group: String, colours: &WindowColours) -> Div {
+fn pointed_line(group: String, colours: &WindowColours) -> Stateful<Div> {
     let accent = colours.accent;
+    let ink = colours.ink;
     div()
+        .id("pointed-line")
         .absolute()
-        .group_hover(group, move |style| style.bg(accent))
+        .group_hover(group.clone(), move |style| style.bg(accent))
+        .group_active(group, move |style| style.bg(ink))
 }
 
 fn placed_over_line(area: Stateful<Div>, direction: SplitDirection) -> Stateful<Div> {
@@ -188,7 +191,7 @@ fn placed_over_line(area: Stateful<Div>, direction: SplitDirection) -> Stateful<
     }
 }
 
-fn line_inside(line: Div, direction: SplitDirection) -> Div {
+fn line_inside(line: Stateful<Div>, direction: SplitDirection) -> Stateful<Div> {
     match direction {
         SplitDirection::SideBySide => line
             .top_0()

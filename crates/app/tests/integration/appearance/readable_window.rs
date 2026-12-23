@@ -1,9 +1,11 @@
 use gpui::Hsla;
-use omegaterm_app::appearance::{Appearance, SystemLook, WindowColours, exact_colour};
+use omegaterm_app::appearance::{WindowColours, exact_colour};
 use omegaterm_app::panes::focus_mark::FocusMark;
 use omegaterm_engine::contract::layout::GROUP_COLOURS;
-use omegaterm_engine::contract::settings::{LookSettings, Settings, ThemeName};
+use omegaterm_engine::contract::settings::ThemeName;
 use omegaterm_engine::settings::contrast::{READABLE_RATIO, contrast_ratio};
+
+use super::theme_colours::{colours_of, places_of_buttons};
 
 const LEAST_RATIO_OF_A_FOCUS_MARK: f64 = 3.0;
 
@@ -11,19 +13,6 @@ struct Surface {
     name: &'static str,
     background: Hsla,
     drawn_on_it: Vec<(&'static str, Hsla)>,
-}
-
-fn colours_of(theme: ThemeName) -> WindowColours {
-    let settings = Settings {
-        look: LookSettings {
-            theme,
-            follow_system: false,
-            opacity: 100,
-            ..LookSettings::default()
-        },
-        ..Settings::default()
-    };
-    *Appearance::new(&settings, SystemLook { is_dark: true }).colours()
 }
 
 fn texts(colours: &WindowColours) -> Vec<(&'static str, Hsla)> {
@@ -73,11 +62,7 @@ fn plain_surfaces(colours: &WindowColours) -> [Surface; 4] {
             colours.strip,
             [texts(colours), marks(colours)].concat(),
         ),
-        surface(
-            "terminal",
-            colours.terminal,
-            [texts(colours), marks(colours)].concat(),
-        ),
+        surface("terminal", colours.terminal, everything(colours)),
     ]
 }
 
@@ -123,18 +108,45 @@ fn tinted_surfaces(colours: &WindowColours) -> [Surface; 7] {
     ]
 }
 
-fn filled_surfaces(colours: &WindowColours) -> [Surface; 4] {
-    let label = vec![("label", colours.terminal)];
+fn pointed_at_buttons(colours: &WindowColours) -> Vec<Surface> {
+    places_of_buttons(colours)
+        .into_iter()
+        .map(|place| {
+            let background = place.colour.blend(colours.controls.pointed_at);
+            surface(place.name, background, vec![("label", colours.ink)])
+        })
+        .collect()
+}
+
+fn segments(colours: &WindowColours) -> [Surface; 2] {
+    let labels = vec![("label", colours.quiet)];
     [
-        surface("main button", colours.accent, label.clone()),
-        surface("closing button", colours.statuses.failed, label.clone()),
-        surface("agent mark or pill", colours.ink, label.clone()),
         surface(
-            "button of the pill",
-            colours.ink.blend(colours.pill_button),
-            label,
+            "segmented choice",
+            colours.tab_bar.blend(colours.hover),
+            labels.clone(),
+        ),
+        surface(
+            "segmented choice in a pop-up",
+            colours.raised.blend(colours.hover),
+            labels,
         ),
     ]
+}
+
+fn filled_surfaces(colours: &WindowColours) -> Vec<Surface> {
+    let label = vec![("label", colours.terminal)];
+    [
+        ("main button", colours.controls.main),
+        ("dangerous button", colours.controls.dangerous),
+    ]
+    .into_iter()
+    .flat_map(|(name, fill)| {
+        [fill.resting, fill.pointed_at, fill.pressed]
+            .map(|colour| surface(name, colour, vec![("label", fill.label)]))
+    })
+    .chain([surface("agent mark", colours.ink, label)])
+    .collect()
 }
 
 fn hard_to_read(theme: ThemeName) -> Vec<String> {
@@ -142,6 +154,8 @@ fn hard_to_read(theme: ThemeName) -> Vec<String> {
     let surfaces = plain_surfaces(&colours)
         .into_iter()
         .chain(tinted_surfaces(&colours))
+        .chain(pointed_at_buttons(&colours))
+        .chain(segments(&colours))
         .chain(filled_surfaces(&colours));
     surfaces
         .flat_map(|surface| fainter_than(READABLE_RATIO, &surface))

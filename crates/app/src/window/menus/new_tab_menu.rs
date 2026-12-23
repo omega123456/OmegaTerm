@@ -10,7 +10,7 @@ use crate::application::state::Application;
 use crate::icons::{ControlIcon, control_icon, tab_icon};
 use crate::window::whole_name::NamePlace;
 
-use super::menu_parts::{ItemText, MenuParts, line_with, quiet_note};
+use super::menu_parts::{ItemText, MenuParts, clickable_line, line_with, quiet_note};
 use super::widest_shell_menu;
 
 const ICON_SIZE: f32 = 16.0;
@@ -43,7 +43,8 @@ fn shell_item(shell: &ShellId, parts: &MenuParts<'_>) -> PopupMenuItem {
         label: shell.label().into(),
         note: note_about(shell),
     };
-    let label = spoken_name(&text, is_default);
+    let label = SharedString::from(spoken_name(&text, is_default));
+    let spoken = label.clone();
     let application = parts.application.clone();
     let shell = shell.clone();
     PopupMenuItem::element(move |window, _| {
@@ -53,7 +54,7 @@ fn shell_item(shell: &ShellId, parts: &MenuParts<'_>) -> PopupMenuItem {
         };
         let name = place.filled_with(text.label.clone(), window);
         let note = text.note.clone().map(|note| quiet_note(note, &colours));
-        div()
+        let line = div()
             .flex()
             .w_full()
             .min_w_0()
@@ -66,7 +67,8 @@ fn shell_item(shell: &ShellId, parts: &MenuParts<'_>) -> PopupMenuItem {
                     .text_color(colours.quiet),
             )
             .child(line_with(name, note))
-            .children(is_default.then(|| default_mark(&colours)))
+            .children(is_default.then(|| default_mark(&colours)));
+        clickable_line(&spoken, line, &colours)
     })
     .accessibility_label(label)
     .on_click(move |_, _, cx| {

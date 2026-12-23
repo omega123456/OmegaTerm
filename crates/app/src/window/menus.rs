@@ -6,15 +6,17 @@ mod tab_menu;
 
 use gpui::{
     AnyElement, App, Context, DismissEvent, Entity, Focusable as _, IntoElement as _,
-    ParentElement as _, Pixels, Point, Size, Subscription, Window, anchored, deferred, div, px,
-    size,
+    ParentElement as _, Pixels, Point, Size, Styled as _, Subscription, Window, anchored, deferred,
+    div, px, size,
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 
-use crate::app_zoom::drawn_length;
+use crate::app_zoom::{drawn_length, sized};
+use crate::appearance::WindowColours;
 use crate::application::events::{MenuKind, WantedMenu};
 use crate::application::state::Application;
 
+use super::floating::floating_shadow_and_edge;
 use super::in_window::InWindow;
 
 use menu_parts::MenuParts;
@@ -23,12 +25,14 @@ pub use menu_parts::bind_choice_keys;
 const MENU_WIDTH: f32 = 288.0;
 const MENU_MARGIN: f32 = 8.0;
 const BOTH_SIDES: f32 = 2.0;
+const CORNER: f32 = 6.0;
 const MENU_LAYER: usize = 2;
 const WIDEST_SHELL_MENU: f32 = 560.0;
 
 pub struct OpenMenu {
     menu: Entity<PopupMenu>,
     position: Point<Pixels>,
+    colours: WindowColours,
     dismissed: Option<Subscription>,
 }
 
@@ -62,6 +66,7 @@ impl OpenMenu {
         Self {
             menu,
             position: wanted.position,
+            colours: *application.read(place.cx).appearance().colours(),
             dismissed: None,
         }
     }
@@ -88,7 +93,12 @@ impl OpenMenu {
             anchored()
                 .position(self.position)
                 .snap_to_window_with_margin(px(MENU_MARGIN))
-                .child(div().child(self.menu.clone())),
+                .child(
+                    div()
+                        .rounded(sized(CORNER))
+                        .shadow(floating_shadow_and_edge(&self.colours))
+                        .child(self.menu.clone()),
+                ),
         )
         .with_priority(MENU_LAYER)
         .into_any_element()

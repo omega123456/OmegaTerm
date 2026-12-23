@@ -52,7 +52,6 @@ pub(super) fn notice_button(
         .flex()
         .items_center()
         .gap(sized(GAP))
-        .cursor_pointer()
         .focus_outline(colours)
         .scrolls_into_view()
         .child(agent_mark(&notice.agent, AGENT_MARK_SIZE, colours))

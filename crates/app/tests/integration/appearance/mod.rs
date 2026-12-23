@@ -1,6 +1,8 @@
 #[cfg(target_os = "macos")]
 mod letter_weight;
 mod readable_window;
+mod theme_colours;
+mod visible_clicks;
 
 use std::sync::Arc;
 

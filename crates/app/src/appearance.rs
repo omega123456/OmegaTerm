@@ -1,3 +1,4 @@
+mod control_colours;
 mod kit_theme;
 mod letter_weight;
 mod system_look;
@@ -11,6 +12,7 @@ use omegaterm_engine::settings::themes::palette_with_changes;
 use crate::app_zoom::AppZoom;
 use crate::window::system_buttons::centre_system_buttons;
 
+pub use control_colours::{ControlColours, FilledColours, FloatingColours};
 pub use letter_weight::keep_letters_as_thin_as_designed;
 pub use system_look::{SystemLook, follow_reduced_motion};
 pub use window_colours::WindowColours;

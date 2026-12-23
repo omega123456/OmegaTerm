@@ -10,8 +10,12 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::icons::ControlIcon;
-use crate::settings_panel::controls::{Choice, SegmentedLook, segmented, underlined_button};
+use crate::settings_panel::controls::{
+    Choice, SegmentedLook, UnderlinedName, segmented, underlined_button,
+};
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::controls::{ToolLook, tool_button};
+use crate::window::floating::FloatsOverWindow as _;
 use crate::window::revealing::RevealFocusedControl;
 
 use super::notice_list::NoticeFilter;
@@ -75,6 +79,10 @@ impl BellList {
             icon: ControlIcon::Close,
             label: "Close notifications".into(),
         };
+        let mark_all = UnderlinedName {
+            id: "mark-all-read",
+            label: "Mark all read",
+        };
         let application = self.application.clone();
         div()
             .flex()
@@ -92,7 +100,7 @@ impl BellList {
                     .child("Notifications"),
             )
             .child(
-                underlined_button("mark-all-read", "Mark all read", colours)
+                underlined_button(mark_all, colours)
                     .on_click(move |_, _, cx| application.read(cx).mark_all_notices_read()),
             )
             .child(
@@ -123,13 +131,12 @@ impl BellList {
     fn row(&self, notice: &Notice, colours: &WindowColours) -> AnyElement {
         let application = self.application.clone();
         let pane = notice.pane;
-        let hover = colours.hover;
         notice_button("notice", notice, colours)
             .px(sized(PADDING))
             .py(sized(SMALL_PADDING))
             .border_l(sized(UNREAD_LINE_WIDTH))
             .when(!notice.is_read, |row| row.border_color(colours.accent))
-            .hover(move |style| style.bg(hover))
+            .reacts_to_clicks(ClickLook::row(colours))
             .on_click(move |_, _, cx| {
                 application.update(cx, |application, cx| application.open_notice(pane, cx));
             })
@@ -186,10 +193,7 @@ impl Render for BellList {
             .flex()
             .flex_col()
             .rounded(sized(CORNER))
-            .border_1()
-            .border_color(colours.line)
-            .bg(colours.tab_bar)
-            .shadow_lg()
+            .floats_over_window(&colours)
             .occlude()
             .on_key_down(cx.listener(|list, event, _, cx| list.close_on_escape(event, cx)))
             .child(self.header(&colours, cx))
