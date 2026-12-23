@@ -7,7 +7,6 @@ use super::linux_folder::linux_folder;
 use super::questions::Question;
 use super::start::{LoginShell, start_command};
 use crate::command_line::completions::remote_files::start_of_path;
-use crate::contract::shells::ShellId;
 use crate::shells::adapter::{
     CommandPainter, CompletionQuestion, CompletionSource, EchoEnd, ShellAdapter, ShellCommand,
     ShellSetup,
@@ -118,10 +117,6 @@ impl ShellAdapter for RemoteShell {
         };
         Some(files.typed())
     }
-}
-
-pub const fn is_elsewhere(shell: &ShellId) -> bool {
-    matches!(shell, ShellId::Wsl(_))
 }
 
 fn change_folder(folder: &Path) -> String {

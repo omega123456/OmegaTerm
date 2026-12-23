@@ -104,6 +104,7 @@ in_every_shell! {
     output_that_comes_during_a_question_is_not_lost,
     a_command_submitted_during_a_question_runs_after_the_answer,
     names_come_in_small_parts_and_only_when_they_changed,
+    a_shell_that_was_stopped_starts_again_with_its_command_line,
 }
 
 fn newer_bash() -> Option<String> {
@@ -610,6 +611,18 @@ fn names_come_in_small_parts_and_only_when_they_changed(login_shell: &str) {
     tester.run("PATH=$PATH:$HOME/later-bin");
     tester.run("true");
     assert!(messages_about("programs").len() > programs_before);
+}
+
+fn a_shell_that_was_stopped_starts_again_with_its_command_line(login_shell: &str) {
+    let tester = waiting_in(login_shell);
+    tester.enter("kill -9 $$");
+    tester.wait_for_output("Press Enter to start it again.");
+    assert_eq!(private_folders(&tester), 0);
+    tester.press_named(NamedKey::Enter);
+    let finished = tester.run("far-alias");
+    assert_eq!(finished.exit_status, ExitStatus::SUCCESS);
+    assert_eq!(tester.output().matches("\nfrom far away\n").count(), 1);
+    assert_eq!(private_folders(&tester), 1);
 }
 
 #[test]
