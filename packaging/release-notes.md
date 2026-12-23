@@ -1,22 +1,18 @@
 ### Features
 
-- Tabs take the name of the project you are working in, unless you name them yourself. Split panes show their project beside their title, so you can see where each AI agent is working.
-- Every colour in the settings shows its hex value. Copy it, or type or paste your own.
-- Settings that you changed show their default and an arrow that brings it back. You can also reset a whole page, and Undo brings your settings back.
-- There is a new neutral dark theme, Graphite.
+- Connecting to a server with `ssh` gives the pane the same command line as on your computer. When you disconnect, the pane returns to your own command line. A new setting in the panel turns this on or off. Tabs, rows and headers show which server a pane is on.
+- On Windows, bash and zsh in WSL get the same command line, and their Linux folders are kept.
+- Tabs and panes show logos for the agents Antigravity, Claude, Codex, Gemini and Pi.
 
 ### Fixes
 
-- Scrolling with a mouse wheel on macOS goes three lines for each notch, also in the settings and lists. Before, a slow notch hardly moved anything.
-- Claude Code and other programs that use the mouse scroll as far as your fingers move on a trackpad, on macOS and Windows.
-- On Windows, the wheel works with the mouse setting "one screen at a time", and scrolls while you hold Shift.
-- "Reopen" and the pop-ups stay while you point at them.
+- Pi no longer types each key twice on macOS.
+- On Windows, a WSL shell starts again after it was stopped.
+- If the command line's hooks cannot be read, the pane falls back to a plain terminal instead of failing.
+- When a connection to a server is lost while a full-screen program runs, the screen and the mouse are left in a normal state.
 
 ### Improvements
 
-- Text on macOS is thinner and sharper, also when you zoom.
-- Everything you can click shows it: a pointing hand, a clear highlight, and another change when you press it.
-- Pop-ups, menus and questions stand out clearly from the terminal.
-- The active pane is marked in its header, without a ring around the terminal.
+- The new-tab menu shows no note beside Linux systems.
 
 Install steps for macOS and Windows are in the [README](https://github.com/omega123456/OmegaTerm#installing-it).
