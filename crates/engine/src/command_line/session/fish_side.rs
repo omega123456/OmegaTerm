@@ -37,14 +37,16 @@ impl PaneSession {
             home: self.setup.places.home.clone(),
             start_folder: level.facts.folder.clone(),
             messages: level.identity.messages.clone(),
-            history_elsewhere: level.history_elsewhere(),
             secret: level.identity.secret.clone(),
             engine_draws_list: level.adapter.completions() != CompletionSource::Fish,
             size: self.setup.size,
             palette: self.setup.palette.clone(),
         };
         let send_output = send_output_of(OutputSource::Fish(number), &self.setup.links);
-        let started = HiddenFish::start(&setup, send_output);
+        let started = match level.history_elsewhere() {
+            Some(history) => HiddenFish::start_elsewhere(&setup, &history, send_output),
+            None => HiddenFish::start(&setup, send_output),
+        };
         let problem = started.as_ref().err().map(ToString::to_string);
         level.fish = started.ok();
         if let Some(reason) = problem {

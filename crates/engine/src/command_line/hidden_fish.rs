@@ -40,7 +40,6 @@ pub struct FishSetup {
     pub messages: PathBuf,
     pub secret: String,
     pub engine_draws_list: bool,
-    pub history_elsewhere: Option<String>,
     pub size: PaneSize,
     pub palette: Arc<ColourPalette>,
 }
@@ -97,10 +96,30 @@ pub struct HiddenFish {
 
 impl HiddenFish {
     pub fn start(setup: &FishSetup, send_output: OutputReceiver) -> Result<Self, FishNotStarted> {
+        Self::start_with(setup, fish_command(setup), send_output)
+    }
+
+    pub fn start_elsewhere(
+        setup: &FishSetup,
+        history: &str,
+        send_output: OutputReceiver,
+    ) -> Result<Self, FishNotStarted> {
+        let empty_folder = setup.folders.fish_cache().join(EMPTY_FOLDER);
+        create_private_folder(&empty_folder)?;
+        let mut command = fish_command(setup);
+        command.cwd(empty_folder);
+        command.env(HISTORY_ELSEWHERE_VARIABLE, history);
+        Self::start_with(setup, command, send_output)
+    }
+
+    fn start_with(
+        setup: &FishSetup,
+        command: CommandBuilder,
+        send_output: OutputReceiver,
+    ) -> Result<Self, FishNotStarted> {
         let files = FishFiles::in_folder(&setup.messages)?;
         fs::create_dir_all(setup.folders.fish_cache().join(GENERATED_COMPLETIONS))?;
-        create_private_folder(&empty_folder(&setup.folders))?;
-        let terminal = PseudoTerminal::start(fish_command(setup), setup.size, send_output)?;
+        let terminal = PseudoTerminal::start(command, setup.size, send_output)?;
         Ok(Self {
             terminal,
             scanner: Scanner::new(setup.secret.clone()),
@@ -404,7 +423,7 @@ fn fish_command(setup: &FishSetup) -> CommandBuilder {
         "source {}",
         quoted_for_fish(&path_for_fish(&script))
     ));
-    command.cwd(start_folder(setup));
+    command.cwd(&setup.start_folder);
     describe_terminal(&mut command);
     command.env("HOME", path_for_fish(&setup.home));
     command.env(
@@ -422,19 +441,5 @@ fn fish_command(setup: &FishSetup) -> CommandBuilder {
     if setup.engine_draws_list {
         command.env(DRAWS_LIST_VARIABLE, "yes");
     }
-    if let Some(history) = &setup.history_elsewhere {
-        command.env(HISTORY_ELSEWHERE_VARIABLE, history);
-    }
     command
-}
-
-fn empty_folder(folders: &PersonalFolders) -> PathBuf {
-    folders.fish_cache().join(EMPTY_FOLDER)
-}
-
-fn start_folder(setup: &FishSetup) -> PathBuf {
-    if setup.history_elsewhere.is_some() {
-        return empty_folder(&setup.folders);
-    }
-    setup.start_folder.clone()
 }
