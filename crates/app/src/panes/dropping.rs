@@ -1,4 +1,7 @@
-use gpui::{App, Bounds, Context, Div, DragMoveEvent, Pixels, Point, Styled as _, div, relative};
+use gpui::{
+    App, Bounds, Context, Div, DragMoveEvent, InteractiveElement as _, Pixels, Point, Styled as _,
+    div, relative,
+};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::workspace::split_tree::{Edge, Neighbour};
 
@@ -83,7 +86,10 @@ impl SplitView {
 
 pub fn drop_area(edge: Edge, colours: &WindowColours) -> Div {
     let half = relative(HALF);
-    let area = div().absolute().bg(colours.drop_area);
+    let area = div()
+        .debug_selector(|| "drop-area".into())
+        .absolute()
+        .bg(colours.drop_area);
     match edge {
         Edge::Left => area.top_0().bottom_0().left_0().w(half),
         Edge::Right => area.top_0().bottom_0().right_0().w(half),

@@ -63,6 +63,7 @@ impl<'test> WindowTester<'test> {
             Root::new(main_window, window, cx)
         });
         let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+        cx.update(|window, _| window.activate_window());
         cx.simulate_accessibility_activation();
         cx.run_until_parked();
         Self {
@@ -160,6 +161,10 @@ impl<'test> WindowTester<'test> {
 
     pub fn drag(&mut self, selector: &str, target: Point<Pixels>) {
         self.drag_without_letting_go(selector, target);
+        self.let_go_at(target);
+    }
+
+    pub fn let_go_at(&mut self, target: Point<Pixels>) {
         self.cx
             .simulate_mouse_up(target, MouseButton::Left, Modifiers::default());
         self.cx.run_until_parked();

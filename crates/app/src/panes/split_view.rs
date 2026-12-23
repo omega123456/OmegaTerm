@@ -52,6 +52,7 @@ impl Render for SplitView {
         let panes = shown_tab.map(|shown| shown.drawn_in(self, cx));
         div()
             .id("panes")
+            .debug_selector(|| "panes".into())
             .role(Role::Main)
             .aria_label("Panes")
             .relative()
