@@ -7,7 +7,8 @@ use omegaterm_engine::contract::snapshot::{
 
 use crate::app_zoom::AppZoom;
 
-use super::cell_metrics::{CellMetrics, on_device_pixels};
+use super::cell_metrics::CellMetrics;
+use super::whole_pixels::on_device_pixels;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextGrid {

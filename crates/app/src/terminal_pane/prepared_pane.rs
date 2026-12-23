@@ -16,6 +16,7 @@ use super::line_drawing::{self, PlacedLine};
 use super::pane::TerminalPane;
 use super::placed_row::PlacedRow;
 use super::scrollbar::Scrollbar;
+use super::whole_pixels::letter_start;
 
 pub struct PreparedPane {
     canvas: Canvas,
@@ -55,11 +56,13 @@ impl Canvas {
     fn new(pane: &TerminalPane, hitbox: &Hitbox, window: &Window) -> Self {
         let settings = &pane.look.settings.look;
         let metrics = CellMetrics::measure(settings, window);
-        let text_bounds = hitbox.bounds.inset(pane.padding());
+        let scale_factor = window.scale_factor();
+        let mut text_bounds = hitbox.bounds.inset(pane.padding());
+        text_bounds.origin.x = letter_start(text_bounds.origin.x, scale_factor);
         let grid = TextGrid {
             bounds: text_bounds,
             metrics,
-            scale_factor: window.scale_factor(),
+            scale_factor,
             zoom: pane.zoom(),
             size: size_in(text_bounds.size, &metrics),
             output_rows: 0,

@@ -18,11 +18,13 @@ const ACCEPT_VARIABLE: &str = "OMEGATERM_ACCEPT_SCREENSHOTS";
 const NOTICEABLE_CHANNEL_DIFFERENCE: u8 = 48;
 const ALLOWED_PIXELS_PER_THOUSAND: usize = 2;
 const THOUSAND: usize = 1000;
+pub const USUAL_SCALE_FACTOR: f32 = 2.0;
 const MAIN_WINDOW_SIZE: Size<Pixels> = size(px(1100.0), px(660.0));
 
 pub struct Screen {
     cx: HeadlessAppContext,
     wait_before_picture: Duration,
+    scale_factor: f32,
 }
 
 impl Screen {
@@ -39,11 +41,16 @@ impl Screen {
         Self {
             cx,
             wait_before_picture: Duration::ZERO,
+            scale_factor: USUAL_SCALE_FACTOR,
         }
     }
 
     pub const fn wait_before_picture(&mut self, time: Duration) {
         self.wait_before_picture = time;
+    }
+
+    pub const fn use_scale_factor(&mut self, scale_factor: f32) {
+        self.scale_factor = scale_factor;
     }
 
     pub fn show<View: Render>(
@@ -52,6 +59,8 @@ impl Screen {
         build: impl FnOnce(&mut Window, &mut App) -> Entity<View>,
     ) -> RgbaImage {
         let window = self.cx.open_window(window_size, build).unwrap();
+        self.cx
+            .simulate_window_scale_factor_change(window.into(), self.scale_factor);
         self.capture(window.into())
     }
 

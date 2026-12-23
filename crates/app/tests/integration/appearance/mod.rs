@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod letter_weight;
 mod readable_window;
 
 use std::sync::Arc;

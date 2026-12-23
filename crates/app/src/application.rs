@@ -32,7 +32,7 @@ use gpui::App;
 use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::logging::{self, RunningLog};
 
-use crate::appearance::follow_reduced_motion;
+use crate::appearance::{follow_reduced_motion, keep_letters_as_thin_as_designed};
 use crate::bundled_assets::{self, BundledAssets};
 use crate::terminal_pane::keys::give_back_keys_that_gpui_kit_takes;
 use crate::updates::helper::HelperCall;
@@ -121,6 +121,7 @@ fn show_app(starting_copy: StartingCopy) {
 }
 
 pub fn prepare(cx: &mut App) {
+    keep_letters_as_thin_as_designed();
     gpui_component::init(cx);
     give_back_keys_that_gpui_kit_takes(cx);
     bind_choice_keys(cx);
