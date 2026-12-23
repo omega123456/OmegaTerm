@@ -4,7 +4,6 @@ use std::time::Instant;
 use omegaterm_engine::contract::activity::{ExitStatus, PaneActivity};
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::contract::input::NamedKey;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
@@ -61,7 +60,6 @@ fn complete(tester: &PaneTester, typed: &str, expected: &str) {
     tester.ask_text(typed);
     tester.wait_for_typed(typed);
     tester.press_tab_until_completed(expected);
-    tester.press_named(NamedKey::Escape);
     tester.press_control('u');
 }
 

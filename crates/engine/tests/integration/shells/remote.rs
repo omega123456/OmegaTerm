@@ -276,3 +276,34 @@ fn parts_in_a_wrong_order_change_nothing() {
     }
     assert!(names.all().commands.is_empty());
 }
+
+#[cfg(unix)]
+#[test]
+fn programs_on_a_windows_drive_are_listed_without_looking_at_each_file() {
+    let windows = TempDir::new().unwrap();
+    for file in ["cmd.exe", "SORT.EXE", "code", "library.dll", "code.cmd"] {
+        std::fs::write(windows.path().join(file), "").unwrap();
+    }
+    let script = "omegaterm_tell() { echo \"$1\"; }
+        . \"$0\"
+        omegaterm_begin_list programs
+        omegaterm_add_windows_programs \"$1\"
+        omegaterm_end_list
+        for folder in /mnt/c/Windows /mnt/data/bin /usr/bin; do
+            omegaterm_is_on_windows_drive $folder && echo $folder
+        done";
+    for shell in ["/bin/bash", "/bin/zsh"] {
+        let answer = std::process::Command::new(shell)
+            .args(["-c", script])
+            .arg(scripts().join("remote/common.sh"))
+            .arg(windows.path())
+            .env("LC_ALL", "C")
+            .output()
+            .unwrap();
+        let answer = String::from_utf8(answer.stdout).unwrap();
+        assert_eq!(
+            answer,
+            "names;programs;1;last;SORT.EXE;cmd.exe;code\n/mnt/c/Windows\n"
+        );
+    }
+}

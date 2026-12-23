@@ -14,7 +14,7 @@ use super::outbox::{AfterFailedWrite, Delivery, FishMessage, Outbox, OutgoingIte
 use super::painted_command::{CommandStart, DrawnCommand};
 use crate::contract::colours::ColourPalette;
 use crate::contract::snapshot::{CommandLineSnapshot, Cursor, PaneSize};
-use crate::folders::{BundledFolders, PersonalFolders};
+use crate::folders::{BundledFolders, PersonalFolders, create_private_folder};
 use crate::shells::environment::{FOLDER_VARIABLE, SECRET_VARIABLE, describe_terminal};
 use crate::shells::names::{ShellNames, quoted_for_fish};
 use crate::shells::posix_paths::{path_for_fish, path_from_fish};
@@ -25,6 +25,7 @@ use crate::terminal::pseudo_terminal::{NotStarted, OutputReceiver, PseudoTermina
 const READ_MESSAGE_KEY: &[u8] = b"\x1b[24;8~";
 const SCRIPT_FILE: &str = "input-box.fish";
 const GENERATED_COMPLETIONS: &str = "fish/generated_completions";
+const EMPTY_FOLDER: &str = "empty";
 const DRAWS_LIST_VARIABLE: &str = "OMEGATERM_DRAWS_LIST";
 const OWN_BINDINGS_VARIABLE: &str = "OMEGATERM_INPUT_FISH";
 const HISTORY_ELSEWHERE_VARIABLE: &str = "OMEGATERM_HISTORY_ELSEWHERE";
@@ -98,6 +99,7 @@ impl HiddenFish {
     pub fn start(setup: &FishSetup, send_output: OutputReceiver) -> Result<Self, FishNotStarted> {
         let files = FishFiles::in_folder(&setup.messages)?;
         fs::create_dir_all(setup.folders.fish_cache().join(GENERATED_COMPLETIONS))?;
+        create_private_folder(&empty_folder(&setup.folders))?;
         let terminal = PseudoTerminal::start(fish_command(setup), setup.size, send_output)?;
         Ok(Self {
             terminal,
@@ -426,9 +428,13 @@ fn fish_command(setup: &FishSetup) -> CommandBuilder {
     command
 }
 
+fn empty_folder(folders: &PersonalFolders) -> PathBuf {
+    folders.fish_cache().join(EMPTY_FOLDER)
+}
+
 fn start_folder(setup: &FishSetup) -> PathBuf {
     if setup.history_elsewhere.is_some() {
-        return FishFiles::of_folder(&setup.messages).no_programs();
+        return empty_folder(&setup.folders);
     }
     setup.start_folder.clone()
 }

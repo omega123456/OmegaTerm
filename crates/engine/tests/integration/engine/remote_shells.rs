@@ -2,6 +2,7 @@ use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use omegaterm_engine::command_line::session::{PaneInput, SessionOptions};
@@ -17,7 +18,7 @@ use tempfile::TempDir;
 
 use super::pane_tester::PaneTester;
 use super::project_names::{latest_branch, wait_for_project, write_repository};
-use super::stand_in::{self, StandIn};
+use super::stand_in::{self, RecordedOutput, StandIn};
 
 const RUNNABLE: u32 = 0o700;
 const BASH: &str = "/bin/bash";
@@ -25,6 +26,7 @@ const ZSH: &str = "/bin/zsh";
 const OLD_BASH_FOLDERS: [&str; 2] = ["/bin", "/usr/bin"];
 const START_FILES: [&str; 2] = [".bash_profile", ".zshrc"];
 const SHORT_PATIENCE: Duration = Duration::from_millis(250);
+const LONGEST_PART: usize = 4096;
 const LONGEST_START: Duration = Duration::from_millis(300);
 const START_FILE: &str = "
 alias far-alias='echo from far away'
@@ -100,6 +102,8 @@ in_every_shell! {
     a_linux_folder_with_an_odd_name_is_found_again,
     strict_shell_options_do_no_harm,
     output_that_comes_during_a_question_is_not_lost,
+    a_command_submitted_during_a_question_runs_after_the_answer,
+    names_come_in_small_parts_and_only_when_they_changed,
 }
 
 fn newer_bash() -> Option<String> {
@@ -111,6 +115,7 @@ fn newer_bash() -> Option<String> {
         .map(|bash| bash.to_string_lossy().into_owned())
 }
 
+#[derive(Clone)]
 struct Linux {
     login_shell: String,
     receiving_shell: String,
@@ -119,6 +124,7 @@ struct Linux {
     start_folder: PathBuf,
     patience: Option<Duration>,
     changed_script: fn(String) -> String,
+    record: RecordedOutput,
 }
 
 impl Linux {
@@ -131,6 +137,7 @@ impl Linux {
             start_folder: r"C:\Users\me".into(),
             patience: None,
             changed_script: |script| script,
+            record: RecordedOutput::default(),
         }
     }
 
@@ -147,10 +154,15 @@ impl Linux {
             settings: self.settings.clone(),
             start_folder: Some(self.start_folder.clone()),
             patience: self.patience,
+            record: Arc::clone(&self.record),
             prepare_home: prepare_linux,
             ..StandIn::of(ShellId::Wsl(self.distribution.into()), &script)
         };
         stand_in::start_in(files, stand_in)
+    }
+
+    fn recorded(&self) -> String {
+        String::from_utf8_lossy(&self.record.lock().unwrap()).into_owned()
     }
 
     fn waiting(&self) -> PaneTester {
@@ -412,17 +424,8 @@ fn nothing_is_left_behind_after_the_pane_was_closed(login_shell: &str) {
 
 fn printed_messages_change_nothing(login_shell: &str) {
     let linux = Linux::with(login_shell);
-    let record = stand_in::RecordedOutput::default();
-    let script = LINUX
-        .replace("LOGIN_SHELL", &linux.login_shell)
-        .replace("RECEIVING_SHELL", &linux.receiving_shell);
-    let tester = stand_in::start(StandIn {
-        prepare_home: prepare_linux,
-        record: record.clone(),
-        ..StandIn::of(ShellId::Wsl("Ubuntu".into()), &script)
-    });
-    tester.wait_for_command_line();
-    let recorded = String::from_utf8_lossy(&record.lock().unwrap()).into_owned();
+    let tester = linux.waiting();
+    let recorded = linux.recorded();
     let first_message = recorded.split_inclusive('\x07').next().unwrap();
     assert!(first_message.contains(";there;"), "{first_message}");
     let number = first_message.split(';').nth(1).unwrap();
@@ -559,6 +562,54 @@ fn output_that_comes_during_a_question_is_not_lost(login_shell: &str) {
     type_and_press_tab(&tester, "cat plai");
     tester.wait_for_typed("cat plain");
     tester.wait_for_output("\nsaid meanwhile\n");
+}
+
+fn a_command_submitted_during_a_question_runs_after_the_answer(login_shell: &str) {
+    let tester = waiting_in(login_shell);
+    tester.run("omegaterm_tell_files() { sleep 0.2; omegaterm_tell \"answer;$1;plain\"; }");
+    type_and_press_tab(&tester, "echo pla");
+    tester.ask_text("yed");
+    tester.wait_for_typed("echo played");
+    tester.press_named(NamedKey::Enter);
+    tester.ask_text("typed behind it");
+    tester.wait_for_output("\nplayed\n");
+    tester.wait_for_typed("typed behind it");
+    let output = tester.output();
+    assert_eq!(output.matches("\nplayed\n").count(), 1, "{output}");
+}
+
+fn names_come_in_small_parts_and_only_when_they_changed(login_shell: &str) {
+    let linux = Linux::with(login_shell);
+    let tester = linux.waiting();
+    let messages_about = |list: &str| {
+        let start = format!(";names;{list};");
+        let recorded = linux.recorded();
+        let messages = recorded.split('\x07').filter(|text| text.contains(&start));
+        messages.map(str::to_owned).collect::<Vec<_>>()
+    };
+    tester.run("true");
+    let count_before = messages_about("commands").len();
+    tester.run("true");
+    assert_eq!(messages_about("commands").len(), count_before);
+
+    let many = "for n in {1..500}; do eval \"far_function_$n() { :; }\"; done";
+    tester.run(many);
+    tester.ask_text("far_function_499");
+    tester.wait_until("the last function is known", |tester| {
+        tester.has_command_line_colour("far_function_499", "fish_color_command")
+    });
+    let messages = messages_about("commands");
+    assert!(messages.len() > count_before + 1);
+    for message in messages {
+        let start = message.rfind('\x1b').unwrap();
+        assert!(message.len() - start <= LONGEST_PART, "{message}");
+    }
+
+    let programs_before = messages_about("programs").len();
+    tester.press_control('u');
+    tester.run("PATH=$PATH:$HOME/later-bin");
+    tester.run("true");
+    assert!(messages_about("programs").len() > programs_before);
 }
 
 #[test]

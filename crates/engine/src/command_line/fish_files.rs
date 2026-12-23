@@ -40,7 +40,6 @@ impl FishFiles {
         write_private(&files.names_script(), "")?;
         write_private(&files.names(), "")?;
         write_private(&files.command(), "")?;
-        create_private_folder(&files.no_programs())?;
         Ok(files)
     }
 
@@ -63,10 +62,6 @@ impl FishFiles {
 
     pub fn shell_prompt_marker(&self) -> PathBuf {
         self.folder.join(SHELL_PROMPT_MARKER)
-    }
-
-    pub fn no_programs(&self) -> PathBuf {
-        self.folder.join("no-programs")
     }
 
     fn command(&self) -> PathBuf {

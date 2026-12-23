@@ -14,8 +14,9 @@ function omegaterm_is_elsewhere
 end
 
 if omegaterm_is_elsewhere
+    set -l empty_folder $PWD
     set -g fish_history $omegaterm_history_elsewhere
-    set -gx PATH $omegaterm_folder/no-programs
+    set -gx PATH $empty_folder
 end
 
 function fish_prompt

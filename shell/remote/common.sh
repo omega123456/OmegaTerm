@@ -107,14 +107,6 @@ omegaterm_add_programs() {
     done
 }
 
-omegaterm_add_programs_in() {
-    if omegaterm_is_on_windows_drive "$1"; then
-        omegaterm_add_windows_programs "$1"
-        return
-    fi
-    omegaterm_add_programs "$1"
-}
-
 omegaterm_report_programs() {
     local folder earlier= rest=$PATH:
     omegaterm_knows_programs && return
@@ -124,8 +116,12 @@ omegaterm_report_programs() {
         folder=${rest%%:*}
         rest=${rest#*:}
         [ -n "$folder" ] || continue
+        if omegaterm_is_on_windows_drive "$folder"; then
+            omegaterm_add_windows_programs "$folder"
+            continue
+        fi
         omegaterm_is_same_as_earlier_folder "$folder" "$earlier" && continue
-        omegaterm_add_programs_in "$folder"
+        omegaterm_add_programs "$folder"
         earlier=$earlier$folder:
     done
     omegaterm_end_list
