@@ -4,6 +4,7 @@ pub mod changing;
 pub mod engine_link;
 pub mod events;
 pub mod feedback;
+mod first_start;
 pub mod pane_state;
 pub mod questions;
 mod quitting;
@@ -22,7 +23,7 @@ use omegaterm_engine::logging::{self, RunningLog};
 
 use crate::appearance::follow_reduced_motion;
 use crate::bundled_assets::{self, BundledAssets};
-use crate::panes::pane_host::leave_tab_key_to_panes;
+use crate::terminal_pane::keys::give_back_keys_that_gpui_kit_takes;
 use crate::window::menus::bind_choice_keys;
 
 use single_copy::{RunningCopy, Start};
@@ -64,7 +65,7 @@ fn show_app(folders: PersonalFolders, running_copy: RunningCopy) {
 
 pub fn prepare(cx: &mut App) {
     gpui_component::init(cx);
-    leave_tab_key_to_panes(cx);
+    give_back_keys_that_gpui_kit_takes(cx);
     bind_choice_keys(cx);
     if let Err(problem) = bundled_assets::load_fonts(cx) {
         log::error!("The bundled font did not load: {problem:#}");

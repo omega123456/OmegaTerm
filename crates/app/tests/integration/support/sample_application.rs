@@ -64,6 +64,7 @@ impl SampleSetup {
                 layout: self.layout,
                 remembered: RememberedState {
                     history_imported: !self.is_first_start,
+                    tips_shown: !self.is_first_start,
                     ..RememberedState::default()
                 },
             },

@@ -4,7 +4,6 @@ use std::time::Instant;
 
 use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::agents::{AgentReport, AgentStatus, Percentage, Progress};
-use omegaterm_engine::contract::colours::ColourPalette;
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
@@ -24,7 +23,6 @@ pub struct PaneState {
     pub start_problem: Option<String>,
     program_title: Option<String>,
     progress: Option<Progress>,
-    sent_palette: Option<Arc<ColourPalette>>,
     screen: Option<Arc<PaneSnapshot>>,
 }
 
@@ -39,7 +37,6 @@ impl PaneState {
             start_problem: None,
             program_title: None,
             progress: None,
-            sent_palette: None,
             screen: None,
         }
     }
@@ -63,15 +60,14 @@ impl PaneState {
         }
     }
 
+    pub const fn screen(&self) -> Option<&Arc<PaneSnapshot>> {
+        self.screen.as_ref()
+    }
+
     pub fn events_for_a_new_view(&self) -> Vec<PaneEvent> {
         let screen = self.screen.clone().map(PaneEvent::ScreenChanged);
         let activity = PaneEvent::ActivityChanged(self.activity.clone());
         [activity].into_iter().chain(screen).collect()
-    }
-
-    pub fn has_new_colours(&mut self, palette: &Arc<ColourPalette>) -> bool {
-        let sent_before = self.sent_palette.replace(Arc::clone(palette));
-        sent_before.as_ref() != Some(palette)
     }
 
     pub const fn work(&self, pane: PaneId) -> PaneWork<'_> {

@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use gpui::Context;
 use omegaterm_engine::contract::identifiers::{PaneId, TabId};
 use omegaterm_engine::contract::input::{Paste, PasteStyle};
@@ -65,7 +63,6 @@ impl Application {
         for launch in step.panes_to_start {
             self.start_pane(launch);
         }
-        self.send_new_colours();
         self.request(Request::SaveLayout(self.workspace.layout().clone()));
         cx.notify();
     }
@@ -77,23 +74,6 @@ impl Application {
             launch,
             size: PaneSize::default(),
         });
-    }
-
-    pub(super) fn send_new_colours(&mut self) {
-        let panes: Vec<PaneId> = self.panes.keys().copied().collect();
-        for pane in panes {
-            self.send_colours_if_new(pane);
-        }
-    }
-
-    fn send_colours_if_new(&mut self, pane: PaneId) {
-        let palette = Arc::new(self.palette_of_pane(pane));
-        let Some(state) = self.panes.get_mut(&pane) else {
-            return;
-        };
-        if state.has_new_colours(&palette) {
-            self.request_from_pane(pane, PaneRequest::UseColours(palette));
-        }
     }
 
     pub fn request_from_pane(&self, pane: PaneId, request: PaneRequest) {

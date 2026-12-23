@@ -26,6 +26,7 @@ use super::arc_turn::{ArcTurn, PassingTime};
 use super::engine_link::EngineLink;
 use super::events::ApplicationEvent;
 use super::feedback::ShownFeedback;
+use super::first_start::FirstStartTips;
 use super::pane_state::{PaneState, short_folder};
 use super::questions::Question;
 use super::shell_choice::ShellChoice;
@@ -61,6 +62,7 @@ pub struct Application {
     pub(super) is_quitting: bool,
     pub(super) arc_turn: ArcTurn,
     pub(super) passing_time: Option<PassingTime>,
+    pub(super) first_start_tips: Option<FirstStartTips>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -111,16 +113,11 @@ impl Application {
             is_quitting: false,
             arc_turn: ArcTurn::default(),
             passing_time: None,
+            first_start_tips: None,
         };
         application.take_step(restored, cx);
-        application.import_history_once();
+        application.prepare_first_start(cx);
         application
-    }
-
-    fn import_history_once(&self) {
-        if !self.remembered.history_imported {
-            self.request(Request::ImportHistory);
-        }
     }
 
     pub(super) fn request(&self, request: Request) {

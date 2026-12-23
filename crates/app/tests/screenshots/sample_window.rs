@@ -41,7 +41,10 @@ pub fn sample_window(settings: Settings, cx: &mut App) -> Entity<Application> {
             settings: Arc::new(settings),
             settings_problems: Vec::new(),
             layout: sample_layout(),
-            remembered: RememberedState::default(),
+            remembered: RememberedState {
+                tips_shown: true,
+                ..RememberedState::default()
+            },
         },
         shells: [ShellId::Zsh, ShellId::Bash, ShellId::Fish]
             .map(described)

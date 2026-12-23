@@ -2,6 +2,7 @@ use gpui::{
     AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
     Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
 };
+use omegaterm_engine::contract::identifiers::PaneId;
 
 use crate::application::changing::PaneMove;
 use crate::application::state::Application;
@@ -33,6 +34,12 @@ impl SplitView {
 
     pub const fn host(&self) -> &Entity<PaneHost> {
         &self.host
+    }
+
+    pub(super) fn note_focused_pane(&self, pane: PaneId, cx: &mut Context<Self>) {
+        self.application.update(cx, |application, cx| {
+            application.note_focused_pane(pane, cx);
+        });
     }
 
     fn note_room(&self, window: &Window, cx: &mut Context<Self>) {

@@ -14,6 +14,7 @@ use omegaterm_engine::settings::shortcuts::Shortcuts;
 use crate::appearance::{Appearance, SystemLook};
 
 use super::events::{ApplicationEvent, ReceivedPaneEvent};
+use super::first_start::CopiedHistory;
 use super::questions::ClosingTarget;
 use super::state::Application;
 
@@ -37,8 +38,9 @@ impl Application {
             }
             Event::AllPanesStopped => self.finish_quitting(cx),
             Event::ShellsFound(shells) => self.use_installed_shells(shells, cx),
-            Event::HistoryImported { .. } => {
+            Event::HistoryImported { entries } => {
                 self.request(Request::Remember(RememberRequest::HistoryImported));
+                self.prepare_first_start_tips(CopiedHistory { entries }, cx);
             }
             Event::Notice(notice) => cx.emit(ApplicationEvent::NoticeReceived(notice)),
             Event::SettingsChanged(settings) => self.use_settings(settings, cx),
@@ -120,7 +122,6 @@ impl Application {
 
     fn refresh_appearance(&mut self, cx: &mut Context<Self>) {
         self.appearance = Appearance::new(&self.settings, self.system_look);
-        self.send_new_colours();
         cx.emit(ApplicationEvent::AppearanceChanged);
         cx.notify();
     }
@@ -137,6 +138,7 @@ impl Application {
             }
             Problem::HistoryNotImported { reason } => {
                 log::warn!("the history was not copied in: {reason}");
+                self.prepare_first_start_tips(CopiedHistory::NONE, cx);
             }
             Problem::DamagedLayoutKept { kept_as } => {
                 let name = kept_as.file_name().unwrap_or_default().display();
