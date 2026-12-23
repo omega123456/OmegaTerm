@@ -186,7 +186,7 @@ impl PaneSession {
         PseudoTerminal::start(command, self.setup.size, send_output).map_err(io::Error::other)
     }
 
-    pub(super) fn show_not_started(&mut self, error: &io::Error) {
+    fn show_not_started(&mut self, error: &io::Error) {
         self.levels.current_mut().stage = Stage::Ended(ExitStatus(1));
         self.report_not_started(error.to_string());
         self.show_last_line(&format!("could not be started: {error}."));
@@ -361,7 +361,7 @@ impl PaneSession {
         let was_asked_to_leave = end.signal.is_none() && self.was_asked_to_leave();
         let has_ended_normally = status.is_success() || was_asked_to_leave;
         self.levels.current_mut().stage = Stage::Ended(status);
-        self.held_input.clear();
+        self.forget_waiting_input();
         self.shell.stop();
         if has_ended_normally {
             self.end_session(Some(status));

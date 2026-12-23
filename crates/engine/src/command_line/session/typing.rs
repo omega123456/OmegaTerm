@@ -218,6 +218,12 @@ impl PaneSession {
         }
     }
 
+    pub(super) fn forget_waiting_input(&mut self) {
+        self.held_input.clear();
+        self.expects_submission = false;
+        self.view.waiting_submission = None;
+    }
+
     pub(super) fn release_held_input(&mut self) {
         if self.destination() == Destination::Held {
             return;

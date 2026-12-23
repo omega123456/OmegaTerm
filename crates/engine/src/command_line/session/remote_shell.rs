@@ -285,7 +285,7 @@ impl PaneSession {
             return;
         }
         match message.kind.as_str() {
-            "early" => self.hooks_have_arrived(message),
+            "early" if shell.arrival == Arrival::ReceivingHooks => self.hooks_have_arrived(message),
             "place" => shell.working_copy = ReportedWorkingCopy::read(message),
             "ready" => self.shell_elsewhere_is_ready(message),
             "listening" => self.shell_listens(),
@@ -316,8 +316,8 @@ impl PaneSession {
             self.become_plain();
         }
         if let Err(error) = self.type_hooks(login_shell) {
+            log::warn!("the files for a shell elsewhere could not be read: {error}");
             self.shell.stop();
-            self.show_not_started(&error);
         }
     }
 
