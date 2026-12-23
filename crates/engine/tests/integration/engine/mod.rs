@@ -14,7 +14,6 @@ mod plain_terminals;
 mod privacy;
 #[cfg(unix)]
 mod programs;
-#[cfg(unix)]
 mod project_names;
 mod saved_files;
 #[cfg(unix)]
@@ -26,6 +25,8 @@ mod shell_restart;
 mod shells_own_prompt;
 #[cfg(unix)]
 mod stand_in;
+#[cfg(unix)]
+mod unusual_folders;
 mod viewing;
 #[cfg(unix)]
 mod windows_command_line;

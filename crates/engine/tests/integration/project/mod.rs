@@ -129,3 +129,18 @@ fn only_a_shell_that_tells_its_folder_has_a_project_at_the_start() {
         assert_eq!(project_at_start(shell), None);
     }
 }
+
+#[test]
+fn a_folder_that_is_not_read_yet_keeps_the_project_it_is_inside_of() {
+    let files = TempDir::new().unwrap();
+    let project = files.path().join("omegaTerm");
+    write_repository(&project, "main");
+    let known = ProjectFacts::read(&project, Path::new(HOME));
+
+    let inside = known.expected_in(&project.join("crates"), Path::new(HOME));
+    let outside = known.expected_in(&files.path().join("notes"), Path::new(HOME));
+
+    assert_eq!(inside, known);
+    assert_eq!(outside.project.as_deref(), Some("notes"));
+    assert_eq!(outside.branch, None);
+}

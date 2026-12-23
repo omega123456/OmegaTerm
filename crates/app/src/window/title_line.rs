@@ -8,7 +8,8 @@ use super::controls::SMALL_TEXT_SIZE;
 
 const LINE_HEIGHT: f32 = 20.0;
 const GAP: f32 = 6.0;
-const LEAST_ROOM_FOR_A_NAME: f32 = 32.0;
+const LEAST_ROOM_FOR_A_PROJECT: f32 = 32.0;
+const LEAST_ROOM_FOR_A_BRANCH: f32 = 44.0;
 const BRANCH_START: &str = " · ";
 
 #[derive(Clone, Copy, Debug)]
@@ -55,7 +56,7 @@ impl TitleLine {
         let branch = self.branch.as_ref().map(|branch| {
             self.part("branch")
                 .flex_1()
-                .min_w(sized(LEAST_ROOM_FOR_A_NAME))
+                .min_w(sized(LEAST_ROOM_FOR_A_BRANCH))
                 .child(format!("{BRANCH_START}{branch}"))
         });
         let project = self
@@ -64,7 +65,7 @@ impl TitleLine {
             .max_w_full()
             .child(project.to_owned());
         line_that_hides_what_has_no_room()
-            .min_w(sized(LEAST_ROOM_FOR_A_NAME))
+            .min_w(sized(LEAST_ROOM_FOR_A_PROJECT))
             .text_size(sized(SMALL_TEXT_SIZE))
             .font_weight(FontWeight::NORMAL)
             .text_color(colours.quiet)

@@ -1,5 +1,5 @@
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
 use crate::git_branch::WorkingCopy;
@@ -11,6 +11,7 @@ const LINUX_ROOT: &str = "/";
 pub struct ProjectFacts {
     pub project: Option<String>,
     pub branch: Option<String>,
+    repository: Option<PathBuf>,
 }
 
 impl ProjectFacts {
@@ -19,15 +20,27 @@ impl ProjectFacts {
             return Self::without_reading(folder, home);
         };
         Self {
+            project: project_name(&copy.folder, home),
             branch: copy.branch,
-            ..Self::without_reading(&copy.folder, home)
+            repository: Some(copy.folder),
         }
+    }
+
+    pub fn expected_in(&self, folder: &Path, home: &Path) -> Self {
+        let is_same_repository = self
+            .repository
+            .as_ref()
+            .is_some_and(|repository| folder.starts_with(repository));
+        if is_same_repository {
+            return self.clone();
+        }
+        Self::without_reading(folder, home)
     }
 
     pub fn without_reading(folder: &Path, home: &Path) -> Self {
         Self {
             project: project_name(folder, home),
-            branch: None,
+            ..Self::default()
         }
     }
 
@@ -35,7 +48,7 @@ impl ProjectFacts {
         let name = folder.file_name().unwrap_or(OsStr::new(LINUX_ROOT));
         Self {
             project: Some(readable(name)),
-            branch: None,
+            ..Self::default()
         }
     }
 

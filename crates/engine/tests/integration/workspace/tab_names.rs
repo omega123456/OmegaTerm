@@ -33,7 +33,10 @@ fn an_automatic_name_follows_the_focused_pane() {
     let panes = active_panes(&two);
     let left = panes[0];
     let name_of = |pane: PaneId| {
-        let name = if pane == left { "omegaTerm" } else { "AxoPane" };
+        let name = match pane == left {
+            true => "omegaTerm",
+            false => "AxoPane",
+        };
         Some(name.into())
     };
 

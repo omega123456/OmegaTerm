@@ -20,6 +20,12 @@ pub struct ProjectReader {
     last_answered: u64,
 }
 
+struct ReadingWorker {
+    home: PathBuf,
+    asked: Receiver<Question>,
+    send_answer: Sender<ReadProject>,
+}
+
 struct Question {
     number: u64,
     folder: PathBuf,
@@ -36,13 +42,14 @@ impl ProjectReader {
     pub fn start(home: PathBuf) -> io::Result<Self> {
         let (questions, asked) = unbounded();
         let (send_answer, answers) = unbounded();
+        let worker = ReadingWorker {
+            home,
+            asked,
+            send_answer,
+        };
         thread::Builder::new()
             .name(THREAD_NAME.into())
-            .spawn(move || {
-                while let Some(question) = newest_question(&asked) {
-                    let _ = send_answer.send(question.answered(&home));
-                }
-            })?;
+            .spawn(move || worker.run())?;
         Ok(Self {
             questions,
             answers,
@@ -76,17 +83,23 @@ impl ProjectReader {
     }
 }
 
-fn newest_question(asked: &Receiver<Question>) -> Option<Question> {
-    let first = asked.recv().ok()?;
-    Some(asked.try_iter().last().unwrap_or(first))
-}
+impl ReadingWorker {
+    fn run(self) {
+        while let Some(question) = self.newest_question() {
+            let _ = self.send_answer.send(self.answer_to(question));
+        }
+    }
 
-impl Question {
-    fn answered(self, home: &Path) -> ReadProject {
+    fn newest_question(&self) -> Option<Question> {
+        let first = self.asked.recv().ok()?;
+        Some(self.asked.try_iter().last().unwrap_or(first))
+    }
+
+    fn answer_to(&self, question: Question) -> ReadProject {
         ReadProject {
-            number: self.number,
-            facts: ProjectFacts::read(&self.folder, home),
-            folder: self.folder,
+            number: question.number,
+            facts: ProjectFacts::read(&question.folder, &self.home),
+            folder: question.folder,
         }
     }
 }
@@ -99,8 +112,7 @@ impl PaneSession {
     }
 
     pub(super) fn use_folder(&mut self, folder: PathBuf) {
-        let has_moved = folder != self.facts.folder;
-        if has_moved {
+        if folder != self.facts.folder {
             self.facts.folder.clone_from(&folder);
             self.events.folder_changed(folder);
         }
@@ -108,15 +120,13 @@ impl PaneSession {
             self.use_project(ProjectFacts::in_linux(&self.facts.folder));
             return;
         }
-        if let Some(facts) = self.projects.ask_and_wait_shortly(&self.facts.folder) {
-            self.use_project(facts);
-            return;
-        }
-        let has_no_facts_yet = has_moved || self.facts.place.project.is_none();
-        if has_no_facts_yet {
-            let home = &self.setup.places.home;
-            self.use_project(ProjectFacts::without_reading(&self.facts.folder, home));
-        }
+        let folder = &self.facts.folder;
+        let home = &self.setup.places.home;
+        let facts = self
+            .projects
+            .ask_and_wait_shortly(folder)
+            .unwrap_or_else(|| self.facts.place.expected_in(folder, home));
+        self.use_project(facts);
     }
 
     pub(super) fn take_read_project(&mut self, read: Result<ReadProject, RecvError>) {

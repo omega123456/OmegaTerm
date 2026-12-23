@@ -10,13 +10,17 @@ impl Workspace {
     pub fn with_renamed_tab(&self, tab: TabId, name: &str) -> Self {
         let name = name.trim();
         if name.is_empty() {
-            return self.with_tab_change(tab, |tab| {
-                tab.name_origin = Some(NameOrigin::Automatic);
-            });
+            return self.with_automatic_name(tab);
         }
         self.with_tab_change(tab, |tab| {
             tab.name = name.into();
             tab.name_origin = Some(NameOrigin::Person);
+        })
+    }
+
+    fn with_automatic_name(&self, tab: TabId) -> Self {
+        self.with_tab_change(tab, |tab| {
+            tab.name_origin = Some(NameOrigin::Automatic);
         })
     }
 
