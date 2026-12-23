@@ -19,6 +19,7 @@ use super::cursor::cursor_place;
 use super::element::TerminalElement;
 use super::find_bar::FindBar;
 use super::grid::{RowSpan, TextGrid};
+use super::keys;
 use super::links::LinkSearch;
 use super::messages::{PaneLook, PaneMessage, PaneSetup, RequestSender};
 use super::pointing::PointerState;
@@ -68,6 +69,7 @@ impl Focusable for TerminalPane {
 
 impl TerminalPane {
     pub fn new(setup: PaneSetup, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        keys::give_back_keys_that_gpui_kit_takes(cx);
         let focus = cx.focus_handle();
         let focus_changes = [
             cx.on_focus(&focus, window, Self::tell_focus),
@@ -223,6 +225,7 @@ impl Render for TerminalPane {
             .min_h_0()
             .w_full()
             .track_focus(&self.focus)
+            .key_context(keys::KEY_CONTEXT)
             .on_key_down(cx.listener(|pane, event, _window, cx| pane.press_key(event, cx)))
             .on_key_up(cx.listener(|pane, event, _window, _cx| pane.release_key(event)))
             .on_modifiers_changed(cx.listener(

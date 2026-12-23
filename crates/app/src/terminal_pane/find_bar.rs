@@ -27,6 +27,7 @@ const THREE_QUARTER_TURN: f32 = 0.75;
 
 pub struct FindBar {
     input: Entity<InputState>,
+    wanted: SharedString,
     _changes: Subscription,
 }
 
@@ -55,7 +56,7 @@ impl TerminalPane {
         self.find_bar.is_some()
     }
 
-    fn take_find_event(&self, event: &InputEvent, cx: &Context<Self>) {
+    fn take_find_event(&mut self, event: &InputEvent, cx: &Context<Self>) {
         match event {
             InputEvent::Change => self.search_for_typed_text(cx),
             InputEvent::PressEnter { shift, .. } => self.go_to_match(*shift),
@@ -63,12 +64,16 @@ impl TerminalPane {
         }
     }
 
-    fn search_for_typed_text(&self, cx: &Context<Self>) {
-        let Some(bar) = &self.find_bar else {
+    fn search_for_typed_text(&mut self, cx: &Context<Self>) {
+        let Some(bar) = &mut self.find_bar else {
             return;
         };
-        let text = bar.input.read(cx).value();
-        let request = match text.as_ref() {
+        let typed = bar.input.read(cx).value();
+        if bar.wanted == typed {
+            return;
+        }
+        bar.wanted = typed.clone();
+        let request = match typed.as_ref() {
             "" => SearchRequest::Stop,
             wanted => SearchRequest::Start(wanted.into()),
         };
@@ -174,6 +179,7 @@ fn open_bar(window: &mut Window, cx: &mut Context<TerminalPane>) -> FindBar {
     });
     FindBar {
         input,
+        wanted: SharedString::default(),
         _changes: changes,
     }
 }
