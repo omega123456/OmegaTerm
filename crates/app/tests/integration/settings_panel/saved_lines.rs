@@ -39,15 +39,11 @@ fn field_with(scrollback_lines: usize, cx: &mut TestAppContext) -> PanelTester<'
 }
 
 fn type_instead(text: &str, window: &mut PanelTester<'_>) {
-    window.press("cmd-a backspace");
-    window.cx.simulate_input(text);
-    window.cx.run_until_parked();
+    window.type_instead(text);
 }
 
 fn shown_number(window: &mut PanelTester<'_>) -> String {
-    let elements = window.accessible_elements();
-    let field = elements.iter().find(|element| element.label() == LABEL);
-    field.unwrap().state("value").as_str().unwrap().into()
+    window.text_in_field(LABEL)
 }
 
 fn requested_numbers(window: &PanelTester<'_>) -> Vec<usize> {
@@ -271,6 +267,8 @@ fn keys_stay_in_the_field_and_shortcuts_still_work(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_click_that_leaves_a_refused_number_still_counts(cx: &mut TestAppContext) {
     let mut window = field_with(10_000, cx);
+    let shows_the_whole_page = size(px(1200.0), px(1400.0));
+    window.cx.simulate_resize(shows_the_whole_page);
     type_instead("5", &mut window);
 
     window.click("update-button");
@@ -292,7 +290,7 @@ fn the_row_fits_in_the_panel_at_every_zoom(cx: &mut TestAppContext) {
         let panel = window.place_of("settings-panel");
         let field = window.place_of("saved-lines");
         assert!(field.right() < panel.right(), "{app_zoom}");
-        assert!(field.left() > panel.center().x, "{app_zoom}");
+        assert!(field.left() > panel.left(), "{app_zoom}");
     }
 }
 

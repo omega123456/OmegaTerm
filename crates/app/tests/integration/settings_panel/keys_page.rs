@@ -176,11 +176,12 @@ fn changed_shortcuts_can_be_restored_one_by_one_or_together(cx: &mut TestAppCont
         ..settings
     });
 
-    window.click("restore-zoom");
+    window.use_control("Reset Zoom pane, and back to Cmd+Shift+Enter", "enter");
     let restored = change(ShortcutAction::Zoom, ShortcutKeys::Default);
     window.assert_changed(&SettingChange::Shortcut(restored));
 
-    window.use_control("Restore all for Mac", "enter");
+    window.use_control("Reset this page", "enter");
+    window.press("tab enter");
     assert!(window.has_requested(&SettingsRequest::RestoreShortcuts(Platform::Mac)));
 }
 

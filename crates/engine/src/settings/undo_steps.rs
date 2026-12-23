@@ -1,18 +1,11 @@
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::contract::colour_roles::ColourRole;
-use crate::contract::layout::{ColourOwner, OwnColours};
-use crate::contract::settings::{SettingChange, Settings};
+use crate::contract::layout::ColourOwner;
+use crate::contract::settings::{SettingChange, Settings, UndoStep};
 
 const MOST_STEPS: usize = 100;
 const LONGEST_PAUSE_WHILE_DRAGGING: Duration = Duration::from_secs(1);
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum UndoStep {
-    Settings(Arc<Settings>),
-    OwnColours(OwnColours),
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DraggedControl {
@@ -70,6 +63,18 @@ impl UndoSteps {
 
     pub fn take_last(&mut self) -> Option<UndoStep> {
         self.steps.pop().map(|remembered| remembered.step)
+    }
+
+    pub fn next(&self) -> Option<&UndoStep> {
+        self.steps.last().map(|remembered| &remembered.step)
+    }
+
+    pub fn forget_step_back_to(&mut self, settings: &Settings) {
+        let changes_nothing =
+            |step: &UndoStep| matches!(step, UndoStep::Settings(before) if **before == *settings);
+        if self.next().is_some_and(changes_nothing) {
+            self.steps.pop();
+        }
     }
 }
 

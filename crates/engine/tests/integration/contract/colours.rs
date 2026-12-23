@@ -77,3 +77,32 @@ fn unreadable_colours_are_refused() {
         assert_eq!(text.parse::<Colour>(), Err(UnreadableColour(text.into())));
     }
 }
+
+#[test]
+fn typed_colours_need_no_hash_and_may_be_short() {
+    let soft_blue = Some(Colour::from_hex(0xc0caf5));
+    for text in ["#c0caf5", "c0caf5", "C0CAF5", " #c0caf5 "] {
+        assert_eq!(Colour::from_typed_text(text), soft_blue, "{text}");
+    }
+    for text in ["#abc", "abc", "ABC"] {
+        let doubled = Some(Colour::from_hex(0xaabbcc));
+        assert_eq!(Colour::from_typed_text(text), doubled, "{text}");
+    }
+}
+
+#[test]
+fn other_typed_text_is_no_colour() {
+    for text in [
+        "",
+        "#",
+        "blue",
+        "#ab",
+        "#abcd",
+        "##abc",
+        "#c0caf5ff",
+        "ééé",
+        "+ab",
+    ] {
+        assert_eq!(Colour::from_typed_text(text), None, "{text}");
+    }
+}

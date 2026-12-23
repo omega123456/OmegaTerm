@@ -7,12 +7,13 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, RecvTimeoutError};
 
 use crate::contract::events::{Event, EventReceiver};
+use crate::contract::layout::OwnColours;
 use crate::contract::problems::{Problem, SettingsProblem};
-use crate::contract::settings::{Settings, SettingsRequest};
+use crate::contract::settings::{Settings, SettingsRequest, UndoStep};
 
 use super::reading::read_settings;
 use super::replace_file::replace_file;
-use super::undo_steps::{DraggedControl, UndoStep, UndoSteps};
+use super::undo_steps::{DraggedControl, UndoSteps};
 use super::unreadable_lines::ReadableText;
 use super::writing::{SettingsStep, text_after, text_of};
 
@@ -73,6 +74,7 @@ pub struct SettingsKeeper {
     current: SharedSettings,
     saved: SavedFile,
     undo_steps: UndoSteps,
+    announced_undo: Option<UndoStep>,
     planned_reading: Option<PlannedReading>,
     is_file_missing: bool,
     has_unsaved_changes: bool,
@@ -90,6 +92,7 @@ impl SettingsKeeper {
                 settings,
             },
             undo_steps: UndoSteps::default(),
+            announced_undo: None,
             planned_reading: None,
             is_file_missing: false,
             has_unsaved_changes: false,
@@ -106,7 +109,9 @@ impl SettingsKeeper {
         self.create_missing_file();
         while let Some(message) = self.next_message(messages) {
             self.handle(message);
+            self.announce_next_undo();
             self.save_changes_after_last_of(messages);
+            self.announce_next_undo();
         }
         self.save_changes();
     }
@@ -147,6 +152,10 @@ impl SettingsKeeper {
                 let dragged = DraggedControl::behind(&change);
                 self.change_to(settings.with_change(change), dragged);
             }
+            SettingsRequest::ChangeInOneStep(changes) => {
+                let changed = changes.into_iter().fold(settings, Settings::with_change);
+                self.change_to(changed, None);
+            }
             SettingsRequest::ChooseTheme(theme) => {
                 self.change_to(settings.with_chosen_theme(theme), None);
             }
@@ -155,11 +164,17 @@ impl SettingsKeeper {
             }
             SettingsRequest::RememberOwnColours(own) => {
                 let dragged = DraggedControl::OwnColours(own.owner);
-                self.undo_steps
-                    .remember(UndoStep::OwnColours(own), Some(dragged));
+                self.remember_own_colours(own, Some(dragged));
+            }
+            SettingsRequest::RememberOwnColoursInOneStep(own) => {
+                self.remember_own_colours(own, None);
             }
             SettingsRequest::Undo => self.undo(),
         }
+    }
+
+    fn remember_own_colours(&mut self, own: OwnColours, dragged: Option<DraggedControl>) {
+        self.undo_steps.remember(UndoStep::OwnColours(own), dragged);
     }
 
     fn change_to(&mut self, settings: Settings, dragged: Option<DraggedControl>) {
@@ -169,6 +184,7 @@ impl SettingsKeeper {
         }
         self.undo_steps
             .remember(UndoStep::Settings(before), dragged);
+        self.undo_steps.forget_step_back_to(&settings);
         self.use_unsaved(Arc::new(settings));
     }
 
@@ -192,6 +208,15 @@ impl SettingsKeeper {
     fn announce_settings(&self, settings: Arc<Settings>) {
         self.current.lock().settings = Arc::clone(&settings);
         (self.events)(Event::SettingsChanged(settings));
+    }
+
+    fn announce_next_undo(&mut self) {
+        let next_undo = self.undo_steps.next();
+        if next_undo == self.announced_undo.as_ref() {
+            return;
+        }
+        self.announced_undo = next_undo.cloned();
+        (self.events)(Event::NextUndoChanged(self.announced_undo.clone()));
     }
 
     fn announce_problems(&self, problems: Vec<SettingsProblem>) {

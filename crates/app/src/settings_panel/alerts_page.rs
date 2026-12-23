@@ -2,13 +2,17 @@ use gpui::{
     AnyElement, App, Context, Entity, IntoElement, ParentElement as _, Render,
     StatefulInteractiveElement as _, Subscription, Window, div,
 };
-use omegaterm_engine::contract::settings::{AlertSound, SettingChange, SettingsRequest};
+use omegaterm_engine::contract::settings::{
+    AlertSound, SettingChange, SettingName, SettingsRequest,
+};
 
 use crate::alerts::permission::NotificationPermission;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 
-use super::controls::{Choice, SegmentedLook, heading, hint, segmented, wide_button};
+use super::controls::{SegmentedLook, choices_of, heading, hint, segmented, wide_button};
+use super::resetting::{Resetting, SettingTitle};
+use super::setting_texts::sound_text;
 
 const SOUND_HINT: &str = "Plays when a pane you can't see needs you, or finishes.";
 
@@ -68,24 +72,19 @@ impl Render for AlertsPage {
             name: "Sound",
             colours: &colours,
         };
-        let choices = [
-            (AlertSound::Off, "Off"),
-            (AlertSound::NeedsYou, "Needs you"),
-            (AlertSound::All, "All alerts"),
-        ]
-        .map(|(value, label)| Choice {
-            label,
-            is_chosen: value == sound,
-            value,
-        });
+        let choices = choices_of(AlertSound::ALL, sound, sound_text);
         let sounds = segmented(&look, choices, |chosen| {
             cx.listener(move |page, _, _, cx| page.choose_sound(chosen, cx))
         });
+        let resetting = Resetting {
+            application: &self.application,
+            cx,
+        };
         div()
             .child(heading("System notifications"))
             .child(hint(permission.explanation(), &colours))
             .children(self.permission_button(permission, &colours))
-            .child(heading("Sound"))
+            .child(resetting.title(SettingTitle::heading(SettingName::Sound, "Sound")))
             .child(sounds)
             .child(hint(SOUND_HINT, &colours))
     }

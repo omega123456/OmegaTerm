@@ -10,6 +10,7 @@ use super::general_page::GeneralPage;
 use super::keys_page::KeysPage;
 use super::look_page::LookPage;
 use super::mouse_page::MousePage;
+use super::page_reset::PageReset;
 
 #[derive(Clone)]
 pub(super) struct PageParts {
@@ -20,6 +21,7 @@ pub(super) struct PageParts {
 pub(super) struct PageView {
     pub page: SettingsPage,
     pub view: AnyView,
+    pub reset: Entity<PageReset>,
     pub keys_page: Option<Entity<KeysPage>>,
 }
 
@@ -31,6 +33,7 @@ impl PageView {
     ) -> Self {
         let InWindow { window, cx } = place;
         let application = &parts.application;
+        let reset = cx.new(|cx| PageReset::new(page, parts, cx));
         let view = match page {
             SettingsPage::General => cx
                 .new(|cx| GeneralPage::new(application, window, cx))
@@ -43,6 +46,7 @@ impl PageView {
                 return Self {
                     page,
                     view: keys_page.clone().into(),
+                    reset,
                     keys_page: Some(keys_page),
                 };
             }
@@ -50,6 +54,7 @@ impl PageView {
         Self {
             page,
             view,
+            reset,
             keys_page: None,
         }
     }

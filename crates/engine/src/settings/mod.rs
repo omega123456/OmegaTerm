@@ -9,6 +9,7 @@ pub mod nearest_name;
 pub mod reading;
 pub mod remembered_state_file;
 pub mod replace_file;
+pub mod setting_values;
 pub mod settings_keeper;
 pub mod shortcut_details;
 pub mod shortcuts;

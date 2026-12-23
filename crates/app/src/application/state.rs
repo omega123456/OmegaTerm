@@ -11,7 +11,7 @@ use omegaterm_engine::contract::layout::TabBarMode;
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::remembered_state::RememberedState;
 use omegaterm_engine::contract::requests::{PaneRequest, Request, VisiblePanes};
-use omegaterm_engine::contract::settings::{Settings, SettingsRequest};
+use omegaterm_engine::contract::settings::{Settings, SettingsRequest, UndoStep};
 use omegaterm_engine::contract::shells::{Platform, ShellDescription};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::engine::SavedState;
@@ -61,6 +61,7 @@ pub struct Application {
     pub(super) settings: Arc<Settings>,
     pub(super) shortcuts: Shortcuts,
     pub(super) settings_problems: Vec<SettingsProblem>,
+    pub(super) next_undo: Option<UndoStep>,
     pub(super) version: &'static str,
     pub(super) shells: ShellChoice,
     pub(super) remembered: RememberedState,
@@ -122,6 +123,7 @@ impl Application {
             appearance: Appearance::new(&settings, system_look),
             settings,
             settings_problems,
+            next_undo: None,
             shells,
             remembered,
             system_look,
@@ -237,6 +239,10 @@ impl Application {
 
     pub fn short_folder_of(&self, pane: &PaneState) -> String {
         short_folder(&pane.folder, &self.home)
+    }
+
+    pub const fn next_undo(&self) -> Option<&UndoStep> {
+        self.next_undo.as_ref()
     }
 
     pub fn settings_problems(&self) -> Vec<SettingsProblem> {

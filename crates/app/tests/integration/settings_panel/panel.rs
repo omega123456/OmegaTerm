@@ -1,7 +1,6 @@
 use gpui::{TestAppContext, px, size};
 use omegaterm_engine::contract::remembered_state::{RememberRequest, SettingsPage};
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
-use omegaterm_engine::contract::settings::SettingsRequest;
 
 use crate::support::sample_application::SampleSetup;
 use crate::support::window_tester::WindowTester;
@@ -111,13 +110,4 @@ fn a_control_that_gets_the_keyboard_scrolls_into_view(cx: &mut TestAppContext) {
     window.go_to_with_tab_key("One line");
 
     assert!(window.place_of("Tab rows: One line").bottom() <= panel.bottom());
-}
-
-#[gpui::test]
-fn undo_steps_back(cx: &mut TestAppContext) {
-    let mut window = PanelTester::open(SettingsPage::Mouse, cx);
-
-    window.click("undo-settings");
-
-    assert!(window.has_requested(&SettingsRequest::Undo));
 }

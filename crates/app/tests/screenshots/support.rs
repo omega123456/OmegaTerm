@@ -4,8 +4,8 @@ use std::time::Duration;
 use std::{env, fs};
 
 use gpui::{
-    AnyWindowHandle, App, Entity, HeadlessAppContext, Keystroke, Pixels, Render, Size, TextSystem,
-    Window, px, size,
+    AnyWindowHandle, App, Entity, HeadlessAppContext, InputEvent as _, KeyUpEvent, Keystroke,
+    Pixels, Render, Size, TextSystem, Window, px, size,
 };
 use gpui_platform_apple::AppleTextSystem;
 use image::{Rgba, RgbaImage};
@@ -107,8 +107,14 @@ pub fn press_in_window(keys: &'static str, cx: &mut App) {
     let window = cx.windows()[0];
     for key in keys.split(' ') {
         let keystroke = Keystroke::parse(key).unwrap();
+        let letting_go = KeyUpEvent {
+            keystroke: keystroke.clone(),
+        };
         window
-            .update(cx, |_, window, cx| window.dispatch_keystroke(keystroke, cx))
+            .update(cx, |_, window, cx| {
+                window.dispatch_keystroke(keystroke, cx);
+                window.dispatch_event(letting_go.to_platform_input(), cx);
+            })
             .unwrap();
         window
             .update(cx, |_, window, cx| window.draw(cx).clear(cx))
