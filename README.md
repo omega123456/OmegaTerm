@@ -19,7 +19,7 @@ pnpm dev
 
 ## Testing it
 
-The tests need [cargo-nextest](https://nexte.st), [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) and [cargo-deny](https://github.com/EmbarkStudios/cargo-deny).
+The tests need [cargo-nextest](https://nexte.st), [cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) and [cargo-deny](https://github.com/EmbarkStudios/cargo-deny). cargo-llvm-cov must be 0.9.1 or newer on Windows, and 0.8.6 or newer on a Mac.
 
 ```sh
 pnpm check
