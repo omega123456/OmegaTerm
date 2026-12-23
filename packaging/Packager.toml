@@ -1,0 +1,34 @@
+name = "omegaterm"
+productName = "omegaTerm"
+identifier = "com.omegaterm.app"
+publisher = "omegaTerm"
+description = "A light, fast, native terminal"
+homepage = "https://github.com/omega123456/OmegaTerm"
+copyright = "MIT licence"
+category = "DeveloperTool"
+licenseFile = "../LICENSE"
+binariesDir = "../target/release"
+outDir = "../target/packages"
+icons = ["icons/omegaterm.icns", "icons/omegaterm.ico"]
+binaries = [{ path = "omegaterm", main = true }]
+resources = [
+    { src = "../target/app-resources/runtime", target = "runtime" },
+    { src = "../target/app-resources/licences", target = "licences" },
+    { src = "../shell", target = "shell" },
+    { src = "../agents", target = "agents" },
+    { src = "../assets", target = "assets" },
+]
+
+[macos]
+minimumSystemVersion = "12.0"
+infoPlistPath = "mac/Info.plist"
+entitlements = "mac/entitlements.plist"
+
+[nsis]
+installMode = "currentUser"
+compression = "lzma"
+installerIcon = "icons/omegaterm.ico"
+languages = ["English"]
+
+[windows]
+allowDowngrades = false
