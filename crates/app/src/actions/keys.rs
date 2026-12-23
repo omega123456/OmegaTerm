@@ -4,8 +4,24 @@ use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::{KeyCombination, ShortcutAction};
 use omegaterm_engine::settings::shortcuts::Shortcuts;
 
+use crate::terminal_pane::keys::modifiers;
+
 const FUNCTION_KEY_PREFIX: char = 'f';
 const KEY_TO_LEAVE_A_PANE: Key = Key::Function(6);
+
+pub struct RecordedKeys {
+    pub keys: KeyCombination,
+    pub typed_character: Option<String>,
+    pub is_needed_for_typing: bool,
+}
+
+impl RecordedKeys {
+    pub fn typed_text(&self, platform: Platform) -> Option<String> {
+        let character = self.typed_character.as_ref()?;
+        let keys = self.keys.text(platform);
+        Some(format!("{keys} types {character} on this keyboard."))
+    }
+}
 
 struct PressedKeys {
     as_reported: KeyCombination,
@@ -17,26 +33,25 @@ pub fn pressed_action(
     shortcuts: &Shortcuts,
     platform: Platform,
 ) -> Option<ShortcutAction> {
-    let pressed = pressed_keys(keystroke, platform)?;
+    if is_needed_for_typing(keystroke, platform) {
+        return None;
+    }
+    let pressed = pressed_keys(keystroke)?;
     shortcuts
         .action_for(pressed.as_reported)
         .or_else(|| shortcuts.action_for(pressed.as_printed))
 }
 
-pub fn key_combination(keystroke: &Keystroke, platform: Platform) -> Option<KeyCombination> {
-    pressed_keys(keystroke, platform).map(|pressed| pressed.as_printed)
+pub fn recorded_keys(keystroke: &Keystroke, platform: Platform) -> Option<RecordedKeys> {
+    pressed_keys(keystroke).map(|pressed| RecordedKeys {
+        keys: pressed.as_printed,
+        typed_character: typed_character(keystroke, platform).map(String::from),
+        is_needed_for_typing: is_needed_for_typing(keystroke, platform),
+    })
 }
 
-fn pressed_keys(keystroke: &Keystroke, platform: Platform) -> Option<PressedKeys> {
-    if produces_text(keystroke, platform) {
-        return None;
-    }
-    let held = Modifiers {
-        control: keystroke.modifiers.control,
-        alt: keystroke.modifiers.alt,
-        shift: keystroke.modifiers.shift,
-        command: keystroke.modifiers.platform,
-    };
+fn pressed_keys(keystroke: &Keystroke) -> Option<PressedKeys> {
+    let held = modifiers(keystroke.modifiers);
     let key = key_called(&keystroke.key)?;
     let as_reported = KeyCombination::new(held, key);
     let with_shift = Modifiers {
@@ -52,13 +67,18 @@ fn pressed_keys(keystroke: &Keystroke, platform: Platform) -> Option<PressedKeys
     })
 }
 
-fn produces_text(keystroke: &Keystroke, platform: Platform) -> bool {
+fn is_needed_for_typing(keystroke: &Keystroke, platform: Platform) -> bool {
+    let has_option_on_a_mac = platform == Platform::Mac && keystroke.modifiers.alt;
+    typed_character(keystroke, platform).is_some() && !has_option_on_a_mac
+}
+
+fn typed_character(keystroke: &Keystroke, platform: Platform) -> Option<&str> {
     let is_printed_key = keystroke.key.chars().count() == 1;
-    let has_text = keystroke
+    let can_type = is_printed_key && types_text_with(keystroke.modifiers, platform);
+    keystroke
         .key_char
         .as_deref()
-        .is_some_and(|text| !text.is_empty());
-    is_printed_key && has_text && types_text_with(keystroke.modifiers, platform)
+        .filter(|text| can_type && !text.is_empty())
 }
 
 const fn types_text_with(held: gpui::Modifiers, platform: Platform) -> bool {

@@ -206,3 +206,12 @@ fn misspelled_colours_and_shortcuts_get_suggestions_too() {
         ]
     );
 }
+
+#[test]
+fn a_shortcut_with_option_or_alt_is_accepted_and_shift_alone_is_not() {
+    let accepted = "[shortcuts.mac]\nzoom = \"Option+T\"\n[shortcuts.windows]\nzoom = \"Alt+T\"\n";
+    assert!(messages_of(accepted).is_empty());
+
+    let refused = "[shortcuts.mac]\nzoom = \"Shift+T\"\nfind = \"T\"\n";
+    assert_eq!(messages_of(refused).len(), 2);
+}

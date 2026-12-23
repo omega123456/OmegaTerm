@@ -90,6 +90,68 @@ fn a_letter_alone_is_refused(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn option_with_a_letter_is_taken_after_naming_what_it_types(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Keys, cx);
+    let wanted = SettingChange::Shortcut(change(
+        ShortcutAction::SplitRight,
+        ShortcutKeys::Changed(keys("Option+T")),
+    ));
+    let warning = "Option+T types † on this keyboard. It won't any more.";
+
+    window.click(&row_button(ShortcutAction::SplitRight));
+    window.press("alt-t->†");
+    assert!(window.accessible("Alert", warning).is_some());
+    assert!(!window.has_changed_setting(&wanted));
+
+    window.click("use-keys");
+    window.assert_changed(&wanted);
+}
+
+#[gpui::test]
+fn one_question_names_both_what_fish_and_what_the_keyboard_lose(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Keys, cx);
+
+    window.click(&row_button(ShortcutAction::Zoom));
+    window.press("alt-l->ł");
+
+    let warning = "In fish, Option+L lists the folder. You would lose that. Option+L types ł on this keyboard. It won't any more.";
+    assert!(window.accessible("Alert", warning).is_some());
+}
+
+#[gpui::test]
+fn a_letter_with_shift_only_is_refused_by_its_whole_name(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Keys, cx);
+
+    window.click(&row_button(ShortcutAction::Zoom));
+    window.press("shift-k->K");
+
+    let refusal = "Shift+K alone is needed for typing. Add Cmd, Ctrl or Option.";
+    assert!(window.accessible("Status", refusal).is_some());
+}
+
+#[gpui::test]
+fn on_windows_alt_with_a_letter_is_taken_and_alt_gr_stays_typing(cx: &mut TestAppContext) {
+    let setup = SampleSetup {
+        platform: Platform::Windows,
+        ..SampleSetup::default()
+    };
+    let mut window = PanelTester::open_with(setup, SettingsPage::Keys, cx);
+    let alt_t = ShortcutChange {
+        platform: Platform::Windows,
+        action: ShortcutAction::SplitRight,
+        keys: ShortcutKeys::Changed(KeyCombination::read("Alt+T", Platform::Windows).unwrap()),
+    };
+
+    window.click(&row_button(ShortcutAction::SplitRight));
+    window.press("ctrl-alt-q->@");
+    let refusal = "Ctrl+Alt+Q types @ on this keyboard. Choose other keys.";
+    assert!(window.accessible("Status", refusal).is_some());
+
+    window.press("alt-t");
+    window.assert_changed(&SettingChange::Shortcut(alt_t));
+}
+
+#[gpui::test]
 fn escape_cancels_and_backspace_removes(cx: &mut TestAppContext) {
     let mut window = PanelTester::open(SettingsPage::Keys, cx);
     let removed = SettingChange::Shortcut(change(ShortcutAction::Zoom, ShortcutKeys::Removed));

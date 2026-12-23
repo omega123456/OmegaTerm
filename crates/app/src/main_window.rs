@@ -8,7 +8,7 @@ use gpui_component::{Root, TitleBar, WindowExt as _};
 use omegaterm_engine::contract::requests::VisiblePanes;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-use crate::actions::{key_combination, leaves_the_pane, pressed_action, run_shortcut};
+use crate::actions::{leaves_the_pane, pressed_action, recorded_keys, run_shortcut};
 use crate::alerts::alert_centre::AlertCentre;
 use crate::alerts::bell_list::BellList;
 use crate::appearance::{SystemLook, follow_reduced_motion};
@@ -326,8 +326,8 @@ impl MainWindow {
         if application.question().is_some() {
             return None;
         }
-        let pressed = key_combination(keystroke, platform);
-        if pressed.is_some_and(|keys| leaves_the_pane(keys, platform)) {
+        let pressed = recorded_keys(keystroke, platform);
+        if pressed.is_some_and(|pressed| leaves_the_pane(pressed.keys, platform)) {
             return Some(PressedCommand::LeaveThePane);
         }
         pressed_action(keystroke, application.shortcuts(), platform).map(PressedCommand::Shortcut)
