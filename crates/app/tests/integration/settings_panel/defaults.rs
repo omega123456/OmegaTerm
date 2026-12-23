@@ -68,6 +68,7 @@ fn everything_changed() -> Settings {
             shell_mac: ShellId::Fish,
             shell_windows: ShellId::Cmd,
             shell_prompt: true,
+            ssh_command_line: false,
             ask_before_stopping: false,
             update_checks: UpdateChecks::Off,
         },

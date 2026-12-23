@@ -25,6 +25,7 @@ app_zoom = 150
 shell_mac = "fish"
 shell_windows = "pwsh"
 shell_prompt = true
+ssh_command_line = false
 ask_before_stopping = false
 update_checks = "off"
 

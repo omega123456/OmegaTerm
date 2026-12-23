@@ -28,6 +28,7 @@ impl Settings {
                 SettingChange::DefaultShell(general.default_shell(platform).clone())
             }
             SettingName::ShellPrompt => SettingChange::ShellPrompt(general.shell_prompt),
+            SettingName::SshCommandLine => SettingChange::SshCommandLine(general.ssh_command_line),
             SettingName::AskBeforeStopping => {
                 SettingChange::AskBeforeStopping(general.ask_before_stopping)
             }
