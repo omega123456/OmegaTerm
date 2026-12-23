@@ -68,6 +68,7 @@ fn everything_changed() -> Settings {
             shell_mac: ShellId::Fish,
             shell_windows: ShellId::Cmd,
             shell_prompt: true,
+            ssh_command_line: false,
             ask_before_stopping: false,
             update_checks: UpdateChecks::Off,
         },
@@ -136,7 +137,7 @@ fn look_resets() -> [Reset; 12] {
     ]
 }
 
-fn general_resets() -> [Reset; 5] {
+fn general_resets() -> [Reset; 6] {
     let page = SettingsPage::General;
     [
         reset(
@@ -151,6 +152,12 @@ fn general_resets() -> [Reset; 5] {
             SettingChange::ShellPrompt(false),
         )
         .going_on_to("Show my shell's own prompt"),
+        reset(
+            page,
+            "Reset the command line over SSH to on",
+            SettingChange::SshCommandLine(true),
+        )
+        .going_on_to("Use the command line over SSH"),
         reset(
             page,
             "Reset saved lines to 10,000",

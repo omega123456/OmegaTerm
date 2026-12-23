@@ -5,12 +5,14 @@ use super::PaneSession;
 use super::typing::CommandBeginning;
 use crate::command_line::completions::TypedText;
 use crate::command_line::outbox::FishMessage;
-use crate::command_line::prompt::PromptFacts;
+use crate::command_line::prompt::{PromptFacts, PromptServer};
 use crate::contract::activity::{ExitStatus, FinishedCommand, PaneActivity, RunningCommand};
 use crate::contract::events::PaneEvent;
 use crate::shells::adapter::{CommandPainter, ShellCommand};
+use crate::shells::environment::account_name;
+use crate::shells::remote::connection::Server;
 
-const INTERRUPT: &[u8] = b"\x03";
+pub const INTERRUPT: &[u8] = b"\x03";
 const TIME_TO_CANCEL: Duration = Duration::from_millis(250);
 const LEAVING_COMMANDS: [&str; 3] = ["exit", "logout", "bye"];
 
@@ -73,6 +75,17 @@ impl Stage {
         })
     }
 
+    pub fn while_set_aside(before: &Self) -> Self {
+        if before.is_running() {
+            return before.clone();
+        }
+        Self::Running(StartedCommand {
+            text: None,
+            origin: CommandOrigin::CommandLine,
+            started: Instant::now(),
+        })
+    }
+
     pub fn activity(&self) -> PaneActivity {
         match self {
             Self::Starting => PaneActivity::Starting,
@@ -118,13 +131,15 @@ impl Stage {
 
 impl PaneSession {
     pub(super) fn submit_typed(&mut self, text: String) {
-        let is_waiting = matches!(self.stage, Stage::Typing);
+        let level = self.levels.current_mut();
+        let is_waiting = matches!(level.stage, Stage::Typing);
         if !is_waiting {
             return;
         }
-        self.completing.close();
-        if self.shell.adapter.is_unfinished(&text) {
-            self.view.freeze(self.fish.as_mut());
+        level.completing.close();
+        self.expects_submission = false;
+        if level.adapter.is_unfinished(&text) {
+            self.view.freeze(level.fish.as_mut());
             self.continue_typing(text);
             return;
         }
@@ -133,7 +148,7 @@ impl PaneSession {
     }
 
     fn painted_command(&mut self, text: &str) -> String {
-        let Some(fish) = &mut self.fish else {
+        let Some(fish) = &mut self.levels.current_mut().fish else {
             return String::new();
         };
         let command = fish.drawn_command().paint(text);
@@ -150,44 +165,52 @@ impl PaneSession {
     }
 
     fn submit(&mut self, command: ShellCommand, origin: CommandOrigin) {
-        self.view.freeze(self.fish.as_mut());
+        let level = self.levels.current_mut();
+        self.view.freeze(level.fish.as_mut());
         let submission = Submission {
             command,
             origin,
             sent: Instant::now(),
         };
-        if self.shell.echo.is_discarding() {
+        let must_wait = level.echo.is_discarding() || !level.takes_commands();
+        if must_wait {
             self.view.waiting_submission = Some(submission);
-            self.stage = Stage::Typing;
+            level.stage = Stage::Typing;
             return;
         }
         self.send_to_shell(submission);
     }
 
-    fn send_to_shell(&mut self, submission: Submission) {
-        self.shell.echo.command_sent();
-        match self.shell.adapter.submit(&submission.command) {
+    pub(super) fn send_to_shell(&mut self, submission: Submission) {
+        let level = self.levels.current_mut();
+        level.echo.command_sent();
+        match level.adapter.submit(&submission.command) {
             Ok(typed) => self.shell.write(typed),
             Err(error) => {
                 log::warn!("a command could not be passed to its shell: {error}");
                 return;
             }
         }
-        self.stage = Stage::Submitted(submission);
-        let is_running_at_once = self.shell.adapter.painter() == CommandPainter::Nobody;
+        level.stage = Stage::Submitted(submission);
+        if let Some(shell) = &mut level.elsewhere {
+            shell.expect_confirmation();
+        }
+        let is_running_at_once = level.adapter.painter() == CommandPainter::Nobody;
         if is_running_at_once {
             self.begin_running();
         }
     }
 
     pub(super) fn begin_running(&mut self) {
-        let Stage::Submitted(submission) = &self.stage else {
+        let Stage::Submitted(submission) = &self.levels.current().stage else {
             return;
         };
         let submission = submission.clone();
+        self.leave_prompt_elsewhere();
+        let level = self.levels.current_mut();
         let is_from_person = submission.origin == CommandOrigin::Person;
-        self.command_beginning = CommandBeginning::now();
-        self.stage = Stage::Running(StartedCommand {
+        level.command_beginning = CommandBeginning::now();
+        level.stage = Stage::Running(StartedCommand {
             text: is_from_person.then(|| submission.command.text.clone()),
             origin: submission.origin,
             started: submission.sent,
@@ -195,20 +218,22 @@ impl PaneSession {
         if is_from_person {
             self.show_command(&submission);
         }
-        let held_output = self.shell.echo.release();
+        let held_output = self.levels.current_mut().echo.release();
         self.show_output(&held_output);
-        self.events.activity_changed(&self.stage.activity());
+        self.report_activity();
         self.release_held_input();
         self.note_change();
     }
 
     fn show_command(&mut self, submission: &Submission) {
         self.view.thaw();
-        if let Some(fish) = &mut self.fish {
+        let level = self.levels.current_mut();
+        if let Some(fish) = &mut level.fish {
             fish.forget_prompt();
         }
+        let is_engine_painting = level.adapter.painter() == CommandPainter::Engine;
         self.forget_program_details();
-        if self.shell.adapter.painter() == CommandPainter::Engine {
+        if is_engine_painting {
             self.show_output(submission.command.painted.as_bytes());
         }
         self.remember(&submission.command.text);
@@ -219,27 +244,32 @@ impl PaneSession {
         if is_kept_private || command.trim().is_empty() {
             return;
         }
-        self.tell_fish(FishMessage::Remember(command.into()));
+        self.levels
+            .current_mut()
+            .tell_fish(FishMessage::Remember(command.into()));
     }
 
     pub(super) fn shell_is_unfinished(&mut self) {
-        let is_command_open = matches!(self.stage, Stage::Submitted(_) | Stage::Running(_));
-        if !is_command_open || self.shell.echo.is_hiding() {
+        let level = self.levels.current_mut();
+        let is_command_open = matches!(level.stage, Stage::Submitted(_) | Stage::Running(_));
+        if !is_command_open || level.echo.is_hiding() {
             return;
         }
-        let text = self.stage.command_text().unwrap_or_default();
-        self.shell.adapter.forget_waiting_lines();
+        let text = level.stage.command_text().unwrap_or_default();
+        level.adapter.forget_waiting_lines();
+        self.leave_prompt_elsewhere();
         self.cancel_shell_input();
         self.continue_typing(text);
     }
 
     fn cancel_shell_input(&mut self) {
-        self.shell.echo.discard_until_released(Instant::now());
+        let echo = &mut self.levels.current_mut().echo;
+        echo.discard_until_released(Instant::now());
         self.shell.write(INTERRUPT);
     }
 
     pub(super) fn cancel_again_due(&self) -> Option<Instant> {
-        let since = self.shell.echo.discarding_since()?;
+        let since = self.levels.current().echo.discarding_since()?;
         Some(since + TIME_TO_CANCEL)
     }
 
@@ -250,20 +280,23 @@ impl PaneSession {
     }
 
     pub(super) fn continue_typing(&mut self, text: String) {
-        self.stage = Stage::Typing;
+        self.levels.current_mut().stage = Stage::Typing;
         let text = format!("{text}\n");
         let cursor = text.chars().count();
-        self.tell_fish(FishMessage::Edit(TypedText { text, cursor }));
+        self.levels
+            .current_mut()
+            .tell_fish(FishMessage::Edit(TypedText { text, cursor }));
         self.refresh_prompt();
-        self.events.activity_changed(&self.stage.activity());
+        self.report_activity();
         self.release_held_input();
         self.note_change();
     }
 
     pub(super) fn shell_is_ready(&mut self, ready: ReadyShell) {
-        match &self.stage {
+        let level = self.levels.current_mut();
+        match &level.stage {
             Stage::Ended(_) => return,
-            Stage::Typing if self.shell.echo.is_discarding() => {
+            Stage::Typing if level.echo.is_discarding() => {
                 self.finish_cancelling();
                 return;
             }
@@ -271,19 +304,20 @@ impl PaneSession {
                 self.follow_unasked_change(ready);
                 return;
             }
-            Stage::Submitted(_) if self.shell.echo.is_hiding() => return,
+            Stage::Submitted(_) if level.echo.is_hiding() => return,
             Stage::Submitted(_) => self.begin_running(),
             Stage::Starting | Stage::Running(_) => {}
         }
-        if let Some(lines) = self.shell.adapter.next_lines() {
+        if let Some(lines) = self.levels.current_mut().adapter.next_lines() {
             self.shell.write(lines);
             return;
         }
         self.finish_command(ready.status);
-        self.facts.shell_prompt = ready.shell_prompt;
+        self.levels.current_mut().facts.shell_prompt = ready.shell_prompt;
         self.use_folder(ready.folder);
-        self.stage = Stage::Typing;
-        self.events.activity_changed(&self.stage.activity());
+        self.levels.current_mut().stage = Stage::Typing;
+        self.report_place();
+        self.report_activity();
         self.refresh_prompt();
         self.type_first_command();
         self.release_held_input();
@@ -291,54 +325,64 @@ impl PaneSession {
     }
 
     fn follow_unasked_change(&mut self, ready: ReadyShell) {
-        if ready.folder == self.facts.folder {
+        let facts = &mut self.levels.current_mut().facts;
+        if ready.folder == facts.folder {
             return;
         }
-        self.facts.last_status = ready.status;
+        facts.last_status = ready.status;
         self.use_folder(ready.folder);
         self.refresh_prompt();
         self.note_change();
     }
 
     pub(super) fn follow_unasked_command(&mut self) {
-        let is_waiting = matches!(self.stage, Stage::Typing) && !self.shell.echo.is_discarding();
+        let level = self.levels.current();
+        let is_waiting = matches!(level.stage, Stage::Typing) && !level.echo.is_discarding();
         if !is_waiting {
             return;
         }
-        if let Some(fish) = &mut self.fish {
+        self.leave_prompt_elsewhere();
+        let level = self.levels.current_mut();
+        if let Some(fish) = &mut level.fish {
             fish.forget_prompt();
         }
-        self.forget_program_details();
-        self.stage = Stage::Running(StartedCommand {
+        level.stage = Stage::Running(StartedCommand {
             text: None,
             origin: CommandOrigin::Person,
             started: Instant::now(),
         });
-        self.events.activity_changed(&self.stage.activity());
+        self.forget_program_details();
+        self.report_activity();
         self.note_change();
     }
 
     fn finish_cancelling(&mut self) {
-        self.shell.echo.release();
+        let level = self.levels.current_mut();
+        level.echo.release();
+        if !level.takes_commands() {
+            return;
+        }
         if let Some(submission) = self.view.waiting_submission.take() {
             self.send_to_shell(submission);
         }
     }
 
     fn finish_command(&mut self, status: Option<ExitStatus>) {
-        let held_output = self.shell.echo.release();
+        let level = self.levels.current_mut();
+        let is_engine_painting = level.adapter.painter() == CommandPainter::Engine;
+        let held_output = level.echo.release();
         self.show_output(&held_output);
-        let is_engine_painting = self.shell.adapter.painter() == CommandPainter::Engine;
         if is_engine_painting {
             self.finish_open_line();
         }
-        let Stage::Running(command) = &self.stage else {
+        let level = self.levels.current_mut();
+        let Stage::Running(command) = &level.stage else {
             return;
         };
         if command.origin == CommandOrigin::CommandLine {
             return;
         }
-        self.facts.last_status = status;
+        level.facts.last_status = status;
         let is_empty = command
             .text
             .as_ref()
@@ -351,25 +395,38 @@ impl PaneSession {
     }
 
     pub(super) fn refresh_prompt(&mut self) {
+        let level = self.levels.current();
+        let known = &level.facts;
+        let folder = known.folder.clone();
         let facts = PromptFacts {
-            folder: self.facts.folder.clone(),
-            home: self.setup.places.home.clone(),
-            branch: self.facts.place.branch.clone(),
-            last_status: self.facts.last_status,
+            server: level.identity.location.server().map(prompt_server),
+            folder: folder.clone(),
+            home: self.home_of_shell(),
+            branch: known.place.branch.clone(),
+            last_status: known.last_status,
             shell_prompt: self.shown_shell_prompt(),
+            is_elsewhere: level.is_elsewhere(),
         };
         self.view.prompt = facts.text();
-        self.tell_fish(FishMessage::Prompt {
-            folder: self.facts.folder.clone(),
+        self.levels.current_mut().tell_fish(FishMessage::Prompt {
+            folder,
             prompt: self.view.prompt.clone(),
         });
     }
 
+    fn home_of_shell(&self) -> PathBuf {
+        let level = self.levels.current();
+        if level.is_elsewhere() {
+            return level.facts.home.clone();
+        }
+        self.setup.places.home.clone()
+    }
+
     fn shown_shell_prompt(&self) -> String {
-        if !self.setup.options.shows_shell_prompt {
+        if !self.setup.options.choices.shows_shell_prompt {
             return String::new();
         }
-        self.facts.shell_prompt.clone()
+        self.levels.current().facts.shell_prompt.clone()
     }
 
     fn type_first_command(&mut self) {
@@ -377,7 +434,17 @@ impl PaneSession {
             return;
         };
         let cursor = text.chars().count();
-        self.tell_fish(FishMessage::Edit(TypedText { text, cursor }));
+        self.levels
+            .current_mut()
+            .tell_fish(FishMessage::Edit(TypedText { text, cursor }));
         self.view.runs_when_drawn = true;
+    }
+}
+
+fn prompt_server(server: &Server) -> PromptServer {
+    PromptServer {
+        name: server.name.clone(),
+        user: server.user.clone(),
+        account_here: account_name(),
     }
 }

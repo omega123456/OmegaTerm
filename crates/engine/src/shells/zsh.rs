@@ -8,6 +8,7 @@ use portable_pty::CommandBuilder;
 use super::adapter::{CommandPainter, EchoEnd, ShellAdapter, ShellCommand, ShellSetup};
 use super::environment::{give_secret, shell_command};
 use super::names::quoted_for_posix;
+use super::remote::start::give_ssh_function;
 
 const RUN_KEY: &[u8] = b"\x1b[92781~";
 const COMMAND_FILE: &str = "command";
@@ -49,6 +50,7 @@ impl ShellAdapter for Zsh {
             command.env(PERSONAL_FOLDER_VARIABLE, personal_folder);
         }
         command.env(START_FOLDER_VARIABLE, self.prepare_start_folder()?);
+        give_ssh_function(&self.setup)?;
         Ok(command)
     }
 

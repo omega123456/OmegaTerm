@@ -28,6 +28,7 @@ const COMMAND_FINISHED_MARK: &str = "D";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Message {
+    pub secret: String,
     pub kind: String,
     pub body: String,
 }
@@ -63,7 +64,7 @@ pub enum StreamPiece {
 }
 
 pub struct Scanner {
-    secret: String,
+    accepted_secrets: Vec<String>,
     pending: Vec<u8>,
     searched_bytes: usize,
 }
@@ -79,16 +80,34 @@ struct Sequence {
 }
 
 impl Scanner {
-    pub const fn new(secret: String) -> Self {
+    pub fn new(secret: String) -> Self {
         Self {
-            secret,
+            accepted_secrets: vec![secret],
             pending: Vec::new(),
             searched_bytes: START.len(),
         }
     }
 
-    pub fn split(&mut self, bytes: &[u8]) -> Vec<StreamPiece> {
+    pub fn accept(&mut self, secret: String) {
+        self.accepted_secrets.push(secret);
+    }
+
+    pub fn stop_accepting(&mut self, secret: &str) {
+        self.accepted_secrets.retain(|accepted| accepted != secret);
+    }
+
+    pub fn add(&mut self, bytes: &[u8]) {
         self.pending.extend_from_slice(bytes);
+    }
+
+    pub fn pieces_up_to_a_message(&mut self) -> Vec<StreamPiece> {
+        let mut pieces = Pieces::default();
+        while !pieces.end_with_a_message() && self.take_next(&mut pieces) {}
+        pieces.finish()
+    }
+
+    pub fn split(&mut self, bytes: &[u8]) -> Vec<StreamPiece> {
+        self.add(bytes);
         let mut pieces = Pieces::default();
         while self.take_next(&mut pieces) {}
         pieces.finish()
@@ -135,11 +154,13 @@ impl Scanner {
 
     fn own_message(&self, content: &str) -> Option<Message> {
         let (secret, message) = content.split_once(SEPARATOR)?;
-        if secret != self.secret {
+        let is_accepted = self.accepted_secrets.iter().any(|known| known == secret);
+        if !is_accepted {
             return None;
         }
         let (kind, body) = message.split_once(SEPARATOR).unwrap_or((message, ""));
         Some(Message {
+            secret: secret.into(),
             kind: kind.into(),
             body: body.into(),
         })
@@ -153,6 +174,10 @@ struct Pieces {
 }
 
 impl Pieces {
+    fn end_with_a_message(&self) -> bool {
+        matches!(self.pieces.last(), Some(StreamPiece::Message(_)))
+    }
+
     fn add_screen(&mut self, bytes: &[u8]) {
         self.screen.extend_from_slice(bytes);
     }

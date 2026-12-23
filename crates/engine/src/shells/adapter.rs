@@ -7,8 +7,12 @@ use portable_pty::CommandBuilder;
 
 use super::bash::Bash;
 use super::cmd::Cmd;
+use super::module_commands::ModuleSearch;
 use super::plain::PlainShell;
 use super::power_shell::{LinkMessage, PowerShell};
+use super::remote::adapter::StartingDistribution;
+use super::remote::connection::AfterConnection;
+use super::remote::questions::answer_after_connection;
 use super::zsh::Zsh;
 use crate::contract::shells::{ShellDescription, ShellId};
 
@@ -50,6 +54,7 @@ pub enum CompletionSource {
     Fish,
     PowerShell,
     Files,
+    Elsewhere,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -94,7 +99,17 @@ pub trait ShellAdapter: Send {
         Vec::new()
     }
 
-    fn ask_for_completions(&mut self, _question: CompletionQuestion<'_>) {}
+    fn ask_for_completions(&mut self, _question: CompletionQuestion<'_>) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn go_on_after_connection(&mut self, after: &AfterConnection) -> Vec<u8> {
+        answer_after_connection(after)
+    }
+
+    fn module_search(&self, _module_path: &str) -> Option<ModuleSearch> {
+        None
+    }
 
     fn time_until_control_c_works(&self) -> Duration {
         Duration::ZERO
@@ -114,11 +129,12 @@ pub trait ShellAdapter: Send {
 }
 
 pub fn adapter_for(setup: ShellSetup) -> Box<dyn ShellAdapter> {
-    match setup.shell.id {
+    match setup.shell.id.clone() {
         ShellId::Zsh => Box::new(Zsh::new(setup)),
         ShellId::Bash => Box::new(Bash::new(setup)),
         ShellId::PowerShell | ShellId::PowerShell7 => Box::new(PowerShell::new(setup)),
         ShellId::Cmd => Box::new(Cmd::new(setup)),
-        ShellId::Fish | ShellId::GitBash | ShellId::Wsl(_) => Box::new(PlainShell::new(setup)),
+        ShellId::Wsl(distribution) => Box::new(StartingDistribution::new(setup, distribution)),
+        ShellId::Fish | ShellId::GitBash => Box::new(PlainShell::new(setup)),
     }
 }

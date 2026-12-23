@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
@@ -23,6 +23,8 @@ const LEFT_OUT = 'left out'
 const PASSED = 'passed'
 const FAILED = 'FAILED'
 const FAILURE_EXIT_CODE = 1
+const SERVER_VARIABLE = 'OMEGATERM_CHECK_SERVER'
+const LONGEST_START_OF_LINUX = 60_000
 
 class CheckResults {
   checks = new Map()
@@ -84,10 +86,27 @@ async function linesOfLiveChecks(readLine) {
   return finished
 }
 
+function wakeLinuxOnWindows() {
+  if (process.platform !== 'win32') {
+    return
+  }
+  spawnSync('wsl.exe', ['--exec', 'true'], { stdio: 'ignore', timeout: LONGEST_START_OF_LINUX })
+}
+
+function explainServerChecks() {
+  if (process.env[SERVER_VARIABLE]) {
+    return
+  }
+  console.log(`${SERVER_VARIABLE} can name a server that lets you in without a question.`)
+  console.log('For any other server, run: pnpm check:ssh <server>')
+}
+
 async function main() {
   const lines = []
   const results = new CheckResults()
   console.log('Checking every shell on this computer. This takes a minute or two.')
+  explainServerChecks()
+  wakeLinuxOnWindows()
   const exitCode = await linesOfLiveChecks((line) => {
     lines.push(line)
     results.read(line)

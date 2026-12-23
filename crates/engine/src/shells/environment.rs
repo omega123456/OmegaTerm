@@ -21,6 +21,42 @@ const VARIABLES_OF_OTHER_TERMINALS: [&str; 4] = [
     "WT_SESSION",
 ];
 
+#[cfg(unix)]
+const ACCOUNT_VARIABLE: &str = "USER";
+#[cfg(windows)]
+const ACCOUNT_VARIABLE: &str = "USERNAME";
+
+pub fn account_name() -> String {
+    env::var(ACCOUNT_VARIABLE).unwrap_or_default()
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct DescribingVariable {
+    pub name: &'static str,
+    pub value: &'static str,
+}
+
+pub const fn terminal_description() -> [DescribingVariable; 4] {
+    [
+        DescribingVariable {
+            name: "TERM",
+            value: TERMINAL_TYPE,
+        },
+        DescribingVariable {
+            name: "COLORTERM",
+            value: FULL_COLOUR,
+        },
+        DescribingVariable {
+            name: "TERM_PROGRAM",
+            value: PROGRAM_NAME,
+        },
+        DescribingVariable {
+            name: "TERM_PROGRAM_VERSION",
+            value: env!("CARGO_PKG_VERSION"),
+        },
+    ]
+}
+
 pub fn shell_command(setup: &ShellSetup) -> CommandBuilder {
     let mut command = CommandBuilder::new(&setup.shell.program);
     command.cwd(&setup.folder);
@@ -56,10 +92,9 @@ pub fn describe_terminal(command: &mut CommandBuilder) {
     for variable in VARIABLES_OF_OTHER_TERMINALS {
         command.env_remove(variable);
     }
-    command.env("TERM", TERMINAL_TYPE);
-    command.env("COLORTERM", FULL_COLOUR);
-    command.env("TERM_PROGRAM", PROGRAM_NAME);
-    command.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
+    for variable in terminal_description() {
+        command.env(variable.name, variable.value);
+    }
     let has_language = LANGUAGE_VARIABLES
         .iter()
         .any(|variable| env::var_os(variable).is_some_and(|value| !value.is_empty()));

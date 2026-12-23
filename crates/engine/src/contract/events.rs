@@ -8,8 +8,9 @@ use super::layout::OwnColours;
 use super::notices::NoticeEvent;
 use super::problems::{Problem, SettingsProblem};
 use super::remembered_state::RememberedState;
+use super::remote::{ServerName, ShownFolder};
 use super::settings::{Settings, UndoStep};
-use super::shells::ShellDescription;
+use super::shells::{CommandLineKind, ShellDescription};
 use super::snapshot::{Link, PaneSnapshot};
 
 pub type EventReceiver = Arc<dyn Fn(Event) + Send + Sync>;
@@ -43,5 +44,8 @@ pub enum PaneEvent {
     BellRang,
     SelectionCopied(String),
     LinkFound(Option<Link>),
+    ServerChanged(Option<ServerName>),
+    ShownFolderChanged(Option<ShownFolder>),
+    CommandLineChanged(CommandLineKind),
     Closed,
 }

@@ -15,6 +15,8 @@ mod privacy;
 #[cfg(unix)]
 mod programs;
 mod project_names;
+#[cfg(unix)]
+mod remote_shells;
 mod saved_files;
 #[cfg(unix)]
 mod scripted_agents;
@@ -23,6 +25,10 @@ mod shell_ending;
 mod shell_restart;
 #[cfg(unix)]
 mod shells_own_prompt;
+#[cfg(unix)]
+mod ssh_sessions;
+#[cfg(unix)]
+mod ssh_stand_in;
 #[cfg(unix)]
 mod stand_in;
 #[cfg(unix)]

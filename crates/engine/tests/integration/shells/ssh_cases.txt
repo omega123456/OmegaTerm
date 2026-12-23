@@ -1,0 +1,56 @@
+web1                                   |                                    | follows web1
+me@web1                                | user me                            | follows web1
+me@work.example@web1                   | user me@work.example               | follows web1
+ssh://web1                             |                                    | follows web1
+ssh://me@web1:2222                     | user me, port 2222                 | follows web1
+'ssh://me@[::1]:2222/'                 | hostname ::1, port 2222            | follows ::1
+::1                                    | hostname ::1                       | follows ::1
+-p 2222 web1                           | port 2222                          | follows web1
+-p2222 web1                            | port 2222                          | follows web1
+web1 -p 2222                           | port 2222                          | follows web1
+-vp 2222 web1                          | port 2222                          | follows web1
+-l me web1                             | user me                            | follows web1
+-- web1                                |                                    | follows web1
+-v -A -C web1                          |                                    | follows web1
+-t web1                                | requesttty true                    | follows web1
+-tt web1                               | requesttty force                   | follows web1
+-J jump1,jump2 web1                    |                                    | follows web1
+-L 8080:localhost:80 web1              |                                    | follows web1
+-L8080:localhost:80 web1               |                                    | follows web1
+-D 1080 -R 9000:localhost:9000 web1    |                                    | follows web1
+-i 'key file' web1                     |                                    | follows web1
+-F 'other config' web1                 |                                    | follows web1
+-o Port=2222 web1                      | port 2222                          | follows web1
+-oUser=me web1                         | user me                            | follows web1
+-o RemoteCommand=none web1             | remotecommand none                 | follows web1
+web1 uptime                            |                                    | runs untouched
+web1 -- uptime                         |                                    | runs untouched
+-- web1 uptime                         |                                    | runs untouched
+-- web1 -v                             |                                    | runs untouched
+-t web1 htop                           | requesttty true                    | runs untouched
+web1 -p 2222 uptime                    | port 2222                          | runs untouched
+web1 'ls -l | wc'                      |                                    | runs untouched
+-N -L 8080:localhost:80 web1           | sessiontype none, requesttty false | runs untouched
+-NL 8080:localhost:80 web1             | requesttty no, sessiontype-unknown | runs untouched
+-T web1                                | requesttty false                   | runs untouched
+-T web1                                | requesttty no, sessiontype-unknown | runs untouched
+-f web1                                | sessiontype-unknown                | runs untouched
+-f web1                                | stdinnull yes                      | runs untouched
+-n web1                                | stdinnull yes                      | runs untouched
+-s web1                                | sessiontype-unknown                | runs untouched
+-s web1 sftp                           | sessiontype subsystem              | runs untouched
+-W other:22 web1                       | sessiontype none, requesttty false | runs untouched
+-O exit web1                           |                                    | runs untouched
+-G web1                                |                                    | runs untouched
+-Q cipher                              | fails                              | runs untouched
+-V                                     | fails                              | runs untouched
+                                       | fails                              | runs untouched
+-Z web1                                | fails                              | runs untouched
+-p                                     | fails                              | runs untouched
+-o RequestTTY=no web1                  | requesttty false                   | runs untouched
+-o SessionType=none web1               | sessiontype none                   | runs untouched
+-o ForkAfterAuthentication=yes web1    | forkafterauthentication yes        | runs untouched
+-o StdinNull=yes web1                  | stdinnull yes                      | runs untouched
+-o 'RemoteCommand=tmux new' web1       | remotecommand tmux new             | runs untouched
+web1                                   | remotecommand tmux new             | runs untouched
+web1                                   | sessiontype-unknown                | follows web1

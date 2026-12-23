@@ -4,50 +4,64 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use super::completing::CompletionState;
+use super::levels::{
+    Answer, AnswerSender, LevelIdentity, LevelNumber, LevelSetup, ShellLevel, ShellLocation,
+};
+use super::remote_shell::ShellElsewhere;
 use super::stages::{ReadyShell, Stage};
-use super::{OutputSource, PaneInput, PaneOutput, PaneSession, SessionLinks, SessionSetup};
-use crate::command_line::echo::EchoFilter;
+use super::{OutputSource, PaneOutput, PaneSession, SessionLinks, SessionSetup};
 use crate::command_line::fish_files::FishFiles;
+use crate::command_line::hidden_fish::HiddenFish;
 use crate::contract::activity::ExitStatus;
 use crate::contract::colour_roles::ColourRole;
 use crate::contract::events::PaneEvent;
-use crate::contract::shells::ShellId;
 use crate::contract::snapshot::PaneSize;
 use crate::shells::adapter::{ShellAdapter, ShellSetup, adapter_for};
 use crate::shells::catalogue::is_installed;
 use crate::shells::names::ShellNames;
-use crate::shells::power_shell::LinkMessage;
+use crate::shells::plain::PlainShell;
+use crate::shells::remote::linux_folder::{WantedFolder, linux_folder};
+use crate::shells::remote::questions::ShellChoices;
+use crate::shells::secret::new_secret;
 use crate::terminal::emulator::{Emulator, EmulatorSetup, Reaction};
 use crate::terminal::messages::{Message, Scanner, StandardMessage, StreamPiece};
 use crate::terminal::pseudo_terminal::{OutputReceiver, ProgramEnd, PseudoTerminal};
 use crate::terminal::styled_text::StyledText;
 
+const MESSAGES_AT_A_PROMPT: [&str; 3] = ["names", "place", "ready"];
 const TIME_FOR_A_LEAVING_KEY: Duration = Duration::from_secs(2);
 
 pub struct ShellSide {
-    pub adapter: Box<dyn ShellAdapter>,
     pub emulator: Emulator,
-    pub echo: EchoFilter,
-    pub started: Instant,
     terminal: Option<PseudoTerminal>,
     scanner: Scanner,
 }
 
 impl ShellSide {
     pub fn new(setup: &SessionSetup) -> Self {
-        let adapter = adapter_for(shell_setup(setup, PathBuf::new(), String::new()));
         Self {
-            echo: EchoFilter::new(adapter.echo_end()),
-            adapter,
             emulator: Emulator::new(EmulatorSetup {
                 size: setup.size,
                 scrollback_lines: setup.options.scrollback_lines,
                 palette: Arc::clone(&setup.palette),
             }),
-            started: Instant::now(),
             terminal: None,
             scanner: Scanner::new(String::new()),
         }
+    }
+
+    pub fn accept(&mut self, secret: String) {
+        self.scanner.accept(secret);
+    }
+
+    pub fn accept_instead(&mut self, earlier: &str, secret: String) {
+        self.scanner.stop_accepting(earlier);
+        self.scanner.accept(secret);
+    }
+
+    pub fn stop_accepting(&mut self, secret: &str) {
+        self.scanner.stop_accepting(secret);
     }
 
     pub fn write(&self, bytes: impl Into<Vec<u8>>) {
@@ -85,29 +99,40 @@ impl ShellSide {
             .as_ref()
             .is_some_and(PseudoTerminal::has_running_program)
     }
-
-    pub fn due(&self) -> Option<Instant> {
-        let update_ends = self.emulator.unfinished_update_ends();
-        self.echo.release_due().into_iter().chain(update_ends).min()
-    }
-
-    pub fn is_echo_over(&self, now: Instant) -> bool {
-        self.echo.release_due().is_some_and(|due| due <= now)
-    }
 }
 
-fn shell_setup(setup: &SessionSetup, messages: PathBuf, secret: String) -> ShellSetup {
-    let inputs = setup.links.inputs.clone();
-    ShellSetup {
-        shell: setup.shell.clone(),
-        folder: setup.launch.folder.clone(),
-        home: setup.places.home.clone(),
-        messages,
-        scripts: setup.places.bundled.shell_scripts(),
-        secret,
-        receive_link: Arc::new(move |message| {
-            let _ = inputs.send(PaneInput::Link(message));
-        }),
+impl SessionSetup {
+    pub(super) fn first_level(&self, pane_folder: &Path) -> io::Result<ShellLevel> {
+        let identity = LevelIdentity {
+            number: LevelNumber::FIRST,
+            location: ShellLocation::of(&self.shell.id),
+            secret: new_secret().map_err(io::Error::other)?,
+            messages: FishFiles::folder_of_level(pane_folder, LevelNumber::FIRST),
+        };
+        let folder = self.launch.folder.clone();
+        Ok(ShellLevel::new(LevelSetup {
+            adapter: adapter_for(self.shell_setup(&identity, folder.clone())),
+            identity,
+            folder,
+            completing: CompletionState::new(&self.places.bundled),
+            inputs: self.links.inputs.clone(),
+        }))
+    }
+
+    fn shell_setup(&self, identity: &LevelIdentity, folder: PathBuf) -> ShellSetup {
+        let answers = AnswerSender {
+            level: identity.number,
+            inputs: self.links.inputs.clone(),
+        };
+        ShellSetup {
+            shell: self.shell.clone(),
+            folder,
+            home: self.places.home.clone(),
+            messages: identity.messages.clone(),
+            scripts: self.places.bundled.shell_scripts(),
+            secret: identity.secret.clone(),
+            receive_link: Arc::new(move |message| answers.send(Answer::Link(message))),
+        }
     }
 }
 
@@ -120,30 +145,41 @@ pub fn send_output_of(source: OutputSource, links: &SessionLinks) -> OutputRecei
 
 impl PaneSession {
     pub(super) fn start_shell(&mut self) {
-        let has_folder = self.facts.folder.is_dir();
-        if has_folder {
-            self.setup.launch.folder.clone_from(&self.facts.folder);
-        }
-        let setup = shell_setup(&self.setup, self.messages.clone(), self.secret.clone());
-        self.shell.adapter = adapter_for(setup);
-        self.shell.scanner = Scanner::new(self.secret.clone());
-        self.shell.echo = EchoFilter::new(self.shell.adapter.echo_end());
-        self.shell.started = Instant::now();
-        self.ask_for_shell_prompt();
-        self.stage = self.first_stage();
-        match self.launch_shell() {
+        let launched = self.prepare_level().and_then(|()| self.launch_shell());
+        match launched {
             Ok(terminal) => self.shell.terminal = Some(terminal),
             Err(error) => self.show_not_started(&error),
         }
-        self.events.activity_changed(&self.stage.activity());
+        self.report_activity();
         self.note_change();
     }
 
-    const fn first_stage(&self) -> Stage {
-        if self.fish.is_none() {
-            return Stage::Typing;
+    fn prepare_level(&mut self) -> io::Result<()> {
+        let level = self.levels.current_mut();
+        let starts_elsewhere = level.is_elsewhere() && !level.has_become_plain;
+        if starts_elsewhere {
+            level.identity.secret = new_secret().map_err(io::Error::other)?;
         }
-        Stage::Starting
+        level.elsewhere =
+            starts_elsewhere.then(|| ShellElsewhere::starting(self.setup.options.patience));
+        level.start_folder = WantedFolder {
+            shell: &self.setup.shell.id,
+            folder: &level.facts.folder,
+            otherwise: &level.start_folder,
+        }
+        .start_folder();
+        let setup = self
+            .setup
+            .shell_setup(&level.identity, level.start_folder.clone());
+        level.start_again_with(adapter_for_level(level.has_become_plain, setup));
+        self.shell.scanner = Scanner::new(level.identity.secret.clone());
+        self.pass_on_choices();
+        Ok(())
+    }
+
+    pub(super) fn report_activity(&mut self) {
+        let activity = self.levels.shown().stage.activity();
+        self.events.activity_changed(&activity);
     }
 
     fn launch_shell(&mut self) -> io::Result<PseudoTerminal> {
@@ -152,38 +188,51 @@ impl PaneSession {
             let reason = format!("{} is missing", program.display());
             return Err(io::Error::new(io::ErrorKind::NotFound, reason));
         }
-        let command = self.shell.adapter.launch()?;
+        let command = self.levels.current_mut().adapter.launch()?;
         let send_output = send_output_of(OutputSource::Shell, &self.setup.links);
         PseudoTerminal::start(command, self.setup.size, send_output).map_err(io::Error::other)
     }
 
     fn show_not_started(&mut self, error: &io::Error) {
-        self.stage = Stage::Ended(ExitStatus(1));
+        self.levels.current_mut().stage = Stage::Ended(ExitStatus(1));
         self.report_not_started(error.to_string());
         self.show_last_line(&format!("could not be started: {error}."));
     }
 
-    pub(super) fn ask_for_shell_prompt(&self) {
-        let Some(fish) = &self.fish else { return };
-        let marker = fish.files().shell_prompt_marker();
-        if let Err(error) = set_marker(&marker, self.setup.options.shows_shell_prompt) {
-            log::warn!("the choice of prompt could not be passed to a shell: {error}");
+    pub(super) fn pass_on_choices(&self) {
+        let fishes = self.levels.all().filter_map(|level| level.fish.as_ref());
+        for files in fishes.map(HiddenFish::files) {
+            pass_on(self.setup.options.choices, files);
         }
     }
 
     pub(super) fn take_shell_output(&mut self, bytes: &[u8]) {
-        for piece in self.shell.scanner.split(bytes) {
-            match piece {
-                StreamPiece::Screen(bytes) => self.show_without_echo(bytes),
-                StreamPiece::Message(message) => self.take_shell_message(&message),
-                StreamPiece::Standard(message) => self.take_standard_message(message),
-            }
-        }
+        self.shell.scanner.add(bytes);
+        while self.take_pieces_up_to_a_message() {}
         self.expect_program_change();
     }
 
+    fn take_pieces_up_to_a_message(&mut self) -> bool {
+        let pieces = self.shell.scanner.pieces_up_to_a_message();
+        let has_pieces = !pieces.is_empty();
+        for piece in pieces {
+            self.take_piece(piece);
+        }
+        has_pieces
+    }
+
+    fn take_piece(&mut self, piece: StreamPiece) {
+        match piece {
+            StreamPiece::Screen(bytes) => self.show_without_echo(bytes),
+            StreamPiece::Message(message) => self.take_shell_message(&message),
+            StreamPiece::Standard(message) => self.take_standard_message(message),
+        }
+    }
+
     fn show_without_echo(&mut self, bytes: Vec<u8>) {
-        let shown = self.shell.echo.pass(bytes, Instant::now());
+        let level = self.levels.current_mut();
+        let bytes = level.hold_while_asking(bytes);
+        let shown = level.echo.pass(bytes, Instant::now());
         self.show_output(&shown);
     }
 
@@ -209,20 +258,51 @@ impl PaneSession {
     }
 
     fn take_shell_message(&mut self, message: &Message) {
+        if self.has_server_announced_itself(message) {
+            self.enter_server(message);
+            return;
+        }
+        self.bring_back_level_with(&message.secret);
+        let Some(sender) = self.levels.number_of_secret(&message.secret) else {
+            return;
+        };
+        match message.kind.as_str() {
+            "connecting" => self.connection_begins(sender, message),
+            "disconnected" => self.connection_has_ended(sender, message),
+            _ => self.take_message_of_level(sender, message),
+        }
+    }
+
+    fn take_message_of_level(&mut self, sender: LevelNumber, message: &Message) {
+        let is_at_its_prompt = MESSAGES_AT_A_PROMPT.contains(&message.kind.as_str());
+        if is_at_its_prompt {
+            self.prompt_has_come_back(sender);
+        }
+        if !self.levels.is_current(sender) {
+            return;
+        }
+        if self.levels.current().elsewhere.is_some() {
+            self.take_message_from_elsewhere(message);
+            return;
+        }
         match message.kind.as_str() {
             "ready" => self.shell_is_ready(ready_shell(message)),
             "prompt" => self.take_cmd_prompt(&message.body),
-            "entered" => self.shell.echo.entered(Instant::now()),
+            "entered" => self.levels.current_mut().echo.entered(Instant::now()),
             "running" => self.shell_is_running(),
             "unfinished" => self.shell_is_unfinished(),
             "names" => self.read_names(),
+            "typed" => self.type_again(message),
             _ => {}
         }
     }
 
     fn take_cmd_prompt(&mut self, folder: &str) {
         let folder = PathBuf::from(folder);
-        let is_expected = matches!(self.stage, Stage::Starting | Stage::Running(_));
+        let is_expected = matches!(
+            self.levels.current().stage,
+            Stage::Starting | Stage::Running(_)
+        );
         if !is_expected || !folder.is_dir() {
             return;
         }
@@ -234,8 +314,8 @@ impl PaneSession {
         });
     }
 
-    fn shell_is_running(&mut self) {
-        let is_submitted = matches!(self.stage, Stage::Submitted(_));
+    pub(super) fn shell_is_running(&mut self) {
+        let is_submitted = matches!(self.levels.current().stage, Stage::Submitted(_));
         if is_submitted {
             self.begin_running();
             return;
@@ -244,35 +324,23 @@ impl PaneSession {
     }
 
     fn read_names(&mut self) {
-        let file = FishFiles::of_folder(&self.messages).names();
+        let level = self.levels.current_mut();
+        let file = FishFiles::of_folder(&level.identity.messages).names();
         match fs::read(file) {
             Ok(records) => {
-                self.know_names(ShellNames::from_records(&String::from_utf8_lossy(&records)));
+                level.know_names(ShellNames::from_records(&String::from_utf8_lossy(&records)));
             }
             Err(error) => log::warn!("the names of a shell could not be read: {error}"),
         }
     }
 
-    pub(super) fn know_names(&mut self, names: ShellNames) {
-        if let Some(fish) = &mut self.fish {
-            fish.know(names);
-        }
-    }
-
-    pub(super) fn take_link_message(&mut self, message: LinkMessage) {
-        match message {
-            LinkMessage::Unfinished => self.power_shell_is_unfinished(),
-            LinkMessage::Names(names) => self.know_windows_names(names),
-            LinkMessage::Completions(answer) => self.take_power_shell_completions(answer),
-        }
-    }
-
-    fn power_shell_is_unfinished(&mut self) {
-        let Stage::Submitted(submission) = &self.stage else {
+    pub(super) fn power_shell_is_unfinished(&mut self) {
+        let level = self.levels.current_mut();
+        let Stage::Submitted(submission) = &level.stage else {
             return;
         };
         let text = submission.command.text.clone();
-        self.shell.echo.release();
+        level.echo.release();
         self.continue_typing(text);
     }
 
@@ -281,7 +349,7 @@ impl PaneSession {
             self.use_progress(report);
             return;
         }
-        if self.fish.is_some() {
+        if self.levels.current().fish.is_some() {
             return;
         }
         match message {
@@ -297,7 +365,11 @@ impl PaneSession {
     }
 
     fn use_reported_folder(&mut self, folder: PathBuf) {
-        if self.is_wsl() || folder.is_dir() {
+        if self.levels.current().is_elsewhere() {
+            self.use_folder(linux_folder(&folder).unwrap_or(folder));
+            return;
+        }
+        if folder.is_dir() {
             self.use_folder(folder);
         }
     }
@@ -312,28 +384,29 @@ impl PaneSession {
             let reaction = self.shell.emulator.finish_update();
             self.react_to_output(reaction);
         }
-        let is_fish_late = self.fish_update_ends().is_some_and(|end| end <= now);
-        if let Some(fish) = self.fish.as_mut().filter(|_| is_fish_late) {
-            fish.finish_update();
-            self.note_change();
-        }
+        self.finish_late_fish_updates(now);
     }
 
     pub(super) fn shell_ended(&mut self, end: &ProgramEnd) {
         let status = end.exit_status;
-        let held_output = self.shell.echo.release();
+        if self.starts_plainly_instead(status) {
+            return;
+        }
+        self.leave_all_servers();
+        self.leave_prompt_elsewhere();
+        let held_output = self.levels.current_mut().echo.release();
         self.show_output(&held_output);
         let was_asked_to_leave = end.signal.is_none() && self.was_asked_to_leave();
         let has_ended_normally = status.is_success() || was_asked_to_leave;
-        self.stage = Stage::Ended(status);
-        self.held_input.clear();
+        self.levels.current_mut().stage = Stage::Ended(status);
+        self.forget_waiting_input();
         self.shell.stop();
         if has_ended_normally {
             self.end_session(Some(status));
             return;
         }
         self.show_last_line(&happening(end));
-        self.events.activity_changed(&self.stage.activity());
+        self.report_activity();
         self.note_change();
     }
 
@@ -342,7 +415,7 @@ impl PaneSession {
             .facts
             .last_leaving_key
             .is_some_and(|pressed| pressed.elapsed() < TIME_FOR_A_LEAVING_KEY);
-        self.stage.is_leaving() || has_pressed_key
+        self.levels.current().stage.is_leaving() || has_pressed_key
     }
 
     fn show_last_line(&mut self, happening: &str) {
@@ -359,9 +432,20 @@ impl PaneSession {
             self.show_output(b"\r\n");
         }
     }
+}
 
-    pub(super) fn is_wsl(&self) -> bool {
-        matches!(self.setup.shell.id, ShellId::Wsl(_))
+fn adapter_for_level(is_plain: bool, setup: ShellSetup) -> Box<dyn ShellAdapter> {
+    if is_plain {
+        return Box::new(PlainShell::new(setup));
+    }
+    adapter_for(setup)
+}
+
+fn pass_on(choices: ShellChoices, files: &FishFiles) {
+    for marker in choices.markers() {
+        if let Err(error) = set_marker(&files.marker(marker), marker.is_on) {
+            log::warn!("a setting could not be passed to a shell: {error}");
+        }
     }
 }
 
@@ -382,7 +466,7 @@ fn happening(end: &ProgramEnd) -> String {
     )
 }
 
-fn ready_shell(message: &Message) -> ReadyShell {
+pub(super) fn ready_shell(message: &Message) -> ReadyShell {
     let mut values = message.values().into_iter();
     let status = values.next().and_then(|status| status.parse().ok());
     ReadyShell {

@@ -1,7 +1,12 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use omegaterm_engine::command_line::prompt::PromptFacts;
+use omegaterm_engine::command_line::prompt::{PromptFacts, PromptServer, short_folder_elsewhere};
 use omegaterm_engine::contract::activity::ExitStatus;
+use omegaterm_engine::contract::colour_roles::ColourRole;
+use omegaterm_engine::contract::remote::ServerName;
+use omegaterm_engine::terminal::styled_text::StyledText;
+
+const RESET: &str = "\x1b[0m";
 
 fn facts() -> PromptFacts {
     PromptFacts {
@@ -54,4 +59,72 @@ fn the_shells_own_prompt_wins() {
         ..facts()
     };
     assert_eq!(own.text(), "\x1b[31mme> ");
+}
+
+#[test]
+fn a_folder_elsewhere_is_shortened_with_its_own_home_and_slashes() {
+    let home = Path::new("/home/me");
+    let short = |folder: &str| short_folder_elsewhere(Path::new(folder), home);
+    assert_eq!(short("/home/me"), "~");
+    assert_eq!(short("/home/me/api/src"), "~/api/src");
+    assert_eq!(short(r"\home\me\api"), "~/api");
+    assert_eq!(short("/home/melanie"), "/home/melanie");
+    assert_eq!(short("/"), "/");
+    let without_home = short_folder_elsewhere(Path::new("/srv"), Path::new(""));
+    assert_eq!(without_home, "/srv");
+}
+
+#[test]
+fn the_prompt_of_a_shell_elsewhere_uses_its_short_folder() {
+    let elsewhere = PromptFacts {
+        folder: "/home/me/api".into(),
+        branch: Some("main".into()),
+        is_elsewhere: true,
+        ..facts()
+    };
+    assert_eq!(plain(&elsewhere.text()), "~/api main\n");
+}
+
+fn on_server(user: &str, account_here: &str) -> PromptFacts {
+    PromptFacts {
+        server: Some(PromptServer {
+            name: ServerName::new("web1"),
+            user: user.into(),
+            account_here: account_here.into(),
+        }),
+        folder: "/home/me/api".into(),
+        branch: Some("main".into()),
+        last_status: Some(ExitStatus(2)),
+        is_elsewhere: true,
+        ..facts()
+    }
+}
+
+#[test]
+fn the_server_comes_first_in_its_own_colour() {
+    let prompt = on_server("me", "me").text();
+    assert_eq!(plain(&prompt), "web1 ~/api main ✘ 2\n");
+    let mut server = StyledText::default();
+    server.add_coloured("web1", ColourRole::FishColorHost);
+    let server = server.finish().replace(RESET, "");
+    assert!(prompt.starts_with(&server), "{prompt:?}");
+}
+
+#[test]
+fn another_user_and_the_administrator_are_named() {
+    let text = |user: &str, account: &str| plain(&on_server(user, account).text());
+    assert_eq!(text("deploy", "me"), "deploy@web1 ~/api main ✘ 2\n");
+    assert_eq!(text("root", "root"), "root@web1 ~/api main ✘ 2\n");
+    assert_eq!(text("me", ""), "me@web1 ~/api main ✘ 2\n");
+    assert_eq!(text("me", "Me"), "web1 ~/api main ✘ 2\n");
+    assert_eq!(text("a\x1b\nb", "me"), "ab@web1 ~/api main ✘ 2\n");
+}
+
+#[test]
+fn the_shells_own_prompt_hides_the_server() {
+    let own = PromptFacts {
+        shell_prompt: "far> ".into(),
+        ..on_server("deploy", "me")
+    };
+    assert_eq!(own.text(), "far> ");
 }

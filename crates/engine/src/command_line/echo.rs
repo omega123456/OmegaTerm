@@ -9,7 +9,7 @@ const LINE_BREAK: u8 = b'\n';
 enum EchoState {
     #[default]
     Passing,
-    Hiding,
+    Hiding(Vec<u8>),
     Holding(HeldOutput),
     Discarding {
         since: Instant,
@@ -39,7 +39,7 @@ impl EchoFilter {
     pub fn command_sent(&mut self) {
         self.state = match self.end {
             EchoEnd::NeverHidden => EchoState::Passing,
-            EchoEnd::AtEnteredMessage | EchoEnd::AtFirstLineBreak => EchoState::Hiding,
+            EchoEnd::AtEnteredMessage | EchoEnd::AtFirstLineBreak => EchoState::Hiding(Vec::new()),
         };
     }
 
@@ -62,7 +62,8 @@ impl EchoFilter {
                 held.bytes.extend(bytes);
                 Vec::new()
             }
-            EchoState::Hiding => {
+            EchoState::Hiding(hidden) => {
+                hidden.extend(&bytes);
                 self.look_for_line_break(&bytes, now);
                 Vec::new()
             }
@@ -90,8 +91,17 @@ impl EchoFilter {
         }
     }
 
+    pub fn stop_hiding(&mut self, now: Instant) {
+        if let EchoState::Hiding(hidden) = &mut self.state {
+            self.state = EchoState::Holding(HeldOutput {
+                bytes: std::mem::take(hidden),
+                since: now,
+            });
+        }
+    }
+
     pub const fn is_hiding(&self) -> bool {
-        matches!(self.state, EchoState::Hiding)
+        matches!(self.state, EchoState::Hiding(_))
     }
 
     pub const fn is_discarding(&self) -> bool {
@@ -103,6 +113,10 @@ impl EchoFilter {
             EchoState::Holding(held) => held.bytes,
             _ => Vec::new(),
         }
+    }
+
+    pub fn is_release_due(&self, now: Instant) -> bool {
+        self.release_due().is_some_and(|due| due <= now)
     }
 
     pub fn release_due(&self) -> Option<Instant> {

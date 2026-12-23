@@ -23,6 +23,7 @@ app_zoom = 100
 const DEFAULT_GENERAL: &str = r#"shell_mac = "zsh"
 shell_windows = "powershell"
 shell_prompt = false
+ssh_command_line = true
 ask_before_stopping = true
 update_checks = "daily"
 "#;

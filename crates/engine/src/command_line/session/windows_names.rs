@@ -1,10 +1,9 @@
 use std::path::PathBuf;
 use std::thread;
 
-use super::{PaneInput, PaneSession};
+use super::PaneSession;
+use super::levels::{Answer, ShellLevel};
 use crate::command_line::completions::files::{batch_files_in, exe_files_in};
-use crate::contract::shells::ShellId;
-use crate::shells::module_commands::ModuleSearch;
 use crate::shells::names::ShellNames;
 use crate::shells::power_shell::LinkMessage;
 use crate::shells::program_environment::environment_of;
@@ -36,15 +35,18 @@ impl WindowsNamesState {
 impl PaneSession {
     pub(super) fn know_cmd_names(&self) {
         let program = self.shell.program();
-        let aliases = self.shell.adapter.aliases();
-        let inputs = self.setup.links.inputs.clone();
+        let level = self.levels.current();
+        let aliases = level.adapter.aliases();
+        let answers = level.answers.clone();
         thread::spawn(move || {
             let names = WindowsNames::of_cmd(environment_of(program), aliases);
-            let _ = inputs.send(PaneInput::Link(LinkMessage::Names(names)));
+            answers.send(Answer::Link(LinkMessage::Names(names)));
         });
     }
+}
 
-    pub(super) fn know_windows_names(&mut self, names: WindowsNames) {
+impl ShellLevel {
+    pub fn know_windows_names(&mut self, names: WindowsNames) {
         if self.windows_names.reported.as_ref() == Some(&names) {
             return;
         }
@@ -57,33 +59,21 @@ impl PaneSession {
     }
 
     fn look_for_module_commands(&self) {
-        let shell = &self.setup.shell;
-        let is_power_shell = matches!(shell.id, ShellId::PowerShell | ShellId::PowerShell7);
-        let module_path = self
+        let search = self
             .windows_names
             .module_path()
-            .filter(|_| is_power_shell)
-            .map(Into::into);
-        let Some(module_path) = module_path else {
-            return;
-        };
-        let search = ModuleSearch {
-            power_shell: shell.program.clone(),
-            home: self.setup.places.home.clone(),
-            module_path,
-        };
-        let inputs = self.setup.links.inputs.clone();
-        thread::spawn(move || {
-            let _ = inputs.send(PaneInput::ModuleCommands(search.commands()));
-        });
+            .and_then(|module_path| self.adapter.module_search(module_path));
+        let Some(search) = search else { return };
+        let answers = self.answers.clone();
+        thread::spawn(move || answers.send(Answer::ModuleCommands(search.commands())));
     }
 
-    pub(super) fn know_module_commands(&mut self, commands: Vec<String>) {
+    pub fn know_module_commands(&mut self, commands: Vec<String>) {
         self.windows_names.module_commands = commands;
         self.renew_windows_names();
     }
 
-    pub(super) fn renew_windows_names(&mut self) {
+    pub fn renew_windows_names(&mut self) {
         let Some(reported) = self.windows_names.reported.clone() else {
             return;
         };
@@ -91,16 +81,22 @@ impl PaneSession {
         let number = self.windows_names.last_number;
         let folders = self.windows_names.program_folders();
         let names = reported.with_commands(&self.windows_names.module_commands);
-        let inputs = self.setup.links.inputs.clone();
+        let answers = self.answers.clone();
         thread::spawn(move || {
             let names = names_unknown_to_fish(names.into_shell_names(), &folders);
-            let _ = inputs.send(PaneInput::KnowNames(NumberedNames { number, names }));
+            answers.send(Answer::Names(NumberedNames { number, names }));
         });
     }
 
-    pub(super) fn know_latest_names(&mut self, names: NumberedNames) {
+    pub fn know_latest_names(&mut self, names: NumberedNames) {
         if names.number == self.windows_names.last_number {
             self.know_names(names.names);
+        }
+    }
+
+    pub fn know_names(&mut self, names: ShellNames) {
+        if let Some(fish) = &mut self.fish {
+            fish.know(names);
         }
     }
 }

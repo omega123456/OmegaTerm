@@ -139,3 +139,4 @@ omegaterm_install() {
 }
 
 omegaterm_install
+. "$omegaterm_folder/ssh.sh"

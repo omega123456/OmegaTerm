@@ -6,6 +6,7 @@ use portable_pty::CommandBuilder;
 use super::adapter::{CommandPainter, EchoEnd, ShellAdapter, ShellCommand, ShellSetup};
 use super::environment::{give_secret_in_file, shell_command};
 use super::names::quoted_for_posix;
+use super::remote::start::give_ssh_function;
 
 const HOOKS_FILE: &str = "hooks.bash";
 const CLEAR_LINE: char = '\x15';
@@ -25,6 +26,17 @@ impl Bash {
     }
 }
 
+pub fn typed_into_bash(command: &str, special_keys: &[char]) -> Vec<u8> {
+    let mut typed = String::from(CLEAR_LINE);
+    for character in command.chars() {
+        let is_special = character.is_control() || special_keys.contains(&character);
+        typed.extend(is_special.then_some(TAKE_NEXT_AS_TEXT));
+        typed.push(character);
+    }
+    typed.push(ENTER);
+    typed.into_bytes()
+}
+
 impl ShellAdapter for Bash {
     fn launch(&mut self) -> io::Result<CommandBuilder> {
         let mut command = shell_command(&self.setup);
@@ -32,6 +44,7 @@ impl ShellAdapter for Bash {
         command.arg(self.setup.scripts.join(HOOKS_FILE));
         command.arg("-i");
         give_secret_in_file(&mut command, &self.setup)?;
+        give_ssh_function(&self.setup)?;
         if command.get_env(SILENCE_VARIABLE).is_none() {
             command.env(SILENCE_VARIABLE, YES);
             command.env(SILENCED_BY_OMEGATERM_VARIABLE, YES);
@@ -40,13 +53,7 @@ impl ShellAdapter for Bash {
     }
 
     fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>> {
-        let mut typed = String::from(CLEAR_LINE);
-        for character in command.text.chars() {
-            typed.extend(character.is_control().then_some(TAKE_NEXT_AS_TEXT));
-            typed.push(character);
-        }
-        typed.push(ENTER);
-        Ok(typed.into_bytes())
+        Ok(typed_into_bash(&command.text, &[]))
     }
 
     fn change_folder(&self, folder: &Path) -> String {

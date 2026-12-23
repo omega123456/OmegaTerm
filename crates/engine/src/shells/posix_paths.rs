@@ -27,6 +27,11 @@ pub fn windows_path(path: &str) -> PathBuf {
     PathBuf::from(format!("{drive}:\\{}", backslashed(folders)))
 }
 
+pub fn has_drive_letter(path: &str) -> bool {
+    path.split_once(DRIVE_SEPARATOR)
+        .is_some_and(|(drive, _)| is_drive_letter(drive))
+}
+
 fn is_drive_letter(text: &str) -> bool {
     text.len() == 1 && text.chars().all(|letter| letter.is_ascii_alphabetic())
 }

@@ -14,7 +14,7 @@ use crate::contract::input::{
 use crate::contract::requests::{ScrollMove, SearchRequest, SelectionRequest, SelectionUnit};
 use crate::contract::snapshot::{GridPoint, Link, MouseReporting, TextArea};
 use crate::terminal::emulator::Emulator;
-use crate::terminal::links::{self, LinkFolders};
+use crate::terminal::links::{self, LinkFolders, OutputOrigin};
 use crate::terminal::search::Search;
 use crate::terminal::{mouse, selection};
 
@@ -77,7 +77,8 @@ impl PaneSession {
     }
 
     fn is_at_command_line(&self) -> bool {
-        self.fish.is_some() && !self.stage.is_running()
+        let level = self.levels.current();
+        level.fish.is_some() && !level.stage.is_running()
     }
 
     fn move_by_wheel(&mut self, direction: WheelDirection, lines: usize) {
@@ -200,7 +201,7 @@ impl PaneSession {
     fn selected_emulator(&mut self) -> Option<&mut Emulator> {
         match self.view.selected_area? {
             TextArea::Output => Some(&mut self.shell.emulator),
-            TextArea::CommandLine => Some(self.fish.as_mut()?.emulator_mut()),
+            TextArea::CommandLine => Some(self.levels.current_mut().fish.as_mut()?.emulator_mut()),
         }
     }
 
@@ -231,20 +232,24 @@ impl PaneSession {
         if !is_output || !is_visible {
             return None;
         }
-        let folders = LinkFolders {
-            current: self.known_folder(),
-            home: self.setup.places.home.clone(),
-        };
-        let found = links::find(&self.shell.emulator, self.place_of(point), &folders)?;
+        let origin = self.origin_of_output();
+        let found = links::find(&self.shell.emulator, self.place_of(point), &origin)?;
         Some(Link {
             range: self.visible_output().cells(&found.cells)?,
             target: found.target,
         })
     }
 
-    fn known_folder(&self) -> Option<std::path::PathBuf> {
-        let has_ended = matches!(self.stage, Stage::Ended(_));
-        (!self.is_wsl() && !has_ended).then(|| self.facts.folder.clone())
+    fn origin_of_output(&self) -> OutputOrigin {
+        let level = self.levels.current();
+        if level.is_elsewhere() {
+            return OutputOrigin::Elsewhere;
+        }
+        let has_ended = matches!(level.stage, Stage::Ended(_));
+        OutputOrigin::ThisComputer(LinkFolders {
+            current: (!has_ended).then(|| level.facts.folder.clone()),
+            home: self.setup.places.home.clone(),
+        })
     }
 }
 

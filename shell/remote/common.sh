@@ -1,0 +1,200 @@
+omegaterm_longest_part=4000
+omegaterm_most_files=200
+
+omegaterm_decode() {
+    REPLY=$(printf '%bx' "${1//\%/\\x}")
+    REPLY=${REPLY%x}
+}
+
+omegaterm_encode_word() {
+    case $1 in
+        *[!A-Za-z0-9_./-]*) omegaterm_encode "$1" ;;
+        *) REPLY=$1 ;;
+    esac
+}
+
+omegaterm_send_part() {
+    omegaterm_tell "names;$omegaterm_list;$omegaterm_part;$1$omegaterm_words"
+    omegaterm_part=$((omegaterm_part + 1))
+    omegaterm_words=
+}
+
+omegaterm_begin_list() {
+    omegaterm_list=$1
+    omegaterm_part=1
+    omegaterm_words=
+}
+
+omegaterm_add_name() {
+    local word
+    omegaterm_encode_word "$1"
+    word=$REPLY
+    [ $((${#omegaterm_words} + ${#word})) -lt $omegaterm_longest_part ] || omegaterm_send_part more
+    omegaterm_words="$omegaterm_words;$word"
+}
+
+omegaterm_end_list() {
+    omegaterm_send_part last
+}
+
+omegaterm_report_commands() {
+    local name known
+    local list=$omegaterm_folder/known-commands
+    known=$(<"$list")
+    [ "$known" != "$1" ] || return 0
+    printf '%s\n' "$1" >|"$list"
+    omegaterm_begin_list commands
+    while IFS= read -r name; do
+        case $name in
+            omegaterm_*) ;;
+            *) omegaterm_add_name "$name" ;;
+        esac
+    done <"$list"
+    omegaterm_end_list
+}
+
+omegaterm_is_on_windows_drive() {
+    case $1 in
+        /mnt/[a-z] | /mnt/[a-z]/*) return 0 ;;
+    esac
+    return 1
+}
+
+omegaterm_has_new_programs() {
+    omegaterm_is_on_windows_drive "$1" && return 1
+    [ -d "$1" ] && ! [ "$omegaterm_folder/known-programs" -nt "$1" ]
+}
+
+omegaterm_knows_programs() {
+    local folder known_path=
+    local list=$omegaterm_folder/known-programs rest=$PATH:
+    IFS= read -r known_path <"$list"
+    [ "$known_path" = "$PATH" ] || return 1
+    while [ -n "$rest" ]; do
+        folder=${rest%%:*}
+        rest=${rest#*:}
+        omegaterm_has_new_programs "$folder" && return 1
+    done
+    return 0
+}
+
+omegaterm_is_same_as_earlier_folder() {
+    local folder earlier=$2
+    while [ -n "$earlier" ]; do
+        folder=${earlier%%:*}
+        earlier=${earlier#*:}
+        [ "$1" -ef "$folder" ] && return 0
+    done
+    return 1
+}
+
+omegaterm_add_windows_programs() {
+    local file
+    for file in "$1"/*; do
+        file=${file##*/}
+        case $file in
+            *.[eE][xX][eE]) omegaterm_add_name "$file" ;;
+            *.*) ;;
+            *) omegaterm_add_name "$file" ;;
+        esac
+    done
+}
+
+omegaterm_add_programs() {
+    local file
+    for file in "$1"/*; do
+        [ -x "$file" ] && [ ! -d "$file" ] && omegaterm_add_name "${file##*/}"
+    done
+}
+
+omegaterm_report_programs() {
+    local folder earlier= rest=$PATH:
+    omegaterm_knows_programs && return
+    printf '%s\n' "$PATH" >|"$omegaterm_folder/known-programs"
+    omegaterm_begin_list programs
+    while [ -n "$rest" ]; do
+        folder=${rest%%:*}
+        rest=${rest#*:}
+        [ -n "$folder" ] || continue
+        if omegaterm_is_on_windows_drive "$folder"; then
+            omegaterm_add_windows_programs "$folder"
+            continue
+        fi
+        omegaterm_is_same_as_earlier_folder "$folder" "$earlier" && continue
+        omegaterm_add_programs "$folder"
+        earlier=$earlier$folder:
+    done
+    omegaterm_end_list
+}
+
+omegaterm_tell_files() {
+    local file name count=0
+    omegaterm_words=
+    for file in "$2"*; do
+        [ $count -lt $omegaterm_most_files ] || break
+        name=${file##*/}
+        [ -d "$file" ] && name=$name/
+        omegaterm_encode_word "$name"
+        omegaterm_words="$omegaterm_words;$REPLY"
+        count=$((count + 1))
+    done
+    omegaterm_tell "answer;$1$omegaterm_words"
+}
+
+omegaterm_switch_marker() {
+    local rest=${1#* }
+    local marker=$omegaterm_folder/${rest#* }
+    case ${rest%% *} in
+        on) (umask 077 && : >|"$marker") ;;
+        off) rm -f "$marker" ;;
+    esac
+    omegaterm_tell "answer;${1%% *}"
+}
+
+omegaterm_find_git() {
+    local pointer=
+    omegaterm_git=$1/.git
+    [ -f "$omegaterm_git" ] || return 0
+    IFS= read -r pointer <"$omegaterm_git"
+    pointer=${pointer#gitdir:}
+    pointer=${pointer# }
+    case $pointer in
+        /*) omegaterm_git=$pointer ;;
+        *) omegaterm_git=$1/$pointer ;;
+    esac
+}
+
+omegaterm_read_head() {
+    omegaterm_head=
+    omegaterm_find_git "$1"
+    [ -r "$omegaterm_git/HEAD" ] && IFS= read -r omegaterm_head <"$omegaterm_git/HEAD"
+    [ -n "$omegaterm_head" ]
+}
+
+omegaterm_find_repository() {
+    omegaterm_repository=$PWD
+    until omegaterm_read_head "${omegaterm_repository%/}"; do
+        case $omegaterm_repository in
+            */*[!/]*) omegaterm_repository=${omegaterm_repository%/*} ;;
+            *) return 1 ;;
+        esac
+    done
+    omegaterm_repository=${omegaterm_repository:-/}
+}
+
+omegaterm_report_place() {
+    local repository branch
+    if ! omegaterm_find_repository; then
+        omegaterm_tell place
+        return
+    fi
+    case $omegaterm_head in
+        'ref: refs/heads/'*) branch=${omegaterm_head#ref: refs/heads/} ;;
+        'ref: '*) branch=${omegaterm_head#ref: } ;;
+        *) branch=${omegaterm_head:0:7} ;;
+    esac
+    omegaterm_encode_word "$omegaterm_repository"
+    repository=$REPLY
+    omegaterm_encode_word "$branch"
+    omegaterm_tell "place;$repository;$REPLY"
+}

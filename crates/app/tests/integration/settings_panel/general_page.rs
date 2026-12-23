@@ -1,10 +1,12 @@
+use std::sync::Arc;
+
 use gpui::TestAppContext;
 use omegaterm_app::application::events::ApplicationEvent;
 use omegaterm_app::window::update_stage::{UpdateRequest, UpdateStage};
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
-use omegaterm_engine::contract::settings::{SettingChange, UpdateChecks};
+use omegaterm_engine::contract::settings::{SettingChange, Settings, UndoStep, UpdateChecks};
 use omegaterm_engine::contract::shells::{Platform, ShellId};
 
 use crate::support::sample_application::SampleSetup;
@@ -17,14 +19,41 @@ fn every_general_setting_can_be_changed(cx: &mut TestAppContext) {
     let mut window = PanelTester::open(SettingsPage::General, cx);
 
     window.click("shell-prompt");
+    window.click("ssh-command-line");
     window.click("ask-before-stopping");
     window.use_control("Opens in new tabs and splits", "enter down enter");
     window.use_control("Check for updates", "enter down enter");
 
     window.assert_changed(&SettingChange::ShellPrompt(true));
+    window.assert_changed(&SettingChange::SshCommandLine(false));
     window.assert_changed(&SettingChange::AskBeforeStopping(false));
     window.assert_changed(&SettingChange::DefaultShell(ShellId::Bash));
     window.assert_changed(&SettingChange::UpdateChecks(UpdateChecks::Weekly));
+}
+
+#[gpui::test]
+fn the_command_line_over_ssh_is_switched_and_brought_back_with_the_keyboard(
+    cx: &mut TestAppContext,
+) {
+    let mut window = PanelTester::open(SettingsPage::General, cx);
+    window.use_control("Use the command line over SSH", "space");
+    window.assert_changed(&SettingChange::SshCommandLine(false));
+
+    let mut without_ssh = Settings::default();
+    without_ssh.general.ssh_command_line = false;
+    window.use_settings(without_ssh);
+    let before = UndoStep::Settings(Arc::new(Settings::default()));
+    window.receive(Event::NextUndoChanged(Some(before)));
+
+    let undo = "Undo: the command line over SSH off";
+    assert!(window.accessible("Button", undo).is_some());
+    window.use_control("Reset this page", "enter");
+    let elements = window.accessible_elements();
+    let question = elements.iter().find(|element| element.role() == "Alert");
+    let named = "Reset this page? the command line over SSH to on.";
+    assert!(question.unwrap().label().starts_with(named));
+    window.click("accept-page-reset");
+    window.assert_changed_in_one_step(&[SettingChange::SshCommandLine(true)]);
 }
 
 #[gpui::test]

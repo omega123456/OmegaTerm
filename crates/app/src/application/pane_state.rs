@@ -6,6 +6,7 @@ use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::agents::{AgentReport, AgentStatus, Percentage, Progress};
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::remote::{ServerName, ShownFolder};
 use omegaterm_engine::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSnapshot;
 use omegaterm_engine::project::{HOME_MARK, ProjectFacts};
@@ -19,6 +20,9 @@ pub struct PaneState {
     pub folder: PathBuf,
     pub project: Option<String>,
     pub branch: Option<String>,
+    pub server: Option<ServerName>,
+    pub shown_folder: Option<ShownFolder>,
+    pub command_line: CommandLineKind,
     pub activity: PaneActivity,
     pub agent: Option<AgentReport>,
     pub start_problem: Option<String>,
@@ -34,6 +38,9 @@ impl PaneState {
             shell: launch.shell.clone(),
             folder: launch.folder.clone(),
             branch: None,
+            server: None,
+            shown_folder: None,
+            command_line: launch.shell.command_line(),
             activity: PaneActivity::default(),
             agent: None,
             start_problem: None,
@@ -51,6 +58,9 @@ impl PaneState {
             PaneEvent::FolderChanged(folder) => self.folder.clone_from(folder),
             PaneEvent::ProjectChanged(project) => self.project.clone_from(project),
             PaneEvent::BranchChanged(branch) => self.branch.clone_from(branch),
+            PaneEvent::ServerChanged(server) => self.server.clone_from(server),
+            PaneEvent::ShownFolderChanged(folder) => self.shown_folder.clone_from(folder),
+            PaneEvent::CommandLineChanged(command_line) => self.command_line = *command_line,
             PaneEvent::ActivityChanged(activity) => self.activity = activity.clone(),
             PaneEvent::ProgressChanged(progress) => self.progress.clone_from(progress),
             PaneEvent::AgentChanged(agent) => self.agent.clone_from(agent),
@@ -97,12 +107,43 @@ impl PaneState {
 
     pub fn title(&self) -> String {
         self.agent_name()
+            .or_else(|| self.title_on_a_server())
             .or_else(|| self.running_program())
             .unwrap_or_else(|| self.shell.label())
     }
 
+    pub fn spoken_title(&self) -> String {
+        if self.has_server_in_title() {
+            return format!("Server {}", self.title());
+        }
+        self.title()
+    }
+
+    pub const fn has_server_in_title(&self) -> bool {
+        self.server.is_some() && !self.has_agent()
+    }
+
+    fn title_on_a_server(&self) -> Option<String> {
+        let server = self.server.as_ref()?;
+        let Some(program) = self.running_program() else {
+            return Some(server.to_string());
+        };
+        Some(format!("{server}: {program}"))
+    }
+
     pub fn name_for_a_tab(&self) -> String {
-        self.project.clone().unwrap_or_else(|| self.shell.label())
+        let Some(server) = &self.server else {
+            return self.project.clone().unwrap_or_else(|| self.shell.label());
+        };
+        let project = self
+            .project
+            .as_ref()
+            .filter(|project| *project != HOME_MARK);
+        [Some(server.to_string()), project.cloned()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(PART_SEPARATOR)
     }
 
     fn agent_name(&self) -> Option<String> {
@@ -153,16 +194,22 @@ impl PaneState {
     }
 
     pub fn place(&self, home: &Path) -> String {
-        let folder = short_folder(&self.folder, home);
-        [Some(folder), self.branch.clone()]
+        [Some(self.short_folder(home)), self.branch.clone()]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
             .join(PART_SEPARATOR)
     }
 
+    pub fn short_folder(&self, home: &Path) -> String {
+        self.shown_folder.as_ref().map_or_else(
+            || short_folder(&self.folder, home),
+            |folder| folder.to_string(),
+        )
+    }
+
     pub const fn has_no_command_line(&self) -> bool {
-        matches!(self.shell.command_line(), CommandLineKind::Plain)
+        matches!(self.command_line, CommandLineKind::Plain)
     }
 }
 

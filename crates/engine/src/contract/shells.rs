@@ -74,11 +74,14 @@ impl ShellId {
 
     pub const fn command_line(&self) -> CommandLineKind {
         match self {
-            Self::Zsh | Self::Bash | Self::PowerShell | Self::PowerShell7 | Self::Cmd => {
-                CommandLineKind::HiddenFish
-            }
+            Self::Zsh
+            | Self::Bash
+            | Self::PowerShell
+            | Self::PowerShell7
+            | Self::Cmd
+            | Self::Wsl(_) => CommandLineKind::HiddenFish,
             Self::Fish => CommandLineKind::OwnFish,
-            Self::GitBash | Self::Wsl(_) => CommandLineKind::Plain,
+            Self::GitBash => CommandLineKind::Plain,
         }
     }
 

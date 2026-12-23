@@ -49,3 +49,12 @@ fn an_endless_shell_name_is_cut_inside_the_window_and_spoken_whole(cx: &mut Test
             .any(|element| element.label().starts_with(ENDLESS_NAME))
     );
 }
+
+#[gpui::test]
+fn a_linux_system_has_no_note_and_git_bash_keeps_its_own(cx: &mut TestAppContext) {
+    let mut window = chooser_with("Ubuntu (WSL)", cx);
+
+    assert!(window.accessible("MenuItem", "Ubuntu (WSL)").is_some());
+    let git_bash = "Git Bash, No command line";
+    assert!(window.accessible("MenuItem", git_bash).is_some());
+}

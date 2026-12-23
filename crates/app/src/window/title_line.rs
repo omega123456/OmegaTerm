@@ -8,6 +8,7 @@ use crate::appearance::WindowColours;
 
 use super::controls::SMALL_TEXT_SIZE;
 use super::text_width::LetterLook;
+use super::whole_name::name_told_whole_when_cut;
 
 const LINE_HEIGHT: f32 = 20.0;
 const GAP: f32 = 6.0;
@@ -69,12 +70,12 @@ impl TitleLine {
     fn title_part(&self) -> Div {
         let title = self.part("title").flex_none().max_w_full();
         match self.place {
-            TitleLinePlace::TabBar => title.child(self.title.clone()),
+            TitleLinePlace::TabBar => title.child(name_told_whole_when_cut(self.title.clone())),
             TitleLinePlace::Header => title
                 .flex()
                 .flex_col()
                 .child(room_for_the_semibold_title(&self.title))
-                .child(div().truncate().child(self.title.clone())),
+                .child(name_told_whole_when_cut(self.title.clone())),
         }
     }
 

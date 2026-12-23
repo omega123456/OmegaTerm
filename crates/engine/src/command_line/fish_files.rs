@@ -3,11 +3,15 @@ use std::fs::OpenOptions;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use super::session::levels::LevelNumber;
 use crate::contract::colour_roles::ColourRole;
+use crate::folders::create_private_folder;
+use crate::shells::remote::questions::Marker;
 use crate::terminal::colour_marks::mark_of;
 
 const FISH_ROLE_PREFIX: &str = "fish_";
 const VALUE_END: char = '\0';
+const LEVEL_FOLDER_PREFIX: &str = "level-";
 
 #[derive(Clone, Debug)]
 pub struct FishFiles {
@@ -21,7 +25,15 @@ impl FishFiles {
         }
     }
 
+    pub fn folder_of_level(pane_folder: &Path, level: LevelNumber) -> PathBuf {
+        if level == LevelNumber::FIRST {
+            return pane_folder.into();
+        }
+        pane_folder.join(format!("{LEVEL_FOLDER_PREFIX}{level}"))
+    }
+
     pub fn in_folder(folder: &Path) -> io::Result<Self> {
+        create_private_folder(folder)?;
         let files = Self::of_folder(folder);
         write_private(&files.colours(), &colour_script())?;
         write_private(&files.message(), "")?;
@@ -48,8 +60,8 @@ impl FishFiles {
         self.folder.join("names")
     }
 
-    pub fn shell_prompt_marker(&self) -> PathBuf {
-        self.folder.join("shell-prompt")
+    pub fn marker(&self, marker: Marker) -> PathBuf {
+        self.folder.join(marker.name)
     }
 
     fn command(&self) -> PathBuf {

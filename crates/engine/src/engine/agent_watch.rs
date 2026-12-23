@@ -125,7 +125,10 @@ const fn message_about(event: &Event) -> Option<WatchMessage> {
         | PaneEvent::AgentChanged(_)
         | PaneEvent::BellRang
         | PaneEvent::SelectionCopied(_)
-        | PaneEvent::LinkFound(_) => None,
+        | PaneEvent::LinkFound(_)
+        | PaneEvent::ServerChanged(_)
+        | PaneEvent::ShownFolderChanged(_)
+        | PaneEvent::CommandLineChanged(_) => None,
     }
 }
 
