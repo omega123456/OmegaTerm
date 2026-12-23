@@ -47,7 +47,7 @@ omegaterm_answer() {
 omegaterm_bind_question_key() {
     local keymap
     for keymap in emacs-standard vi-insert vi-command; do
-        bind -m $keymap -x '"\C-n": omegaterm_answer "$_" 2>/dev/null || :'
+        bind -m $keymap -x '"\C-n": { omegaterm_answer "$_"; } 2>/dev/null || :'
     done
 }
 

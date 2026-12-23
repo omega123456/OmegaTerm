@@ -81,7 +81,10 @@ fn options(stand_in: &StandIn<'_>) -> SessionOptions {
 }
 
 pub fn start(stand_in: StandIn<'_>) -> PaneTester {
-    let files = TempDir::new().unwrap();
+    start_in(TempDir::new().unwrap(), stand_in)
+}
+
+pub fn start_in(files: TempDir, stand_in: StandIn<'_>) -> PaneTester {
     let home = fs::canonicalize(files.path()).unwrap();
     let program = home.join("stand-in");
     fs::write(&program, stand_in.script).unwrap();

@@ -6,8 +6,12 @@ use std::sync::Arc;
 use omegaterm_engine::contract::shells::{ShellDescription, ShellId};
 use omegaterm_engine::folders::BundledFolders;
 use omegaterm_engine::shells::adapter::{
-    CommandPainter, CompletionSource, ShellCommand, ShellSetup, adapter_for,
+    CommandPainter, CompletionQuestion, CompletionSource, ShellAdapter, ShellCommand, ShellSetup,
+    adapter_for,
 };
+use omegaterm_engine::shells::plain::PlainShell;
+use omegaterm_engine::shells::remote::adapter::RemoteShell;
+use omegaterm_engine::shells::remote::start::LoginShell;
 use tempfile::TempDir;
 
 const SECRET: &str = "s3cret";
@@ -41,11 +45,7 @@ fn scripts() -> PathBuf {
 }
 
 fn arguments_of(shell: ShellId) -> Vec<String> {
-    let command = adapter_for(setup_for(shell, &scripts())).launch().unwrap();
-    let arguments = command.get_argv().iter().skip(1);
-    arguments
-        .map(|argument| argument.to_string_lossy().into_owned())
-        .collect()
+    arguments_from(adapter_for(setup_for(shell, &scripts())))
 }
 
 #[test]
@@ -106,6 +106,87 @@ fn plain_terminals_start_without_hooks() {
     );
     assert_eq!(plain.submit(&command_of("ls")).unwrap(), b"ls\r");
     assert_eq!(plain.change_folder(Path::new("/a b")), "cd '/a b'");
+}
+
+fn setup_for_ubuntu(folder: &str) -> ShellSetup {
+    ShellSetup {
+        folder: folder.into(),
+        ..setup_for(ShellId::Wsl("Ubuntu".into()), &scripts())
+    }
+}
+
+fn arguments_from(mut adapter: Box<dyn ShellAdapter>) -> Vec<String> {
+    let command = adapter.launch().unwrap();
+    let arguments = command.get_argv().iter().skip(1);
+    arguments
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn a_distribution_starts_with_the_small_script_in_a_folder_that_windows_knows() {
+    for (folder, given_to_windows) in [("/home/me/api", "~"), (r"C:\Users\me", r"C:\Users\me")] {
+        let arguments = arguments_from(adapter_for(setup_for_ubuntu(folder)));
+        let expected = [
+            "--distribution",
+            "Ubuntu",
+            "--cd",
+            given_to_windows,
+            "--exec",
+            "sh",
+            "-c",
+        ];
+        assert_eq!(arguments[..expected.len()], expected);
+        assert_eq!(arguments.len(), expected.len() + 1);
+        assert!(!arguments.concat().contains("/home/me/api"));
+    }
+}
+
+#[test]
+fn a_distribution_without_the_script_starts_as_a_plain_terminal() {
+    let plain = Box::new(PlainShell::new(setup_for_ubuntu("/home/me/api")));
+    assert_eq!(
+        arguments_from(plain),
+        ["--distribution", "Ubuntu", "--cd", "/home/me/api"]
+    );
+}
+
+#[test]
+fn a_shell_elsewhere_gets_commands_the_way_it_understands() {
+    let typed_for = |login_shell| {
+        RemoteShell::new(login_shell, "/home/me".into())
+            .submit(&command_of("a\tb"))
+            .unwrap()
+    };
+    assert_eq!(typed_for(LoginShell::OldBash), b"\x15a\x16\tb\r");
+    assert_eq!(typed_for(LoginShell::Bash), b"\x0era%09b;\r");
+    assert_eq!(typed_for(LoginShell::Zsh), b"\x0era%09b;");
+}
+
+#[test]
+fn a_shell_elsewhere_is_asked_for_files_by_typing() {
+    let mut zsh = RemoteShell::new(LoginShell::Zsh, "/home/me".into());
+    let question = CompletionQuestion {
+        number: 3,
+        text: "cat ~/ap and more",
+        cursor: 8,
+    };
+    let typed = zsh.ask_for_completions(question).unwrap();
+    assert_eq!(typed, b"\x0ef3%20/home/me/ap;");
+    assert_eq!(zsh.completions(), CompletionSource::Elsewhere);
+    assert_eq!(
+        zsh.change_folder(Path::new(r"\home\me")),
+        "cd -- '/home/me'"
+    );
+    assert!(zsh.launch().is_err());
+}
+
+#[test]
+fn a_distribution_that_is_starting_takes_no_command() {
+    let mut starting = adapter_for(setup_for_ubuntu("/home/me"));
+    assert!(starting.submit(&command_of("ls")).is_err());
+    assert_eq!(starting.completions(), CompletionSource::Elsewhere);
+    assert_eq!(starting.change_folder(Path::new("/a b")), "cd -- '/a b'");
 }
 
 #[test]

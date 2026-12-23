@@ -10,3 +10,7 @@ windows-shells = { max-threads = 4 }
 platform = "cfg(windows)"
 filter = "test(engine::)"
 test-group = "windows-shells"
+
+[[profile.default.overrides]]
+filter = "test(remote_shells::the_command_line_is_there_in_less_than_a_third_of_a_second)"
+threads-required = "num-test-threads"
