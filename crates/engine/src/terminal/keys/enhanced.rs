@@ -34,8 +34,11 @@ struct Encoder<'press> {
 
 impl Encoder<'_> {
     fn is_reported(&self) -> bool {
-        let is_release = self.press.action == KeyAction::Release;
-        !is_release || self.modes.contains(TermMode::REPORT_EVENT_TYPES)
+        if self.press.action != KeyAction::Release {
+            return true;
+        }
+        let uses_escape_sequence = !self.is_plain_text() && !self.keeps_usual_code();
+        self.modes.contains(TermMode::REPORT_EVENT_TYPES) && uses_escape_sequence
     }
 
     fn reports_every_key(&self) -> bool {
