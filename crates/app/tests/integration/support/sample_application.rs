@@ -42,6 +42,7 @@ pub struct SampleSetup {
     pub platform: Platform,
     pub settings: Settings,
     pub layout: Layout,
+    pub is_first_start: bool,
 }
 
 impl Default for SampleSetup {
@@ -50,6 +51,7 @@ impl Default for SampleSetup {
             platform: Platform::Mac,
             settings: Settings::default(),
             layout: Layout::default(),
+            is_first_start: false,
         }
     }
 }
@@ -64,7 +66,7 @@ impl SampleSetup {
                 settings_problems: Vec::new(),
                 layout: self.layout,
                 remembered: RememberedState {
-                    history_imported: true,
+                    history_imported: !self.is_first_start,
                     ..RememberedState::default()
                 },
             },
