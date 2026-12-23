@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parse } from 'smol-toml'
+import { removeOlderTestPrograms } from './coverage-programs.mjs'
 
 const repositoryRoot = path.resolve(import.meta.dirname, '..')
 const FAILURE_EXIT_CODE = 1
@@ -53,6 +54,7 @@ function main() {
   const cargoArguments = process.argv.slice(2)
   if (cargoArguments[0] === COVERAGE_COMMAND) {
     refuseOldCoverageTool(cargo)
+    removeOlderTestPrograms(repositoryRoot)
   }
   const run = spawnSync(cargo, cargoArguments, { stdio: 'inherit' })
   process.exitCode = run.status ?? FAILURE_EXIT_CODE
