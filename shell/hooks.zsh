@@ -96,3 +96,4 @@ setopt interactive_comments
 unsetopt prompt_cr prompt_sp
 typeset -gH omegaterm_secret omegaterm_prompt PROMPT PROMPT2 PS1 PS2 prompt POSTEDIT
 omegaterm_bind_run_key
+source $omegaterm_folder/ssh.sh

@@ -14,7 +14,8 @@ use omegaterm_engine::shells::program_environment::environment_of;
 use omegaterm_engine::shells::windows_names::WindowsNames;
 
 use super::pane_tester::{PaneTester, named};
-use super::stand_in;
+use super::ssh_stand_in::{self, Server};
+use super::stand_in::{self, StandIn};
 
 const COMMANDS_OF_POWER_SHELL: usize = 3000;
 const FOLDERS_IN_A_LONG_PATH: usize = 5000;
@@ -328,4 +329,24 @@ fn an_alias_made_at_the_command_line_of_cmd_is_known() {
     tester.run("doskey greet=echo hello");
 
     wait_until_known(&tester, "greet");
+}
+
+#[test]
+fn ssh_typed_in_cmd_stays_a_plain_terminal() {
+    let tester = stand_in::start(StandIn {
+        prepare_home: |home| {
+            ssh_stand_in::install(home);
+            ssh_stand_in::add_server(home, &Server::with_shell("web1", "/bin/bash"));
+        },
+        ..StandIn::of(ShellId::Cmd, STAND_IN_FOR_CMD)
+    });
+    let programs = tester.home.join("programs");
+    tester.run(&format!("PATH={}:$PATH", programs.display()));
+    tester.enter("ssh web1");
+    tester.wait_until("the server is reached", |tester| {
+        ssh_stand_in::connections(tester) == ["web1 plainly"]
+    });
+    tester.enter("exit");
+    tester.wait_for_command_line();
+    assert_eq!(ssh_stand_in::latest_server(&tester), None);
 }

@@ -138,7 +138,10 @@ $null = New-Module -Name OmegaTerm -ScriptBlock {
         Send-Message "ready;$script:exitCode;$location;$prompt"
     }
 
+    FUNCTIONS_FOR_SSH
+
     function Get-ExitCode([bool]$hasSucceeded) {
+        if ($hasSucceeded -and $script:endsWithSsh) { return $global:LASTEXITCODE }
         if ($hasSucceeded) { return 0 }
         if ($global:LASTEXITCODE) { return $global:LASTEXITCODE }
         1
@@ -161,6 +164,7 @@ $null = New-Module -Name OmegaTerm -ScriptBlock {
             if ($request.kind -eq 'complete') { Send-Completions $request; continue }
             if ($request.kind -eq 'clear') { [Console]::Clear(); continue }
             if (Test-Unfinished $request.text) { Send-Answer @{ kind = 'unfinished' }; continue }
+            Update-SshFunction $request.text
             $Host.UI.Write($request.painted)
             Send-Message 'running'
             return $request.text

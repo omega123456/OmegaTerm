@@ -66,7 +66,7 @@ impl KnownFacts {
 
 impl PaneSession {
     pub(super) fn pane_facts(&self) -> PaneFacts {
-        let level = self.levels.current();
+        let level = self.levels.shown();
         PaneFacts {
             pane: self.setup.launch.pane,
             place: PanePlace {

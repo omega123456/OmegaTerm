@@ -1,6 +1,7 @@
 #[cfg(unix)]
 mod bash;
 mod checks;
+mod checks_elsewhere;
 #[cfg(windows)]
 mod cmd;
 mod commands;
@@ -13,6 +14,7 @@ mod passage;
 mod power_shell;
 #[cfg(windows)]
 mod power_shell_7;
+mod server;
 #[cfg(windows)]
 mod windows_checks;
 #[cfg(unix)]

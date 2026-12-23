@@ -2,7 +2,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::questions::SHELL_PROMPT_MARKER;
+use super::questions::ShellChoices;
+use crate::command_line::fish_files::write_private;
+use crate::shells::adapter::ShellSetup;
 use crate::shells::environment::terminal_description;
 use crate::shells::names::quoted_for_posix;
 use crate::shells::secret::is_secret;
@@ -14,6 +16,8 @@ const RECEIVING_SCRIPT: &str = "receive.sh";
 const ESCAPE_PLACE: &str = "ESCAPE";
 const BELL_PLACE: &str = "BELL";
 const NUMBER_PLACE: &str = "NUMBER";
+const SSH_FUNCTION: &str = "ssh.sh";
+const SSH_START_FILE: &str = "ssh-start";
 const COMMAND_SEPARATOR: &str = ";";
 const ENDINGS_THAT_GO_ON: [&str; 5] = ["{", ";;", " do", " then", " in"];
 
@@ -25,10 +29,17 @@ const WANTED_FOLDER_VARIABLE: &str = "wanted_folder";
 const ENTER: &str = "\r";
 const FOLDER_BYTES_IN_A_LINE: usize = 100;
 
-const FILES_OF_BASH: &[TypedFile] = &[TypedFile {
-    name: "bashrc",
-    scripts: &["hooks.bash", "remote/common.sh", "remote/answers.bash"],
-}];
+const FILE_WITH_SSH_FUNCTION: TypedFile = TypedFile {
+    name: SSH_FUNCTION,
+    scripts: &[SSH_FUNCTION],
+};
+const FILES_OF_BASH: &[TypedFile] = &[
+    TypedFile {
+        name: "bashrc",
+        scripts: &["hooks.bash", "remote/common.sh", "remote/answers.bash"],
+    },
+    FILE_WITH_SSH_FUNCTION,
+];
 const FILES_OF_ZSH: &[TypedFile] = &[
     TypedFile {
         name: ".zshenv",
@@ -46,6 +57,7 @@ const FILES_OF_ZSH: &[TypedFile] = &[
         name: "hooks.zsh",
         scripts: &["hooks.zsh", "remote/common.sh", "remote/answers.zsh"],
     },
+    FILE_WITH_SSH_FUNCTION,
 ];
 
 struct TypedFile {
@@ -101,11 +113,30 @@ impl Announcement {
 }
 
 pub fn start_command(scripts: &Path, one_time_number: &str) -> io::Result<String> {
-    let script = fs::read_to_string(scripts.join(REMOTE_SCRIPTS).join(START_SCRIPT))?;
-    Ok(in_one_line(&script)
+    Ok(start_command_with_places(scripts)?
         .replace(ESCAPE_PLACE, "\x1b")
         .replace(BELL_PLACE, "\x07")
         .replace(NUMBER_PLACE, one_time_number))
+}
+
+fn start_command_with_places(scripts: &Path) -> io::Result<String> {
+    let script = fs::read_to_string(scripts.join(REMOTE_SCRIPTS).join(START_SCRIPT))?;
+    Ok(in_one_line(&script))
+}
+
+pub fn start_of_ssh(scripts: &Path) -> io::Result<String> {
+    Ok(for_any_login_shell(&start_command_with_places(scripts)?))
+}
+
+pub fn give_start_of_ssh(setup: &ShellSetup) -> io::Result<()> {
+    let start = format!("{}\n", start_of_ssh(&setup.scripts)?);
+    write_private(&setup.messages.join(SSH_START_FILE), &start)
+}
+
+pub fn give_ssh_function(setup: &ShellSetup) -> io::Result<()> {
+    let function = fs::read_to_string(setup.scripts.join(SSH_FUNCTION))?;
+    write_private(&setup.messages.join(SSH_FUNCTION), &function)?;
+    give_start_of_ssh(setup)
 }
 
 pub fn for_any_login_shell(start_command: &str) -> String {
@@ -140,7 +171,7 @@ pub struct Hooks<'session> {
     pub scripts: &'session Path,
     pub login_shell: LoginShell,
     pub folder: Option<&'session Path>,
-    pub shows_shell_prompt: bool,
+    pub choices: ShellChoices,
 }
 
 impl Hooks<'_> {
@@ -152,11 +183,20 @@ impl Hooks<'_> {
         for file in self.login_shell.files() {
             self.add_file(&mut lines, file)?;
         }
-        if self.shows_shell_prompt {
-            lines.push(format!("{FILE_MARK} {SHELL_PROMPT_MARKER}"));
+        if self.login_shell != LoginShell::Other {
+            self.add_generated_files(&mut lines)?;
         }
         lines.push(END_MARK.into());
         Ok((lines.join(ENTER) + ENTER).into_bytes())
+    }
+
+    fn add_generated_files(&self, lines: &mut Vec<String>) -> io::Result<()> {
+        lines.push(format!("{FILE_MARK} {SSH_START_FILE}"));
+        lines.push(start_of_ssh(self.scripts)?);
+        let markers = self.choices.markers().into_iter();
+        let switched_on = markers.filter(|marker| marker.is_on);
+        lines.extend(switched_on.map(|marker| format!("{FILE_MARK} {}", marker.name)));
+        Ok(())
     }
 
     fn add_file(&self, lines: &mut Vec<String>, file: &TypedFile) -> io::Result<()> {

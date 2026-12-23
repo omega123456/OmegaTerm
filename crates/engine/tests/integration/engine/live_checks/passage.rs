@@ -14,8 +14,8 @@ use omegaterm_engine::contract::shells::{ShellDescription, ShellId};
 use super::commands::first_distribution;
 use trial::{Interruption, Patience, Person, Route, passed_text, script};
 
-const SERVER_VARIABLE: &str = "OMEGATERM_CHECK_SERVER";
-const NEVER_ASK: [&str; 4] = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=4"];
+pub const SERVER_VARIABLE: &str = "OMEGATERM_CHECK_SERVER";
+pub const NEVER_ASK: [&str; 4] = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=4"];
 const HOW_TO_START_BY_HAND: &str =
     "start the trial by hand and answer the questions of ssh there: pnpm check:ssh <server>";
 const AUTOMATIC: Patience = Patience {

@@ -107,7 +107,7 @@ in_every_shell! {
     a_shell_that_was_stopped_starts_again_with_its_command_line,
 }
 
-fn newer_bash() -> Option<String> {
+pub fn newer_bash() -> Option<String> {
     let folders = env::var_os("PATH").unwrap_or_default();
     env::split_paths(&folders)
         .filter(|folder| !OLD_BASH_FOLDERS.iter().any(|old| folder == Path::new(old)))
@@ -199,7 +199,7 @@ fn with_shell_prompt() -> Settings {
     settings
 }
 
-fn shown_folder(tester: &PaneTester) -> Option<String> {
+pub fn shown_folder(tester: &PaneTester) -> Option<String> {
     let events = tester.pane_events().into_iter().rev();
     let mut changes = events.filter_map(|event| match event {
         PaneEvent::ShownFolderChanged(folder) => Some(folder),
@@ -208,7 +208,7 @@ fn shown_folder(tester: &PaneTester) -> Option<String> {
     changes.next().flatten().map(|folder| folder.to_string())
 }
 
-fn reported_folder(tester: &PaneTester) -> Option<PathBuf> {
+pub fn reported_folder(tester: &PaneTester) -> Option<PathBuf> {
     let events = tester.pane_events().into_iter().rev();
     let mut changes = events.filter_map(|event| match event {
         PaneEvent::FolderChanged(folder) => Some(folder),
@@ -217,7 +217,7 @@ fn reported_folder(tester: &PaneTester) -> Option<PathBuf> {
     changes.next()
 }
 
-fn real_command_line(tester: &PaneTester) -> Option<CommandLineKind> {
+pub fn real_command_line(tester: &PaneTester) -> Option<CommandLineKind> {
     let events = tester.pane_events().into_iter();
     let mut changes = events.filter_map(|event| match event {
         PaneEvent::CommandLineChanged(kind) => Some(kind),
@@ -230,7 +230,7 @@ fn private_folders(tester: &PaneTester) -> usize {
     fs::read_dir(tester.home.join("linux/tmp")).unwrap().count()
 }
 
-fn type_and_press_tab(tester: &PaneTester, text: &str) {
+pub fn type_and_press_tab(tester: &PaneTester, text: &str) {
     tester.wait_for_command_line();
     tester.press_control('u');
     tester.ask_text(text);
@@ -238,7 +238,7 @@ fn type_and_press_tab(tester: &PaneTester, text: &str) {
     tester.press_named(NamedKey::Tab);
 }
 
-fn offered(tester: &PaneTester) -> Vec<String> {
+pub fn offered(tester: &PaneTester) -> Vec<String> {
     let entries = tester.completions().entries.into_iter();
     entries.map(|entry| entry.text).collect()
 }
@@ -723,7 +723,7 @@ fn in_distribution(distribution: &'static str) -> Linux {
     }
 }
 
-fn histories_in(home: &Path) -> PathBuf {
+pub fn histories_in(home: &Path) -> PathBuf {
     PersonalFolders::in_home(home).fish_data().join("fish")
 }
 

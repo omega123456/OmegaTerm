@@ -1,10 +1,24 @@
 use std::fmt::Write;
 
+use crate::shells::remote::connection::Server;
+
 const DISTRIBUTION_PREFIX: &str = "wsl_";
+const SERVER_PREFIX: &str = "ssh_";
+const USUAL_PORT: &str = "22";
+const PORT_SEPARATOR: char = ' ';
 const CODE_START: char = '_';
 
 pub fn of_distribution(name: &str) -> String {
     format!("{DISTRIBUTION_PREFIX}{}", with_codes(name))
+}
+
+pub fn of_server(server: &Server) -> String {
+    let host = server.host.to_lowercase();
+    if server.port == USUAL_PORT {
+        return format!("{SERVER_PREFIX}{}", with_codes(&host));
+    }
+    let address = format!("{host}{PORT_SEPARATOR}{}", server.port);
+    format!("{SERVER_PREFIX}{}", with_codes(&address))
 }
 
 fn with_codes(name: &str) -> String {

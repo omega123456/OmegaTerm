@@ -7,6 +7,7 @@ pub mod levels;
 mod pointing;
 mod project_reading;
 mod remote_shell;
+mod servers;
 mod shell_side;
 mod stages;
 mod typing;
@@ -40,6 +41,7 @@ use crate::contract::shells::{CommandLineKind, PaneLaunch, ShellDescription};
 use crate::contract::snapshot::PaneSize;
 use crate::folders::{BundledFolders, PersonalFolders};
 use crate::shells::power_shell::LinkMessage;
+use crate::shells::remote::questions::ShellChoices;
 use crate::terminal::drawing_clock::DrawingClock;
 use crate::terminal::pseudo_terminal::TerminalOutput;
 
@@ -50,7 +52,7 @@ pub struct SessionOptions {
     pub scrollback_lines: usize,
     pub option_key: OptionKey,
     pub keyboard_layout: Option<KeyboardLayout>,
-    pub shows_shell_prompt: bool,
+    pub choices: ShellChoices,
     pub patience: Duration,
 }
 
@@ -60,7 +62,10 @@ impl SessionOptions {
             scrollback_lines: settings.terminal.scrollback_lines,
             option_key: settings.terminal.option_key,
             keyboard_layout,
-            shows_shell_prompt: settings.general.shell_prompt,
+            choices: ShellChoices {
+                shows_shell_prompt: settings.general.shell_prompt,
+                runs_ssh_plainly: !settings.general.ssh_command_line,
+            },
             patience: LONGEST_WAIT_FOR_A_SHELL_ELSEWHERE,
         }
     }
@@ -257,7 +262,7 @@ impl PaneSession {
                 .keep_scrollback_lines(options.scrollback_lines);
         }
         self.setup.options = options;
-        self.ask_for_shell_prompt();
+        self.pass_on_choices();
         self.go_on_asking();
         self.note_change();
     }

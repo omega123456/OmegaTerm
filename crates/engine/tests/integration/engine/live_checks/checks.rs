@@ -11,7 +11,8 @@ use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
 use omegaterm_engine::contract::snapshot::PaneSize;
 
-use super::commands::{ALIAS, ALIAS_ANSWER, Commands, FAKED_MESSAGE_FILE};
+use super::commands::{ALIAS, ALIAS_ANSWER, Commands, FAKED_MESSAGE_FILE, Place};
+use super::passage::{NEVER_ASK, SERVER_VARIABLE};
 use crate::engine::pane_tester::{PaneTester, Plan};
 
 const LONGEST_TIME_TO_STOP: Duration = Duration::from_millis(1000);
@@ -27,10 +28,43 @@ const PROGRAMS_FOUND: usize = 1;
 const NOT_FOUND: ExitStatus = ExitStatus(127);
 
 pub fn start(commands: &Commands) -> Option<PaneTester> {
-    start_with(Plan {
+    let place = (commands.place)();
+    if place == Place::NoServer {
+        println!("left out: {SERVER_VARIABLE} names no server");
+        return None;
+    }
+    let tester = start_with(Plan {
         prepare_home: commands.prepare_home,
         ..Plan::for_shell((commands.shell)())
-    })
+    })?;
+    match place {
+        Place::Server(server) => log_in(tester, &server),
+        Place::ThisShell | Place::NoServer => Some(tester),
+    }
+}
+
+fn log_in(tester: PaneTester, server: &str) -> Option<PaneTester> {
+    let started = Instant::now();
+    tester.enter(&format!("ssh {} {server}", NEVER_ASK.join(" ")));
+    tester.wait_until("the login has ended or brought a command line", |tester| {
+        is_on_a_server(tester) || !tester.finished_commands().is_empty()
+    });
+    if !is_on_a_server(&tester) {
+        println!("left out: the server let nobody in without a question");
+        return None;
+    }
+    show_time("the command line on the server came", started);
+    Some(tester)
+}
+
+pub fn is_on_a_server(tester: &PaneTester) -> bool {
+    let events = tester.pane_events().into_iter().rev();
+    let mut servers = events.filter_map(|event| match event {
+        PaneEvent::ServerChanged(server) => Some(server),
+        _ => None,
+    });
+    let is_there = servers.next().flatten().is_some();
+    is_there && tester.snapshot().command_line.is_some()
 }
 
 pub fn start_with(plan: Plan) -> Option<PaneTester> {

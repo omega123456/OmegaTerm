@@ -18,5 +18,11 @@ filter = "test(engine::remote_shells::)"
 test-group = "shells-elsewhere"
 
 [[profile.default.overrides]]
+platform = "cfg(unix)"
+filter = "test(engine::ssh_sessions::) | test(engine::privacy::a_server_with)"
+test-group = "shells-elsewhere"
+threads-required = 2
+
+[[profile.default.overrides]]
 filter = "test(remote_shells::the_command_line_is_there_in_less_than_a_third_of_a_second)"
 threads-required = "num-test-threads"
