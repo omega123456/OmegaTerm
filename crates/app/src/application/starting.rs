@@ -9,6 +9,7 @@ use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::{App, AppContext as _, AsyncApp, Entity, WindowHandle};
 use gpui_component::Root;
 use omegaterm_engine::contract::events::{Event, EventReceiver};
+use omegaterm_engine::contract::input::KeyboardLayout;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{Platform, ShellDescription};
@@ -65,10 +66,31 @@ pub fn open_application(places: EnginePlaces, cx: &mut App) -> anyhow::Result<En
     };
     let application = cx.new(|cx| Application::new(setup, cx));
     pass_events_on(events, &application, cx);
+    follow_keyboard_layout(&application, cx);
     application.update(cx, |application, _| {
         application.request(Request::FindShells)
     });
     Ok(application)
+}
+
+pub fn follow_keyboard_layout(application: &Entity<Application>, cx: &mut App) {
+    report_keyboard_layout(application, cx);
+    let application = application.downgrade();
+    cx.on_keyboard_layout_change(move |cx| {
+        if let Some(application) = application.upgrade() {
+            report_keyboard_layout(&application, cx);
+        }
+    })
+    .detach();
+}
+
+fn report_keyboard_layout(application: &Entity<Application>, cx: &App) {
+    let layout = KeyboardLayout {
+        system_name: cx.keyboard_layout().id().into(),
+    };
+    application
+        .read(cx)
+        .request(Request::UseKeyboardLayout(layout));
 }
 
 fn event_channel() -> (EventReceiver, UnboundedReceiver<Event>) {
