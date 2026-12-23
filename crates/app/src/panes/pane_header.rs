@@ -63,10 +63,11 @@ struct HeaderNote {
 impl HeaderNote {
     fn drawn(self) -> Div {
         div()
-            .flex()
-            .flex_none()
-            .justify_end()
-            .min_w(self.width)
+            .flex_basis(self.width)
+            .flex_grow(0.0)
+            .flex_shrink(1.0)
+            .truncate()
+            .text_right()
             .child(self.note)
     }
 }

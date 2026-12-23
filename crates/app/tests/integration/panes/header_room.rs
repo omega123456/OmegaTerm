@@ -18,6 +18,7 @@ const PROJECT: &str = "omegaTerm";
 const BRANCH: &str = "main";
 const LONG_PROJECT: &str = "a-project-with-a-name-that-never-ends-because-somebody-liked-words";
 const ROOM_FOR_A_LONG_PROJECT: f32 = 160.0;
+const NARROWEST_HEADER: f32 = 70.0;
 const NARROWEST_WITH_TOOLS: f32 = 280.0;
 const WIDE_WINDOW: f32 = 1600.0;
 const USUAL_TIMES: [u64; 8] = [1, 59, 60, 69, 70, 599, 3599, 3600];
@@ -260,6 +261,23 @@ fn without_a_project_the_buttons_stay_until_the_pane_is_very_narrow(cx: &mut Tes
         let pane_width = tester.width_of("pane-header");
         let has_the_usual_room = pane_width > px(NARROWEST_WITH_TOOLS);
         assert_eq!(tester.shows_tools(), has_the_usual_room, "at {pane_width}");
+    }
+}
+
+#[gpui::test]
+fn the_button_for_more_stays_in_the_narrowest_header(cx: &mut TestAppContext) {
+    let mut tester = HeaderTester::with_a_shell_in(PROJECT, cx);
+    tester.run_command_for(Duration::from_secs(107));
+
+    for app_zoom in LookSettings::APP_ZOOM_STEPS {
+        tester.use_zoom(app_zoom);
+        let narrowest_header = px(NARROWEST_HEADER * f32::from(app_zoom) / 100.0);
+        for width in narrower_and_narrower(1300, 360, 47) {
+            tester.use_window_width(width);
+            if tester.width_of("pane-header") >= narrowest_header {
+                tester.assert_everything_stays_inside();
+            }
+        }
     }
 }
 
