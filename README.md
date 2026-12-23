@@ -33,7 +33,7 @@ The installer needs no administrator rights and installs omegaTerm for you only.
 
 ### Updates
 
-omegaTerm looks for new versions once a day and tells you at the bottom of the tab bar. It installs a new version only if you download it, and only if it is signed with the project's key. You can change how often it looks in Settings, General.
+omegaTerm looks for new versions once a day and tells you at the bottom of the tab bar. It installs a new version only if you download it, and only if it is signed with the project's key. You can change how often it looks in Settings, General. If an update stops halfway, the old version is brought back, and omegaTerm tells you at the next start.
 
 ### What omegaTerm can't know on Windows
 

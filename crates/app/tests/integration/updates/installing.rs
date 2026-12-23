@@ -2,8 +2,9 @@ use std::fs;
 use std::path::Path;
 
 use omegaterm_app::updates::installation::Installation;
+use omegaterm_app::updates::installer_guard::InstallerGuard;
 use omegaterm_app::updates::publisher::UpdatePublisher;
-use omegaterm_app::updates::saved_update::{SavedUpdate, UpdateDescription};
+use omegaterm_app::updates::saved_update::{DownloadedUpdate, SavedUpdate, UpdateDescription};
 use omegaterm_app::updates::start::{InstalledCopy, StartStep, running_version};
 use omegaterm_app::window::update_stage::UpdateStage;
 use omegaterm_engine::agents::rule_updates::SignedFile;
@@ -35,6 +36,16 @@ fn write_program(home: &Path, contents: &str) {
     fs::create_dir_all(folder).unwrap();
     fs::write(folder.join("uninstall.exe"), "").unwrap();
     fs::write(&program, contents).unwrap();
+}
+
+fn downloaded(version: &str) -> DownloadedUpdate {
+    DownloadedUpdate {
+        version: Version::parse(version).unwrap(),
+        signed: SignedFile {
+            contents: b"installer".into(),
+            signature: String::new(),
+        },
+    }
 }
 
 impl TestCopy {
@@ -141,6 +152,29 @@ fn a_saved_update_that_is_not_newer_is_deleted() {
         assert!(!test.has_saved_update(), "{version}");
         assert_eq!(test.program(), "old", "{version}");
     }
+}
+
+#[test]
+fn an_update_that_did_not_change_the_version_is_reported_once_and_not_repeated() {
+    let test = TestCopy::new();
+    let guard = InstallerGuard::in_folders(&test.folders);
+    guard.prepare(&downloaded(NEW_VERSION)).unwrap();
+
+    assert_eq!(test.start(), StartStep::OpenWindow(UpdateStage::Failed));
+    assert!(!guard.installer().exists());
+    assert_eq!(test.start(), StartStep::default());
+}
+
+#[test]
+fn an_update_that_changed_the_version_is_not_mentioned() {
+    let test = TestCopy::new();
+    let guard = InstallerGuard::in_folders(&test.folders);
+    guard
+        .prepare(&downloaded(&RUNNING_VERSION.to_string()))
+        .unwrap();
+
+    assert_eq!(test.start(), StartStep::default());
+    assert!(!guard.installer().exists());
 }
 
 #[cfg(target_os = "macos")]

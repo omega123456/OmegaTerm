@@ -21,6 +21,8 @@ mod strip_answers;
 pub mod system_link;
 pub mod window_placement;
 
+use std::env;
+use std::process::Command;
 use std::time::Instant;
 
 use anyhow::Context as _;
@@ -31,6 +33,7 @@ use omegaterm_engine::logging::{self, RunningLog};
 use crate::appearance::follow_reduced_motion;
 use crate::bundled_assets::{self, BundledAssets};
 use crate::terminal_pane::keys::give_back_keys_that_gpui_kit_takes;
+use crate::updates::helper::HelperCall;
 use crate::updates::start::{InstalledCopy, StartStep};
 use crate::window::menus::bind_choice_keys;
 
@@ -41,15 +44,35 @@ const APP_IDENTIFIER: &str = "com.omegaterm.app";
 const APP_NAME: &str = "omegaTerm";
 
 pub fn run() {
-    if let Err(problem) = start_first_copy() {
+    let helper_call = HelperCall::from_arguments(env::args_os().skip(1));
+    let outcome = helper_call.map_or_else(start_first_copy, |call| help_with_update(&call));
+    if let Err(problem) = outcome {
         eprintln!("omegaTerm did not start: {problem:#}");
     }
 }
 
-fn start_first_copy() -> anyhow::Result<()> {
-    let started = Instant::now();
+fn personal_folders() -> anyhow::Result<PersonalFolders> {
     let folders = PersonalFolders::of_current_person().context("there is no home folder")?;
     folders.create()?;
+    Ok(folders)
+}
+
+fn help_with_update(call: &HelperCall) -> anyhow::Result<()> {
+    let folders = personal_folders()?;
+    let other_copies_stay_closed = single_copy::keep_other_copies_closed(&folders)?;
+    let running_log = start_log(&folders);
+    if let Err(problem) = call.carry_out(&folders) {
+        log::error!("The update was not finished: {problem}");
+    }
+    drop(running_log);
+    drop(other_copies_stay_closed);
+    Command::new(&call.program).spawn()?;
+    Ok(())
+}
+
+fn start_first_copy() -> anyhow::Result<()> {
+    let started = Instant::now();
+    let folders = personal_folders()?;
     let Start::OnlyCopy(running_copy) = single_copy::claim(&folders)? else {
         return Ok(());
     };
@@ -64,6 +87,7 @@ fn start_first_copy() -> anyhow::Result<()> {
             drop(running_copy);
             installation.open_again()?;
         }
+        StartStep::LeaveToHelper => {}
         StartStep::OpenWindow(update) => show_app(StartingCopy {
             folders,
             running_copy: *running_copy,

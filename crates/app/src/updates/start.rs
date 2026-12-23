@@ -3,7 +3,9 @@ use semver::Version;
 
 use crate::window::update_stage::UpdateStage;
 
+use super::helper::HelperCall;
 use super::installation::Installation;
+use super::installer_guard::{HelperTask, InstallerGuard, LastAttempt};
 use super::publisher::{UpdateError, UpdatePublisher};
 use super::saved_update::{DownloadedUpdate, SavedUpdate};
 
@@ -24,6 +26,7 @@ pub struct InstalledCopy {
 pub enum StartStep {
     OpenWindow(UpdateStage),
     OpenNewVersion(Installation),
+    LeaveToHelper,
 }
 
 impl Default for StartStep {
@@ -45,7 +48,7 @@ impl InstalledCopy {
     }
 
     pub fn install_saved_update(&self, folders: &PersonalFolders) -> StartStep {
-        match self.try_to_install(&SavedUpdate::in_folders(folders)) {
+        match self.try_to_install(folders) {
             Ok(step) => step,
             Err(problem) => {
                 log::error!("The saved update was not installed: {problem}");
@@ -54,17 +57,72 @@ impl InstalledCopy {
         }
     }
 
-    fn try_to_install(&self, saved: &SavedUpdate) -> Result<StartStep, UpdateError> {
-        let newer = saved.take()?.filter(|update| update.version > self.version);
-        let Some(update) = newer else {
+    fn try_to_install(&self, folders: &PersonalFolders) -> Result<StartStep, UpdateError> {
+        let guard = InstallerGuard::in_folders(folders);
+        match self.last_attempt(&guard) {
+            LastAttempt::CutOff => return self.undo_last_attempt(folders),
+            LastAttempt::Failed => {
+                clean_up_after(&guard);
+                return Ok(StartStep::OpenWindow(UpdateStage::Failed));
+            }
+            LastAttempt::None | LastAttempt::Installed => clean_up_after(&guard),
+        }
+        let saved = SavedUpdate::in_folders(folders).take()?;
+        let Some(update) = saved.filter(|update| update.version > self.version) else {
             return Ok(StartStep::default());
         };
-        self.install(update)?;
+        self.publisher.check(&update.version, &update.signed)?;
+        self.install(update, folders)
+    }
+
+    fn last_attempt(&self, guard: &InstallerGuard) -> LastAttempt {
+        guard.last_attempt(&self.version).unwrap_or_else(|problem| {
+            log::warn!("The last update could not be looked up: {problem}");
+            LastAttempt::Failed
+        })
+    }
+
+    fn undo_last_attempt(&self, folders: &PersonalFolders) -> Result<StartStep, UpdateError> {
+        log::error!("The last update was cut off. The previous version is brought back");
+        InstallerGuard::in_folders(folders).note_undoing(&self.version)?;
+        self.leave_to_helper(HelperTask::BringBackPreviousVersion, folders)
+    }
+
+    fn leave_to_helper(
+        &self,
+        task: HelperTask,
+        folders: &PersonalFolders,
+    ) -> Result<StartStep, UpdateError> {
+        let program = self.installation.program().into();
+        HelperCall { task, program }.start(folders)?;
+        Ok(StartStep::LeaveToHelper)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn install(
+        &self,
+        update: DownloadedUpdate,
+        _folders: &PersonalFolders,
+    ) -> Result<StartStep, UpdateError> {
+        self.installation.install(update, &self.publisher)?;
         Ok(StartStep::OpenNewVersion(self.installation.clone()))
     }
 
-    fn install(&self, update: DownloadedUpdate) -> Result<(), UpdateError> {
-        self.publisher.check(&update.version, &update.signed)?;
-        self.installation.install(update, &self.publisher)
+    #[cfg(windows)]
+    fn install(
+        &self,
+        update: DownloadedUpdate,
+        folders: &PersonalFolders,
+    ) -> Result<StartStep, UpdateError> {
+        let guard = InstallerGuard::in_folders(folders);
+        guard.prepare(&update)?;
+        self.leave_to_helper(HelperTask::Install, folders)
+            .inspect_err(|_| clean_up_after(&guard))
+    }
+}
+
+fn clean_up_after(guard: &InstallerGuard) {
+    if let Err(problem) = guard.clean_up() {
+        log::warn!("The files of the last update were not removed: {problem}");
     }
 }
