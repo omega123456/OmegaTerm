@@ -1,5 +1,6 @@
 mod clickable;
 mod elapsed_time;
+mod list_wheel;
 mod mouse_buttons;
 mod notice_strip;
 mod questions;

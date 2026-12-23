@@ -107,7 +107,7 @@ fn listen_to_pointer(pane: &Entity<TerminalPane>, area: &Hitbox, window: &mut Wi
     let listener = pane.clone();
     let hitbox = area.clone();
     window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-        if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
+        if phase == DispatchPhase::Capture && hitbox.should_handle_scroll(window) {
             listener.update(cx, |pane, cx| pane.turn_wheel(event, cx));
         }
     });

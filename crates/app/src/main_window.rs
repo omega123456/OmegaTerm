@@ -26,6 +26,7 @@ use crate::tab_bar::dragging::DraggedTabBarEdge;
 use crate::window::dialogs::show_question;
 use crate::window::feedback_pill::feedback_pill;
 use crate::window::in_window::InWindow;
+use crate::window::list_wheel::whole_notches_for_lists;
 use crate::window::menus::OpenMenu;
 use crate::window::revealing::reveal_after;
 use crate::window::staying::TouchOfMessage;
@@ -403,6 +404,7 @@ impl Render for MainWindow {
         self.move_settings_into_place(window, cx);
         let colours = *self.application.read(cx).appearance().colours();
         let is_app_in_front = window.is_window_active();
+        let platform = self.application.read(cx).platform();
         let menu = self.menu.as_ref().map(OpenMenu::drawn);
         let is_bell_list_open = self.application.read(cx).is_notice_list_open();
         let bell_list = is_bell_list_open.then(|| self.bell_list.clone());
@@ -435,5 +437,6 @@ impl Render for MainWindow {
             .child(spoken_text(self.application.read(cx).spoken()))
             .children(feedback_pill(&self.application, &self.reopen_focus, cx))
             .children(menu)
+            .child(whole_notches_for_lists(platform))
     }
 }

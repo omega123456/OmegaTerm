@@ -200,7 +200,9 @@ fn stopped_row(program: &StoppedProgram, colours: &WindowColours) -> AnyElement 
         .since
         .map(|since| elapsed_text(Instant::now().saturating_duration_since(since)))
         .unwrap_or_default();
+    let selector = format!("stopped: {}", program.name);
     div()
+        .debug_selector(move || selector)
         .flex()
         .items_center()
         .gap(sized(ROW_GAP))

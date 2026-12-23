@@ -5,6 +5,7 @@ pub mod elapsed;
 pub mod feedback_pill;
 pub mod floating;
 pub mod in_window;
+pub mod list_wheel;
 pub mod marks;
 pub mod menus;
 pub mod notice_strip;

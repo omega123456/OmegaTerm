@@ -103,7 +103,7 @@ fn turned_lines(delta: Point<f32>, is_shift_held: bool) -> f32 {
     delta.y
 }
 
-fn lines_for_mac_notches(turned: f32) -> f32 {
+pub fn lines_for_mac_notches(turned: f32) -> f32 {
     if turned == 0.0 {
         return 0.0;
     }
