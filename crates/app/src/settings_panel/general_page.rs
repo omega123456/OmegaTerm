@@ -1,6 +1,7 @@
 use gpui::{
-    AnyElement, App, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    AnyElement, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window, div,
 };
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::settings::{SettingChange, SettingsRequest, UpdateChecks};
@@ -15,6 +16,7 @@ use crate::window::strip_notice::update_text;
 use crate::window::update_stage::{UpdateRequest, UpdateStage};
 
 use super::controls::{checkbox, heading, hint, wide_button};
+use super::saved_lines_field::SavedLinesField;
 use super::select_row::{SelectContent, SelectItem, SelectRow};
 
 const SHELL_LABEL: &str = "Opens in new tabs and splits";
@@ -28,6 +30,7 @@ pub(super) struct GeneralPage {
     application: Entity<Application>,
     shell: SelectRow<ShellId>,
     update_checks: SelectRow<UpdateChecks>,
+    saved_lines: Entity<SavedLinesField>,
     _application_changed: Subscription,
 }
 
@@ -50,6 +53,7 @@ impl GeneralPage {
             application: application.clone(),
             shell,
             update_checks,
+            saved_lines: cx.new(|cx| SavedLinesField::new(application, window, cx)),
             _application_changed: cx.observe_in(application, window, |page, _, window, cx| {
                 page.follow_application(InWindow { window, cx });
             }),
@@ -252,6 +256,8 @@ impl Render for GeneralPage {
                     .on_click(move |_, _, cx| opening.read(cx).open_input_file()),
             )
             .child(hint(INPUT_FILE_HINT, &colours))
+            .child(heading("Output"))
+            .child(self.saved_lines.clone())
             .child(heading("Closing"))
             .child(
                 checkbox(

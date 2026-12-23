@@ -42,6 +42,15 @@ pub fn reveal_after(key: &str, window: &mut Window, cx: &mut App) {
     }
 }
 
+pub fn reveal_around_focus(place: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    if let Some(focused) = window.focused(cx) {
+        let request = RevealFocusedControl {
+            place: Cell::new(Some(place)),
+        };
+        focused.dispatch_action(&request, window, cx);
+    }
+}
+
 impl RevealFocusedControl {
     pub fn scroll(&self, area: &ScrollHandle, window: &mut Window) {
         let Some(control) = self.place.get() else {
@@ -49,8 +58,9 @@ impl RevealFocusedControl {
         };
         let viewport = area.bounds();
         let hidden_above = (viewport.top() - control.top()).max(px(0.0));
+        let room_above = (control.top() - viewport.top()).max(px(0.0));
         let hidden_below = (control.bottom() - viewport.bottom()).max(px(0.0));
-        let movement = hidden_above - hidden_below;
+        let movement = hidden_above - hidden_below.min(room_above);
         if movement == px(0.0) {
             return;
         }

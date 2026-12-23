@@ -45,7 +45,7 @@ fn both_files_open_in_the_editor(cx: &mut TestAppContext) {
     let mut window = PanelTester::open(SettingsPage::General, cx);
 
     window.click("open-input-file");
-    window.click("open-settings-file");
+    window.use_control("Open settings.toml", "enter");
 
     let folder = home().join(".omegaterm");
     let files = [folder.join("input.fish"), folder.join("settings.toml")];

@@ -1,4 +1,4 @@
-use gpui::{Keystroke, MouseMoveEvent, Pixels, PlatformInput, Point, point, px};
+use gpui::{MouseMoveEvent, Pixels, PlatformInput, Point, point, px};
 use omegaterm_app::application::events::ApplicationEvent;
 use omegaterm_app::application::events::RenamedItem;
 use omegaterm_app::application::state::Application;
@@ -7,7 +7,7 @@ use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::settings::{LookSettings, Settings, TabRows};
 
 use crate::sample_window::sample_window;
-use crate::support::{Screen, assert_matches_accepted};
+use crate::support::{Screen, assert_matches_accepted, press_in_window};
 
 const ON_THE_TAB_WITH_THREE_PANES: Point<Pixels> = point(px(100.0), px(172.0));
 
@@ -55,16 +55,7 @@ fn the_row_with_the_keyboard_has_an_outline() {
     let application = screen.update(|cx| sample_window(Settings::default(), cx));
 
     let screenshot = screen.show_main_window(&application, |cx| {
-        let window = cx.windows()[0];
-        for keys in ["cmd-f6", "up"] {
-            let keystroke = Keystroke::parse(keys).unwrap();
-            window
-                .update(cx, |_, window, cx| window.dispatch_keystroke(keystroke, cx))
-                .unwrap();
-            window
-                .update(cx, |_, window, cx| window.draw(cx).clear(cx))
-                .unwrap();
-        }
+        press_in_window("cmd-f6 up", cx);
     });
 
     assert_matches_accepted("tab_bar_keyboard", &screenshot);

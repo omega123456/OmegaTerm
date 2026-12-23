@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use serde::{Deserialize, Serialize};
 
 use super::colour_roles::ColourRole;
@@ -206,6 +208,10 @@ pub struct TerminalSettings {
     pub scrollback_lines: usize,
     pub option_key: OptionKey,
     pub daily_agent_rules: bool,
+}
+
+impl TerminalSettings {
+    pub const OFFERED_SCROLLBACK_LINES: RangeInclusive<usize> = 1_000..=100_000;
 }
 
 impl Default for TerminalSettings {
