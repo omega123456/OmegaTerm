@@ -1,10 +1,4 @@
-use std::cell::Cell;
-use std::rc::Rc;
-
-use gpui::{Pixels, px};
-use image::{RgbaImage, imageops};
-use omegaterm_app::app_zoom::AppZoom;
-use omegaterm_app::terminal_pane::cell_metrics::CellMetrics;
+use gpui::px;
 use omegaterm_engine::contract::settings::LookSettings;
 use omegaterm_engine::contract::snapshot::{CellRange, GridPoint, PaneSnapshot, TextArea};
 
@@ -17,12 +11,6 @@ const SCALE_FACTORS: [f32; 2] = [ORDINARY_SCREEN, USUAL_SCALE_FACTOR];
 const EQUAL_LETTERS: &str = "llllllllllllllllllllllllllllll";
 const FONT_SIZE_BETWEEN_PIXELS: f64 = 14.5;
 
-struct RowOfLetters {
-    picture: RgbaImage,
-    first_letter_left: u32,
-    cell_width: u32,
-}
-
 fn look_at(app_zoom: u16) -> LookSettings {
     LookSettings {
         app_zoom,
@@ -31,53 +19,17 @@ fn look_at(app_zoom: u16) -> LookSettings {
     }
 }
 
-fn whole_pixels(length: Pixels, scale_factor: f32) -> u32 {
-    let device_pixels = length * scale_factor;
-    let rounded = px(device_pixels.as_f32().round());
-    assert!(
-        (device_pixels - rounded).abs() < px(0.01),
-        "{length} is between two pixels at scale {scale_factor}"
-    );
-    u32::try_from(usize::from(rounded)).unwrap()
-}
-
-fn row_of_letters(look: LookSettings, scale_factor: f32) -> RowOfLetters {
-    let measured = Rc::new(Cell::new(px(0.0)));
-    let measures = Rc::clone(&measured);
-    let measured_look = look.clone();
-    let padding = AppZoom::of(&look).enlarge(px(f32::from(look.pane_padding)));
-    let picture = PanePicture::new(px(44.0), output(&[EQUAL_LETTERS]))
-        .with_look(look)
-        .at_scale_factor(scale_factor)
-        .after(move |_, window, _| {
-            window.set_scale_factor(scale_factor);
-            measures.set(CellMetrics::measure(&measured_look, window).width);
-        })
-        .take();
-    let left = padding.as_f32() * scale_factor;
-    RowOfLetters {
-        picture,
-        first_letter_left: u32::try_from(usize::from(px(left.round()))).unwrap(),
-        cell_width: whole_pixels(measured.get(), scale_factor),
-    }
-}
-
-impl RowOfLetters {
-    fn letter(&self, column: u32) -> RgbaImage {
-        let left = self.first_letter_left + column * self.cell_width;
-        let height = self.picture.height();
-        imageops::crop_imm(&self.picture, left, 0, self.cell_width, height).to_image()
-    }
-}
-
 #[test]
 fn equal_letters_look_equal_along_a_row_at_every_zoom() {
     let letters = u32::try_from(EQUAL_LETTERS.len()).unwrap();
     for scale_factor in SCALE_FACTORS {
         for app_zoom in LookSettings::APP_ZOOM_STEPS {
-            let row = row_of_letters(look_at(app_zoom), scale_factor);
-            let usual_letter = row.letter(1);
-            let differing = (2..letters - 1).find(|&column| row.letter(column) != usual_letter);
+            let row = PanePicture::new(px(44.0), output(&[EQUAL_LETTERS]))
+                .with_look(look_at(app_zoom))
+                .at_scale_factor(scale_factor)
+                .take_measured();
+            let usual_letter = row.cell(0, 1);
+            let differing = (2..letters - 1).find(|&column| row.cell(0, column) != usual_letter);
             assert_eq!(differing, None, "zoom {app_zoom} at scale {scale_factor}");
         }
     }

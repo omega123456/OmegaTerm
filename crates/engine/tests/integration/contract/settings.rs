@@ -103,6 +103,7 @@ fn each_choice_has_the_values_of_the_settings_table() {
             "Mocha",
             "Gruvbox",
             "Nord",
+            "Graphite",
             "Paper",
             "High contrast"
         ]

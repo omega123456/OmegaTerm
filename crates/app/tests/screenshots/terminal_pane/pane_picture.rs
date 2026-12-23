@@ -1,21 +1,24 @@
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{App, AppContext as _, Entity, Focusable as _, Pixels, Size, Window, px, size};
 use gpui_component::Root;
-use image::RgbaImage;
+use image::{RgbaImage, imageops};
 use omegaterm_app::app_zoom::AppZoom;
+use omegaterm_app::terminal_pane::cell_metrics::CellMetrics;
 use omegaterm_app::terminal_pane::messages::{PaneLook, PaneSetup};
 use omegaterm_app::terminal_pane::pane::TerminalPane;
-use omegaterm_engine::contract::colours::ColourPalette;
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::settings::{LookSettings, Settings};
 use omegaterm_engine::contract::shells::CommandLineKind;
 use omegaterm_engine::contract::snapshot::PaneSnapshot;
+use omegaterm_engine::settings::themes::theme_palette;
 
 use crate::support::{Screen, USUAL_SCALE_FACTOR};
 
 const WIDTH: Pixels = px(560.0);
+const CALCULATION_ERROR: f32 = 0.01;
 
 type Preparation = Box<dyn FnOnce(&Entity<TerminalPane>, &mut Window, &mut App)>;
 
@@ -25,6 +28,39 @@ pub struct PanePicture {
     look: LookSettings,
     scale_factor: f32,
     preparation: Preparation,
+}
+
+pub struct MeasuredPicture {
+    picture: RgbaImage,
+    padding: u32,
+    cell_width: u32,
+    cell_height: u32,
+}
+
+impl MeasuredPicture {
+    pub fn cell(&self, row: u32, column: u32) -> RgbaImage {
+        let left = self.padding + column * self.cell_width;
+        let top = self.padding + row * self.cell_height;
+        imageops::crop_imm(&self.picture, left, top, self.cell_width, self.cell_height).to_image()
+    }
+
+    pub const fn picture(&self) -> &RgbaImage {
+        &self.picture
+    }
+}
+
+fn whole_number(length: Pixels) -> u32 {
+    u32::try_from(usize::from(px(length.as_f32().round()))).unwrap()
+}
+
+fn whole_device_pixels(length: Pixels, scale_factor: f32) -> u32 {
+    let device_pixels = length * scale_factor;
+    let distance = (device_pixels.as_f32() - device_pixels.as_f32().round()).abs();
+    assert!(
+        distance < CALCULATION_ERROR,
+        "{length} is between two pixels at scale {scale_factor}"
+    );
+    whole_number(device_pixels)
 }
 
 impl PanePicture {
@@ -64,8 +100,30 @@ impl PanePicture {
         screen.show(window_size, |window, cx| self.build(window, cx))
     }
 
+    pub fn take_measured(self) -> MeasuredPicture {
+        let look = self.look.clone();
+        let scale_factor = self.scale_factor;
+        let padding = AppZoom::of(&look).enlarge(px(f32::from(look.pane_padding)));
+        let measured = Rc::new(Cell::new(None));
+        let tell_metrics = Rc::clone(&measured);
+        let picture = self
+            .after(move |_, window, _| {
+                window.set_scale_factor(scale_factor);
+                tell_metrics.set(Some(CellMetrics::measure(&look, window)));
+            })
+            .take();
+        let metrics = measured.get().unwrap();
+        MeasuredPicture {
+            picture,
+            padding: whole_number(padding * scale_factor),
+            cell_width: whole_device_pixels(metrics.width, scale_factor),
+            cell_height: whole_device_pixels(metrics.height, scale_factor),
+        }
+    }
+
     fn build(self, window: &mut Window, cx: &mut App) -> Entity<Root> {
         window.set_rem_size(AppZoom::of(&self.look).rem_size());
+        let palette = theme_palette(self.look.theme);
         let settings = Settings {
             look: self.look,
             ..Settings::default()
@@ -73,7 +131,7 @@ impl PanePicture {
         let setup = PaneSetup {
             look: PaneLook {
                 settings: Arc::new(settings),
-                palette: Arc::new(ColourPalette::default()),
+                palette: Arc::new(palette),
             },
             command_line: CommandLineKind::HiddenFish,
             send_request: Rc::new(|_| {}),
