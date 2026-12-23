@@ -267,6 +267,8 @@ fn keys_stay_in_the_field_and_shortcuts_still_work(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_click_that_leaves_a_refused_number_still_counts(cx: &mut TestAppContext) {
     let mut window = field_with(10_000, cx);
+    let shows_the_whole_page = size(px(1200.0), px(1400.0));
+    window.cx.simulate_resize(shows_the_whole_page);
     type_instead("5", &mut window);
 
     window.click("update-button");
@@ -288,7 +290,7 @@ fn the_row_fits_in_the_panel_at_every_zoom(cx: &mut TestAppContext) {
         let panel = window.place_of("settings-panel");
         let field = window.place_of("saved-lines");
         assert!(field.right() < panel.right(), "{app_zoom}");
-        assert!(field.left() > panel.center().x, "{app_zoom}");
+        assert!(field.left() > panel.left(), "{app_zoom}");
     }
 }
 

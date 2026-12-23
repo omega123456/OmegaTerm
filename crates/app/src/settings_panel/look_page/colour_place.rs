@@ -2,6 +2,7 @@ use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourPalette};
 use omegaterm_engine::contract::layout::{ColourOwner, OwnColours};
 use omegaterm_engine::contract::settings::ColourChange;
+use omegaterm_engine::settings::themes::palette_with_changes;
 
 use crate::application::settings_view::{ColourUndo, ScopedColourChange};
 use crate::application::state::Application;
@@ -61,6 +62,24 @@ impl ColourScope {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct ColourWithoutChange {
+    pub colour: Colour,
+    comes_from: Option<ColourScope>,
+}
+
+impl ColourWithoutChange {
+    pub fn text(self) -> String {
+        let source = match self.comes_from {
+            Some(ColourScope::Tab) => "this tab's colour",
+            Some(ColourScope::Group) => "this group's colour",
+            Some(ColourScope::Everywhere) => "the colour for everywhere",
+            None => "the theme's colour",
+        };
+        format!("{source}, {}", self.colour)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct ColourPlace {
     pub role: ColourRole,
     pub scope: ColourScope,
@@ -83,6 +102,32 @@ impl ColourPlace {
             return None;
         }
         self.scope.own_colours(application)
+    }
+
+    pub fn without_change(self, application: &Application) -> ColourWithoutChange {
+        let wider_scopes: &[ColourScope] = match self.scope {
+            ColourScope::Tab => &[ColourScope::Group, ColourScope::Everywhere],
+            ColourScope::Group => &[ColourScope::Everywhere],
+            ColourScope::Everywhere => &[],
+        };
+        let is_changed_in = |scope: &ColourScope| {
+            let wider = Self {
+                scope: *scope,
+                ..self
+            };
+            let has_scope =
+                scope.is_possible_in(application) && !self.role.belongs_to_whole_window();
+            has_scope && wider.own_colour(application).is_some()
+        };
+        let comes_from = wider_scopes.iter().copied().find(is_changed_in);
+        let palette = comes_from.map_or_else(
+            || palette_with_changes(application.theme_in_use(), []),
+            |scope| scope.palette(application),
+        );
+        ColourWithoutChange {
+            colour: palette.colour(self.role),
+            comes_from,
+        }
     }
 
     pub fn change_to(self, colour: Colour, application: &Application) -> ScopedColourChange {

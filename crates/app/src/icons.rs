@@ -18,13 +18,14 @@ pub enum ControlIcon {
     Plus,
     More,
     Close,
+    Reset,
     Download,
     Check,
     Chevron,
 }
 
 impl ControlIcon {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Sidebar,
         Self::SplitRight,
         Self::SplitDown,
@@ -34,6 +35,7 @@ impl ControlIcon {
         Self::Plus,
         Self::More,
         Self::Close,
+        Self::Reset,
         Self::Download,
         Self::Check,
         Self::Chevron,
@@ -50,6 +52,7 @@ impl ControlIcon {
             Self::Plus => "plus",
             Self::More => "more",
             Self::Close => "close",
+            Self::Reset => "reset",
             Self::Download => "download",
             Self::Check => "check",
             Self::Chevron => "chevron",

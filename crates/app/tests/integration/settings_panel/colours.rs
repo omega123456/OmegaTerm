@@ -126,7 +126,7 @@ fn a_changed_colour_goes_back_to_the_theme(cx: &mut TestAppContext) {
     assert!(!window.is_on_screen("reset-fish_color_quote"));
     window.use_settings(with_colours(ColourChanges::from([(role, NEW_COLOUR)])));
 
-    window.use_control("Reset Quote to the theme's colour", "enter");
+    window.use_control("Reset Quote to the theme's colour, #e0af68", "enter");
 
     window.assert_changed_in_one_step(&[colour_change(role, None)]);
 }

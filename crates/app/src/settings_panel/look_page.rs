@@ -12,24 +12,27 @@ use std::sync::Arc;
 
 use gpui::{
     App, ClickEvent, Context, Entity, IntoElement, ParentElement as _, Render, ScrollAnchor,
-    Subscription, Task, Window, div,
+    Styled as _, Subscription, Task, Window, div,
 };
 use gpui_component::Disableable as _;
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::settings::{
-    CursorShape, LookSettings, NumberLimits, SettingChange, SettingsRequest, TabRows,
+    CursorShape, LookSettings, NumberLimits, SettingChange, SettingName, SettingsRequest, TabRows,
 };
 use omegaterm_engine::settings::colour_sections::ColourSection;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::ApplicationEvent;
 use crate::application::state::Application;
 use crate::window::in_window::InWindow;
 
-use super::controls::{Choice, SegmentedLook, checkbox, heading, hint, segmented};
+use super::controls::{Choice, SegmentedLook, checkbox, choices_of, heading, hint, segmented};
 use super::fonts::monospace_fonts;
 use super::page_view::PageParts;
+use super::resetting::{Resetting, SettingTitle};
 use super::select_row::{SelectContent, SelectItem, SelectRow};
+use super::setting_texts::{cursor_text, tab_rows_text};
 use super::typed_field::TypedField;
 use colour_place::{ColourPlace, ColourScope};
 use colour_rows::{ColourRows, OpenPicker};
@@ -37,6 +40,7 @@ use colour_text::{ColourText, colour_text_in_use};
 use number_slider::{LookNumber, NumberSlider};
 use theme_cards::theme_cards;
 
+const PAGE_TOP: f32 = 4.0;
 const APP_ZOOM_LABEL: &str = "Zoom";
 const FONT_LABEL: &str = "Font";
 const FOLLOW_SYSTEM_LABEL: &str = "Light by day, dark by night, with the system";
@@ -244,24 +248,46 @@ impl LookPage {
             .child(rows.drawn())
     }
 
+    const fn resetting<'drawing>(&'drawing self, cx: &'drawing App) -> Resetting<'drawing> {
+        Resetting {
+            application: &self.application,
+            cx,
+        }
+    }
+
     fn slider(&self, wanted: LookNumber, cx: &App) -> Option<gpui::Div> {
-        let look = &self.application.read(cx).settings().look;
         self.sliders
             .iter()
             .find(|slider| slider.number == wanted)
-            .map(|slider| slider.drawn(look, self.application.read(cx).appearance().colours()))
+            .map(|slider| slider.drawn(&self.resetting(cx)))
+    }
+
+    fn theme_settings(&self, colours: &WindowColours, cx: &Context<Self>) -> gpui::Div {
+        let resetting = self.resetting(cx);
+        let look = &self.application.read(cx).settings().look;
+        let follow_system = checkbox("follow-system", FOLLOW_SYSTEM_LABEL, look.follow_system)
+            .on_click(cx.listener(|page, is_on: &bool, _, cx| {
+                page.change(SettingChange::FollowSystem(*is_on), cx);
+            }));
+        div()
+            .child(resetting.title(SettingTitle::heading(SettingName::Theme, "Theme")))
+            .child(theme_cards(&self.application, colours, cx))
+            .child(resetting.beside(SettingName::FollowSystem, follow_system))
     }
 
     fn text_settings(&self, cx: &Context<Self>) -> gpui::Div {
-        let has_ligatures = self.application.read(cx).settings().look.ligatures;
+        let resetting = self.resetting(cx);
+        let look = &self.application.read(cx).settings().look;
+        let ligatures = checkbox("ligatures", LIGATURES_LABEL, look.ligatures).on_click(
+            cx.listener(|page, is_on: &bool, _, cx| {
+                page.change(SettingChange::Ligatures(*is_on), cx);
+            }),
+        );
         div()
             .child(heading("Text"))
+            .child(resetting.title(SettingTitle::label(SettingName::FontFamily, FONT_LABEL)))
             .child(self.font.drawn())
-            .child(
-                checkbox("ligatures", LIGATURES_LABEL, has_ligatures).on_click(cx.listener(
-                    |page, is_on: &bool, _, cx| page.change(SettingChange::Ligatures(*is_on), cx),
-                )),
-            )
+            .child(resetting.beside(SettingName::Ligatures, ligatures))
             .children(self.slider(LookNumber::FontSize, cx))
             .children(self.slider(LookNumber::LineHeight, cx))
             .children(self.slider(LookNumber::PanePadding, cx))
@@ -271,16 +297,15 @@ impl LookPage {
         let look = &self.application.read(cx).settings().look;
         let is_solid = f64::from(look.opacity) >= NumberLimits::OPACITY.maximum;
         let solid_hint = is_solid.then(|| hint(SOLID_HINT, colours));
+        let blur = checkbox("blur", BLUR_LABEL, look.blur)
+            .disabled(is_solid)
+            .on_click(cx.listener(|page, is_on: &bool, _, cx| {
+                page.change(SettingChange::Blur(*is_on), cx);
+            }));
         div()
             .child(heading("Window"))
             .children(self.slider(LookNumber::Opacity, cx))
-            .child(
-                checkbox("blur", BLUR_LABEL, look.blur)
-                    .disabled(is_solid)
-                    .on_click(cx.listener(|page, is_on: &bool, _, cx| {
-                        page.change(SettingChange::Blur(*is_on), cx);
-                    })),
-            )
+            .child(self.resetting(cx).beside(SettingName::Blur, blur))
             .children(solid_hint)
     }
 
@@ -290,21 +315,12 @@ impl LookPage {
             name: "Cursor",
             colours,
         };
-        let shapes = [
-            (CursorShape::Bar, "Bar"),
-            (CursorShape::Block, "Block"),
-            (CursorShape::Underline, "Underline"),
-            (CursorShape::Hollow, "Hollow"),
-        ]
-        .map(|(value, label)| Choice {
-            label,
-            is_chosen: value == cursor,
-            value,
-        });
+        let shapes = choices_of(CursorShape::ALL, cursor, cursor_text);
         let shapes = segmented(&look, shapes, |shape| {
             cx.listener(move |page, _, _, cx| page.change(SettingChange::Cursor(shape), cx))
         });
-        div().child(heading("Cursor")).child(shapes)
+        let title = SettingTitle::heading(SettingName::Cursor, look.name);
+        div().child(self.resetting(cx).title(title)).child(shapes)
     }
 
     fn tab_row_settings(&self, colours: &WindowColours, cx: &Context<Self>) -> gpui::Div {
@@ -313,19 +329,12 @@ impl LookPage {
             name: "Tab rows",
             colours,
         };
-        let heights = [
-            (TabRows::TwoLines, "Two lines"),
-            (TabRows::OneLine, "One line"),
-        ]
-        .map(|(value, label)| Choice {
-            label,
-            is_chosen: value == tab_rows,
-            value,
-        });
+        let heights = choices_of(TabRows::ALL, tab_rows, tab_rows_text);
         let heights = segmented(&look, heights, |rows| {
             cx.listener(move |page, _, _, cx| page.change(SettingChange::TabRows(rows), cx))
         });
-        div().child(heading("Tab rows")).child(heights)
+        let title = SettingTitle::heading(SettingName::TabRows, look.name);
+        div().child(self.resetting(cx).title(title)).child(heights)
     }
 }
 
@@ -372,20 +381,13 @@ fn zooms_to_choose(application: &Application) -> SelectContent<u16> {
 
 impl Render for LookPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let application = self.application.read(cx);
-        let colours = *application.appearance().colours();
-        let follows_system = application.settings().look.follow_system;
+        let colours = *self.application.read(cx).appearance().colours();
+        let app_zoom = SettingTitle::label(SettingName::AppZoom, APP_ZOOM_LABEL);
         div()
+            .pt(sized(PAGE_TOP))
+            .child(self.resetting(cx).title(app_zoom))
             .child(self.app_zoom.drawn())
-            .child(heading("Theme"))
-            .child(theme_cards(&self.application, &colours, cx))
-            .child(
-                checkbox("follow-system", FOLLOW_SYSTEM_LABEL, follows_system).on_click(
-                    cx.listener(|page, is_on: &bool, _, cx| {
-                        page.change(SettingChange::FollowSystem(*is_on), cx);
-                    }),
-                ),
-            )
+            .child(self.theme_settings(&colours, cx))
             .child(self.colours(&colours, cx))
             .child(self.text_settings(cx))
             .child(self.window_settings(&colours, cx))

@@ -1,20 +1,22 @@
 use gpui::{
-    AnyElement, App, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _, div,
+    AnyElement, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
+    div,
 };
 use gpui_component::ElementExt as _;
-use omegaterm_engine::contract::settings::{SettingChange, TerminalSettings};
+use omegaterm_engine::contract::settings::{SettingChange, SettingName, TerminalSettings};
 
-use crate::appearance::WindowColours;
+use crate::app_zoom::sized;
 use crate::application::settings_view::PanelChange;
 use crate::application::state::Application;
 
-use super::controls::{Explanation, explanation, labelled_row};
+use super::controls::{Explanation, explanation};
+use super::resetting::{Resetting, SettingTitle};
+use super::setting_texts::with_separators;
 use super::typed_field::{InUse, TypedField, TypedFieldLook, TypedSetting};
 
 const LABEL: &str = "Lines each pane keeps";
+const FIELD_BOTTOM: f32 = 8.0;
 const FIELD_WIDTH: f32 = 96.0;
-const DIGITS_IN_A_GROUP: usize = 3;
-const GROUP_SEPARATOR: &str = ",";
 
 #[derive(Clone, PartialEq)]
 pub(super) struct SavedLines;
@@ -54,10 +56,9 @@ pub(super) fn saved_lines_in_use(application: &Application) -> InUse<SavedLines>
 
 pub(super) fn saved_lines_row(
     entity: &Entity<TypedField<SavedLines>>,
-    colours: &WindowColours,
-    cx: &App,
+    resetting: &Resetting<'_>,
 ) -> AnyElement {
-    let field = entity.read(cx);
+    let field = entity.read(resetting.cx);
     let is_refused = field.is_refused();
     let text = match is_refused {
         true => refusal(field.in_use().value),
@@ -68,11 +69,15 @@ pub(super) fn saved_lines_row(
         text: text.into(),
         is_refusal: is_refused,
     };
-    div()
+    let field_and_explanation = div()
         .debug_selector(|| "saved-lines-row".into())
         .on_prepaint(field.notes_place())
-        .child(labelled_row(LABEL, entity.clone()))
-        .child(explanation(explained, colours))
+        .child(div().mb(sized(FIELD_BOTTOM)).child(entity.clone()))
+        .child(explanation(explained, resetting.colours()));
+    let title = SettingTitle::label(SettingName::ScrollbackLines, LABEL);
+    div()
+        .child(resetting.title(title))
+        .child(field_and_explanation)
         .into_any_element()
 }
 
@@ -96,13 +101,4 @@ fn offered_numbers() -> String {
     let fewest = with_separators(*offered.start());
     let most = with_separators(*offered.end());
     format!("from {fewest} to {most}")
-}
-
-fn with_separators(number: usize) -> String {
-    let digits = number.to_string();
-    let groups = digits.as_bytes().rchunks(DIGITS_IN_A_GROUP).rev();
-    groups
-        .map(String::from_utf8_lossy)
-        .collect::<Vec<_>>()
-        .join(GROUP_SEPARATOR)
 }

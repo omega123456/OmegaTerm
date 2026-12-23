@@ -14,9 +14,11 @@ use omegaterm_engine::contract::colours::ColourPalette;
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::settings_view::ScopedColourChange;
-use crate::icons::ControlIcon;
 use crate::settings_panel::controls::{explanation, wide_button};
-use crate::window::controls::{SMALL_TEXT_SIZE, ToolLook, focus_outline, text_button, tool_button};
+use crate::settings_panel::resetting::{
+    ResetLook, go_to_control_before, reset_button, space_for_reset,
+};
+use crate::window::controls::{SMALL_TEXT_SIZE, focus_outline, text_button};
 use crate::window::in_window::InWindow;
 
 use super::colour_picker::{ColourPicker, PickerClosed, PickerOpening};
@@ -30,7 +32,6 @@ const ROW_PADDING: f32 = 4.0;
 const CORNER: f32 = 6.0;
 const SWATCH_SIZE: f32 = 32.0;
 const TEXT_TOP: f32 = 2.0;
-const SPACE_FOR_RESET: f32 = 28.0;
 const FIX_SIDE_PADDING: f32 = 6.0;
 const FIX_HEIGHT: f32 = 20.0;
 const FIX_EXPLAINED: &str = "Hard to read. Choose the nearest readable colour.";
@@ -165,7 +166,8 @@ impl ColourRows<'_, '_> {
             .flex()
             .items_center()
             .gap(sized(GAP))
-            .p(sized(ROW_PADDING))
+            .py(sized(ROW_PADDING))
+            .pl(sized(ROW_PADDING))
             .rounded(sized(CORNER))
             .when(is_picked, |row| {
                 row.anchor_scroll(Some(self.page.picked_row.clone()))
@@ -176,12 +178,7 @@ impl ColourRows<'_, '_> {
             })
             .child(self.picker_button(role, palette))
             .child(name_and_value)
-            .child(
-                div()
-                    .flex_none()
-                    .w(sized(SPACE_FOR_RESET))
-                    .children(self.reset_button(role)),
-            )
+            .child(space_for_reset(self.reset_button_of(role)))
             .into_any_element()
     }
 
@@ -249,19 +246,22 @@ impl ColourRows<'_, '_> {
         .into_any_element()
     }
 
-    fn reset_button(&self, role: ColourRole) -> Option<AnyElement> {
+    fn reset_button_of(&self, role: ColourRole) -> Option<AnyElement> {
         let colour = self.place_of(role);
-        colour.own_colour(self.page.application.read(self.cx))?;
-        let look = ToolLook {
-            id: SharedString::from(format!("reset-{role}")).into(),
-            icon: ControlIcon::Close,
-            label: format!("Reset {} to the theme's colour", role.label()).into(),
+        let application = self.page.application.read(self.cx);
+        colour.own_colour(application)?;
+        let without_change = colour.without_change(application).text();
+        let look = ResetLook {
+            id: format!("reset-{role}"),
+            label: format!("Reset {} to {without_change}", role.label()),
         };
-        let button =
-            tool_button(look, &self.colours).on_click(self.cx.listener(move |page, _, _, cx| {
+        let button = reset_button(look, &self.colours).on_click(self.cx.listener(
+            move |page, event, window, cx| {
                 let change = colour.change_back_to(None, page.application.read(cx));
                 page.change_colour(change, cx);
-            }));
+                go_to_control_before(event, window, cx);
+            },
+        ));
         Some(button.into_any_element())
     }
 }

@@ -1,9 +1,10 @@
 use gpui::{
-    App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _,
-    Window, div, prelude::FluentBuilder as _, relative,
+    App, ClickEvent, Div, ElementId, FontWeight, InteractiveElement as _, ParentElement as _, Role,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, relative,
 };
 use gpui_component::checkbox::Checkbox;
+use gpui_component::tooltip::Tooltip;
 
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
@@ -12,7 +13,6 @@ use crate::window::revealing::ScrollsIntoView as _;
 
 const HEADING_TOP: f32 = 16.0;
 const SMALL_GAP: f32 = 8.0;
-const CHECKBOX_TOP: f32 = 12.0;
 const WIDE_BUTTON_HEIGHT: f32 = 32.0;
 const SEGMENT_HEIGHT: f32 = 28.0;
 const SEGMENT_GAP: f32 = 2.0;
@@ -21,6 +21,7 @@ const SEGMENTED_CORNER: f32 = 8.0;
 const CORNER: f32 = 6.0;
 const UNDERLINED_SIDE_PADDING: f32 = 8.0;
 const UNDERLINED_PADDING: f32 = 4.0;
+const SWITCHED_OFF_OPACITY: f32 = 0.5;
 const HINT_LINE_HEIGHT: f32 = 1.35;
 
 pub struct Choice<Value> {
@@ -103,12 +104,17 @@ pub fn underlined_button(
         .child(label)
 }
 
+pub fn switched_off(button: Stateful<Div>, reason: &'static str) -> Stateful<Div> {
+    button
+        .text_decoration_none()
+        .opacity(SWITCHED_OFF_OPACITY)
+        .tooltip(move |window, cx| Tooltip::new(reason).build(window, cx))
+}
+
 pub fn checkbox(id: &'static str, label: &'static str, is_checked: bool) -> Checkbox {
     Checkbox::new(id)
         .label(label)
         .checked(is_checked)
-        .mt(sized(CHECKBOX_TOP))
-        .mb(sized(CHECKBOX_TOP))
         .text_size(sized(SMALL_TEXT_SIZE))
         .debug_selector(move || id.into())
 }
@@ -170,13 +176,35 @@ fn segment(label: &'static str, is_chosen: bool, look: &SegmentedLook<'_>) -> St
         .child(label)
 }
 
-pub fn labelled_row(label: impl Into<SharedString>, control: impl IntoElement) -> Div {
+pub fn question_frame(
+    id: &'static str,
+    spoken: impl Into<SharedString>,
+    colours: &WindowColours,
+) -> Stateful<Div> {
     div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .role(Role::Alert)
+        .aria_label(spoken)
         .flex()
-        .items_center()
-        .justify_between()
+        .flex_col()
         .gap(sized(SMALL_GAP))
         .mb(sized(SMALL_GAP))
-        .child(div().flex_1().min_w_0().child(label.into()))
-        .child(control)
+        .p(sized(SMALL_GAP))
+        .rounded(sized(CORNER))
+        .border_1()
+        .border_color(colours.statuses.needs_you)
+        .text_size(sized(SMALL_TEXT_SIZE))
+}
+
+pub fn choices_of<Value: Copy + PartialEq + 'static>(
+    all: &'static [Value],
+    chosen: Value,
+    label_of: fn(Value) -> &'static str,
+) -> impl Iterator<Item = Choice<Value>> {
+    all.iter().map(move |value| Choice {
+        label: label_of(*value),
+        is_chosen: *value == chosen,
+        value: *value,
+    })
 }

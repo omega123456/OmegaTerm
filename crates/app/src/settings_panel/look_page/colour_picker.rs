@@ -356,7 +356,7 @@ impl Render for ColourPicker {
         deferred(
             anchored()
                 .snap_to_window_with_margin(px(MARGIN_IN_WINDOW))
-                .child(content.mt(sized(DISTANCE_FROM_BUTTON))),
+                .child(div().pt(sized(DISTANCE_FROM_BUTTON)).child(content)),
         )
         .with_priority(PICKER_LAYER)
     }

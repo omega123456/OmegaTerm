@@ -16,8 +16,6 @@ use crate::app_zoom::{drawn_length, sized};
 use crate::window::in_window::InWindow;
 use crate::window::whole_name::{NamePlace, natural_width};
 
-const FIELD_GAP: f32 = 8.0;
-const NARROWEST_FIELD: f32 = 168.0;
 const ROW_BOTTOM: f32 = 8.0;
 const SPACE_BESIDE_A_NAME: f32 = 48.0;
 const MARGIN_IN_WINDOW: f32 = 8.0;
@@ -128,17 +126,11 @@ impl<Value: Clone + PartialEq + 'static> SelectRow<Value> {
     }
 
     pub fn drawn(&self) -> Div {
-        div()
-            .flex()
-            .items_center()
-            .gap(sized(FIELD_GAP))
-            .mb(sized(ROW_BOTTOM))
-            .child(div().min_w_0().child(self.shown.label))
-            .child(SelectField {
-                state: self.state.clone(),
-                content: self.shown.clone(),
-                width: Rc::clone(&self.field_width),
-            })
+        div().mb(sized(ROW_BOTTOM)).child(SelectField {
+            state: self.state.clone(),
+            content: self.shown.clone(),
+            width: Rc::clone(&self.field_width),
+        })
     }
 }
 
@@ -188,8 +180,6 @@ impl<Value: Clone + PartialEq + 'static> RenderOnce for SelectField<Value> {
         div()
             .id(label)
             .debug_selector(move || label.into())
-            .flex_1()
-            .min_w(sized(NARROWEST_FIELD))
             .on_prepaint(move |bounds, _, _| width.set(bounds.size.width))
             .child(select)
             .when_some(cut_name, |field, name| {
