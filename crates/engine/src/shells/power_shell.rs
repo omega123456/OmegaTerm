@@ -13,6 +13,7 @@ use super::adapter::{
     ShellSetup, TIME_FOR_A_WINDOWS_SHELL_TO_BEGIN,
 };
 use super::environment::{give_secret, shell_command};
+use super::module_commands::ModuleSearch;
 use super::windows_names::WindowsNames;
 use crate::command_line::completions::{FoundCompletions, MOST_COMPLETIONS};
 use crate::contract::snapshot::Completion;
@@ -186,6 +187,14 @@ impl ShellAdapter for PowerShell {
         if let Err(error) = self.send(&request) {
             log::warn!("PowerShell could not be asked for completions: {error}");
         }
+    }
+
+    fn module_search(&self, module_path: &str) -> Option<ModuleSearch> {
+        Some(ModuleSearch {
+            power_shell: self.setup.shell.program.clone(),
+            home: self.setup.home.clone(),
+            module_path: module_path.into(),
+        })
     }
 
     fn time_until_control_c_works(&self) -> Duration {

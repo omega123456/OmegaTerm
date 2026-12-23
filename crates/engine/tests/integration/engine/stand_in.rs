@@ -1,5 +1,6 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -20,11 +21,27 @@ use super::pane_tester::{PaneTester, Seen};
 
 const RUNNABLE: u32 = 0o700;
 
+pub struct StandIn<'script> {
+    pub shell: ShellId,
+    pub script: &'script str,
+    pub start_folder: Option<PathBuf>,
+    pub settings: Settings,
+}
+
 pub fn start_program(shell: ShellId, script: &str) -> PaneTester {
+    start(StandIn {
+        shell,
+        script,
+        start_folder: None,
+        settings: Settings::default(),
+    })
+}
+
+pub fn start(stand_in: StandIn<'_>) -> PaneTester {
     let files = TempDir::new().unwrap();
     let home = fs::canonicalize(files.path()).unwrap();
     let program = home.join("stand-in");
-    fs::write(&program, script).unwrap();
+    fs::write(&program, stand_in.script).unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(RUNNABLE)).unwrap();
     let seen = Arc::new(Mutex::new(Seen::default()));
     let receiver = Arc::clone(&seen);
@@ -34,7 +51,7 @@ pub fn start_program(shell: ShellId, script: &str) -> PaneTester {
     let engine = Engine::start(EngineSetup {
         folders: folders.clone(),
         bundled: bundled.clone(),
-        settings: Settings::default(),
+        settings: stand_in.settings.clone(),
         send_event: Arc::clone(&send_event),
     })
     .unwrap();
@@ -44,14 +61,17 @@ pub fn start_program(shell: ShellId, script: &str) -> PaneTester {
     let setup = SessionSetup {
         launch: PaneLaunch {
             pane,
-            shell: shell.clone(),
-            folder: home.clone(),
+            shell: stand_in.shell.clone(),
+            folder: stand_in.start_folder.unwrap_or_else(|| home.clone()),
             first_command: None,
         },
-        shell: ShellDescription { id: shell, program },
+        shell: ShellDescription {
+            id: stand_in.shell,
+            program,
+        },
         size: PaneSize::default(),
         palette: Arc::default(),
-        options: SessionOptions::new(&Settings::default(), None),
+        options: SessionOptions::new(&stand_in.settings, None),
         places: SessionPlaces {
             folders,
             bundled,

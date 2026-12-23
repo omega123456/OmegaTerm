@@ -3,6 +3,7 @@ mod drawing;
 mod events;
 mod facts;
 mod fish_side;
+pub mod levels;
 mod pointing;
 mod project_reading;
 mod shell_side;
@@ -17,18 +18,14 @@ use std::time::Instant;
 
 use crossbeam_channel::{Receiver, RecvError, Sender, never, select_biased};
 
-use self::completing::CompletionState;
+pub use self::completing::{AnsweredCompletions, CompletionState};
 use self::drawing::PaneView;
 use self::events::PaneEvents;
 use self::facts::KnownFacts;
-use self::fish_side::FishRestarts;
+use self::levels::{Answer, LevelAnswer, LevelNumber, ShellLevels};
 use self::project_reading::ProjectReader;
 use self::shell_side::ShellSide;
-use self::stages::Stage;
-use self::typing::{CommandBeginning, HeldInput};
-use self::windows_names::{NumberedNames, WindowsNamesState};
-use super::completions::FoundCompletions;
-use super::hidden_fish::HiddenFish;
+use self::typing::HeldInput;
 use super::outbox::FishMessage;
 use crate::contract::activity::ExitStatus;
 use crate::contract::agents::PaneFacts;
@@ -42,7 +39,6 @@ use crate::contract::shells::{CommandLineKind, PaneLaunch, ShellDescription};
 use crate::contract::snapshot::PaneSize;
 use crate::folders::{BundledFolders, PersonalFolders};
 use crate::shells::power_shell::LinkMessage;
-use crate::shells::secret::new_secret;
 use crate::terminal::drawing_clock::DrawingClock;
 use crate::terminal::pseudo_terminal::TerminalOutput;
 
@@ -92,7 +88,7 @@ pub struct SessionSetup {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OutputSource {
     Shell,
-    Fish,
+    Fish(LevelNumber),
 }
 
 #[derive(Clone, Debug)]
@@ -105,37 +101,21 @@ pub struct PaneOutput {
 pub enum PaneInput {
     Request(PaneRequest),
     UseOptions(SessionOptions),
-    Link(LinkMessage),
-    KnowNames(NumberedNames),
-    ModuleCommands(Vec<String>),
-    Completions(AnsweredCompletions),
+    Answer(LevelAnswer),
     MergeHistory,
     ReportFacts(Sender<PaneFacts>),
     Close,
 }
 
-#[derive(Clone, Debug)]
-pub struct AnsweredCompletions {
-    pub number: u64,
-    pub found: Option<FoundCompletions>,
-}
-
 pub struct PaneSession {
     setup: SessionSetup,
-    messages: PathBuf,
-    secret: String,
     events: PaneEvents,
+    levels: ShellLevels,
     shell: ShellSide,
-    fish: Option<HiddenFish>,
-    fish_restarts: FishRestarts,
-    stage: Stage,
     view: PaneView,
     facts: KnownFacts,
     projects: ProjectReader,
-    completing: CompletionState,
-    windows_names: WindowsNamesState,
     held_input: Vec<HeldInput>,
-    command_beginning: CommandBeginning,
     is_closed: bool,
 }
 
@@ -145,31 +125,22 @@ impl PaneSession {
         let folders = &setup.places.folders;
         let _ = folders.remove_pane_messages(pane);
         let messages = folders.create_pane_messages(pane)?;
-        let secret = new_secret().map_err(io::Error::other)?;
         let events = PaneEvents::new(pane, Arc::clone(&setup.links.send_event));
         let projects = ProjectReader::start(setup.places.home.clone())?;
-        let facts = KnownFacts::in_folder(setup.launch.folder.clone());
         let mut session = Self {
+            levels: ShellLevels::new(setup.first_level(&messages)?),
             shell: ShellSide::new(&setup),
             view: PaneView::default(),
-            completing: CompletionState::new(&setup.places.bundled),
-            windows_names: WindowsNamesState::default(),
+            facts: KnownFacts::default(),
             setup,
-            messages,
-            secret,
             events,
-            fish: None,
-            fish_restarts: FishRestarts::default(),
-            stage: Stage::Starting,
-            facts,
             projects,
             held_input: Vec::new(),
-            command_beginning: CommandBeginning::now(),
             is_closed: false,
         };
         session.ask_for_project_at_start();
         if session.has_hidden_fish() {
-            session.start_fish();
+            session.start_fish(LevelNumber::FIRST);
         }
         session.start_shell();
         Ok(session)
@@ -210,11 +181,8 @@ impl PaneSession {
         match input {
             PaneInput::Request(request) => self.take_request(request),
             PaneInput::UseOptions(options) => self.use_options(options),
-            PaneInput::Link(message) => self.take_link_message(message),
-            PaneInput::KnowNames(names) => self.know_latest_names(names),
-            PaneInput::ModuleCommands(commands) => self.know_module_commands(commands),
-            PaneInput::Completions(answer) => self.take_completions(answer),
-            PaneInput::MergeHistory => self.tell_fish(FishMessage::MergeHistory),
+            PaneInput::Answer(answer) => self.take_answer(answer),
+            PaneInput::MergeHistory => self.merge_history(),
             PaneInput::ReportFacts(receiver) => {
                 let _ = receiver.send(self.pane_facts());
             }
@@ -246,8 +214,31 @@ impl PaneSession {
         match (output.source, output.output) {
             (OutputSource::Shell, TerminalOutput::Bytes(bytes)) => self.take_shell_output(&bytes),
             (OutputSource::Shell, TerminalOutput::Ended(end)) => self.shell_ended(&end),
-            (OutputSource::Fish, TerminalOutput::Bytes(bytes)) => self.take_fish_output(&bytes),
-            (OutputSource::Fish, TerminalOutput::Ended(end)) => self.fish_ended(end.exit_status),
+            (OutputSource::Fish(level), TerminalOutput::Bytes(bytes)) => {
+                self.take_fish_output(level, &bytes);
+            }
+            (OutputSource::Fish(level), TerminalOutput::Ended(end)) => {
+                self.fish_ended(level, end.exit_status);
+            }
+        }
+    }
+
+    fn take_answer(&mut self, answer: LevelAnswer) {
+        let is_current = self.levels.is_current(answer.level);
+        let is_unfinished = matches!(answer.answer, Answer::Link(LinkMessage::Unfinished));
+        if is_unfinished && is_current {
+            self.power_shell_is_unfinished();
+            return;
+        }
+        self.levels.take_answer(answer);
+        if is_current {
+            self.note_change();
+        }
+    }
+
+    fn merge_history(&mut self) {
+        for level in self.levels.all_mut() {
+            level.tell_fish(FishMessage::MergeHistory);
         }
     }
 
@@ -266,7 +257,7 @@ impl PaneSession {
     fn use_palette(&mut self, palette: &Arc<ColourPalette>) {
         self.setup.palette = Arc::clone(palette);
         self.shell.emulator.use_palette(Arc::clone(palette));
-        if let Some(fish) = &mut self.fish {
+        for fish in self.levels.fishes_mut() {
             fish.emulator_mut().use_palette(Arc::clone(palette));
         }
         self.note_change();
@@ -279,7 +270,7 @@ impl PaneSession {
         };
         self.setup.size = size;
         self.shell.resize(size);
-        if let Some(fish) = &mut self.fish {
+        for fish in self.levels.fishes_mut() {
             fish.resize(size);
         }
         self.view.note_new_size();
@@ -287,14 +278,16 @@ impl PaneSession {
     }
 
     fn next_deadline(&self) -> Option<Instant> {
+        let level = self.levels.current();
         [
             self.view.next_search(),
-            self.shell.due(),
+            self.shell.emulator.unfinished_update_ends(),
+            level.echo.release_due(),
             self.fish_update_ends(),
             self.fish_repeat_due(),
             self.answer_due(),
             self.cancel_again_due(),
-            self.command_beginning.interrupt_due(),
+            level.command_beginning.interrupt_due(),
             self.facts.next_program_check(),
         ]
         .into_iter()
@@ -303,11 +296,11 @@ impl PaneSession {
     }
 
     fn act_on_time(&mut self, now: Instant) {
-        if self.shell.is_echo_over(now) {
+        if self.levels.current().echo.is_release_due(now) {
             self.begin_running();
         }
         self.finish_late_updates(now);
-        self.repeat_unanswered_message(now);
+        self.repeat_unanswered_messages(now);
         self.answer_starting_shell(now);
         self.cancel_again_when_ignored(now);
         self.send_early_interrupt(now);
@@ -322,14 +315,14 @@ impl PaneSession {
 
     fn end_session(&mut self, status: Option<ExitStatus>) {
         self.shell.stop();
-        self.fish = None;
+        self.levels.stop_fishes();
         let _ = self
             .setup
             .places
             .folders
             .remove_pane_messages(self.setup.launch.pane);
         if let Some(status) = status {
-            self.events.activity_changed(&self.stage.activity());
+            self.report_activity();
             log::info!("a shell ended with status {}", status.0);
         }
         self.events.closed();

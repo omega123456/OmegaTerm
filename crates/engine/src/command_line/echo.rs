@@ -105,6 +105,10 @@ impl EchoFilter {
         }
     }
 
+    pub fn is_release_due(&self, now: Instant) -> bool {
+        self.release_due().is_some_and(|due| due <= now)
+    }
+
     pub fn release_due(&self) -> Option<Instant> {
         let EchoState::Holding(held) = &self.state else {
             return None;

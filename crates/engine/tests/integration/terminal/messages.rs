@@ -53,6 +53,39 @@ fn messages_without_the_secret_disappear() {
     assert_eq!(pieces, [StreamPiece::Screen(b"abc".to_vec())]);
 }
 
+fn secrets_of_messages(pieces: &[StreamPiece]) -> Vec<&str> {
+    pieces
+        .iter()
+        .filter_map(|piece| match piece {
+            StreamPiece::Message(message) => Some(message.secret.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn messages_of_several_secrets_are_told_apart_until_one_is_removed() {
+    const OTHER_SECRET: &str = "0ther";
+    let ready = "\x1b]9278;s3cret;ready\x07\x1b]9278;0ther;ready\x07\x1b]9278;wrong;ready\x07";
+    let mut scanner = Scanner::new(SECRET.into());
+    assert_eq!(
+        secrets_of_messages(&scanner.split(ready.as_bytes())),
+        [SECRET]
+    );
+
+    scanner.accept(OTHER_SECRET.into());
+    assert_eq!(
+        secrets_of_messages(&scanner.split(ready.as_bytes())),
+        [SECRET, OTHER_SECRET]
+    );
+
+    scanner.stop_accepting(OTHER_SECRET);
+    let (begin, end) = ready.split_at(ready.len() / 2);
+    let mut pieces = scanner.split(begin.as_bytes());
+    pieces.extend(scanner.split(end.as_bytes()));
+    assert_eq!(secrets_of_messages(&pieces), [SECRET]);
+}
+
 #[test]
 fn other_sequences_stay_on_the_screen() {
     let text = "\x1b]2;title\x07\x1b[31mred\x1b]8;;https://example.com\x1b\\link";

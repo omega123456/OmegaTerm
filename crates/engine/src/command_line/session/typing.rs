@@ -67,18 +67,21 @@ impl CommandBeginning {
 
 impl PaneSession {
     fn destination(&self) -> Destination {
-        match &self.stage {
+        let level = self.levels.current();
+        match &level.stage {
             Stage::Starting if self.starting_shell_asks(Instant::now()) => Destination::Shell,
             Stage::Starting | Stage::Submitted(_) => Destination::Held,
             Stage::Typing => self.typing_destination(),
-            Stage::Running(_) if self.command_beginning.is_holding_interrupt() => Destination::Held,
+            Stage::Running(_) if level.command_beginning.is_holding_interrupt() => {
+                Destination::Held
+            }
             Stage::Running(_) => Destination::Shell,
             Stage::Ended(_) => Destination::Nowhere,
         }
     }
 
     fn typing_destination(&self) -> Destination {
-        match &self.fish {
+        match &self.levels.current().fish {
             None => Destination::Shell,
             Some(fish) if fish.is_started() => Destination::Fish,
             Some(_) => Destination::Held,
@@ -87,7 +90,7 @@ impl PaneSession {
 
     pub(super) fn press_key(&mut self, press: KeyPress) {
         let is_release = press.action == KeyAction::Release;
-        let has_ended = matches!(self.stage, Stage::Ended(_));
+        let has_ended = matches!(self.levels.current().stage, Stage::Ended(_));
         if has_ended {
             self.start_again_on_enter(&press);
             return;
@@ -117,7 +120,7 @@ impl PaneSession {
         if is_control_c(press) {
             self.facts.last_control_c = Some(now);
         }
-        if self.fish.is_none() && is_leaving_key(press) {
+        if self.levels.current().fish.is_none() && is_leaving_key(press) {
             self.facts.last_leaving_key = Some(now);
         }
     }
@@ -163,18 +166,21 @@ impl PaneSession {
     }
 
     fn control_c_works_from(&self) -> Instant {
-        self.command_beginning.began + self.shell.adapter.time_until_control_c_works()
+        let level = self.levels.current();
+        level.command_beginning.began + level.adapter.time_until_control_c_works()
     }
 
     fn hold_interrupt(&mut self, input: HeldInput) {
-        self.command_beginning.interrupt_due = Some(self.control_c_works_from());
+        let due = self.control_c_works_from();
+        self.levels.current_mut().command_beginning.interrupt_due = Some(due);
         self.held_input.push(input);
     }
 
     pub(super) fn send_early_interrupt(&mut self, now: Instant) {
         let is_due = |due: Instant| due <= now;
-        if self.command_beginning.interrupt_due.is_some_and(is_due) {
-            self.command_beginning.interrupt_due = None;
+        let beginning = &mut self.levels.current_mut().command_beginning;
+        if beginning.interrupt_due.is_some_and(is_due) {
+            beginning.interrupt_due = None;
             self.release_held_input();
         }
     }
@@ -192,13 +198,15 @@ impl PaneSession {
         match input {
             HeldInput::Key(press) => self.press_key_in_fish(&press),
             HeldInput::Text(text) => {
-                self.completing.close();
+                self.levels.current_mut().completing.close();
                 self.press_in_fish(text.into_bytes());
             }
             HeldInput::Paste(text) => {
-                self.completing.close();
+                self.levels.current_mut().completing.close();
                 let text = paste::for_command_line(&text).into();
-                self.tell_fish(FishMessage::Insert(text));
+                self.levels
+                    .current_mut()
+                    .tell_fish(FishMessage::Insert(text));
             }
         }
     }
@@ -208,13 +216,13 @@ impl PaneSession {
             return;
         }
         if let Some(keys) = self.key_encoding().encode_for_fish(press) {
-            self.completing.note_key(press);
+            self.levels.current_mut().completing.note_key(press);
             self.press_in_fish(keys);
         }
     }
 
     fn press_in_fish(&mut self, keys: Vec<u8>) {
-        if let Some(fish) = &mut self.fish {
+        if let Some(fish) = &mut self.levels.current_mut().fish {
             fish.press(keys);
         }
     }
@@ -234,7 +242,7 @@ impl PaneSession {
     }
 
     fn expect_plain_command(&mut self, input: &HeldInput) {
-        let is_waiting = matches!(self.stage, Stage::Typing);
+        let is_waiting = matches!(self.levels.current().stage, Stage::Typing);
         if is_waiting && input.enters_a_line() {
             self.forget_program_details();
         }
@@ -266,11 +274,12 @@ impl PaneSession {
     }
 
     fn question_is_answered_from(&self) -> Instant {
-        self.shell.started + TIME_BEFORE_A_QUESTION_IS_ANSWERED
+        self.levels.current().started + TIME_BEFORE_A_QUESTION_IS_ANSWERED
     }
 
     pub(super) fn answer_due(&self) -> Option<Instant> {
-        let is_starting = matches!(self.stage, Stage::Starting) && !self.held_input.is_empty();
+        let is_shell_starting = matches!(self.levels.current().stage, Stage::Starting);
+        let is_starting = is_shell_starting && !self.held_input.is_empty();
         let is_line_open = !self.shell.emulator.is_cursor_at_line_start();
         (is_starting && is_line_open).then(|| self.question_is_answered_from())
     }
