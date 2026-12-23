@@ -125,12 +125,12 @@ impl ChoiceParts {
         choose: impl Fn(&mut Application, &mut Context<Application>) + 'static,
     ) -> Rc<dyn Fn(&mut App)> {
         let application = self.application.clone();
-        Rc::new(move |cx| {
-            application.update(cx, |application, cx| {
-                choose(application, cx);
-                application.give_keyboard_to_pane(cx);
-            });
-        })
+        let choose_and_type = move |application: &mut Application,
+                                    cx: &mut Context<Application>| {
+            choose(application, cx);
+            application.give_keyboard_to_pane(cx);
+        };
+        Rc::new(move |cx| application.update(cx, &choose_and_type))
     }
 }
 

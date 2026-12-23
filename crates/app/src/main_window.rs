@@ -1,7 +1,7 @@
 use gpui::{
     App, AppContext as _, Context, DragMoveEvent, Entity, InteractiveElement as _, IntoElement,
-    KeystrokeEvent, ParentElement as _, Render, Styled as _, Subscription, Task, Window,
-    WindowHandle, WindowOptions, div, px,
+    Keystroke, ParentElement as _, Render, Styled as _, Subscription, Task, Window, WindowHandle,
+    WindowOptions, div, px,
 };
 use gpui_component::{Root, TitleBar, WindowExt as _};
 use omegaterm_engine::contract::requests::VisiblePanes;
@@ -19,12 +19,18 @@ use crate::tab_bar::TabBar;
 use crate::tab_bar::dragging::DraggedTabBarEdge;
 use crate::window::dialogs::show_question;
 use crate::window::feedback_pill::feedback_pill;
-use crate::window::menus::{MenuOpening, OpenMenu};
+use crate::window::in_window::InWindow;
+use crate::window::menus::OpenMenu;
 use crate::window::title_bar::title_bar;
 
 const WINDOW_TITLE: &str = "omegaTerm";
 const NARROW_WINDOW_WIDTH: f32 = 720.0;
 const TEXT_SIZE: f32 = 13.0;
+
+enum PressedCommand {
+    LeaveThePane,
+    Shortcut(ShortcutAction),
+}
 
 pub struct MainWindow {
     application: Entity<Application>,
@@ -93,8 +99,6 @@ impl MainWindow {
     }
 
     fn follow_window(window: &mut Window, cx: &mut Context<Self>) -> Vec<Subscription> {
-        let this_window = window.window_handle();
-        let main_window = cx.weak_entity();
         vec![
             cx.observe_window_bounds(window, Self::note_size),
             cx.observe_window_appearance(window, Self::use_system_look),
@@ -103,14 +107,7 @@ impl MainWindow {
                 main_window.report_visible_panes(window, cx);
                 cx.notify();
             }),
-            cx.intercept_keystrokes(move |event, window, cx| {
-                if window.window_handle() != this_window {
-                    return;
-                }
-                let _ = main_window.update(cx, |main_window, cx| {
-                    main_window.press_shortcut(event, window, cx);
-                });
-            }),
+            listen_to_keys(window, cx),
         ]
     }
 
@@ -131,7 +128,7 @@ impl MainWindow {
                 },
             ),
             cx.subscribe_in(application, window, |main_window, _, event, window, cx| {
-                main_window.receive(event, window, cx);
+                main_window.receive(event, InWindow { window, cx });
             }),
         ]
     }
@@ -144,9 +141,12 @@ impl MainWindow {
         });
     }
 
-    fn receive(&mut self, event: &ApplicationEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn receive(&mut self, event: &ApplicationEvent, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
         match event {
-            ApplicationEvent::MenuWanted(wanted) => self.open_menu(*wanted, window, cx),
+            ApplicationEvent::MenuWanted(wanted) => {
+                self.open_menu(*wanted, InWindow { window, cx });
+            }
             ApplicationEvent::KeyboardWantedInPane => self.close_menu(cx),
             ApplicationEvent::QuestionAsked => self.show_question(window, cx),
             ApplicationEvent::AppearanceChanged => self.apply_appearance(window, cx),
@@ -155,14 +155,11 @@ impl MainWindow {
         }
     }
 
-    fn open_menu(&mut self, wanted: WantedMenu, window: &mut Window, cx: &mut Context<Self>) {
-        let opening = MenuOpening {
-            window,
-            cx,
-            on_dismissed: Self::return_from_menu,
-        };
-        self.menu = Some(OpenMenu::open(wanted, &self.application, opening));
-        cx.notify();
+    fn open_menu(&mut self, wanted: WantedMenu, mut place: InWindow<'_, '_, Self>) {
+        let mut menu = OpenMenu::new(wanted, &self.application, &mut place);
+        menu.when_dismissed(Self::return_from_menu, &mut place);
+        self.menu = Some(menu);
+        place.cx.notify();
     }
 
     fn close_menu(&mut self, cx: &mut Context<Self>) {
@@ -230,31 +227,36 @@ impl MainWindow {
         }
     }
 
-    fn press_shortcut(&self, event: &KeystrokeEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let application = self.application.read(cx);
-        if application.question().is_some() {
-            return;
+    fn press_shortcut(&self, keystroke: &Keystroke, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        match self.command_for(keystroke, cx) {
+            Some(PressedCommand::LeaveThePane) => {
+                self.tab_bar
+                    .update(cx, |tab_bar, cx| tab_bar.focus_shown_tab(window, cx));
+                cx.stop_propagation();
+            }
+            Some(PressedCommand::Shortcut(action))
+                if !belongs_to_text_field(action, window, cx) =>
+            {
+                self.application
+                    .update(cx, |application, cx| run_shortcut(application, action, cx));
+                cx.stop_propagation();
+            }
+            Some(PressedCommand::Shortcut(_)) | None => {}
         }
-        let platform = application.platform();
-        let pressed = key_combination(&event.keystroke, platform);
-        if pressed.is_some_and(|keys| leaves_the_pane(keys, platform)) {
-            self.leave_the_pane(window, cx);
-            return;
-        }
-        let action = pressed_action(&event.keystroke, application.shortcuts(), platform);
-        let Some(action) = action.filter(|action| !belongs_to_text_field(*action, window, cx))
-        else {
-            return;
-        };
-        self.application
-            .update(cx, |application, cx| run_shortcut(application, action, cx));
-        cx.stop_propagation();
     }
 
-    fn leave_the_pane(&self, window: &mut Window, cx: &mut Context<Self>) {
-        self.tab_bar
-            .update(cx, |tab_bar, cx| tab_bar.focus_shown_tab(window, cx));
-        cx.stop_propagation();
+    fn command_for(&self, keystroke: &Keystroke, cx: &App) -> Option<PressedCommand> {
+        let application = self.application.read(cx);
+        let platform = application.platform();
+        if application.question().is_some() {
+            return None;
+        }
+        let pressed = key_combination(keystroke, platform);
+        if pressed.is_some_and(|keys| leaves_the_pane(keys, platform)) {
+            return Some(PressedCommand::LeaveThePane);
+        }
+        pressed_action(keystroke, application.shortcuts(), platform).map(PressedCommand::Shortcut)
     }
 
     fn drag_tab_bar_edge(&self, event: &DragMoveEvent<DraggedTabBarEdge>, cx: &mut Context<Self>) {
@@ -262,6 +264,20 @@ impl MainWindow {
         self.tab_bar
             .update(cx, |tab_bar, cx| tab_bar.resize_to(f64::from(width), cx));
     }
+}
+
+fn listen_to_keys(window: &Window, cx: &mut Context<MainWindow>) -> Subscription {
+    let this_window = window.window_handle();
+    let main_window = cx.weak_entity();
+    cx.intercept_keystrokes(move |event, window, cx| {
+        let is_in_this_window = window.window_handle() == this_window;
+        let Some(main_window) = main_window.upgrade().filter(|_| is_in_this_window) else {
+            return;
+        };
+        main_window.update(cx, |main_window, cx| {
+            main_window.press_shortcut(&event.keystroke, InWindow { window, cx });
+        });
+    })
 }
 
 fn belongs_to_text_field(action: ShortcutAction, window: &mut Window, cx: &mut App) -> bool {

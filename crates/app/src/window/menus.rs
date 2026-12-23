@@ -13,6 +13,8 @@ use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use crate::application::events::{MenuKind, WantedMenu};
 use crate::application::state::Application;
 
+use super::in_window::InWindow;
+
 use menu_parts::MenuParts;
 pub use menu_parts::bind_choice_keys;
 
@@ -23,47 +25,49 @@ const MENU_LAYER: usize = 2;
 pub struct OpenMenu {
     menu: Entity<PopupMenu>,
     position: Point<Pixels>,
-    _dismissed: Subscription,
+    dismissed: Option<Subscription>,
 }
 
 impl OpenMenu {
-    pub fn open<View: 'static>(
+    pub fn new<View: 'static>(
         wanted: WantedMenu,
         application: &Entity<Application>,
-        opening: MenuOpening<'_, '_, View>,
+        place: &mut InWindow<'_, '_, View>,
     ) -> Self {
-        let MenuOpening {
-            window,
-            cx,
-            on_dismissed,
-        } = opening;
         let items = items_of(
             wanted.kind,
             &MenuParts {
                 application,
-                state: application.read(cx),
+                state: application.read(place.cx),
             },
         );
-        let menu = PopupMenu::build(window, cx, |menu, _, _| {
+        let menu = PopupMenu::build(place.window, place.cx, |menu, _, _| {
             let menu = menu
                 .min_w(px(MENU_WIDTH))
                 .max_w(px(MENU_WIDTH))
                 .accessibility_label(name_of(wanted.kind));
             items.into_iter().fold(menu, PopupMenu::item)
         });
-        let dismissed = cx.subscribe_in(
-            &menu,
-            window,
-            move |view, _, _: &DismissEvent, window, cx| {
-                on_dismissed(view, window, cx);
-            },
-        );
-        window.focus(&menu.focus_handle(cx), cx);
+        let focus = menu.focus_handle(place.cx);
+        place.window.focus(&focus, place.cx);
         Self {
             menu,
             position: wanted.position,
-            _dismissed: dismissed,
+            dismissed: None,
         }
+    }
+
+    pub fn when_dismissed<View: 'static>(
+        &mut self,
+        on_dismissed: fn(&mut View, &mut Window, &mut Context<View>),
+        place: &mut InWindow<'_, '_, View>,
+    ) {
+        let dismissed = place.cx.subscribe_in(
+            &self.menu,
+            place.window,
+            move |view, _, _: &DismissEvent, window, cx| on_dismissed(view, window, cx),
+        );
+        self.dismissed = Some(dismissed);
     }
 
     pub fn has_keyboard(&self, window: &Window, cx: &App) -> bool {
@@ -80,12 +84,6 @@ impl OpenMenu {
         .with_priority(MENU_LAYER)
         .into_any_element()
     }
-}
-
-pub struct MenuOpening<'opening, 'context, View> {
-    pub window: &'opening mut Window,
-    pub cx: &'opening mut Context<'context, View>,
-    pub on_dismissed: fn(&mut View, &mut Window, &mut Context<View>),
 }
 
 fn items_of(kind: MenuKind, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {

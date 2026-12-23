@@ -139,6 +139,10 @@ impl RowSource<'_> {
         }
         let workspace = self.application.workspace();
         let is_unfolded = !group.is_folded || self.is_filtering();
+        let shown_tabs = match is_unfolded {
+            true => tabs,
+            false => Vec::new(),
+        };
         let urgent = workspace
             .most_urgent_in_group(group.id, |pane| self.application.status_of(pane))
             .map(|urgent| urgent.status)
@@ -150,7 +154,7 @@ impl RowSource<'_> {
             is_unfolded,
             tab_count: workspace.tabs_in_group(Some(group.id)).len(),
             rolled_up: urgent.filter(|_| !is_unfolded),
-            tabs: Some(tabs).filter(|_| is_unfolded).unwrap_or_default(),
+            tabs: shown_tabs,
         })
     }
 

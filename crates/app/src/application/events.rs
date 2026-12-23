@@ -40,9 +40,15 @@ pub struct WantedMenu {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct ReceivedPaneEvent {
+    pub pane: PaneId,
+    pub event: PaneEvent,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum ApplicationEvent {
     MenuWanted(WantedMenu),
-    PaneChanged { pane: PaneId, event: PaneEvent },
+    PaneChanged(ReceivedPaneEvent),
     PaneCommandWanted(WantedPaneCommand),
     KeyboardWantedInPane,
     RenamingWanted(RenamedItem),

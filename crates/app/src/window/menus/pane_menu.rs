@@ -3,7 +3,7 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::workspace::split_tree::{Edge, Neighbour};
 
-use crate::actions::run_shortcut;
+use crate::actions::{PaneShortcut, run_in_pane};
 
 use super::menu_parts::{ItemText, MenuParts};
 
@@ -16,7 +16,7 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     let is_too_narrow = !has_room(Edge::Right);
     let is_too_low = !has_room(Edge::Bottom);
     let has_no_room = is_too_narrow && is_too_low;
-    let item = |label, action| shortcut_item(label, action, &PaneParts { pane, parts });
+    let item = |label, action| shortcut_item(label, PaneShortcut { pane, action }, parts);
     vec![
         item("Copy", ShortcutAction::Copy),
         item("Paste", ShortcutAction::Paste),
@@ -38,19 +38,13 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     ]
 }
 
-struct PaneParts<'parts, 'state> {
-    pane: PaneId,
-    parts: &'parts MenuParts<'state>,
-}
-
 fn shortcut_item(
     label: &'static str,
-    action: ShortcutAction,
-    of_pane: &PaneParts<'_, '_>,
+    wanted: PaneShortcut,
+    parts: &MenuParts<'_>,
 ) -> PopupMenuItem {
-    let PaneParts { pane, parts } = *of_pane;
-    parts.item(parts.with_keys(label, action), move |application, cx| {
-        application.focus_pane(pane, cx);
-        run_shortcut(application, action, cx);
-    })
+    parts.item(
+        parts.with_keys(label, wanted.action),
+        move |application, cx| run_in_pane(application, wanted, cx),
+    )
 }

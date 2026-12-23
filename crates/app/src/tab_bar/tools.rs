@@ -63,9 +63,7 @@ impl TabBar {
         };
         tool_button(look, application.appearance().colours())
             .on_click(cx.listener(|tab_bar, _, _, cx| {
-                tab_bar.update_application(cx, |_, cx| {
-                    cx.emit(ApplicationEvent::NotificationListWanted);
-                });
+                tab_bar.announce(ApplicationEvent::NotificationListWanted, cx);
             }))
             .into_any_element()
     }
@@ -82,7 +80,7 @@ impl TabBar {
             id: "new-tab-menu".into(),
             label: "Choose a shell, agent or group".into(),
         };
-        let open_menu = Self::opens_menu(MenuKind::NewTab, cx);
+        let open_menu = self.opens_menu(MenuKind::NewTab);
         div()
             .flex()
             .flex_none()

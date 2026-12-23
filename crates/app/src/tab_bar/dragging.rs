@@ -1,6 +1,6 @@
 use gpui::{
-    BoxShadow, Context, IntoElement, ParentElement as _, Render, SharedString, StyleRefinement,
-    Styled as _, Window, div, point, px,
+    App, AppContext as _, BoxShadow, Context, Entity, IntoElement, ParentElement as _, Pixels,
+    Point, Render, SharedString, StyleRefinement, Styled as _, Window, div, point, px,
 };
 use omegaterm_engine::contract::identifiers::{GroupId, PaneId, TabId};
 
@@ -24,8 +24,8 @@ pub struct DraggedPane(pub PaneId);
 pub struct DraggedTabBarEdge;
 
 pub struct DragPreview {
-    pub name: SharedString,
-    pub colours: WindowColours,
+    name: SharedString,
+    colours: WindowColours,
 }
 
 impl Render for DragPreview {
@@ -39,6 +39,17 @@ impl Render for DragPreview {
             .bg(self.colours.raised)
             .text_color(self.colours.ink)
             .child(self.name.clone())
+    }
+}
+
+pub fn preview_named<Dragged>(
+    name: String,
+    colours: WindowColours,
+) -> impl Fn(&Dragged, Point<Pixels>, &mut Window, &mut App) -> Entity<DragPreview> {
+    let name = SharedString::from(name);
+    move |_, _, _, cx| {
+        let name = name.clone();
+        cx.new(|_| DragPreview { name, colours })
     }
 }
 

@@ -11,7 +11,7 @@ const LOCK_FILE: &str = "running.lock";
 const CALL_FILE: &str = "bring-to-front";
 
 pub enum Start {
-    OnlyCopy(RunningCopy),
+    OnlyCopy(Box<RunningCopy>),
     AnotherCopyIsOpen,
 }
 
@@ -29,7 +29,9 @@ pub fn claim(folders: &PersonalFolders) -> io::Result<Start> {
         .write(true)
         .open(folders.data().join(LOCK_FILE))?;
     match lock.try_lock() {
-        Ok(()) => Ok(Start::OnlyCopy(RunningCopy::holding(lock, folders))),
+        Ok(()) => Ok(Start::OnlyCopy(Box::new(RunningCopy::holding(
+            lock, folders,
+        )))),
         Err(TryLockError::WouldBlock) => {
             call_the_open_copy(folders)?;
             Ok(Start::AnotherCopyIsOpen)

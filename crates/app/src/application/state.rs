@@ -132,9 +132,7 @@ impl Application {
     pub fn sender_to(&self, pane: PaneId) -> impl Fn(PaneRequest) + 'static {
         let engine = self.engine.as_ref().map(Rc::downgrade);
         move |request| {
-            if let Some(engine) = engine.as_ref().and_then(Weak::upgrade) {
-                engine.request(Request::Pane { pane, request });
-            }
+            send_while_open(engine.as_ref(), Request::Pane { pane, request });
         }
     }
 
@@ -255,5 +253,11 @@ impl Application {
             || self.appearance.palette().clone(),
             |tab| self.palette_of_tab(tab.id),
         )
+    }
+}
+
+fn send_while_open(engine: Option<&Weak<dyn EngineLink>>, request: Request) {
+    if let Some(engine) = engine.and_then(Weak::upgrade) {
+        engine.request(request);
     }
 }

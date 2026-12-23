@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui::{Context, Task};
+use gpui::{AsyncApp, Context, Task, WeakEntity};
 
 use super::questions::Question;
 use super::state::Application;
@@ -50,22 +50,21 @@ impl Pace {
 
 impl PassingTime {
     fn at(pace: Pace, cx: &Context<Application>) -> Self {
-        let ticking = cx.spawn(async move |application, cx| {
-            loop {
-                cx.background_executor().timer(pace.pause()).await;
-                let shown = application.update(cx, |application, cx| {
-                    application.pass_time(pace);
-                    cx.notify();
-                });
-                if shown.is_err() {
-                    return;
-                }
-            }
-        });
+        let ticking = cx.spawn(async move |application, cx| tick(application, pace, cx).await);
         Self {
             pace,
             _ticking: ticking,
         }
+    }
+}
+
+async fn tick(application: WeakEntity<Application>, pace: Pace, cx: &mut AsyncApp) {
+    let mut is_open = true;
+    while is_open {
+        cx.background_executor().timer(pace.pause()).await;
+        is_open = application
+            .update(cx, |application, cx| application.pass_time(pace, cx))
+            .is_ok();
     }
 }
 
@@ -88,10 +87,11 @@ impl Application {
         shows_seconds.then_some(Pace::OnlySeconds)
     }
 
-    fn pass_time(&mut self, pace: Pace) {
+    fn pass_time(&mut self, pace: Pace, cx: &mut Context<Self>) {
         if pace == Pace::TurningArc {
             self.arc_turn = self.arc_turn.next();
         }
+        cx.notify();
     }
 
     pub fn is_animating(&self) -> bool {

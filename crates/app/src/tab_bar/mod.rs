@@ -18,11 +18,13 @@ use gpui_component::input::{InputEvent, InputState};
 use gpui_component::scroll::ScrollableElement as _;
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::layout::TabBarLayout;
+use omegaterm_engine::workspace::state::Workspace;
 
 use crate::appearance::WindowColours;
 use crate::application::events::{ApplicationEvent, MenuKind, WantedMenu};
 use crate::application::state::Application;
 use crate::window::controls::FocusOutline as _;
+use crate::window::in_window::InWindow;
 use crate::window::marks::Mark;
 use crate::window::notice_strip::notice_strip;
 
@@ -41,6 +43,7 @@ const WAITING_BAR_GAP: f32 = 8.0;
 const WAITING_BAR_PADDING: f32 = 6.0;
 const CORNER: f32 = 6.0;
 const MARK_SIZE: f32 = 14.0;
+const DOUBLE_CLICK: usize = 2;
 
 pub struct TabBar {
     application: Entity<Application>,
@@ -62,14 +65,11 @@ impl TabBar {
         let subscriptions = vec![
             cx.observe(&application, |_, _, cx| cx.notify()),
             cx.subscribe_in(&application, window, |tab_bar, _, event, window, cx| {
-                if let ApplicationEvent::RenamingWanted(item) = event {
-                    tab_bar.start_renaming(*item, window, cx);
-                }
+                tab_bar.receive(event, InWindow { window, cx });
             }),
-            cx.subscribe(&filter, |_, _, event, cx| {
-                if matches!(event, InputEvent::Change) {
-                    cx.notify();
-                }
+            cx.subscribe(&filter, |_, _, event, cx| match event {
+                InputEvent::Change => cx.notify(),
+                InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
             }),
         ];
         Self {
@@ -80,6 +80,12 @@ impl TabBar {
             shown_rows: Vec::new(),
             scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
+        }
+    }
+
+    fn receive(&mut self, event: &ApplicationEvent, place: InWindow<'_, '_, Self>) {
+        if let ApplicationEvent::RenamingWanted(item) = event {
+            self.start_renaming(*item, place);
         }
     }
 
@@ -132,29 +138,39 @@ impl TabBar {
             .retain(|row, _| self.shown_rows.contains(row));
     }
 
-    fn open_menu(&self, wanted: WantedMenu, cx: &mut Context<Self>) {
+    fn change_workspace(
+        &self,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&Workspace) -> Workspace,
+    ) {
         self.application
-            .update(cx, |_, cx| cx.emit(ApplicationEvent::MenuWanted(wanted)));
+            .update(cx, |application, cx| application.change_with(change, cx));
     }
 
-    fn opens_menu(
-        kind: MenuKind,
-        cx: &Context<Self>,
-    ) -> impl Fn(Point<Pixels>, &mut gpui::App) + use<> {
-        let tab_bar = cx.weak_entity();
+    fn announce(&self, event: ApplicationEvent, cx: &mut Context<Self>) {
+        self.application.update(cx, |_, cx| cx.emit(event));
+    }
+
+    fn opens_menu(&self, kind: MenuKind) -> impl Fn(Point<Pixels>, &mut gpui::App) + use<> {
+        let application = self.application.clone();
         move |position, cx| {
-            let _ = tab_bar.update(cx, |tab_bar, cx| {
-                tab_bar.open_menu(WantedMenu { kind, position }, cx);
-            });
+            let wanted = WantedMenu { kind, position };
+            application.update(cx, |_, cx| cx.emit(ApplicationEvent::MenuWanted(wanted)));
         }
     }
 
-    fn move_between_rows(&self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let focused_row = self.shown_rows.iter().position(|row| {
-            self.row_focus
-                .get(row)
-                .is_some_and(|handle| handle.is_focused(window))
-        });
+    fn has_keyboard(&self, row: RowId, window: &Window) -> bool {
+        self.row_focus
+            .get(&row)
+            .is_some_and(|handle| handle.is_focused(window))
+    }
+
+    fn move_between_rows(&self, event: &KeyDownEvent, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        let focused_row = self
+            .shown_rows
+            .iter()
+            .position(|row| self.has_keyboard(*row, window));
         let Some(focused_row) = focused_row else {
             return;
         };
@@ -172,7 +188,7 @@ impl TabBar {
         cx.stop_propagation();
     }
 
-    fn list(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn list(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let filter = self.filter.read(cx).value();
         let rows = TabBarRows::new(self.application.read(cx), &filter);
         self.remember_shown_rows(&rows);
@@ -186,12 +202,12 @@ impl TabBar {
         let groups: Vec<AnyElement> = rows
             .groups
             .iter()
-            .map(|group| self.group(group, window, cx))
+            .map(|group| self.group(group, cx))
             .collect();
         let loose_tabs: Vec<AnyElement> = rows
             .loose_tabs
             .iter()
-            .map(|tab| self.tab(tab, window, cx))
+            .map(|tab| self.tab(tab, cx))
             .collect();
         div()
             .relative()
@@ -208,7 +224,7 @@ impl TabBar {
                     .px(px(side_padding))
                     .pb(px(LIST_BOTTOM_PADDING))
                     .on_key_down(cx.listener(|tab_bar, event, window, cx| {
-                        tab_bar.move_between_rows(event, window, cx);
+                        tab_bar.move_between_rows(event, InWindow { window, cx });
                     }))
                     .children(waiting)
                     .children(groups)
@@ -246,9 +262,7 @@ impl TabBar {
                 .when(is_icon_only, |bar| bar.justify_center().px_0())
                 .focus_outline(&colours)
                 .on_click(cx.listener(|tab_bar, _, _, cx| {
-                    tab_bar.update_application(cx, |_, cx| {
-                        cx.emit(ApplicationEvent::NextWaitingWanted);
-                    });
+                    tab_bar.announce(ApplicationEvent::NextWaitingWanted, cx);
                 }))
                 .child(
                     Mark::plain(AgentStatus::NeedsYou)
@@ -322,10 +336,7 @@ impl TabBar {
     }
 
     pub fn resize_to(&self, width: f64, cx: &mut Context<Self>) {
-        self.update_application(cx, |application, cx| {
-            let next = application.workspace().with_tab_bar_width(width);
-            application.change_workspace(next, cx);
-        });
+        self.change_workspace(cx, |workspace| workspace.with_tab_bar_width(width));
     }
 }
 
@@ -337,7 +348,7 @@ fn waiting_text(count: usize) -> String {
 }
 
 impl Render for TabBar {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = self.colours(cx);
         let layout = self.application.read(cx).workspace().layout().tab_bar;
         let is_icon_only = self.is_icon_only(cx);
@@ -360,7 +371,7 @@ impl Render for TabBar {
             .border_r_1()
             .border_color(colours.line)
             .child(self.tools(cx))
-            .child(self.list(window, cx))
+            .child(self.list(cx))
             .children(strip)
             .when(!is_icon_only, |tab_bar| {
                 tab_bar.child(self.edge(layout, cx))

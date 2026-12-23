@@ -1,4 +1,5 @@
 use gpui::Context;
+use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::workspace::split_tree::{Edge, Neighbour};
 use omegaterm_engine::workspace::tabs::Step;
@@ -7,6 +8,21 @@ use crate::application::changing::TextSizeChange;
 use crate::application::events::{ApplicationEvent, PaneCommand, RenamedItem};
 use crate::application::questions::ClosingTarget;
 use crate::application::state::Application;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PaneShortcut {
+    pub pane: PaneId,
+    pub action: ShortcutAction,
+}
+
+pub fn run_in_pane(
+    application: &mut Application,
+    wanted: PaneShortcut,
+    cx: &mut Context<Application>,
+) {
+    application.focus_pane(wanted.pane, cx);
+    run_shortcut(application, wanted.action, cx);
+}
 
 pub fn run_shortcut(
     application: &mut Application,

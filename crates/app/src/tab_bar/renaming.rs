@@ -6,6 +6,7 @@ use gpui_component::input::{Escape, Input, InputEvent, InputState};
 
 use crate::application::events::RenamedItem;
 use crate::application::state::Application;
+use crate::window::in_window::InWindow;
 
 use super::TabBar;
 
@@ -19,12 +20,8 @@ pub struct Renaming {
 }
 
 impl TabBar {
-    pub fn start_renaming(
-        &mut self,
-        item: RenamedItem,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn start_renaming(&mut self, item: RenamedItem, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
         self.make_names_visible(window, cx);
         let name = name_of(item, self.application.read(cx));
         let field = cx.new(|cx| InputState::new(window, cx).default_value(name));
@@ -62,13 +59,9 @@ impl TabBar {
             return;
         };
         let name = renaming.field.read(cx).value();
-        self.update_application(cx, |application, cx| {
-            let workspace = application.workspace();
-            let next = match renaming.item {
-                RenamedItem::Tab(tab) => workspace.with_renamed_tab(tab, &name),
-                RenamedItem::Group(group) => workspace.with_renamed_group(group, &name),
-            };
-            application.change_workspace(next, cx);
+        self.change_workspace(cx, |workspace| match renaming.item {
+            RenamedItem::Tab(tab) => workspace.with_renamed_tab(tab, &name),
+            RenamedItem::Group(group) => workspace.with_renamed_group(group, &name),
         });
         cx.notify();
     }

@@ -28,9 +28,23 @@ pub enum TextSizeChange {
     Smaller,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PaneMove {
+    pub moved: PaneId,
+    pub target: Neighbour,
+}
+
 impl Application {
     pub fn change_workspace(&mut self, next: Workspace, cx: &mut Context<Self>) {
         self.take_step(next.into(), cx);
+    }
+
+    pub fn change_with(
+        &mut self,
+        change: impl FnOnce(&Workspace) -> Workspace,
+        cx: &mut Context<Self>,
+    ) {
+        self.change_workspace(change(&self.workspace), cx);
     }
 
     pub fn change_workspace_and_type(&mut self, next: Workspace, cx: &mut Context<Self>) {
@@ -136,12 +150,13 @@ impl Application {
         self.take_step_if_allowed(step, cx);
     }
 
-    pub fn move_pane(&mut self, moved: PaneId, neighbour: Neighbour, cx: &mut Context<Self>) {
-        if moved == neighbour.pane {
+    pub fn move_pane(&mut self, wanted: PaneMove, cx: &mut Context<Self>) {
+        let PaneMove { moved, target } = wanted;
+        if moved == target.pane {
             return;
         }
         let step = self
-            .placement_beside(neighbour)
+            .placement_beside(target)
             .and_then(|placement| self.workspace.with_pane_moved(moved, placement))
             .map(WorkspaceStep::from);
         self.take_step_if_allowed(step, cx);

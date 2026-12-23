@@ -6,14 +6,14 @@ use gpui::{
     App, AppContext as _, Context, Entity, Focusable as _, KeyBinding, NoAction, Subscription,
     Window,
 };
-use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::identifiers::PaneId;
 
 use crate::application::events::{
-    ApplicationEvent, MenuKind, PaneCommand, WantedMenu, WantedPaneCommand,
+    ApplicationEvent, MenuKind, PaneCommand, ReceivedPaneEvent, WantedMenu, WantedPaneCommand,
 };
 use crate::application::questions::PastedLines;
 use crate::application::state::Application;
+use crate::window::in_window::InWindow;
 
 use super::stand_in_pane::{PaneLook, PaneMessage, PaneSetup, StandInPane};
 
@@ -37,6 +37,11 @@ struct HostedPane {
     _subscriptions: [Subscription; 2],
 }
 
+struct SentMessage {
+    pane: PaneId,
+    message: PaneMessage,
+}
+
 impl PaneHost {
     pub fn new(
         application: &Entity<Application>,
@@ -45,10 +50,10 @@ impl PaneHost {
     ) -> Self {
         let subscriptions = [
             cx.observe_in(application, window, |host, _, window, cx| {
-                host.follow_application(window, cx);
+                host.follow_application(InWindow { window, cx });
             }),
             cx.subscribe_in(application, window, |host, _, event, window, cx| {
-                host.receive(event, window, cx);
+                host.receive(event, InWindow { window, cx });
             }),
         ];
         let mut host = Self {
@@ -56,7 +61,7 @@ impl PaneHost {
             panes: HashMap::new(),
             _subscriptions: subscriptions,
         };
-        host.follow_application(window, cx);
+        host.follow_application(InWindow { window, cx });
         host
     }
 
@@ -64,29 +69,25 @@ impl PaneHost {
         self.panes.get(&pane).map(|hosted| hosted.view.clone())
     }
 
-    pub fn focus(&self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(view) = self.view(pane) {
-            window.focus(&view.focus_handle(cx), cx);
-        }
-    }
-
-    fn follow_application(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let application = self.application.read(cx);
+    fn follow_application(&mut self, mut place: InWindow<'_, '_, Self>) {
+        let application = self.application.read(place.cx);
         let open_panes = application.workspace().all_panes();
         self.panes.retain(|pane, _| open_panes.contains(pane));
         for pane in open_panes {
-            self.show_current_look(pane, window, cx);
+            self.show_current_look(pane, &mut place);
         }
     }
 
-    fn show_current_look(&mut self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) {
-        let look = self.look_of(pane, cx);
+    fn show_current_look(&mut self, pane: PaneId, place: &mut InWindow<'_, '_, Self>) {
+        let look = self.look_of(pane, place.cx);
         let Some(hosted) = self.panes.get(&pane) else {
-            let hosted = self.host(pane, window, cx);
+            let hosted = self.host(pane, place);
             self.panes.insert(pane, hosted);
             return;
         };
-        hosted.view.update(cx, |view, cx| view.use_look(look, cx));
+        hosted
+            .view
+            .update(place.cx, |view, cx| view.use_look(look, cx));
     }
 
     fn look_of(&self, pane: PaneId, cx: &App) -> PaneLook {
@@ -97,7 +98,8 @@ impl PaneHost {
         }
     }
 
-    fn host(&self, pane: PaneId, window: &mut Window, cx: &mut Context<Self>) -> HostedPane {
+    fn host(&self, pane: PaneId, place: &mut InWindow<'_, '_, Self>) -> HostedPane {
+        let InWindow { window, cx } = place;
         let setup = PaneSetup {
             look: self.look_of(pane, cx),
             send_request: Rc::new(self.application.read(cx).sender_to(pane)),
@@ -106,12 +108,11 @@ impl PaneHost {
         let focus = view.focus_handle(cx);
         let subscriptions = [
             cx.subscribe(&view, move |host, _, message, cx| {
-                host.receive_message(pane, message, cx);
+                let message = message.clone();
+                host.receive_message(SentMessage { pane, message }, cx);
             }),
             cx.on_focus_in(&focus, window, move |host, _, cx| {
-                host.application.update(cx, |application, cx| {
-                    application.note_focused_pane(pane, cx)
-                });
+                host.note_focused_pane(pane, cx);
             }),
         ];
         HostedPane {
@@ -120,18 +121,25 @@ impl PaneHost {
         }
     }
 
-    fn receive(&self, event: &ApplicationEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn note_focused_pane(&self, pane: PaneId, cx: &mut Context<Self>) {
+        self.application.update(cx, |application, cx| {
+            application.note_focused_pane(pane, cx)
+        });
+    }
+
+    fn receive(&self, event: &ApplicationEvent, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
         match event {
-            ApplicationEvent::PaneChanged { pane, event } => self.forward(*pane, event, cx),
+            ApplicationEvent::PaneChanged(received) => self.forward(received, cx),
             ApplicationEvent::PaneCommandWanted(wanted) => self.carry_out(*wanted, cx),
             ApplicationEvent::KeyboardWantedInPane => self.focus_shown_pane(window, cx),
             _ => {}
         }
     }
 
-    fn forward(&self, pane: PaneId, event: &PaneEvent, cx: &mut Context<Self>) {
-        if let Some(view) = self.view(pane) {
-            view.update(cx, |view, cx| view.receive(event, cx));
+    fn forward(&self, received: &ReceivedPaneEvent, cx: &mut Context<Self>) {
+        if let Some(view) = self.view(received.pane) {
+            view.update(cx, |view, cx| view.receive(&received.event, cx));
         }
     }
 
@@ -152,23 +160,21 @@ impl PaneHost {
             return;
         }
         let focused_pane = application.workspace().focused_pane();
-        if let Some(pane) = focused_pane.map(|pane| pane.id) {
-            self.focus(pane, window, cx);
+        if let Some(view) = focused_pane.and_then(|pane| self.view(pane.id)) {
+            window.focus(&view.focus_handle(cx), cx);
         }
     }
 
-    fn receive_message(&self, pane: PaneId, message: &PaneMessage, cx: &mut Context<Self>) {
-        let message = message.clone();
+    fn receive_message(&self, sent: SentMessage, cx: &mut Context<Self>) {
+        let SentMessage { pane, message } = sent;
         self.application
             .update(cx, |application, cx| match message {
                 PaneMessage::AsksToPaste { text } => {
                     application.ask_before_pasting(PastedLines { pane, text }, cx);
                 }
                 PaneMessage::AsksForMenu { position } => {
-                    cx.emit(ApplicationEvent::MenuWanted(WantedMenu {
-                        kind: MenuKind::Pane(pane),
-                        position,
-                    }));
+                    let kind = MenuKind::Pane(pane);
+                    cx.emit(ApplicationEvent::MenuWanted(WantedMenu { kind, position }));
                 }
             });
     }

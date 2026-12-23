@@ -1,4 +1,4 @@
-use gpui::{Action, App, KeyBinding, Menu, MenuItem, WeakEntity, actions};
+use gpui::{Action, App, Context, KeyBinding, Menu, MenuItem, WeakEntity, actions};
 use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
@@ -69,11 +69,19 @@ fn listen_to_shortcuts(application: WeakEntity<Application>, cx: &mut App) {
     });
     cx.on_action(move |wanted: &RunShortcut, cx| {
         let _ = application.update(cx, |application, cx| {
-            if application.question().is_none() {
-                run_shortcut(application, wanted.0, cx);
-            }
+            run_unless_asking(application, wanted.0, cx);
         });
     });
+}
+
+fn run_unless_asking(
+    application: &mut Application,
+    action: ShortcutAction,
+    cx: &mut Context<Application>,
+) {
+    if application.question().is_none() {
+        run_shortcut(application, action, cx);
+    }
 }
 
 pub fn menus() -> Vec<Menu> {

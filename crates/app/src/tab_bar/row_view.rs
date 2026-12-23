@@ -1,10 +1,12 @@
 use gpui::{
-    AnyElement, AppContext as _, Context, Div, ElementId, FontWeight, InteractiveElement as _,
+    AnyElement, ClickEvent, Context, Div, ElementId, FontWeight, InteractiveElement as _,
     IntoElement as _, MouseButton, MouseDownEvent, ParentElement as _, Role, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
 };
 use omegaterm_engine::contract::agents::AgentStatus;
+use omegaterm_engine::contract::identifiers::TabId;
 use omegaterm_engine::contract::settings::TabRows;
+use omegaterm_engine::workspace::state::Workspace;
 
 use crate::appearance::WindowColours;
 use crate::application::events::{MenuKind, RenamedItem};
@@ -12,11 +14,12 @@ use crate::icons::{ControlIcon, tab_icon};
 use crate::window::controls::{
     FocusOutline as _, SMALL_TEXT_SIZE, ToolLook, ToolName, chevron, tool_button, tool_frame,
 };
+use crate::window::in_window::InWindow;
 use crate::window::marks::{Mark, agent_mark};
 
-use super::dragging::{DragPreview, DraggedTab, marked_as_drop_place};
+use super::dragging::{DraggedTab, marked_as_drop_place, preview_named};
 use super::rows::{PaneRow, RowId, TabPicture, TabRow};
-use super::{CORNER, TabBar};
+use super::{CORNER, DOUBLE_CLICK, TabBar};
 
 const TWO_LINE_HEIGHT: f32 = 44.0;
 const ONE_LINE_HEIGHT: f32 = 32.0;
@@ -37,23 +40,28 @@ const MORE_BUTTON_EDGE: f32 = 4.0;
 const BADGE_OFFSET: f32 = -5.0;
 const ROW_GROUP: &str = "row";
 
+pub(super) struct MoreButton {
+    pub id: ElementId,
+    pub row_name: String,
+    pub kind: MenuKind,
+}
+
 impl TabBar {
-    pub(super) fn tab(
-        &mut self,
-        row: &TabRow,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    pub(super) fn tab(&mut self, row: &TabRow, cx: &mut Context<Self>) -> AnyElement {
         let colours = self.colours(cx);
         let is_icon_only = self.is_icon_only(cx);
         let id = row.id;
-        let dragged_name = row.name.clone();
         let pane_rows: Vec<AnyElement> = row
             .panes
             .iter()
             .map(|pane| self.pane_row(pane, cx))
             .collect();
-        let open_menu = Self::opens_menu(MenuKind::Tab(id), cx);
+        let open_menu = self.opens_menu(MenuKind::Tab(id));
+        let more = MoreButton {
+            id: ElementId::NamedInteger("tab-more".into(), id.number()),
+            row_name: row.name.clone(),
+            kind: MenuKind::Tab(id),
+        };
         let line = div()
             .id(ElementId::NamedInteger("tab".into(), id.number()))
             .group(ROW_GROUP)
@@ -68,22 +76,16 @@ impl TabBar {
             .on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
                 open_menu(event.position, cx);
             })
-            .on_drag(DraggedTab(id), move |_, _, _, cx| {
-                let name = dragged_name.clone().into();
-                cx.new(|_| DragPreview { name, colours })
-            })
+            .on_drag(DraggedTab(id), preview_named(row.name.clone(), colours))
             .drag_over::<DraggedTab>(move |style, _, _, _| marked_as_drop_place(style, &colours))
             .on_drop(cx.listener(move |tab_bar, dragged: &DraggedTab, _, cx| {
                 let moved = dragged.0;
-                tab_bar.update_application(cx, |application, cx| {
-                    let next = application.workspace().with_tab_before(moved, id);
-                    application.change_workspace(next, cx);
-                });
+                tab_bar.change_workspace(cx, |workspace| workspace.with_tab_before(moved, id));
             }))
-            .child(self.tab_main(row, window, cx))
+            .child(self.tab_main(row, cx))
             .when(!is_icon_only, |line| {
                 line.children(self.unfold_button(row, cx))
-                    .child(self.tab_more_button(row, cx))
+                    .child(self.more_button(more, cx))
             });
         div()
             .child(line)
@@ -91,12 +93,7 @@ impl TabBar {
             .into_any_element()
     }
 
-    fn tab_main(
-        &mut self,
-        row: &TabRow,
-        _window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    fn tab_main(&mut self, row: &TabRow, cx: &mut Context<Self>) -> Stateful<Div> {
         let colours = self.colours(cx);
         let is_icon_only = self.is_icon_only(cx);
         let has_one_line = self.application.read(cx).settings().look.tab_rows == TabRows::OneLine;
@@ -124,15 +121,12 @@ impl TabBar {
             .rounded(px(CORNER))
             .when(is_icon_only, |main| main.justify_center().px_0())
             .focus_outline(&colours)
-            .on_click(
-                cx.listener(move |tab_bar, event: &gpui::ClickEvent, window, cx| {
-                    if event.click_count() == 2 {
-                        tab_bar.start_renaming(RenamedItem::Tab(id), window, cx);
-                        return;
-                    }
-                    tab_bar.update_application(cx, |application, cx| application.show_tab(id, cx));
-                }),
-            )
+            .on_click(cx.listener(move |tab_bar, event: &ClickEvent, window, cx| {
+                match event.click_count() {
+                    DOUBLE_CLICK => tab_bar.rename_tab(id, InWindow { window, cx }),
+                    _ => tab_bar.show_tab(id, cx),
+                }
+            }))
             .child(tab_picture(row, is_icon_only, &colours))
             .when(!is_icon_only, |main| {
                 main.child(text)
@@ -169,6 +163,7 @@ impl TabBar {
         let colours = self.colours(cx);
         let id = row.id;
         let lists_panes = row.lists_panes;
+        let unfold = move |workspace: &Workspace| workspace.with_panes_listed(id, !lists_panes);
         let name = ToolName {
             id: ElementId::NamedInteger("unfold".into(), id.number()),
             label: format!("Show panes of {}", row.name).into(),
@@ -178,35 +173,31 @@ impl TabBar {
                 .w(px(UNFOLD_WIDTH))
                 .text_size(px(SMALL_TEXT_SIZE))
                 .aria_expanded(lists_panes)
-                .on_click(cx.listener(move |tab_bar, _, _, cx| {
-                    tab_bar.update_application(cx, |application, cx| {
-                        let next = application.workspace().with_panes_listed(id, !lists_panes);
-                        application.change_workspace(next, cx);
-                    });
-                }))
+                .on_click(
+                    cx.listener(move |tab_bar, _, _, cx| tab_bar.change_workspace(cx, unfold)),
+                )
                 .child(row.pane_count.to_string())
                 .child(chevron(lists_panes))
                 .into_any_element(),
         )
     }
 
-    fn tab_more_button(&self, row: &TabRow, cx: &mut Context<Self>) -> AnyElement {
-        let look = ToolLook {
-            id: ElementId::NamedInteger("tab-more".into(), row.id.number()),
-            icon: ControlIcon::More,
-            label: format!("More for {}", row.name).into(),
-        };
-        self.more_button(look, MenuKind::Tab(row.id), cx)
+    fn rename_tab(&mut self, tab: TabId, place: InWindow<'_, '_, Self>) {
+        self.start_renaming(RenamedItem::Tab(tab), place);
     }
 
-    pub(super) fn more_button(
-        &self,
-        look: ToolLook,
-        kind: MenuKind,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn show_tab(&self, tab: TabId, cx: &mut Context<Self>) {
+        self.update_application(cx, |application, cx| application.show_tab(tab, cx));
+    }
+
+    pub(super) fn more_button(&self, more: MoreButton, cx: &Context<Self>) -> AnyElement {
         let colours = self.colours(cx);
-        let open_menu = Self::opens_menu(kind, cx);
+        let open_menu = self.opens_menu(more.kind);
+        let look = ToolLook {
+            id: more.id,
+            icon: ControlIcon::More,
+            label: format!("More for {}", more.row_name).into(),
+        };
         tool_button(look, &colours)
             .absolute()
             .right(px(MORE_BUTTON_EDGE))
@@ -222,7 +213,7 @@ impl TabBar {
         let colours = self.colours(cx);
         let id = row.id;
         let focus = self.focus_of(RowId::Pane(id), cx);
-        let open_menu = Self::opens_menu(MenuKind::Pane(id), cx);
+        let open_menu = self.opens_menu(MenuKind::Pane(id));
         let name = format!("{}, {}", row.title, row.mark.status.label());
         div()
             .id(ElementId::NamedInteger("pane-row".into(), id.number()))

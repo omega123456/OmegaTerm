@@ -144,9 +144,7 @@ impl Engine {
         let state = Arc::clone(&self.state);
         let send_event = Arc::clone(&self.send_event);
         Arc::new(move |event| {
-            if let Event::SettingsChanged(settings) = &event {
-                lock(&state).use_settings(Settings::clone(settings));
-            }
+            apply_settings_from(&event, &state);
             send_event(event);
         })
     }
@@ -279,6 +277,12 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         wait_for_end_of(self.take_panes());
+    }
+}
+
+fn apply_settings_from(event: &Event, state: &Mutex<EngineState>) {
+    if let Event::SettingsChanged(settings) = event {
+        lock(state).use_settings(Settings::clone(settings));
     }
 }
 

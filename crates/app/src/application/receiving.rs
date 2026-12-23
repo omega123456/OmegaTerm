@@ -13,20 +13,28 @@ use omegaterm_engine::settings::shortcuts::Shortcuts;
 
 use crate::appearance::{Appearance, SystemLook};
 
-use super::events::ApplicationEvent;
+use super::events::{ApplicationEvent, ReceivedPaneEvent};
 use super::questions::ClosingTarget;
 use super::state::Application;
 
 const COPIED_NOTE: &str = "Copied";
 
 impl Application {
+    pub fn receive_all(&mut self, events: Vec<Event>, cx: &mut Context<Self>) {
+        for event in events {
+            self.receive(event, cx);
+        }
+    }
+
     pub fn receive(&mut self, event: Event, cx: &mut Context<Self>) {
         let is_only_waiting_for_the_end = self.is_quitting && event != Event::AllPanesStopped;
         if is_only_waiting_for_the_end {
             return;
         }
         match event {
-            Event::Pane { pane, event } => self.receive_from_pane(pane, event, cx),
+            Event::Pane { pane, event } => {
+                self.receive_from_pane(ReceivedPaneEvent { pane, event }, cx)
+            }
             Event::AllPanesStopped => self.finish_quitting(cx),
             Event::ShellsFound(shells) => self.use_installed_shells(shells, cx),
             Event::HistoryImported { .. } => {
@@ -47,7 +55,8 @@ impl Application {
         }
     }
 
-    fn receive_from_pane(&mut self, pane: PaneId, event: PaneEvent, cx: &mut Context<Self>) {
+    fn receive_from_pane(&mut self, received: ReceivedPaneEvent, cx: &mut Context<Self>) {
+        let ReceivedPaneEvent { pane, event } = received;
         let Some(state) = self.panes.get_mut(&pane) else {
             return;
         };
@@ -67,7 +76,10 @@ impl Application {
             | PaneEvent::ProgressChanged(_)
             | PaneEvent::AgentChanged(_) => cx.notify(),
         }
-        cx.emit(ApplicationEvent::PaneChanged { pane, event });
+        cx.emit(ApplicationEvent::PaneChanged(ReceivedPaneEvent {
+            pane,
+            event,
+        }));
     }
 
     fn close_ended_pane(&mut self, pane: PaneId, cx: &mut Context<Self>) {
@@ -119,7 +131,10 @@ impl Application {
 
     fn receive_problem(&mut self, problem: Problem, cx: &mut Context<Self>) {
         match problem {
-            Problem::ShellNotStarted { pane, reason } => self.note_start_problem(pane, reason, cx),
+            Problem::ShellNotStarted { pane, reason } => {
+                self.note_start_problem(pane, reason);
+                cx.notify();
+            }
             Problem::HistoryNotImported { reason } => {
                 log::warn!("the history was not copied in: {reason}");
             }
@@ -139,10 +154,9 @@ impl Application {
         }
     }
 
-    fn note_start_problem(&mut self, pane: PaneId, reason: String, cx: &mut Context<Self>) {
+    fn note_start_problem(&mut self, pane: PaneId, reason: String) {
         if let Some(state) = self.panes.get_mut(&pane) {
             state.start_problem = Some(reason);
-            cx.notify();
         }
     }
 }

@@ -41,8 +41,11 @@ pub fn show_question(application: &Entity<Application>, window: &mut Window, cx:
         application: application.clone(),
         question: Rc::new(question),
         asks_again: Rc::new(Cell::new(true)),
+        colours: *application.read(cx).appearance().colours(),
     };
-    window.open_alert_dialog(cx, move |dialog, _, cx| view.dialog(dialog, cx));
+    window.open_alert_dialog(cx, move |dialog, _, cx| {
+        view.with_current_colours(cx).dialog(dialog)
+    });
 }
 
 #[derive(Clone)]
@@ -50,11 +53,19 @@ struct QuestionView {
     application: Entity<Application>,
     question: Rc<Question>,
     asks_again: Rc<Cell<bool>>,
+    colours: WindowColours,
 }
 
 impl QuestionView {
-    fn dialog(&self, dialog: AlertDialog, cx: &App) -> AlertDialog {
-        let colours = *self.application.read(cx).appearance().colours();
+    fn with_current_colours(&self, cx: &App) -> Self {
+        Self {
+            colours: *self.application.read(cx).appearance().colours(),
+            ..self.clone()
+        }
+    }
+
+    fn dialog(&self, dialog: AlertDialog) -> AlertDialog {
+        let colours = self.colours;
         let canceller = self.clone();
         dialog
             .title(self.question.title.clone())
@@ -70,8 +81,8 @@ impl QuestionView {
                 canceller.give(Answer::Cancel, cx);
                 true
             })
-            .footer(self.buttons(&colours))
-            .child(self.body(&colours))
+            .footer(self.buttons())
+            .child(self.body())
     }
 
     fn give(&self, answer: Answer, cx: &mut App) {
@@ -79,7 +90,8 @@ impl QuestionView {
             .update(cx, |application, cx| application.answer(answer, cx));
     }
 
-    fn body(&self, colours: &WindowColours) -> AnyElement {
+    fn body(&self) -> AnyElement {
+        let colours = &self.colours;
         let question = &self.question;
         let note = question
             .note
@@ -138,19 +150,18 @@ impl QuestionView {
             .into_any_element()
     }
 
-    fn buttons(&self, colours: &WindowColours) -> AnyElement {
+    fn buttons(&self) -> AnyElement {
+        let colours = &self.colours;
         let answers = self.question.answers;
-        let other = answers
-            .other
-            .map(|label| self.button(label, Answer::Other, colours));
+        let other = answers.other.map(|label| self.button(label, Answer::Other));
         let asks_again = self.asks_again.get();
-        let confirm = self.button(answers.confirm, Answer::Confirm { asks_again }, colours);
+        let confirm = self.button(answers.confirm, Answer::Confirm { asks_again });
         div()
             .flex()
             .w_full()
             .justify_end()
             .gap(px(BUTTON_GAP))
-            .child(self.button(answers.cancel, Answer::Cancel, colours))
+            .child(self.button(answers.cancel, Answer::Cancel))
             .children(other)
             .child(confirm.when(self.question.stops_programs(), |button| {
                 button
@@ -160,14 +171,9 @@ impl QuestionView {
             .into_any_element()
     }
 
-    fn button(
-        &self,
-        label: &'static str,
-        answer: Answer,
-        colours: &WindowColours,
-    ) -> gpui::Stateful<gpui::Div> {
+    fn button(&self, label: &'static str, answer: Answer) -> gpui::Stateful<gpui::Div> {
         let view = self.clone();
-        text_button(label, label, colours)
+        text_button(label, label, &self.colours)
             .min_h(px(BUTTON_HEIGHT))
             .px(px(GAP))
             .on_click(move |_, window, cx| {

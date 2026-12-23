@@ -40,7 +40,7 @@ fn start_first_copy() -> anyhow::Result<()> {
         return Ok(());
     };
     let _running_log = start_log(&folders).inspect_err(|problem| eprintln!("No log: {problem:#}"));
-    show_app(folders, running_copy);
+    show_app(folders, *running_copy);
     Ok(())
 }
 

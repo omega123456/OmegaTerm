@@ -1,3 +1,4 @@
+use std::future::ready;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -32,16 +33,17 @@ pub fn start(
         BundledFolders::of_current_program().context("the bundled programs are missing")?;
     let application = open_application(EnginePlaces { folders, bundled }, cx)?;
     app_menu::install(application.downgrade(), cx);
-    cx.on_app_quit({
-        let application = application.clone();
-        move |cx| {
-            application.update(cx, |application, _| application.release_engine());
-            async {}
-        }
-    })
-    .detach();
+    release_engine_on_quit(application.clone(), cx);
     show_window(application, running_copy, cx);
     Ok(())
+}
+
+fn release_engine_on_quit(application: Entity<Application>, cx: &App) {
+    cx.on_app_quit(move |cx| {
+        application.update(cx, |application, _| application.release_engine());
+        ready(())
+    })
+    .detach();
 }
 
 pub fn open_application(places: EnginePlaces, cx: &mut App) -> anyhow::Result<Entity<Application>> {
@@ -90,14 +92,7 @@ fn pass_events_on(events: UnboundedReceiver<Event>, application: &Entity<Applica
     cx.spawn(async move |cx: &mut AsyncApp| {
         let mut batches = events.ready_chunks(MOST_EVENTS_AT_ONCE);
         while let Some(batch) = batches.next().await {
-            let received = application.update(cx, |application, cx| {
-                batch
-                    .into_iter()
-                    .for_each(|event| application.receive(event, cx));
-            });
-            if received.is_err() {
-                return;
-            }
+            let _ = application.update(cx, |application, cx| application.receive_all(batch, cx));
         }
     })
     .detach();
@@ -122,12 +117,9 @@ async fn come_to_front_when_called(
     cx: &mut AsyncApp,
 ) {
     while running_copy.calls.next().await.is_some() {
-        let shown = window.update(cx, |_, window, cx| {
+        let _ = window.update(cx, |_, window, cx| {
             cx.activate(true);
             window.activate_window();
         });
-        if shown.is_err() {
-            return;
-        }
     }
 }

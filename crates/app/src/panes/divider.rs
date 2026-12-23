@@ -1,7 +1,7 @@
 use gpui::{
-    AnyElement, AppContext as _, Context, CursorStyle, DragMoveEvent, ElementId,
-    InteractiveElement as _, IntoElement as _, KeyDownEvent, MouseButton, ParentElement as _, Role,
-    StatefulInteractiveElement as _, Styled as _, accesskit::Orientation, div, px,
+    App, AppContext as _, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, ElementId,
+    InteractiveElement as _, KeyDownEvent, MouseButton, ParentElement as _, Role, Stateful,
+    StatefulInteractiveElement as _, Styled as _, accesskit::Orientation, deferred, div, px,
 };
 use omegaterm_engine::contract::layout::SplitDirection;
 use omegaterm_engine::workspace::panes::Divider;
@@ -9,7 +9,9 @@ use omegaterm_engine::workspace::split_tree::Side;
 
 use crate::appearance::WindowColours;
 use crate::tab_bar::dragging::NothingToShow;
+use crate::window::controls::FocusOutline as _;
 
+use super::shown_tab::Drawing;
 use super::split_view::SplitView;
 
 pub const DIVIDER_WIDTH: f32 = 1.0;
@@ -30,10 +32,6 @@ pub struct PlacedDivider {
 }
 
 impl PlacedDivider {
-    fn has_same_place_as(&self, other: &Self) -> bool {
-        self.divider == other.divider
-    }
-
     fn name(&self) -> String {
         let path: String = self
             .divider
@@ -59,6 +57,15 @@ impl PlacedDivider {
         }
     }
 
+    pub fn move_to_pointer(
+        &self,
+        event: &DragMoveEvent<DraggedDivider>,
+        cx: &App,
+    ) -> Option<DividerMove> {
+        let is_dragged = event.drag(cx).0.divider == self.divider;
+        is_dragged.then(|| self.moved_to(self.share_at(event)))
+    }
+
     fn share_at(&self, event: &DragMoveEvent<DraggedDivider>) -> f64 {
         let position = event.event.position - event.bounds.origin;
         let share = match self.direction {
@@ -67,60 +74,68 @@ impl PlacedDivider {
         };
         f64::from(share)
     }
-}
 
-impl SplitView {
-    pub(super) fn drag_divider(
-        &self,
-        placed: &PlacedDivider,
-        event: &DragMoveEvent<DraggedDivider>,
-        cx: &mut Context<Self>,
-    ) {
-        let is_dragged = event.drag(cx).0.has_same_place_as(placed);
-        if is_dragged {
-            self.move_divider_to(&placed.divider, placed.share_at(event), cx);
+    fn moved_to(&self, first_share: f64) -> DividerMove {
+        DividerMove {
+            divider: self.divider.clone(),
+            first_share,
         }
     }
 
-    fn move_divider_to(&self, divider: &Divider, share: f64, cx: &mut Context<Self>) {
+    fn moved_by_key(&self, event: &KeyDownEvent) -> Option<DividerMove> {
+        self.step_for_key(&event.keystroke.key)
+            .map(|step| self.moved_to(self.first_share + step))
+    }
+
+    fn moved_by_click(&self, event: &ClickEvent) -> Option<DividerMove> {
+        (event.click_count() == 2).then(|| self.moved_to(EQUAL_SHARE))
+    }
+}
+
+pub struct DividerMove {
+    divider: Divider,
+    first_share: f64,
+}
+
+impl SplitView {
+    pub(super) fn move_divider(&self, wanted: &DividerMove, cx: &mut Context<Self>) {
         self.application.update(cx, |application, cx| {
-            let next = application.workspace().with_divider_at(divider, share);
-            application.change_workspace(next, cx);
+            application.change_with(
+                |workspace| workspace.with_divider_at(&wanted.divider, wanted.first_share),
+                cx,
+            );
         });
     }
 
-    pub(super) fn divider(
-        &self,
-        placed: &PlacedDivider,
-        colours: &WindowColours,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let line = div().relative().flex_none().bg(colours.see_through.divider);
-        let line = match placed.direction {
+    fn move_divider_if(&self, wanted: Option<DividerMove>, cx: &mut Context<Self>) {
+        if let Some(wanted) = wanted {
+            self.move_divider(&wanted, cx);
+        }
+    }
+}
+
+impl Drawing<'_, '_> {
+    pub fn divider(&self, placed: &PlacedDivider) -> Div {
+        let grab_area = deferred(self.grab_area(placed)).with_priority(DIVIDER_LAYER);
+        let line = div()
+            .relative()
+            .flex_none()
+            .bg(self.colours().see_through.divider)
+            .child(grab_area);
+        match placed.direction {
             SplitDirection::SideBySide => line.w(px(DIVIDER_WIDTH)).h_full(),
             SplitDirection::Stacked => line.h(px(DIVIDER_WIDTH)).w_full(),
-        };
-        line.child(gpui::deferred(self.grab_area(placed, colours, cx)).with_priority(DIVIDER_LAYER))
-            .into_any_element()
+        }
     }
 
-    fn grab_area(
-        &self,
-        placed: &PlacedDivider,
-        colours: &WindowColours,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let marked = colours.accent;
+    fn grab_area(&self, placed: &PlacedDivider) -> Stateful<Div> {
         let by_mouse = placed.clone();
         let by_key = placed.clone();
         let name = placed.name();
         let selector = name.clone();
-        let line = div()
-            .absolute()
-            .group_hover(name.clone(), move |style| style.bg(marked));
         let area = div()
             .id(ElementId::Name(name.clone().into()))
-            .group(name)
+            .group(name.clone())
             .debug_selector(move || selector.clone())
             .absolute()
             .focusable()
@@ -130,49 +145,59 @@ impl SplitView {
             .aria_numeric_value((placed.first_share * FULL_PERCENTAGE).round())
             .aria_min_numeric_value(0.0)
             .aria_max_numeric_value(FULL_PERCENTAGE)
-            .focus_visible(move |style| style.bg(marked))
+            .focus_outline(&self.colours())
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_drag(DraggedDivider(placed.clone()), |_, _, _, cx| {
                 cx.new(|_| NothingToShow)
             })
-            .on_click(cx.listener(move |view, event: &gpui::ClickEvent, _, cx| {
-                if event.click_count() == 2 {
-                    view.move_divider_to(&by_mouse.divider, EQUAL_SHARE, cx);
-                }
+            .on_click(self.cx.listener(move |view, event, _, cx| {
+                view.move_divider_if(by_mouse.moved_by_click(event), cx);
             }))
-            .on_key_down(cx.listener(move |view, event: &KeyDownEvent, _, cx| {
-                if let Some(step) = by_key.step_for_key(&event.keystroke.key) {
-                    view.move_divider_to(&by_key.divider, by_key.first_share + step, cx);
-                }
+            .on_key_down(self.cx.listener(move |view, event, _, cx| {
+                view.move_divider_if(by_key.moved_by_key(event), cx);
             }));
-        match placed.direction {
-            SplitDirection::SideBySide => area
-                .aria_orientation(Orientation::Vertical)
-                .cursor(CursorStyle::ResizeColumn)
-                .top_0()
-                .bottom_0()
-                .left(px(-GRAB_MARGIN))
-                .right(px(-GRAB_MARGIN))
-                .child(
-                    line.top_0()
-                        .bottom_0()
-                        .left(px(GRAB_MARGIN))
-                        .w(px(DIVIDER_WIDTH)),
-                ),
-            SplitDirection::Stacked => area
-                .aria_orientation(Orientation::Horizontal)
-                .cursor(CursorStyle::ResizeRow)
-                .left_0()
-                .right_0()
-                .top(px(-GRAB_MARGIN))
-                .bottom(px(-GRAB_MARGIN))
-                .child(
-                    line.left_0()
-                        .right_0()
-                        .top(px(GRAB_MARGIN))
-                        .h(px(DIVIDER_WIDTH)),
-                ),
-        }
-        .into_any_element()
+        let line = pointed_line(name, &self.colours());
+        placed_over_line(area, placed.direction).child(line_inside(line, placed.direction))
+    }
+}
+
+fn pointed_line(group: String, colours: &WindowColours) -> Div {
+    let accent = colours.accent;
+    div()
+        .absolute()
+        .group_hover(group, move |style| style.bg(accent))
+}
+
+fn placed_over_line(area: Stateful<Div>, direction: SplitDirection) -> Stateful<Div> {
+    match direction {
+        SplitDirection::SideBySide => area
+            .aria_orientation(Orientation::Vertical)
+            .cursor(CursorStyle::ResizeColumn)
+            .top_0()
+            .bottom_0()
+            .left(px(-GRAB_MARGIN))
+            .right(px(-GRAB_MARGIN)),
+        SplitDirection::Stacked => area
+            .aria_orientation(Orientation::Horizontal)
+            .cursor(CursorStyle::ResizeRow)
+            .left_0()
+            .right_0()
+            .top(px(-GRAB_MARGIN))
+            .bottom(px(-GRAB_MARGIN)),
+    }
+}
+
+fn line_inside(line: Div, direction: SplitDirection) -> Div {
+    match direction {
+        SplitDirection::SideBySide => line
+            .top_0()
+            .bottom_0()
+            .left(px(GRAB_MARGIN))
+            .w(px(DIVIDER_WIDTH)),
+        SplitDirection::Stacked => line
+            .left_0()
+            .right_0()
+            .top(px(GRAB_MARGIN))
+            .h(px(DIVIDER_WIDTH)),
     }
 }
