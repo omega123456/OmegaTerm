@@ -8,6 +8,10 @@ use super::update_stage::{UpdateRequest, UpdateStage};
 
 const NOTIFICATION_QUESTION: &str =
     "Get a notice when an agent needs you or finishes while omegaTerm is in the background.";
+const NOT_CHECKED_YET: &str = "It hasn't looked for a new version yet.";
+const CHECKING: &str = "Looking for a new version\u{2026}";
+const UP_TO_DATE: &str = "You have the newest version.";
+const NOT_REACHED: &str = "GitHub can't be reached to look for a new version.";
 const UPDATE_FAILED: &str = "Update failed. Your current version still works.";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -81,21 +85,28 @@ fn notification_question(application: &Application) -> Option<StripNotice> {
     })
 }
 
-pub fn update_text(stage: &UpdateStage) -> Option<String> {
+pub fn update_text(stage: &UpdateStage) -> String {
     match stage {
-        UpdateStage::Nothing => None,
-        UpdateStage::Available { version } => Some(format!("Version {version} is available.")),
-        UpdateStage::Downloading { version, .. } => Some(format!("Downloading {version}")),
+        UpdateStage::Nothing => NOT_CHECKED_YET.into(),
+        UpdateStage::Checking => CHECKING.into(),
+        UpdateStage::UpToDate => UP_TO_DATE.into(),
+        UpdateStage::NotReached => NOT_REACHED.into(),
+        UpdateStage::Available { version } => format!("Version {version} is available."),
+        UpdateStage::Downloading { version, .. } => format!("Downloading {version}"),
         UpdateStage::Ready { version } | UpdateStage::Postponed { version } => {
-            Some(format!("{version} installs when you restart."))
+            format!("{version} installs when you restart.")
         }
-        UpdateStage::Failed => Some(UPDATE_FAILED.into()),
+        UpdateStage::Failed => UPDATE_FAILED.into(),
     }
 }
 
 const fn update_choices(stage: &UpdateStage) -> &'static [(&'static str, UpdateRequest)] {
     match stage {
-        UpdateStage::Nothing | UpdateStage::Postponed { .. } => &[],
+        UpdateStage::Nothing
+        | UpdateStage::Checking
+        | UpdateStage::UpToDate
+        | UpdateStage::NotReached
+        | UpdateStage::Postponed { .. } => &[],
         UpdateStage::Available { .. } => &[("Download", UpdateRequest::Download)],
         UpdateStage::Downloading { .. } => &[("Cancel", UpdateRequest::CancelDownload)],
         UpdateStage::Ready { .. } => &[
@@ -107,21 +118,21 @@ const fn update_choices(stage: &UpdateStage) -> &'static [(&'static str, UpdateR
 }
 
 pub fn update_notice(stage: &UpdateStage) -> Option<StripNotice> {
-    let is_postponed = matches!(stage, UpdateStage::Postponed { .. });
-    let text = update_text(stage).filter(|_| !is_postponed)?;
     let downloaded = match stage {
         UpdateStage::Downloading { percentage, .. } => Some(*percentage),
         _ => None,
     };
-    let buttons = update_choices(stage)
-        .iter()
-        .map(|(label, request)| StripButton {
-            label,
-            answer: StripAnswer::Update(*request),
-        });
+    let choices = update_choices(stage);
+    if choices.is_empty() {
+        return None;
+    }
+    let buttons = choices.iter().map(|(label, request)| StripButton {
+        label,
+        answer: StripAnswer::Update(*request),
+    });
     Some(StripNotice {
         icon: ControlIcon::Download,
-        text,
+        text: update_text(stage),
         downloaded,
         buttons: buttons.collect(),
     })

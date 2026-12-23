@@ -1,0 +1,35 @@
+name: Clean up old releases
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: clean-up-old-releases
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Keep the newest five versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Delete older versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          KEPT_VERSIONS: 5
+        run: |
+          gh release list --limit 200 --exclude-drafts --json tagName --jq '.[].tagName' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            | sort --version-sort --reverse \
+            | tail -n "+$((KEPT_VERSIONS + 1))" \
+            | while read -r tag; do
+                echo "Deleting $tag"
+                gh release delete "$tag" --yes
+              done

@@ -64,6 +64,7 @@ impl SampleSetup {
         let requests = SentRequests::default();
         let system = ScriptedSystem::with_permission(self.permission);
         let setup = ApplicationSetup {
+            version: env!("CARGO_PKG_VERSION"),
             engine: Rc::new(requests.clone()),
             saved: SavedState {
                 settings: Arc::new(self.settings),

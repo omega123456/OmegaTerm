@@ -16,13 +16,16 @@ omegaTerm starts these programs as separate processes. None of them is linked in
 
 The patched MSYS2 runtime is built from the source of version 3.6.12 with [build-runtime.sh](packaging/runtime/build-runtime.sh).
 
+The texts of these licences are in [packaging/licences](packaging/licences) and in every installed copy. Every release has an archive with the exact source of these programs, together with our patch and its build script.
+
 omegaTerm also contains these files:
 
 | Files | Licence |
 |---|---|
+| Rules that recognise AI agents, from [herdr](https://github.com/herdrdev/herdr), in `agents/rules/`. [agents/NOTICE](agents/NOTICE) says which version | [Apache-2.0](agents/LICENSE) |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), in `assets/fonts/` | [OFL-1.1](assets/fonts/OFL.txt) |
 | Icons in the style of [Lucide](https://lucide.dev), in `assets/icons/` | [ISC](assets/icons/LICENSE) |
 
 The alert sounds in `assets/sounds/` are our own. [make-alert-sounds.mjs](scripts/make-alert-sounds.mjs) makes them.
 
-The Rust libraries that are linked into omegaTerm are listed in `Cargo.lock`. [deny.toml](deny.toml) has the licences they may use.
+The Rust libraries that are linked into omegaTerm are listed in `Cargo.lock`. [deny.toml](deny.toml) has the licences they may use. Their licence texts are in the file `Rust-libraries.txt` of every installed copy and every release.

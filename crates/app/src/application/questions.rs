@@ -133,7 +133,7 @@ impl Application {
 
     pub fn restart_when_agreed(&mut self, cx: &mut Context<Self>) {
         let Some(closing) = self.question_before_stopping(&self.workspace.all_panes()) else {
-            cx.emit(ApplicationEvent::RestartAgreed);
+            self.restart_now(cx);
             return;
         };
         let title = format!("Restart and stop {}?", closing.summary());
@@ -187,7 +187,7 @@ impl Application {
         match kind {
             QuestionKind::Close(target) => self.close_now(target, cx),
             QuestionKind::Quit => self.quit_now(cx),
-            QuestionKind::Restart => cx.emit(ApplicationEvent::RestartAgreed),
+            QuestionKind::Restart => self.restart_now(cx),
             QuestionKind::Paste(pasted) => self.paste(pasted, PasteStyle::KeepLines),
         }
     }

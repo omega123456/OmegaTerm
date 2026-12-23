@@ -1,0 +1,195 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  PACKAGER_VERSION: 0.11.8
+
+jobs:
+  version:
+    name: Compare the tag with the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Compare them
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "The tag is $GITHUB_REF_NAME, but Cargo.toml says $version"
+            exit 1
+          fi
+
+  package:
+    name: Package (${{ matrix.system }})
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - system: macos-arm
+            runner: macos-latest
+          - system: windows
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
+      CARGO_NET_RETRY: 10
+      CARGO_HTTP_MULTIPLEXING: 'false'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install the scripts' dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the pinned Rust version
+        run: rustup toolchain install
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          prefix-key: v0-rust-omegaterm-${{ matrix.system }}
+          add-job-id-key: false
+          cache-all-crates: true
+          save-if: false
+
+      - name: Install the packaging program
+        run: cargo install cargo-packager --version "$PACKAGER_VERSION" --locked
+
+      - name: Import the signing certificate
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: packaging/mac/import-certificate.sh
+
+      - name: Build the app
+        run: cargo release-app
+
+      - name: Fetch the bundled programs
+        run: pnpm runtime:fetch
+
+      - name: Package the Mac app
+        if: runner.os == 'macOS'
+        run: node scripts/package-app.mjs --identity 'omegaTerm Local Code Signing'
+
+      - name: Check who signed the Mac app
+        if: runner.os == 'macOS'
+        run: packaging/mac/check-signature.sh target/packages/omegaTerm.app
+
+      - name: Package the Windows app
+        if: runner.os == 'Windows'
+        run: node scripts/package-app.mjs
+
+      - name: Sign the update
+        env:
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY }}
+          CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD: ${{ secrets.CARGO_PACKAGER_SIGN_PRIVATE_KEY_PASSWORD }}
+        run: |
+          for package in target/packages/*.app.tar.gz target/packages/*-setup.exe; do
+            if [ -f "$package" ]; then
+              cargo packager signer sign "$package"
+            fi
+          done
+
+      - name: Keep the packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: packages-${{ matrix.system }}
+          path: |
+            target/packages/*.dmg
+            target/packages/*.app.tar.gz
+            target/packages/*-setup.exe
+            target/packages/*.sig
+          if-no-files-found: error
+
+      - name: Keep the licences
+        uses: actions/upload-artifact@v7
+        with:
+          name: licences-${{ matrix.system }}
+          path: target/app-resources/licences
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      RELEASE_FOLDER: ${{ github.workspace }}/target/release-files
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install the scripts' dependencies
+        run: pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: packages-*
+          path: ${{ env.RELEASE_FOLDER }}
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: licences-*
+          path: target/licences
+
+      - name: Collect the licences and the source of the bundled programs
+        run: |
+          (cd target/licences && zip --quiet --recurse-paths "$RELEASE_FOLDER/omegaTerm_${GITHUB_REF_NAME#v}_licences.zip" .)
+          node packaging/source-archive.mjs --folder "$RELEASE_FOLDER"
+
+      - name: Write the update feed
+        run: node scripts/write-update-feed.mjs --folder "$RELEASE_FOLDER"
+
+      - name: Check that the release is complete
+        run: node scripts/check-release.mjs --folder "$RELEASE_FOLDER"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$RELEASE_FOLDER"/* --draft --verify-tag \
+            --title "omegaTerm ${GITHUB_REF_NAME#v}" --notes-file packaging/release-notes.md
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+
+      - name: Check what installed copies find
+        run: node scripts/check-release.mjs --published

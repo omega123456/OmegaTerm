@@ -68,6 +68,7 @@ fn described(id: ShellId) -> ShellDescription {
 
 pub fn sample_window(settings: Settings, cx: &mut App) -> Entity<Application> {
     let setup = ApplicationSetup {
+        version: "0.0.1",
         engine: Rc::new(NoEngine),
         saved: SavedState {
             settings: Arc::new(settings),

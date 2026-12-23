@@ -2,7 +2,42 @@
 
 A light, fast, native terminal for macOS and Windows. A hidden fish shell draws and edits the command line, and your real shell runs the command. Tabs live on the left, panes split freely, and AI agents show their status on their tabs.
 
-omegaTerm is in early development. There is nothing to install yet.
+## Installing it
+
+Download the newest version from the [releases page](https://github.com/omega123456/OmegaTerm/releases/latest).
+
+### macOS
+
+omegaTerm needs macOS 12 or later and a Mac with an Apple chip.
+
+1. Open the `.dmg` file and drag omegaTerm into Applications.
+2. Open Terminal and run this command once:
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/omegaTerm.app
+   ```
+
+3. Open omegaTerm.
+
+Without the command, macOS refuses to open the app. omegaTerm is signed with the project's own certificate, not with a paid one from Apple, so macOS can't check who made it. The command removes the mark that macOS puts on downloaded files. You don't need it again for updates.
+
+### Windows
+
+omegaTerm needs 64-bit Windows 11 or Windows 10 22H2.
+
+1. Run the downloaded `setup.exe` file.
+2. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway**. The warning appears because the installer has no paid certificate.
+3. Open omegaTerm from the Start menu.
+
+The installer needs no administrator rights and installs omegaTerm for you only.
+
+### Updates
+
+omegaTerm looks for new versions once a day and tells you at the bottom of the tab bar. It installs a new version only if you download it, and only if it is signed with the project's key. You can change how often it looks in Settings, General.
+
+### Removing it
+
+On a Mac, quit omegaTerm and move it to the Trash. On Windows, remove it in Settings, Apps. Your settings, layout and history stay in the `.omegaterm` folder in your home folder. Delete that folder too if you don't want to keep them.
 
 ## Building it
 
@@ -25,6 +60,17 @@ The tests need [cargo-nextest](https://nexte.st), [cargo-llvm-cov](https://githu
 pnpm check
 pnpm test
 ```
+
+## Releasing it
+
+1. `pnpm version:bump minor` raises the version. `major`, `patch` or a version such as `0.4.0` work too.
+2. Write what changed in [packaging/release-notes.md](packaging/release-notes.md).
+3. Run `pnpm check` and `pnpm test`, then commit and push.
+4. Push a tag with the same version, such as `v0.4.0`. GitHub builds, signs and publishes the release.
+
+`pnpm build`, `pnpm runtime:fetch` and `pnpm package` make the same packages on your own computer, without signatures.
+
+## Changing it
 
 [CLAUDE.md](CLAUDE.md) has the rules for changing the code.
 

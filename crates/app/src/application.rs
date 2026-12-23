@@ -14,11 +14,14 @@ pub mod settings_view;
 pub mod shell_choice;
 pub mod single_copy;
 pub mod spoken;
+mod start_time;
 pub mod starting;
 pub mod state;
 mod strip_answers;
 pub mod system_link;
 pub mod window_placement;
+
+use std::time::Instant;
 
 use anyhow::Context as _;
 use gpui::App;
@@ -28,9 +31,11 @@ use omegaterm_engine::logging::{self, RunningLog};
 use crate::appearance::follow_reduced_motion;
 use crate::bundled_assets::{self, BundledAssets};
 use crate::terminal_pane::keys::give_back_keys_that_gpui_kit_takes;
+use crate::updates::start::{InstalledCopy, StartStep};
 use crate::window::menus::bind_choice_keys;
 
-use single_copy::{RunningCopy, Start};
+use single_copy::Start;
+use starting::StartingCopy;
 
 const APP_IDENTIFIER: &str = "com.omegaterm.app";
 const APP_NAME: &str = "omegaTerm";
@@ -42,13 +47,31 @@ pub fn run() {
 }
 
 fn start_first_copy() -> anyhow::Result<()> {
+    let started = Instant::now();
     let folders = PersonalFolders::of_current_person().context("there is no home folder")?;
     folders.create()?;
     let Start::OnlyCopy(running_copy) = single_copy::claim(&folders)? else {
         return Ok(());
     };
     let _running_log = start_log(&folders).inspect_err(|problem| eprintln!("No log: {problem:#}"));
-    show_app(folders, *running_copy);
+    let installed = InstalledCopy::of_current_program()?;
+    let step = installed
+        .as_ref()
+        .map(|copy| copy.install_saved_update(&folders))
+        .unwrap_or_default();
+    match step {
+        StartStep::OpenNewVersion(installation) => {
+            drop(running_copy);
+            installation.open_again()?;
+        }
+        StartStep::OpenWindow(update) => show_app(StartingCopy {
+            folders,
+            running_copy: *running_copy,
+            update,
+            is_installed: installed.is_some(),
+            started,
+        }),
+    }
     Ok(())
 }
 
@@ -57,14 +80,14 @@ fn start_log(folders: &PersonalFolders) -> anyhow::Result<RunningLog> {
     Ok(logging::start(folders)?)
 }
 
-fn show_app(folders: PersonalFolders, running_copy: RunningCopy) {
+fn show_app(starting_copy: StartingCopy) {
     gpui_platform::application()
         .with_assets(BundledAssets)
         .run(move |cx| {
             cx.set_app_identity(APP_IDENTIFIER, APP_NAME);
             prepare(cx);
             follow_reduced_motion(cx);
-            if let Err(problem) = starting::start(folders, running_copy, cx) {
+            if let Err(problem) = starting::start(starting_copy, cx) {
                 log::error!("omegaTerm did not start: {problem:#}");
                 cx.quit();
             }

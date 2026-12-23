@@ -32,11 +32,13 @@ use super::feedback::ShownFeedback;
 use super::first_start::FirstStartTips;
 use super::pane_state::{PaneState, short_folder};
 use super::questions::Question;
+use super::quitting::Departure;
 use super::shell_choice::ShellChoice;
 use super::spoken::SpokenText;
 use super::system_link::SystemLink;
 
 pub struct ApplicationSetup {
+    pub version: &'static str,
     pub engine: Rc<dyn EngineLink>,
     pub saved: SavedState,
     pub shells: Vec<ShellDescription>,
@@ -57,6 +59,7 @@ pub struct Application {
     pub(super) settings: Arc<Settings>,
     pub(super) shortcuts: Shortcuts,
     pub(super) settings_problems: Vec<SettingsProblem>,
+    pub(super) version: &'static str,
     pub(super) shells: ShellChoice,
     pub(super) remembered: RememberedState,
     pub(super) appearance: Appearance,
@@ -66,7 +69,7 @@ pub struct Application {
     pub(super) strip: StripSources,
     pub(super) is_window_narrow: bool,
     pub(super) room: Option<TabRoom>,
-    pub(super) is_quitting: bool,
+    pub(super) departure: Option<Departure>,
     pub(super) arc_turn: ArcTurn,
     pub(super) passing_time: Option<PassingTime>,
     pub(super) first_start_tips: Option<FirstStartTips>,
@@ -105,6 +108,7 @@ impl Application {
         );
         let system_look = SystemLook::default();
         let mut application = Self {
+            version: setup.version,
             engine: Some(setup.engine),
             platform: setup.platform,
             home: setup.home,
@@ -124,7 +128,7 @@ impl Application {
             strip: StripSources::default(),
             is_window_narrow: false,
             room: None,
-            is_quitting: false,
+            departure: None,
             arc_turn: ArcTurn::default(),
             passing_time: None,
             first_start_tips: None,
@@ -159,6 +163,10 @@ impl Application {
 
     pub const fn workspace(&self) -> &Workspace {
         &self.workspace
+    }
+
+    pub const fn version(&self) -> &'static str {
+        self.version
     }
 
     pub const fn settings(&self) -> &Arc<Settings> {

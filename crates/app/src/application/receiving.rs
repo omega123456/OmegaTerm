@@ -29,7 +29,8 @@ impl Application {
     }
 
     pub fn receive(&mut self, event: Event, cx: &mut Context<Self>) {
-        let is_only_waiting_for_the_end = self.is_quitting && event != Event::AllPanesStopped;
+        let is_only_waiting_for_the_end =
+            self.departure.is_some() && event != Event::AllPanesStopped;
         if is_only_waiting_for_the_end {
             return;
         }

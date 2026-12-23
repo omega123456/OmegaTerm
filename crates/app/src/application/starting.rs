@@ -2,6 +2,7 @@ use std::future::ready;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 use anyhow::Context as _;
 use futures::StreamExt as _;
@@ -20,30 +21,50 @@ use omegaterm_engine::shells::catalogue::PlacesToLook;
 
 use crate::alerts::this_computer::ThisComputer;
 use crate::main_window;
+use crate::updates::publisher::UpdatePublisher;
+use crate::updates::start::{RUNNING_VERSION, running_version};
+use crate::updates::updater::{self, UpdaterSetup};
+use crate::window::update_stage::UpdateStage;
 
 use super::app_menu;
 use super::single_copy::RunningCopy;
+use super::start_time::log_when_first_command_line_shows;
 use super::state::{Application, ApplicationSetup};
 use super::system_link::SystemLink;
 
 const MOST_EVENTS_AT_ONCE: usize = 256;
 
-pub fn start(
-    folders: PersonalFolders,
-    running_copy: RunningCopy,
-    cx: &mut App,
-) -> anyhow::Result<()> {
+pub struct StartingCopy {
+    pub folders: PersonalFolders,
+    pub running_copy: RunningCopy,
+    pub update: UpdateStage,
+    pub is_installed: bool,
+    pub started: Instant,
+}
+
+pub fn start(copy: StartingCopy, cx: &mut App) -> anyhow::Result<()> {
     let bundled =
         BundledFolders::of_current_program().context("the bundled programs are missing")?;
     let places = EnginePlaces {
-        folders,
+        folders: copy.folders.clone(),
         bundled,
         rule_publisher: Some(Publisher::project()?),
     };
     let application = open_application(places, Rc::new(ThisComputer::default()), cx)?;
     app_menu::install(application.downgrade(), cx);
     release_engine_on_quit(application.clone(), cx);
-    show_window(application, running_copy, cx);
+    application.update(cx, |application, cx| {
+        application.show_update(copy.update, cx);
+    });
+    log_when_first_command_line_shows(copy.started, &application, cx);
+    let updates = UpdaterSetup {
+        publisher: UpdatePublisher::project()?,
+        folders: copy.folders,
+        version: running_version()?,
+        checks_by_itself: copy.is_installed,
+    };
+    updater::start(updates, &application, cx);
+    show_window(application, copy.running_copy, cx);
     Ok(())
 }
 
@@ -65,6 +86,7 @@ pub fn open_application(
     let OpenedEngine { engine, saved } = Engine::open(places, send_event)?;
     let shells = default_shell_if_installed(&saved.settings);
     let setup = ApplicationSetup {
+        version: RUNNING_VERSION,
         engine: Rc::new(engine),
         saved,
         shells,

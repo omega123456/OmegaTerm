@@ -21,8 +21,6 @@ const SHELL_HINT: &str = "For another shell in one tab, use the arrow next to th
 const INPUT_FILE_HINT: &str = "Your own key bindings and abbreviations for the command line. Functions and aliases stay in your shell's files.";
 const CLOSING_HINT: &str = "Stopping an agent always asks.";
 const UPDATE_CHECKS_LABEL: &str = "Check for updates";
-const NEWEST_VERSION: &str = "You have the newest version.";
-const VERSION: &str = env!("CARGO_PKG_VERSION");
 const PROBLEM_GAP: f32 = 8.0;
 
 pub(super) struct GeneralPage {
@@ -73,9 +71,11 @@ impl GeneralPage {
     }
 
     fn updates(&self, colours: &WindowColours, cx: &App) -> AnyElement {
-        let stage = &self.application.read(cx).strip().update;
-        let state = update_text(stage).unwrap_or_else(|| NEWEST_VERSION.into());
-        let status = format!("omegaTerm {VERSION}. {state}");
+        let running = self.application.read(cx);
+        let version = running.version();
+        let stage = &running.strip().update;
+        let state = update_text(stage);
+        let status = format!("omegaTerm {version}. {state}");
         let UpdateButton { label, request } = update_button(stage);
         let application = self.application.clone();
         div()
@@ -131,7 +131,10 @@ struct UpdateButton {
 
 const fn update_button(stage: &UpdateStage) -> UpdateButton {
     match stage {
-        UpdateStage::Nothing => UpdateButton {
+        UpdateStage::Nothing
+        | UpdateStage::Checking
+        | UpdateStage::UpToDate
+        | UpdateStage::NotReached => UpdateButton {
             label: "Check now",
             request: UpdateRequest::Check,
         },

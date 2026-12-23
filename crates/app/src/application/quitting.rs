@@ -8,9 +8,32 @@ use super::state::Application;
 
 const LONGEST_WAIT_FOR_PROGRAMS: Duration = Duration::from_secs(5);
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Departure {
+    Quit,
+    Restart,
+}
+
+impl Departure {
+    const fn event(self) -> ApplicationEvent {
+        match self {
+            Self::Quit => ApplicationEvent::ReadyToQuit,
+            Self::Restart => ApplicationEvent::ReadyToRestart,
+        }
+    }
+}
+
 impl Application {
     pub(super) fn quit_now(&mut self, cx: &mut Context<Self>) {
-        self.is_quitting = true;
+        self.leave(Departure::Quit, cx);
+    }
+
+    pub(super) fn restart_now(&mut self, cx: &mut Context<Self>) {
+        self.leave(Departure::Restart, cx);
+    }
+
+    fn leave(&mut self, departure: Departure, cx: &mut Context<Self>) {
+        self.departure = Some(departure);
         self.request(Request::StopAllPanes);
         let give_up = cx.background_executor().timer(LONGEST_WAIT_FOR_PROGRAMS);
         cx.spawn(async move |application, cx| {
@@ -22,7 +45,9 @@ impl Application {
 
     pub(super) fn finish_quitting(&mut self, cx: &mut Context<Self>) {
         self.release_engine();
-        cx.emit(ApplicationEvent::ReadyToQuit);
+        if let Some(departure) = self.departure {
+            cx.emit(departure.event());
+        }
     }
 
     pub fn release_engine(&mut self) {
