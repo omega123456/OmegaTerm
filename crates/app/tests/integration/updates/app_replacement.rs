@@ -8,6 +8,7 @@ use omegaterm_app::updates::app_replacement::{AppReplacement, MOVES_WITH_PUTTING
 use tempfile::TempDir;
 
 const READ_ONLY_FOLDER: u32 = 0o555;
+const WRITABLE_FOLDER: u32 = 0o755;
 const PROGRAM: &str = "Contents/MacOS/omegaterm";
 
 fn write_app(app: &Path, contents: &str) {
@@ -24,6 +25,11 @@ fn installed_app(applications: &TempDir) -> PathBuf {
     let app = applications.path().join("omegaTerm.app");
     write_app(&app, "old");
     app
+}
+
+fn remove_read_only_app(app: &Path) {
+    fs::set_permissions(app, Permissions::from_mode(WRITABLE_FOLDER)).unwrap();
+    fs::remove_dir_all(app.parent().unwrap()).unwrap();
 }
 
 #[test]
@@ -51,6 +57,7 @@ fn the_old_app_is_put_back_when_the_new_one_cannot_be_moved_in() {
 
     assert_eq!(problem.kind(), ErrorKind::PermissionDenied);
     assert_eq!(program_of(&installed), "old");
+    remove_read_only_app(&new_app);
 }
 
 #[test]

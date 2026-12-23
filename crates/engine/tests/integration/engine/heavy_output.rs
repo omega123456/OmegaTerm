@@ -1,29 +1,58 @@
 use std::fs;
 use std::time::{Duration, Instant};
 
-use omegaterm_engine::contract::shells::ShellId;
+use omegaterm_engine::contract::shells::{Platform, ShellId};
 
 use super::pane_tester::{PaneTester, Plan};
 
 const LONGEST_KEY_DELAY: Duration = Duration::from_millis(50);
-const LINES: usize = 100_000;
+
+struct HeavyPrinter {
+    file: &'static str,
+    program: &'static str,
+    command: &'static str,
+}
+
+#[cfg(unix)]
+const PRINTER: HeavyPrinter = HeavyPrinter {
+    file: "print.py",
+    program: r"
+import os, threading, tty
+tty.setcbreak(0)
+def listen():
+    os.read(0, 1)
+    open('arrived', 'w').close()
+threading.Thread(target=listen, daemon=True).start()
+for number in range(100_000): print('line', number, 'of the heavy output')
+print('all printed')
+",
+    command: "/usr/bin/python3 print.py",
+};
+
+#[cfg(windows)]
+const PRINTER: HeavyPrinter = HeavyPrinter {
+    file: "print.ps1",
+    program: r#"
+$arrived = Join-Path $PWD.Path 'arrived'
+foreach ($number in 1..100000) {
+    [Console]::WriteLine("line $number of the heavy output")
+    if ([Console]::KeyAvailable) {
+        [IO.File]::WriteAllText($arrived, '')
+        break
+    }
+}
+[Console]::WriteLine('all printed')
+"#,
+    command: "Get-Content -Raw print.ps1 | Invoke-Expression",
+};
 
 #[test]
 fn a_key_reaches_the_program_while_100_000_lines_are_printed() {
-    let tester = PaneTester::start(Plan::for_shell(ShellId::Zsh));
+    let shell = ShellId::system_default(Platform::current());
+    let tester = PaneTester::start(Plan::for_shell(shell));
     tester.wait_for_command_line();
-    let program = format!(
-        "import os, sys, time, threading, tty\n\
-         tty.setcbreak(0)\n\
-         def listen():\n\
-         \x20   os.read(0, 1)\n\
-         \x20   open('arrived', 'w').write(repr(time.monotonic()))\n\
-         threading.Thread(target=listen, daemon=True).start()\n\
-         for number in range({LINES}): print('line', number, 'of the heavy output')\n\
-         print('all printed')\n"
-    );
-    fs::write(tester.home.join("print.py"), program).unwrap();
-    tester.enter("/usr/bin/python3 print.py");
+    fs::write(tester.home.join(PRINTER.file), PRINTER.program).unwrap();
+    tester.enter(PRINTER.command);
     tester.wait_until("many lines are printed", |tester| {
         tester.snapshot().scroll.total_lines > 2_000
     });

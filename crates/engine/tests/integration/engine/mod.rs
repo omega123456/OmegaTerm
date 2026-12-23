@@ -1,5 +1,4 @@
 mod command_line;
-#[cfg(unix)]
 mod heavy_output;
 mod history;
 mod live_checks;
