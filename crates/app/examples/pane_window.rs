@@ -3,10 +3,12 @@ mod live_panes;
 use std::path::PathBuf;
 
 use anyhow::Context as _;
+use futures::channel::oneshot::Receiver;
 use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, KeyBinding, ParentElement as _, PromptLevel, Render, Styled as _, Subscription,
-    TitlebarOptions, Window, WindowBounds, WindowOptions, actions, div, px, size,
+    App, AppContext as _, AsyncApp, Bounds, Context, Entity, Focusable as _,
+    InteractiveElement as _, IntoElement, KeyBinding, ParentElement as _, Pixels, Point,
+    PromptLevel, Render, Styled as _, Subscription, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, actions, div, px, size,
 };
 use gpui_component::Root;
 use live_panes::{LivePanes, LivePanesSetup};
@@ -46,8 +48,7 @@ fn main() -> anyhow::Result<()> {
             bind_keys(cx);
             cx.on_window_closed(|cx, _window| cx.quit()).detach();
             if let Err(problem) = open_window(personal, shell, cx) {
-                eprintln!("The window did not open: {problem:#}");
-                cx.quit();
+                quit_without_window(&problem, &cx.to_async());
             }
             cx.activate(true);
         });
@@ -105,14 +106,25 @@ fn open_window(personal: PersonalFolders, shell: ShellId, cx: &mut App) -> anyho
         settings: Settings::default(),
         shell,
         folder,
+        first_command: None,
     };
     let live_panes = LivePanes::open(setup, cx)?;
-    cx.open_window(options, |window, cx| {
+    let opening = cx.open_window(options, |window, cx| {
         let content = cx.new(|cx| PaneWindow::new(live_panes, window, cx));
         cx.new(|cx| Root::new(content, window, cx))
+    });
+    cx.spawn(async move |cx| {
+        if let Err(problem) = opening.await {
+            quit_without_window(&problem, cx);
+        }
     })
-    .detach_and_log_err(cx);
+    .detach();
     Ok(())
+}
+
+fn quit_without_window(problem: &anyhow::Error, cx: &AsyncApp) {
+    eprintln!("The window did not open: {problem:#}");
+    cx.update(|cx| cx.quit());
 }
 
 impl PaneWindow {
@@ -125,9 +137,18 @@ impl PaneWindow {
         }
         let subscriptions = [
             cx.subscribe(&live_panes, |_, _, event, cx| close_with_shell(event, cx)),
-            cx.subscribe_in(&pane, window, |_, pane, message, window, cx| {
-                answer(pane, message, window, cx);
-            }),
+            cx.subscribe_in(
+                &pane,
+                window,
+                |view, _, message, window, cx| match message {
+                    PaneMessage::AsksToPaste { text } => {
+                        let question = PasteQuestion::ask(text, window, cx);
+                        view.paste_when_allowed(question, cx);
+                    }
+                    PaneMessage::AsksForMenu { position } => show_menu_place(*position, window),
+                    PaneMessage::ColourRoleChosen(_) => {}
+                },
+            ),
         ];
         Self {
             pane,
@@ -135,6 +156,41 @@ impl PaneWindow {
             _subscriptions: subscriptions,
         }
     }
+
+    fn paste_when_allowed(&self, question: PasteQuestion, cx: &Context<Self>) {
+        let pane = self.pane.clone();
+        cx.spawn(async move |_, cx| {
+            let style = match question.answer.await {
+                Ok(0) => PasteStyle::KeepLines,
+                Ok(1) => PasteStyle::OneLine,
+                _ => return,
+            };
+            pane.update(cx, |pane, _cx| pane.paste(question.text, style));
+        })
+        .detach();
+    }
+}
+
+struct PasteQuestion {
+    text: String,
+    answer: Receiver<usize>,
+}
+
+impl PasteQuestion {
+    fn ask(text: &str, window: &mut Window, cx: &mut App) -> Self {
+        let line_count = text.lines().count();
+        let question = format!("Paste {line_count} lines into the running program?");
+        let first_line = text.lines().next();
+        let level = PromptLevel::Warning;
+        Self {
+            text: text.into(),
+            answer: window.prompt(level, &question, first_line, &PASTE_ANSWERS, cx),
+        }
+    }
+}
+
+fn show_menu_place(position: Point<Pixels>, window: &mut Window) {
+    window.set_window_title(&format!("The pane asks for its menu at {position:?}"));
 }
 
 fn example_facts() -> FirstStartFacts {
@@ -155,49 +211,6 @@ fn close_with_shell(event: &Event, cx: &App) {
         Event::ProblemFound(problem) => eprintln!("{problem:?}"),
         _ => {}
     }
-}
-
-fn answer(
-    pane: &Entity<TerminalPane>,
-    message: &PaneMessage,
-    window: &mut Window,
-    cx: &mut Context<PaneWindow>,
-) {
-    match message {
-        PaneMessage::AsksToPaste { text } => ask_before_pasting(pane.clone(), text, window, cx),
-        PaneMessage::AsksForMenu { position } => {
-            window.set_window_title(&format!("The pane asks for its menu at {position:?}"));
-        }
-        PaneMessage::ColourRoleChosen(_) => {}
-    }
-}
-
-fn ask_before_pasting(
-    pane: Entity<TerminalPane>,
-    text: &str,
-    window: &mut Window,
-    cx: &mut Context<PaneWindow>,
-) {
-    let line_count = text.lines().count();
-    let question = format!("Paste {line_count} lines into the running program?");
-    let first_line = text.lines().next();
-    let answer = window.prompt(
-        PromptLevel::Warning,
-        &question,
-        first_line,
-        &PASTE_ANSWERS,
-        cx,
-    );
-    let text = text.to_owned();
-    cx.spawn(async move |_, cx| {
-        let style = match answer.await {
-            Ok(0) => PasteStyle::KeepLines,
-            Ok(1) => PasteStyle::OneLine,
-            _ => return,
-        };
-        pane.update(cx, |pane, _cx| pane.paste(text, style));
-    })
-    .detach();
 }
 
 impl Render for PaneWindow {

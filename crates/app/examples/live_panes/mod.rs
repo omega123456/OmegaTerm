@@ -29,6 +29,7 @@ pub struct LivePanesSetup {
     pub settings: Settings,
     pub shell: ShellId,
     pub folder: PathBuf,
+    pub first_command: Option<String>,
 }
 
 pub struct LivePane {
@@ -42,6 +43,7 @@ pub struct LivePanes {
     look: PaneLook,
     shell: ShellId,
     folder: PathBuf,
+    first_command: Option<String>,
 }
 
 impl EventEmitter<Event> for LivePanes {}
@@ -71,6 +73,7 @@ impl LivePanes {
                 },
                 shell: setup.shell,
                 folder: setup.folder,
+                first_command: setup.first_command,
             }
         });
         Ok(live_panes)
@@ -83,7 +86,7 @@ impl LivePanes {
                 pane: id,
                 shell: self.shell.clone(),
                 folder: self.folder.clone(),
-                first_command: None,
+                first_command: self.first_command.clone(),
             },
             size: PaneSize::default(),
         });
@@ -100,20 +103,21 @@ impl LivePanes {
         cx.notify();
     }
 
-    pub fn request(&self, request: Request) {
-        self.engine.request(request);
+    fn receive(&self, event: Event, cx: &mut Context<Self>) {
+        self.pass_on(&event, cx);
+        cx.emit(event);
     }
 
-    fn receive(&self, event: Event, cx: &mut Context<Self>) {
-        if let Event::Pane { pane, event } = &event {
-            let receiver = self.panes.iter().find(|live_pane| live_pane.id == *pane);
-            receiver.inspect(|live_pane| {
-                live_pane
-                    .view
-                    .update(cx, |view, cx| view.receive(event.clone(), cx));
-            });
+    fn pass_on(&self, event: &Event, cx: &mut Context<Self>) {
+        let Event::Pane { pane, event } = event else {
+            return;
+        };
+        let receiver = self.panes.iter().find(|live_pane| live_pane.id == *pane);
+        if let Some(live_pane) = receiver {
+            live_pane
+                .view
+                .update(cx, |view, cx| view.receive(event.clone(), cx));
         }
-        cx.emit(event);
     }
 }
 
