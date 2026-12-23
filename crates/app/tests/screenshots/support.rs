@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 use std::{env, fs};
 
 use gpui::{
@@ -20,6 +21,7 @@ const MAIN_WINDOW_SIZE: Size<Pixels> = size(px(1100.0), px(660.0));
 
 pub struct Screen {
     cx: HeadlessAppContext,
+    wait_before_picture: Duration,
 }
 
 impl Screen {
@@ -33,7 +35,14 @@ impl Screen {
             application::prepare(cx);
             cx.set_reduce_motion(true);
         });
-        Self { cx }
+        Self {
+            cx,
+            wait_before_picture: Duration::ZERO,
+        }
+    }
+
+    pub const fn wait_before_picture(&mut self, time: Duration) {
+        self.wait_before_picture = time;
     }
 
     pub fn show<View: Render>(
@@ -70,6 +79,11 @@ impl Screen {
     }
 
     fn capture(&mut self, window: AnyWindowHandle) -> RgbaImage {
+        self.cx.run_until_parked();
+        self.cx.advance_clock(self.wait_before_picture);
+        self.cx
+            .update_window(window, |_, window, _| window.refresh())
+            .unwrap();
         self.cx.run_until_parked();
         self.cx.capture_screenshot(window).unwrap()
     }

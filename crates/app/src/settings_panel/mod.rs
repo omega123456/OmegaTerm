@@ -8,13 +8,11 @@ mod mouse_page;
 mod page_view;
 mod select_row;
 
-use std::time::Duration;
-
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, Context, Div, Entity, FocusHandle, Focusable,
-    FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, ParentElement as _,
-    Pixels, Render, Role, ScrollHandle, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Window, div, ease_out_quint, prelude::FluentBuilder as _, px, relative,
+    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
+    InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, ParentElement as _, Pixels,
+    Render, Role, ScrollHandle, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    div, prelude::FluentBuilder as _, px, relative,
 };
 use gpui_component::scroll::ScrollableElement as _;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
@@ -32,19 +30,27 @@ use page_view::{PageParts, PageView};
 
 pub const PANEL_WIDTH: f32 = 320.0;
 const SHARE_OF_A_NARROW_WINDOW: f32 = 0.62;
-const TIME_TO_SLIDE_IN: Duration = Duration::from_millis(180);
 const HEADER_HEIGHT: f32 = 40.0;
 const PADDING: f32 = 12.0;
 const PAGES_TOP: f32 = 8.0;
 const BODY_BOTTOM: f32 = 16.0;
 const GAP: f32 = 4.0;
 
-pub fn width_taken_by_settings(application: &Application) -> Pixels {
-    let takes_room = application.settings_page().is_some() && !application.is_window_narrow();
+pub fn width_lost_to_settings(application: &Application) -> Pixels {
+    let is_beside_the_panes =
+        application.settings_page().is_some() && !application.is_window_narrow();
+    let takes_room = is_beside_the_panes && !application.are_settings_arriving();
     if takes_room {
         return px(PANEL_WIDTH);
     }
     px(0.0)
+}
+
+pub fn width_covered_by_settings(application: &Application, cx: &App) -> Pixels {
+    if application.is_window_narrow() {
+        return px(0.0);
+    }
+    px(application.share_of_settings_arrived(cx) * PANEL_WIDTH)
 }
 
 const fn label_of(page: SettingsPage) -> &'static str {
@@ -215,6 +221,8 @@ impl Render for SettingsPanel {
         let application = self.application.read(cx);
         let colours = *application.appearance().colours();
         let is_narrow = application.is_window_narrow();
+        let share_still_to_come = 1.0 - application.share_of_settings_arrived(cx);
+        let covered_width = width_covered_by_settings(application, cx);
         let background = match is_narrow {
             true => colours.tab_bar,
             false => colours.see_through.tab_bar,
@@ -224,15 +232,22 @@ impl Render for SettingsPanel {
             .relative()
             .flex()
             .flex_col()
-            .size_full()
+            .h_full()
             .bg(background)
             .border_color(colours.line)
-            .when(is_narrow, |content| content.border_t_1())
-            .when(!is_narrow, |content| content.border_l_1())
+            .when(is_narrow, |content| {
+                content
+                    .w_full()
+                    .top(relative(share_still_to_come))
+                    .border_t_1()
+            })
+            .when(!is_narrow, |content| {
+                content.w(px(PANEL_WIDTH)).border_l_1()
+            })
             .child(self.header(&colours))
             .child(self.page_choice(&colours, cx))
             .child(self.body());
-        let frame = div()
+        div()
             .id("settings")
             .role(Role::Complementary)
             .aria_label("Settings")
@@ -241,7 +256,7 @@ impl Render for SettingsPanel {
             .occlude()
             .on_key_down(cx.listener(|panel, event, _, cx| panel.leave_on_escape(event, cx)))
             .when(!is_narrow, |frame| {
-                frame.flex_none().h_full().w(px(PANEL_WIDTH))
+                frame.flex_none().h_full().w(covered_width)
             })
             .when(is_narrow, |frame| {
                 frame
@@ -250,25 +265,7 @@ impl Render for SettingsPanel {
                     .left_0()
                     .right_0()
                     .h(relative(SHARE_OF_A_NARROW_WINDOW))
-            });
-        if cx.reduce_motion() {
-            return frame.child(content).into_any_element();
-        }
-        frame
-            .child(sliding_in(content, is_narrow))
-            .into_any_element()
+            })
+            .child(content)
     }
-}
-
-fn sliding_in(content: Div, is_narrow: bool) -> AnyElement {
-    let arrival = Animation::new(TIME_TO_SLIDE_IN).with_easing(ease_out_quint());
-    content
-        .with_animation("settings-arrive", arrival, move |content, arrived| {
-            let distance = px((1.0 - arrived) * PANEL_WIDTH);
-            if is_narrow {
-                return content.top(distance);
-            }
-            content.left(distance)
-        })
-        .into_any_element()
 }

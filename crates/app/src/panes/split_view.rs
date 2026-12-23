@@ -1,6 +1,7 @@
 use gpui::{
     AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
     Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    prelude::FluentBuilder as _,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
 
@@ -54,7 +55,9 @@ impl SplitView {
 impl Render for SplitView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.note_room(window, cx);
-        let space = space_for_panes(window, self.application.read(cx));
+        let application = self.application.read(cx);
+        let space = space_for_panes(window, application);
+        let keeps_its_width = application.are_settings_arriving();
         let shown_tab = ShownTab::new(self.application.read(cx), space);
         let panes = shown_tab.map(|shown| shown.drawn_in(self, cx));
         div()
@@ -67,6 +70,11 @@ impl Render for SplitView {
             .min_w_0()
             .h_full()
             .overflow_hidden()
-            .children(panes)
+            .child(
+                div()
+                    .size_full()
+                    .when(keeps_its_width, |tab| tab.w(space.width))
+                    .children(panes),
+            )
     }
 }

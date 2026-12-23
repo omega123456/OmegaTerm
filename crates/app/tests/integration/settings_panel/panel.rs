@@ -40,6 +40,7 @@ fn the_shortcut_opens_and_closes_the_panel(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_panel_takes_its_room_from_the_panes(cx: &mut TestAppContext) {
     let mut window = WindowTester::open(SampleSetup::default(), cx);
+    window.cx.update(|_, cx| cx.set_reduce_motion(true));
     let columns_before = smallest_columns(&window);
     let right_before = window.place_of("panes").right();
 

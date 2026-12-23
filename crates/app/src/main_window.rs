@@ -206,6 +206,15 @@ impl MainWindow {
         }
     }
 
+    fn move_settings_into_place(&self, window: &Window, cx: &mut Context<Self>) {
+        self.application.update(cx, |application, cx| {
+            application.end_arrival_of_settings_in_time(cx);
+        });
+        if self.application.read(cx).are_settings_arriving() {
+            window.request_animation_frame();
+        }
+    }
+
     fn open_menu(&mut self, wanted: WantedMenu, mut place: InWindow<'_, '_, Self>) {
         let mut menu = OpenMenu::new(wanted, &self.application, &mut place);
         menu.when_dismissed(Self::return_from_menu, &mut place);
@@ -359,6 +368,7 @@ fn spoken_text(spoken: &SpokenText) -> LiveRegion {
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.move_settings_into_place(window, cx);
         let colours = *self.application.read(cx).appearance().colours();
         let is_app_in_front = window.is_window_active();
         let menu = self.menu.as_ref().map(OpenMenu::drawn);

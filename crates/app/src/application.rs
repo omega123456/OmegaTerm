@@ -12,6 +12,7 @@ mod quitting;
 mod receiving;
 pub mod settings_view;
 pub mod shell_choice;
+mod shown_settings;
 pub mod single_copy;
 pub mod spoken;
 mod start_time;

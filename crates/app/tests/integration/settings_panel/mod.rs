@@ -1,4 +1,5 @@
 mod alerts_page;
+mod arrival;
 mod colours;
 mod general_page;
 mod keys_page;
