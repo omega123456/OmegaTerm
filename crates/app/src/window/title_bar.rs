@@ -1,6 +1,6 @@
 use gpui::{
-    AnyElement, Context, Entity, FontWeight, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div,
+    AnyElement, Context, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, div,
 };
 use gpui_component::TitleBar;
 use omegaterm_engine::contract::layout::Tab;
@@ -120,6 +120,7 @@ fn tool<View: 'static>(
     };
     let application = application.clone();
     tool_button(look, state.appearance().colours())
+        .occlude()
         .on_click(move |_, _, cx| {
             application.update(cx, |application, cx| run_shortcut(application, action, cx));
         })
