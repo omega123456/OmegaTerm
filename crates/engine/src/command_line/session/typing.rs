@@ -25,7 +25,10 @@ pub enum HeldInput {
 impl HeldInput {
     fn enters_a_line(&self) -> bool {
         match self {
-            Self::Key(press) => press.key == Key::Named(NamedKey::Enter),
+            Self::Key(press) => {
+                let is_enter = press.key == Key::Named(NamedKey::Enter);
+                is_enter && press.action != KeyAction::Release
+            }
             Self::Text(text) | Self::Paste(text) => text.contains(LINE_BREAKS),
         }
     }

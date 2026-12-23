@@ -1,1 +1,15 @@
-
+mod box_drawing;
+mod cells;
+mod finding;
+mod first_start;
+mod input_methods;
+mod links;
+mod look;
+mod pane_tester;
+mod pasting;
+mod programs_with_mouse;
+mod scrolling;
+mod selecting;
+mod snapshots;
+mod tab_list;
+mod typing;

@@ -76,6 +76,11 @@ proptest.workspace = true
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_platform_apple.workspace = true
 
+[[bench]]
+name = "typing_and_drawing"
+path = "benches/typing_and_drawing/main.rs"
+harness = false
+
 [[test]]
 name = "integration"
 path = "tests/integration/main.rs"
