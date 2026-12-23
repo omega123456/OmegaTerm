@@ -21,16 +21,26 @@ fn records_are_read_without_private_and_unusable_names() {
 #[test]
 fn only_differences_are_passed_on() {
     let earlier = ShellNames::from_records("ngone\0nkept\0vGONE=1\0vCHANGED=old\0vSAME=1");
-    let later = ShellNames::from_records("nkept\0nnew\0vCHANGED=it's\\new\0vSAME=1");
+    let later = ShellNames::from_records("nkept\0nnew\0nalso new\0vCHANGED=it's\\new\0vSAME=1");
 
     assert_eq!(
         later.fish_script_after(&earlier),
         "set -e GONE\n\
          set -gx CHANGED 'it\\'s\\\\new'\n\
          omegaterm_remove_name 'gone'\n\
-         omegaterm_add_name 'new'\n"
+         omegaterm_add_names 'also new' 'new'\n"
     );
     assert_eq!(later.fish_script_after(&later), "");
+}
+
+#[test]
+fn commands_that_are_programs_are_left_out_in_any_case() {
+    let mut names = ShellNames::from_records("nsort\0nGet-Item\0nnpm");
+    names.leave_out_commands(&["Sort".into(), "git".into()]);
+    assert_eq!(
+        names.commands.into_iter().collect::<Vec<_>>(),
+        ["Get-Item", "npm"]
+    );
 }
 
 #[test]

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::thread;
 
 use super::{AnsweredCompletions, NumberedNames, PaneInput, PaneSession};
-use crate::command_line::completions::files::{self, FilePlaces, batch_files_in};
+use crate::command_line::completions::files::{self, FilePlaces, batch_files_in, exe_files_in};
 use crate::command_line::completions::git::GitCompletions;
 use crate::command_line::completions::menu::{CompletionMenu, MenuMove, OpenedMenu};
 use crate::command_line::completions::{FoundCompletions, TypedText};
@@ -217,7 +217,7 @@ impl PaneSession {
         let number = self.last_names_number;
         let inputs = self.setup.links.inputs.clone();
         thread::spawn(move || {
-            let names = with_batch_files(names);
+            let names = names_unknown_to_fish(names);
             let _ = inputs.send(PaneInput::KnowNames(NumberedNames { number, names }));
         });
     }
@@ -229,11 +229,16 @@ impl PaneSession {
     }
 }
 
-fn with_batch_files(mut names: ShellNames) -> ShellNames {
+fn names_unknown_to_fish(mut names: ShellNames) -> ShellNames {
     let folders = search_path();
     for name in folders.iter().flat_map(|folder| batch_files_in(folder)) {
         names.add_command(&name);
     }
+    let programs: Vec<String> = folders
+        .iter()
+        .flat_map(|folder| exe_files_in(folder))
+        .collect();
+    names.leave_out_commands(&programs);
     names
 }
 

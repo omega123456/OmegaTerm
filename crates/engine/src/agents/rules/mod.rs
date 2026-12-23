@@ -1,5 +1,6 @@
 mod check;
 mod library;
+mod pattern;
 mod region;
 mod rule_file;
 mod rule_set;

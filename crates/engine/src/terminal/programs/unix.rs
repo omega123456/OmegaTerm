@@ -20,6 +20,10 @@ impl StartedPrograms {
         Ok(Self { shell })
     }
 
+    pub const fn known_programs(&self) -> Option<Vec<u32>> {
+        None
+    }
+
     pub fn stop_all(&self) {
         let programs = self.running();
         send_to_all(&programs, libc::SIGHUP);

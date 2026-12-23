@@ -69,13 +69,20 @@ function omegaterm_clear
     omegaterm_tell clear
 end
 
-function omegaterm_add_name --argument-names name
-    builtin -q -- $name; and return
-    functions -q -- $name; and return
-    command -q -- $name; and return
-    function $name --description omegaterm
+function omegaterm_completes_as_program --argument-names name
+    test -z "$omegaterm_draws_list"
+    and command -q -- $name
+end
+
+function omegaterm_add_names
+    set -l taken_names (builtin --names) (functions --names --all)
+    for name in $argv
+        contains -- $name $taken_names; and continue
+        omegaterm_completes_as_program $name; and continue
+        function $name --description omegaterm
+        end
+        set -ga omegaterm_added_names $name
     end
-    set -ga omegaterm_added_names $name
 end
 
 function omegaterm_remove_name --argument-names name

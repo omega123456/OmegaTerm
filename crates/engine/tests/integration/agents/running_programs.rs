@@ -27,6 +27,7 @@ impl SleepingProgram {
         PaneProcesses {
             shell: Some(std::process::id()),
             foreground_group: Some(self.process.id()),
+            known_programs: None,
         }
     }
 }
@@ -81,6 +82,7 @@ fn the_program_running_in_a_pane_is_found_with_its_arguments() {
     let ended = PaneProcesses {
         shell: Some(NO_SUCH_PROGRAM),
         foreground_group: Some(NO_SUCH_PROGRAM),
+        known_programs: None,
     };
 
     for _ in 0..2 {
@@ -90,6 +92,25 @@ fn the_program_running_in_a_pane_is_found_with_its_arguments() {
         assert!(found[1].iter().any(is_sleeping_program));
         assert_eq!(found[2], []);
     }
+}
+
+#[cfg(windows)]
+#[test]
+fn programs_that_the_pane_knows_are_not_searched_for() {
+    let sleeping = SleepingProgram::start();
+    let shell = std::process::id();
+    let pane_knowing = |known_programs: Vec<u32>| PaneProcesses {
+        known_programs: Some(known_programs),
+        ..sleeping.pane()
+    };
+    let panes = [
+        pane_knowing(vec![shell, sleeping.process.id()]),
+        pane_knowing(vec![shell]),
+    ];
+    let found = SystemPrograms::new().unwrap().programs_in(&panes);
+    assert_eq!(found[0].len(), 1);
+    assert!(is_sleeping_program(&found[0][0]));
+    assert_eq!(found[1], []);
 }
 
 #[test]

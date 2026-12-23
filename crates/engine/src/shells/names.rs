@@ -63,6 +63,15 @@ impl ShellNames {
         }
     }
 
+    pub fn leave_out_commands(&mut self, programs: &[String]) {
+        let programs: BTreeSet<String> = programs
+            .iter()
+            .map(|program| program.to_lowercase())
+            .collect();
+        self.commands
+            .retain(|command| !programs.contains(&command.to_lowercase()));
+    }
+
     pub fn add_variable(&mut self, name: &str, value: &str) {
         if is_wanted_variable(name) {
             self.variables.insert(name.into(), value.into());
@@ -84,14 +93,17 @@ impl ShellNames {
             .commands
             .difference(&self.commands)
             .map(|name| format!("omegaterm_remove_name {}\n", quoted_for_fish(name)));
-        let new_commands = self
+        let new_commands: String = self
             .commands
             .difference(&earlier.commands)
-            .map(|name| format!("omegaterm_add_name {}\n", quoted_for_fish(name)));
+            .map(|name| format!(" {}", quoted_for_fish(name)))
+            .collect();
+        let adding_commands =
+            (!new_commands.is_empty()).then(|| format!("omegaterm_add_names{new_commands}\n"));
         removed_variables
             .chain(changed_variables)
             .chain(removed_commands)
-            .chain(new_commands)
+            .chain(adding_commands)
             .collect()
     }
 }

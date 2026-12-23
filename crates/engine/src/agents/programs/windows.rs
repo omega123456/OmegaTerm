@@ -16,14 +16,31 @@ const EVERY_PROGRAM: u32 = 0;
 type ChildrenByParent = HashMap<Pid, Vec<Pid>>;
 
 pub(super) fn find(panes: &[PaneProcesses]) -> Vec<PaneMembers> {
-    let mut children = children_of_all_programs();
+    let must_search = panes.iter().any(|pane| pane.known_programs.is_none());
+    let mut children = must_search
+        .then(children_of_all_programs)
+        .unwrap_or_default();
     panes
         .iter()
-        .map(|pane| pane.shell.map(Pid::from_u32))
-        .map(|shell| PaneMembers {
-            shell,
-            programs: descendants(shell, &mut children),
-        })
+        .map(|pane| pane_members(pane, &mut children))
+        .collect()
+}
+
+fn pane_members(pane: &PaneProcesses, children: &mut ChildrenByParent) -> PaneMembers {
+    let shell = pane.shell.map(Pid::from_u32);
+    let programs = pane.known_programs.as_ref().map_or_else(
+        || descendants(shell, children),
+        |programs| programs_beside(shell, programs),
+    );
+    PaneMembers { shell, programs }
+}
+
+fn programs_beside(shell: Option<Pid>, programs: &[u32]) -> Vec<Pid> {
+    programs
+        .iter()
+        .copied()
+        .map(Pid::from_u32)
+        .filter(|program| Some(*program) != shell)
         .collect()
 }
 
