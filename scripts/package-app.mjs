@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -24,6 +25,9 @@ const EMPTY_FOLDER_MARKER = '.keep'
 const LARGEST_DOWNLOAD_MEGABYTES = 50
 const BYTES_IN_MEGABYTE = 1_000_000
 const FAILURE_EXIT_CODE = 1
+const WINDOWS_INSTALLER_ENDING = '-setup.exe'
+const REMOVING_APP_FOLDERS = path.join(PACKAGING_FOLDER, 'windows', 'remove-app-folders.nsh')
+const FINISHING_STEPS = { mac: archiveMacApp, windows: nameWindowsInstaller }
 const FORMATS = { mac: ['app', 'dmg'], windows: ['nsis'] }
 
 function run(program, programArguments, folder) {
@@ -66,17 +70,28 @@ function collectLicences() {
 
 function packagerConfiguration(signingIdentity) {
   const configuration = parse(readFileSync(path.join(PACKAGING_FOLDER, 'Packager.toml'), 'utf8'))
+  const preinstallSection = readFileSync(REMOVING_APP_FOLDERS, 'utf8')
   return {
     ...configuration,
     version: readAppVersion(),
     formats: FORMATS[currentPlatform],
     macos: { ...configuration.macos, signingIdentity },
+    nsis: { ...configuration.nsis, preinstallSection },
   }
 }
 
 function buildPackages(signingIdentity) {
   const configuration = JSON.stringify(packagerConfiguration(signingIdentity))
   run('cargo-packager', ['packager', '--config', configuration], PACKAGING_FOLDER)
+}
+
+function nameWindowsInstaller(names) {
+  const [installer] = readdirSync(PACKAGES_FOLDER).filter(isWindowsInstaller)
+  renameSync(path.join(PACKAGES_FOLDER, installer), path.join(PACKAGES_FOLDER, names.installer))
+}
+
+function isWindowsInstaller(name) {
+  return name.endsWith(WINDOWS_INSTALLER_ENDING)
 }
 
 function archiveMacApp(names) {
@@ -105,9 +120,7 @@ function main() {
   collectRuntime()
   collectLicences()
   buildPackages(values.identity)
-  if (currentPlatform === 'mac') {
-    archiveMacApp(names)
-  }
+  FINISHING_STEPS[currentPlatform](names)
   new Set([names.installer, names.updatePackage]).forEach(requireSmallDownload)
 }
 
