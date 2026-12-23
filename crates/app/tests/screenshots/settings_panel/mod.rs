@@ -1,3 +1,8 @@
+use std::cell::OnceCell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use omegaterm_app::settings_panel::fonts::monospace_fonts;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
@@ -71,4 +76,22 @@ fn the_mouse_page_looks_as_accepted() {
 #[test]
 fn the_alerts_page_looks_as_accepted() {
     assert_page_matches("settings_alerts", SettingsPage::Alerts, Settings::default());
+}
+
+#[test]
+fn only_monospace_fonts_can_be_chosen() {
+    let mut screen = Screen::new();
+    let found: Rc<OnceCell<Arc<[String]>>> = Rc::default();
+    let keep_found = Rc::clone(&found);
+    screen.update(|cx| {
+        let search = monospace_fonts(cx);
+        cx.spawn(async move |_| keep_found.set(search.await).unwrap())
+            .detach();
+    });
+    screen.finish_waiting_work();
+
+    let fonts = found.get().unwrap();
+    assert!(fonts.contains(&"JetBrains Mono".into()));
+    assert!(fonts.contains(&"Menlo".into()));
+    assert!(!fonts.contains(&"Helvetica".into()));
 }

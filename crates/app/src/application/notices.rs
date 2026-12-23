@@ -101,6 +101,9 @@ impl Application {
         permission: NotificationPermission,
         cx: &mut Context<Self>,
     ) {
+        if self.permission != permission {
+            log::info!("system notifications: {permission:?}");
+        }
         self.permission = permission;
         self.offer_notifications_when_an_agent_runs(cx);
         cx.notify();

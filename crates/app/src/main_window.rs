@@ -9,8 +9,8 @@ use omegaterm_engine::contract::requests::VisiblePanes;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::actions::{key_combination, leaves_the_pane, pressed_action, run_shortcut};
+use crate::alerts::alert_centre::AlertCentre;
 use crate::alerts::bell_list::BellList;
-use crate::alerts::popups::Popups;
 use crate::appearance::{SystemLook, follow_reduced_motion};
 use crate::application::events::{ApplicationEvent, WantedMenu};
 use crate::application::spoken::SpokenText;
@@ -46,7 +46,7 @@ pub struct MainWindow {
     split_view: Entity<SplitView>,
     menu: Option<OpenMenu>,
     settings_panel: Option<Entity<SettingsPanel>>,
-    popups: Entity<Popups>,
+    alert_centre: Entity<AlertCentre>,
     bell_list: Entity<BellList>,
     reported_panes: VisiblePanes,
     _subscriptions: Vec<Subscription>,
@@ -103,7 +103,7 @@ impl MainWindow {
             split_view,
             menu: None,
             settings_panel: None,
-            popups: cx.new(|cx| Popups::new(application, window, cx)),
+            alert_centre: cx.new(|cx| AlertCentre::new(application, window, cx)),
             bell_list: cx.new(|cx| BellList::new(application, cx)),
             reported_panes: VisiblePanes::default(),
             _subscriptions: subscriptions,
@@ -387,7 +387,7 @@ impl Render for MainWindow {
                     .child(self.split_view.clone())
                     .children(self.settings_panel.clone()),
             )
-            .child(self.popups.clone())
+            .child(self.alert_centre.clone())
             .children(bell_list)
             .child(spoken_text(self.application.read(cx).spoken()))
             .children(feedback_pill(&self.application, cx))

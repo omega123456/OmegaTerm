@@ -15,7 +15,7 @@ use crate::contract::layout::Layout;
 use crate::contract::notices::{NoticeEvent, NoticeRequest};
 use crate::contract::requests::VisiblePanes;
 
-const TIME_FOR_OUTPUT_TO_SETTLE: Duration = Duration::from_millis(50);
+const TIME_FOR_OUTPUT_TO_SETTLE: Duration = Duration::from_millis(80);
 const TIME_FOR_A_PANE_TO_END: Duration = Duration::from_millis(100);
 
 pub(super) enum WatchMessage {
@@ -89,13 +89,13 @@ const fn message_about(event: &Event) -> Option<WatchMessage> {
         return None;
     };
     match event {
-        PaneEvent::ScreenChanged(_) => Some(WatchMessage::OutputArrived(*pane)),
+        PaneEvent::ScreenChanged(_)
+        | PaneEvent::TitleChanged(_)
+        | PaneEvent::ProgressChanged(_) => Some(WatchMessage::OutputArrived(*pane)),
         PaneEvent::Closed => Some(WatchMessage::PaneClosed),
         PaneEvent::ActivityChanged(_)
         | PaneEvent::CommandFinished(_)
-        | PaneEvent::TitleChanged(_)
-        | PaneEvent::BranchChanged(_)
-        | PaneEvent::ProgressChanged(_) => Some(WatchMessage::FactsChanged),
+        | PaneEvent::BranchChanged(_) => Some(WatchMessage::FactsChanged),
         PaneEvent::FolderChanged(_)
         | PaneEvent::AgentChanged(_)
         | PaneEvent::BellRang

@@ -32,10 +32,11 @@ fn has_pasted(window: &WindowTester<'_>, text: &str, style: PasteStyle) -> bool 
 fn keys_reach_the_focused_pane_including_the_tab_key(cx: &mut TestAppContext) {
     let mut window = WindowTester::open(SampleSetup::default(), cx);
 
-    window.press("l tab enter");
+    window.press("l tab shift-tab ctrl-c enter");
 
     assert!(has_pressed(&window, Key::Character('l')));
     assert!(has_pressed(&window, Key::Named(NamedKey::Tab)));
+    assert!(has_pressed(&window, Key::Character('c')));
     assert!(has_pressed(&window, Key::Named(NamedKey::Enter)));
     assert!(window.has_keyboard_on("Terminal"));
 }

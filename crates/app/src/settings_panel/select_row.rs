@@ -32,6 +32,7 @@ impl<Value: Clone + PartialEq + 'static> SearchableListItem for SelectItem<Value
 
 #[derive(Clone, PartialEq)]
 pub(super) struct SelectContent<Value> {
+    pub offers_search: bool,
     pub label: &'static str,
     pub items: Vec<SelectItem<Value>>,
     pub chosen: Value,
@@ -50,8 +51,10 @@ impl<Value: Clone + PartialEq + 'static> SelectRow<Value> {
         on_choose: fn(&Page, Value, &mut Context<Page>),
     ) -> Self {
         let InWindow { window, cx } = place;
-        let state =
-            cx.new(|cx| SelectState::new(content.items.clone(), None, window, cx).searchable(true));
+        let state = cx.new(|cx| {
+            let state = SelectState::new(content.items.clone(), None, window, cx);
+            state.searchable(content.offers_search)
+        });
         state.update(*cx, |state, cx| {
             state.set_selected_value(&content.chosen, window, cx);
         });

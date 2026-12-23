@@ -330,6 +330,7 @@ fn fonts_to_choose(fonts: &[String], application: &Application) -> SelectContent
         value: name,
     });
     SelectContent {
+        offers_search: true,
         label: FONT_LABEL,
         items: items.collect(),
         chosen,

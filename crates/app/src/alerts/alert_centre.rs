@@ -30,7 +30,7 @@ const GAP: f32 = 8.0;
 const PADDING: f32 = 12.0;
 const CORNER: f32 = 8.0;
 
-pub struct Popups {
+pub struct AlertCentre {
     application: Entity<Application>,
     system: Rc<dyn SystemLink>,
     newest_first: Vec<Popup>,
@@ -42,29 +42,29 @@ struct Popup {
     _hiding: Option<Task<()>>,
 }
 
-impl Popups {
+impl AlertCentre {
     pub fn new(
         application: &Entity<Application>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let subscriptions = [
-            cx.subscribe_in(application, window, |popups, _, event, window, cx| {
-                popups.receive(event, InWindow { window, cx });
+            cx.subscribe_in(application, window, |alerts, _, event, window, cx| {
+                alerts.receive(event, InWindow { window, cx });
             }),
-            cx.observe_window_activation(window, |popups, window, cx| {
-                popups.look_up_permission_in_front(window, cx);
+            cx.observe_window_activation(window, |alerts, window, cx| {
+                alerts.look_up_permission_in_front(window, cx);
             }),
         ];
-        let popups = Self {
+        let alerts = Self {
             application: application.clone(),
             system: application.read(cx).system(),
             newest_first: Vec::new(),
             _subscriptions: subscriptions,
         };
-        popups.take_permission(popups.system.look_up_permission(), cx);
+        alerts.take_permission(alerts.system.look_up_permission(), cx);
         open_panes_from_notifications(application, window, cx);
-        popups
+        alerts
     }
 
     fn look_up_permission_in_front(&self, window: &Window, cx: &Context<Self>) {
@@ -182,11 +182,11 @@ impl Popups {
             .bg(colours.raised)
             .shadow_lg()
             .occlude()
-            .on_hover(cx.listener(move |popups, is_pointed_at: &bool, _, cx| {
+            .on_hover(cx.listener(move |alerts, is_pointed_at: &bool, _, cx| {
                 let hiding = (!is_pointed_at).then(|| hide_later(pane, cx));
-                popups.hide_when(pane, hiding);
+                alerts.hide_when(pane, hiding);
             }))
-            .on_click(cx.listener(move |popups, _, _, cx| popups.open(pane, cx)));
+            .on_click(cx.listener(move |alerts, _, _, cx| alerts.open(pane, cx)));
         if cx.reduce_motion() {
             return button.into_any_element();
         }
@@ -225,11 +225,11 @@ async fn pass_on(
     });
 }
 
-fn hide_later(pane: PaneId, cx: &Context<Popups>) -> Task<()> {
+fn hide_later(pane: PaneId, cx: &Context<AlertCentre>) -> Task<()> {
     let time_shown = cx.background_executor().timer(TIME_SHOWN);
-    cx.spawn(async move |popups, cx| {
+    cx.spawn(async move |alerts, cx| {
         time_shown.await;
-        let _ = popups.update(cx, |popups, cx| popups.hide(pane, cx));
+        let _ = alerts.update(cx, |alerts, cx| alerts.hide(pane, cx));
     })
 }
 
@@ -268,7 +268,7 @@ pub fn open_tagged_pane(application: &mut Application, tag: &str, cx: &mut Conte
     }
 }
 
-impl Render for Popups {
+impl Render for AlertCentre {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let taken_by_settings = width_taken_by_settings(self.application.read(cx));
         let popups = self.newest_first.iter().map(|popup| self.drawn(popup, cx));

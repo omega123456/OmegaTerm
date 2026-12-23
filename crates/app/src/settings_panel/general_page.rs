@@ -184,6 +184,7 @@ fn shells_to_choose(application: &Application) -> SelectContent<ShellId> {
     });
     let items = installed.iter().map(shell_item).chain(missing).collect();
     SelectContent {
+        offers_search: false,
         label: SHELL_LABEL,
         items,
         chosen,
@@ -203,6 +204,7 @@ fn update_checks_to_choose(application: &Application) -> SelectContent<UpdateChe
         title: name_of(*checks).into(),
     });
     SelectContent {
+        offers_search: false,
         label: UPDATE_CHECKS_LABEL,
         items: items.collect(),
         chosen: application.settings().general.update_checks,

@@ -1,6 +1,6 @@
 use gpui::TestAppContext;
+use omegaterm_app::alerts::alert_centre::{open_tagged_pane, tag_of};
 use omegaterm_app::alerts::permission::NotificationPermission;
-use omegaterm_app::alerts::popups::{open_tagged_pane, tag_of};
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::notices::{NoticeEvent, NoticeKind};
