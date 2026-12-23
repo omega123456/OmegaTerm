@@ -3,14 +3,14 @@ use std::fs;
 use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::input::{
-    Modifiers, MouseAction, MouseInput, NamedKey, Paste, PasteStyle,
+    KeyAction, KeyPress, Modifiers, MouseAction, MouseInput, NamedKey, Paste, PasteStyle,
 };
 use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::contract::snapshot::{FilePosition, GridPoint, Link, LinkTarget, TextArea};
 
-use super::pane_tester::PaneTester;
+use super::pane_tester::{PaneTester, named};
 use super::stand_in;
 
 const PLAIN_SHELL: &str = "#!/bin/bash\nexec /bin/bash --norc --noprofile -i\n";
@@ -94,6 +94,22 @@ fn the_facts_of_a_plain_terminal_follow_its_programs() {
         let screen = tester.facts().screen;
         screen.title.is_empty() && screen.progress_code.is_empty()
     });
+}
+
+#[test]
+fn letting_go_of_enter_keeps_a_title_that_was_just_set() {
+    let tester = waiting_terminal();
+    tester.enter(r"printf '\033]2;new title\007'");
+    tester.wait_until("the title has arrived", |tester| {
+        tester.facts().screen.title == "new title"
+    });
+    tester.press(KeyPress {
+        action: KeyAction::Release,
+        ..named(NamedKey::Enter, Modifiers::default())
+    });
+    tester.type_text("typed afterwards");
+    tester.wait_for_output("typed afterwards");
+    assert_eq!(tester.facts().screen.title, "new title");
 }
 
 #[test]
