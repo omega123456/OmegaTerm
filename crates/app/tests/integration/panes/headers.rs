@@ -3,7 +3,7 @@ use omegaterm_engine::contract::agents::AgentStatus;
 
 use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::{agent_event, running_event};
-use crate::support::window_tester::WindowTester;
+use crate::support::window_tester::{Hand, WindowTester};
 
 #[gpui::test]
 fn only_tabs_with_several_panes_have_headers(cx: &mut TestAppContext) {
@@ -59,6 +59,19 @@ fn the_menu_of_a_pane_moves_it_to_its_own_tab(cx: &mut TestAppContext) {
 
     assert_eq!(window.tab_names(), ["Terminal", "Claude Code"]);
     assert_eq!(window.focused_pane(), pane);
+}
+
+#[gpui::test]
+fn the_buttons_of_a_header_work_while_the_hand_moves(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+    window.split_to_the_right();
+
+    window.click_with(Hand::Moving, &format!("zoom-{pane}"));
+    assert_eq!(window.shown_tab().zoomed_pane, Some(pane));
+
+    window.click_with(Hand::Moving, &format!("pane-more-{pane}"));
+    assert!(window.is_menu_open("Pane"));
 }
 
 #[gpui::test]

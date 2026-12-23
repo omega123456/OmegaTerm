@@ -12,7 +12,8 @@ use crate::appearance::WindowColours;
 use crate::application::events::{MenuKind, RenamedItem};
 use crate::icons::{ControlIcon, tab_icon};
 use crate::window::controls::{
-    FocusOutline as _, SMALL_TEXT_SIZE, ToolLook, ToolName, chevron, tool_button, tool_frame,
+    FocusOutline as _, KeepsPressFromRow as _, SMALL_TEXT_SIZE, TOOL_SIZE, ToolLook, ToolName,
+    chevron, tool_button, tool_frame,
 };
 use crate::window::in_window::InWindow;
 use crate::window::marks::{Mark, agent_mark};
@@ -38,6 +39,7 @@ const SHOWN_LINE_WIDTH: f32 = 2.0;
 const SHOWN_LINE_INSET: f32 = 6.0;
 const UNFOLD_WIDTH: f32 = 36.0;
 const MORE_BUTTON_EDGE: f32 = 4.0;
+const ROOM_FOR_MORE_BUTTON: f32 = MORE_BUTTON_EDGE + TOOL_SIZE;
 const BADGE_OFFSET: f32 = -5.0;
 const ROW_GROUP: &str = "row";
 
@@ -176,7 +178,9 @@ impl TabBar {
             tool_frame(name, &colours)
                 .w(px(UNFOLD_WIDTH))
                 .text_size(px(SMALL_TEXT_SIZE))
+                .group_hover(ROW_GROUP, |style| style.mr(px(ROOM_FOR_MORE_BUTTON)))
                 .aria_expanded(lists_panes)
+                .keeps_press_from_row()
                 .on_click(
                     cx.listener(move |tab_bar, _, _, cx| tab_bar.change_workspace(cx, unfold)),
                 )
@@ -209,6 +213,7 @@ impl TabBar {
             .opacity(0.0)
             .group_hover(ROW_GROUP, |style| style.opacity(1.0))
             .focus(|style| style.opacity(1.0))
+            .keeps_press_from_row()
             .on_click(move |event, _, cx| open_menu(event.position(), cx))
             .into_any_element()
     }
