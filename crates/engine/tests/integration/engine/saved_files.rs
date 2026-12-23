@@ -25,6 +25,7 @@ fn open(home: &TempDir) -> OpenHome {
     let places = EnginePlaces {
         folders: PersonalFolders::in_home(home.path()),
         bundled: BundledFolders::of_current_program().unwrap(),
+        rule_publisher: None,
     };
     let opened = Engine::open(
         places,

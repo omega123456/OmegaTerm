@@ -3,7 +3,7 @@ mod notices;
 mod rule_checks;
 mod rule_files;
 mod rule_library;
-mod rule_updates;
+pub mod rule_updates;
 mod running_programs;
 mod sample_screens;
 mod screen_reading_times;

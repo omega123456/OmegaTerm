@@ -1,0 +1,161 @@
+use std::sync::Arc;
+
+use gpui::{Modifiers, TestAppContext, point, px};
+use omegaterm_engine::contract::colour_roles::ColourRole;
+use omegaterm_engine::contract::colours::{Colour, ColourChanges};
+use omegaterm_engine::contract::events::{Event, PaneEvent};
+use omegaterm_engine::contract::layout::ColourOwner;
+use omegaterm_engine::contract::remembered_state::SettingsPage;
+use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::settings::{
+    ColourChange, SettingChange, Settings, SettingsRequest,
+};
+use omegaterm_engine::contract::snapshot::{
+    Cell, CellColour, CellStyle, PaneSnapshot, SnapshotRow,
+};
+
+use super::panel_tester::PanelTester;
+
+const NEW_COLOUR: Colour = Colour::from_hex(0xf87171);
+const OPEN_AND_CHOOSE_THE_FIRST: &str = "enter tab tab enter";
+const FIRST_LETTER: gpui::Point<gpui::Pixels> = point(px(16.0), px(18.0));
+
+fn colour_change(role: ColourRole, colour: Option<Colour>) -> SettingChange {
+    SettingChange::Colour(ColourChange { role, colour })
+}
+
+fn with_colours(colors: ColourChanges) -> Settings {
+    Settings {
+        colors,
+        ..Settings::default()
+    }
+}
+
+fn screen_with_a_command() -> Event {
+    let cell = Cell {
+        character: 'g',
+        style: CellStyle {
+            foreground: CellColour::Role(ColourRole::FishColorKeyword),
+            ..CellStyle::default()
+        },
+        ..Cell::default()
+    };
+    let row = SnapshotRow {
+        cells: vec![cell; 8],
+        continues_on_next_row: false,
+    };
+    Event::Pane {
+        pane: omegaterm_engine::contract::identifiers::PaneId::unique(),
+        event: PaneEvent::ScreenChanged(Arc::new(PaneSnapshot {
+            output_rows: vec![Arc::new(row)],
+            ..PaneSnapshot::default()
+        })),
+    }
+}
+
+#[gpui::test]
+fn a_chosen_colour_changes_everything(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Look, cx);
+
+    window.use_control("Command colour", OPEN_AND_CHOOSE_THE_FIRST);
+
+    window.assert_changed(&colour_change(
+        ColourRole::FishColorCommand,
+        Some(NEW_COLOUR),
+    ));
+}
+
+#[gpui::test]
+fn a_colour_for_one_tab_changes_only_its_panes_and_can_be_undone(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Look, cx);
+    let tab = window.shown_tab().id;
+    let owner = ColourOwner::Tab(tab);
+    let before = window.workspace().own_colours(owner).unwrap();
+
+    window.click("Where the colour changes: This tab");
+    window.use_control("Command colour", OPEN_AND_CHOOSE_THE_FIRST);
+
+    let own = window.workspace().own_colours(owner).unwrap();
+    assert_eq!(
+        own.colours.get(&ColourRole::FishColorCommand),
+        Some(&NEW_COLOUR)
+    );
+    assert!(window.has_requested(&SettingsRequest::RememberOwnColours(before)));
+    let is_recoloured = window.has_sent(|request| {
+        matches!(
+            request,
+            Request::Pane { request: PaneRequest::UseColours(palette), .. }
+                if palette.colour(ColourRole::FishColorCommand) == NEW_COLOUR
+        )
+    });
+    assert!(is_recoloured);
+
+    window.click("reset-fish_color_command");
+    let own = window.workspace().own_colours(owner).unwrap();
+    assert!(own.colours.is_empty());
+}
+
+#[gpui::test]
+fn hard_to_read_colours_are_fixed_with_one_click(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Look, cx);
+    let role = ColourRole::FishColorCommand;
+    let unreadable = Colour::from_hex(0x202030);
+    window.use_settings(with_colours(ColourChanges::from([(role, unreadable)])));
+
+    window.click("fix-fish_color_command");
+
+    let is_fixed = window.has_sent(|request| {
+        let Request::Settings(SettingsRequest::Change(SettingChange::Colour(change))) = request
+        else {
+            return false;
+        };
+        change.role == role && change.colour.is_some_and(|colour| colour != unreadable)
+    });
+    assert!(is_fixed);
+}
+
+#[gpui::test]
+fn a_changed_colour_goes_back_to_the_theme(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Look, cx);
+    let role = ColourRole::FishColorQuote;
+    assert!(!window.is_on_screen("reset-fish_color_quote"));
+    window.use_settings(with_colours(ColourChanges::from([(role, NEW_COLOUR)])));
+
+    window.click("reset-fish_color_quote");
+
+    window.assert_changed(&colour_change(role, None));
+}
+
+#[gpui::test]
+fn every_section_can_show_all_its_colours(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Look, cx);
+    assert!(!window.is_on_screen("colour-fish_pager_color_prefix"));
+
+    window.use_control("Show all 37", "enter");
+    assert!(window.is_on_screen("colour-fish_pager_color_prefix"));
+
+    window.click("Colours of: Terminal");
+    assert!(window.is_on_screen("colour-bright_white"));
+    window.click("Colours of: Tab bar");
+    assert!(window.is_on_screen("colour-accent"));
+    assert!(!window.is_on_screen("show-all-colours"));
+}
+
+#[gpui::test]
+fn a_click_on_a_word_in_the_terminal_shows_its_colour(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Look, cx);
+    let pane = window.focused_pane();
+    let Event::Pane { event, .. } = screen_with_a_command() else {
+        panic!("the screen belongs to a pane");
+    };
+    window.receive(Event::Pane { pane, event });
+    window.click("Colours of: Tab bar");
+
+    let word = window.place_of(&format!("pane-{pane}")).origin + FIRST_LETTER;
+    window.cx.simulate_click(word, Modifiers::default());
+    window.cx.run_until_parked();
+
+    assert!(window.is_on_screen("colour-fish_color_keyword"));
+    let fish = window.accessible("RadioButton", "Fish").unwrap();
+    assert_eq!(fish.state("selected"), true);
+}

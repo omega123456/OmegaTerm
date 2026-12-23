@@ -149,10 +149,6 @@ impl TabBar {
             .update(cx, |application, cx| application.change_with(change, cx));
     }
 
-    fn announce(&self, event: ApplicationEvent, cx: &mut Context<Self>) {
-        self.application.update(cx, |_, cx| cx.emit(event));
-    }
-
     fn opens_menu(&self, kind: MenuKind) -> impl Fn(Point<Pixels>, &mut gpui::App) + use<> {
         let application = self.application.clone();
         move |position, cx| {
@@ -270,7 +266,7 @@ impl TabBar {
                 .when(is_icon_only, |bar| bar.justify_center().px_0())
                 .focus_outline(&colours)
                 .on_click(cx.listener(|tab_bar, _, _, cx| {
-                    tab_bar.announce(ApplicationEvent::NextWaitingWanted, cx);
+                    tab_bar.update_application(cx, Application::go_to_next_waiting);
                 }))
                 .child(
                     Mark::plain(AgentStatus::NeedsYou)

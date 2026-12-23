@@ -4,6 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{App, AppContext as _, Entity};
+use omegaterm_app::alerts::permission::NotificationPermission;
 use omegaterm_app::application::engine_link::EngineLink;
 use omegaterm_app::application::state::{Application, ApplicationSetup};
 use omegaterm_engine::contract::layout::Layout;
@@ -12,8 +13,10 @@ use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{Platform, ShellDescription, ShellId};
 use omegaterm_engine::engine::SavedState;
+use omegaterm_engine::folders::PersonalFolders;
 
 use super::sample_events::home;
+use super::scripted_system::ScriptedSystem;
 
 #[derive(Clone, Default)]
 pub struct SentRequests(Rc<RefCell<Vec<Request>>>);
@@ -33,6 +36,7 @@ impl SentRequests {
 pub struct SampleApplication {
     pub application: Entity<Application>,
     pub requests: SentRequests,
+    pub system: ScriptedSystem,
 }
 
 pub struct SampleSetup {
@@ -40,6 +44,7 @@ pub struct SampleSetup {
     pub settings: Settings,
     pub layout: Layout,
     pub is_first_start: bool,
+    pub permission: NotificationPermission,
 }
 
 impl Default for SampleSetup {
@@ -49,6 +54,7 @@ impl Default for SampleSetup {
             settings: Settings::default(),
             layout: Layout::default(),
             is_first_start: false,
+            permission: NotificationPermission::Allowed,
         }
     }
 }
@@ -56,6 +62,7 @@ impl Default for SampleSetup {
 impl SampleSetup {
     pub fn open(self, cx: &mut App) -> SampleApplication {
         let requests = SentRequests::default();
+        let system = ScriptedSystem::with_permission(self.permission);
         let setup = ApplicationSetup {
             engine: Rc::new(requests.clone()),
             saved: SavedState {
@@ -64,17 +71,20 @@ impl SampleSetup {
                 layout: self.layout,
                 remembered: RememberedState {
                     history_imported: !self.is_first_start,
+                    tips_shown: !self.is_first_start,
                     ..RememberedState::default()
                 },
             },
             shells: shells_of(self.platform),
             platform: self.platform,
             home: home(),
-            settings_file: home().join(".omegaterm/settings.toml"),
+            folders: PersonalFolders::in_home(&home()),
+            system: Rc::new(system.clone()),
         };
         SampleApplication {
             application: cx.new(|cx| Application::new(setup, cx)),
             requests,
+            system,
         }
     }
 }

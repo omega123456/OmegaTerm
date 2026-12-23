@@ -1,12 +1,13 @@
 use gpui::{
-    AnyElement, Context, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
-    Styled as _, div, prelude::FluentBuilder as _, px,
+    AnyElement, Context, Div, FontWeight, IntoElement as _, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
 };
 use gpui_component::Sizable as _;
 use gpui_component::input::Input;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-use crate::application::events::{ApplicationEvent, MenuKind};
+use crate::appearance::WindowColours;
+use crate::application::events::MenuKind;
 use crate::application::state::Application;
 use crate::icons::ControlIcon;
 use crate::window::controls::{
@@ -20,6 +21,10 @@ const FIELD_HEIGHT: f32 = 28.0;
 const FIELD_PADDING: f32 = 8.0;
 const TEXT_SIZE: f32 = 13.0;
 const ARROW_WIDTH: f32 = 16.0;
+const UNREAD_MARK_SIZE: f32 = 16.0;
+const UNREAD_MARK_PADDING: f32 = 4.0;
+const UNREAD_MARK_OVERLAP: f32 = 2.0;
+const UNREAD_MARK_TEXT: f32 = 11.0;
 
 impl TabBar {
     pub(super) fn tools(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -65,14 +70,19 @@ impl TabBar {
 
     fn bell(&self, cx: &mut Context<Self>) -> AnyElement {
         let application = self.application.read(cx);
+        let unread = application.notices().unread_count();
         let look = ToolLook {
             id: "notifications".into(),
             icon: ControlIcon::Bell,
-            label: application.label_with_keys("Notifications", ShortcutAction::Notifications),
+            label: application.label_with_keys(&bell_name(unread), ShortcutAction::Notifications),
         };
-        tool_button(look, application.appearance().colours())
+        let colours = application.appearance().colours();
+        let unread_mark = (unread > 0).then(|| unread_mark(unread, colours));
+        tool_button(look, colours)
+            .relative()
+            .children(unread_mark)
             .on_click(cx.listener(|tab_bar, _, _, cx| {
-                tab_bar.announce(ApplicationEvent::NotificationListWanted, cx);
+                tab_bar.update_application(cx, Application::switch_notice_list);
             }))
             .into_any_element()
     }
@@ -110,4 +120,30 @@ impl TabBar {
             )
             .into_any_element()
     }
+}
+
+fn bell_name(unread: usize) -> String {
+    match unread {
+        0 => "Notifications".into(),
+        count => format!("Notifications, {count} unread"),
+    }
+}
+
+fn unread_mark(unread: usize, colours: &WindowColours) -> Div {
+    div()
+        .absolute()
+        .top(px(-UNREAD_MARK_OVERLAP))
+        .right(px(-UNREAD_MARK_OVERLAP))
+        .flex()
+        .items_center()
+        .justify_center()
+        .min_w(px(UNREAD_MARK_SIZE))
+        .h(px(UNREAD_MARK_SIZE))
+        .px(px(UNREAD_MARK_PADDING))
+        .rounded_full()
+        .bg(colours.accent)
+        .text_color(colours.terminal)
+        .text_size(px(UNREAD_MARK_TEXT))
+        .font_weight(FontWeight::BOLD)
+        .child(unread.to_string())
 }

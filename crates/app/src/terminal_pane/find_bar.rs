@@ -130,6 +130,7 @@ impl TerminalPane {
             .child(self.match_count());
         let bar = div()
             .id("find-bar")
+            .debug_selector(|| "find-bar".into())
             .role(Role::Search)
             .flex()
             .flex_none()

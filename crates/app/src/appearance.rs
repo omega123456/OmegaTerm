@@ -2,8 +2,8 @@ mod kit_theme;
 mod system_look;
 mod window_colours;
 
-use gpui::{App, Window, WindowBackgroundAppearance};
-use omegaterm_engine::contract::colours::{ColourChanges, ColourPalette};
+use gpui::{App, Hsla, Rgba, Window, WindowBackgroundAppearance, px};
+use omegaterm_engine::contract::colours::{Colour, ColourChanges, ColourPalette};
 use omegaterm_engine::contract::settings::{Settings, ThemeName};
 use omegaterm_engine::settings::themes::palette_with_changes;
 
@@ -78,6 +78,20 @@ impl Appearance {
         kit_theme::use_colours(&self.colours, cx);
         window.refresh();
     }
+}
+
+pub fn exact_colour(shown: Hsla) -> Colour {
+    let rgba = Rgba::from(shown);
+    Colour {
+        red: channel(rgba.r),
+        green: channel(rgba.g),
+        blue: channel(rgba.b),
+    }
+}
+
+fn channel(share: f32) -> u8 {
+    let level = px((share * f32::from(u8::MAX)).round());
+    u8::try_from(usize::from(level)).unwrap_or(u8::MAX)
 }
 
 pub fn theme_in_use(settings: &Settings, system: SystemLook) -> ThemeName {

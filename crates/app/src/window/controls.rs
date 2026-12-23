@@ -8,6 +8,8 @@ use gpui_component::tooltip::Tooltip;
 use crate::appearance::WindowColours;
 use crate::icons::{ControlIcon, control_icon};
 
+use super::revealing::ScrollsIntoView as _;
+
 pub const TOOL_SIZE: f32 = 28.0;
 pub const SMALL_TOOL_SIZE: f32 = 24.0;
 pub const SMALL_TEXT_SIZE: f32 = 12.0;
@@ -79,6 +81,7 @@ pub fn tool_frame(name: ToolName, colours: &WindowColours) -> Stateful<Div> {
         .text_color(colours.quiet)
         .hover(move |style| style.bg(colours.hover).text_color(colours.ink))
         .focus_outline(&colours)
+        .scrolls_into_view()
         .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
 }
 
@@ -138,5 +141,6 @@ pub fn text_button(
         .font_weight(FontWeight::SEMIBOLD)
         .hover(move |style| style.bg(hover))
         .focus_outline(colours)
+        .scrolls_into_view()
         .child(label)
 }

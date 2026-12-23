@@ -93,13 +93,23 @@ impl TerminalPane {
         }
         let pastes = self.look.settings.mouse.right_click == RightClick::Paste;
         if pastes && !event.modifiers.shift {
-            self.paste_from_clipboard(cx);
+            self.copy_selection_or_paste(cx);
             return None;
         }
         cx.emit(PaneMessage::AsksForMenu {
             position: event.position,
         });
         None
+    }
+
+    fn copy_selection_or_paste(&self, cx: &mut Context<Self>) {
+        let copies_by_itself = self.look.settings.mouse.copy_on_select;
+        if copies_by_itself || !self.has_selection() {
+            self.paste_from_clipboard(cx);
+            return;
+        }
+        self.copy();
+        self.clear_selection();
     }
 
     fn give_press_to_program(

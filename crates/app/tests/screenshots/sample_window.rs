@@ -1,10 +1,14 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{App, AppContext as _, Entity};
+use futures::channel::oneshot::channel;
+use gpui::{App, AppContext as _, Entity, SystemNotification, Window};
+use omegaterm_app::alerts::permission::NotificationPermission;
+use omegaterm_app::alerts::sound::Tune;
 use omegaterm_app::application::engine_link::EngineLink;
 use omegaterm_app::application::state::{Application, ApplicationSetup};
+use omegaterm_app::application::system_link::{PermissionAnswer, SystemLink};
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::colours::ColourChanges;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
@@ -18,6 +22,7 @@ use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{Platform, ShellDescription, ShellId};
 use omegaterm_engine::contract::snapshot::{Cell, PaneSnapshot, SnapshotRow};
 use omegaterm_engine::engine::SavedState;
+use omegaterm_engine::folders::PersonalFolders;
 
 use crate::sample_events::{agent_event, home, running_event};
 
@@ -25,6 +30,33 @@ struct NoEngine;
 
 impl EngineLink for NoEngine {
     fn request(&self, _request: Request) {}
+}
+
+struct QuietSystem;
+
+impl QuietSystem {
+    fn permission() -> PermissionAnswer {
+        let (send_answer, answer) = channel();
+        send_answer.send(NotificationPermission::Denied).unwrap();
+        answer
+    }
+}
+
+impl SystemLink for QuietSystem {
+    fn look_up_permission(&self) -> PermissionAnswer {
+        Self::permission()
+    }
+
+    fn ask_for_permission(&self) -> PermissionAnswer {
+        Self::permission()
+    }
+
+    fn open_notification_settings(&self, _cx: &App) {}
+    fn show_notification(&self, _notification: SystemNotification, _cx: &App) {}
+    fn dismiss_notification(&self, _tag: &str, _cx: &App) {}
+    fn show_unread_count(&self, _count: usize, _window: &Window) {}
+    fn play(&self, _tune: Tune) {}
+    fn open_in_editor(&self, _file: &Path) {}
 }
 
 fn described(id: ShellId) -> ShellDescription {
@@ -41,14 +73,18 @@ pub fn sample_window(settings: Settings, cx: &mut App) -> Entity<Application> {
             settings: Arc::new(settings),
             settings_problems: Vec::new(),
             layout: sample_layout(),
-            remembered: RememberedState::default(),
+            remembered: RememberedState {
+                tips_shown: true,
+                ..RememberedState::default()
+            },
         },
         shells: [ShellId::Zsh, ShellId::Bash, ShellId::Fish]
             .map(described)
             .to_vec(),
         platform: Platform::Mac,
         home: home(),
-        settings_file: PathBuf::new(),
+        folders: PersonalFolders::in_home(&home()),
+        system: Rc::new(QuietSystem),
     };
     let application = cx.new(|cx| Application::new(setup, cx));
     application.update(cx, |application, cx| {

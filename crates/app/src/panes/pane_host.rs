@@ -2,12 +2,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{
-    App, AppContext as _, Context, Entity, Focusable as _, KeyBinding, NoAction, Subscription,
-    Window,
-};
+use gpui::{App, AppContext as _, Context, Entity, Focusable as _, Subscription, Window};
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::shells::CommandLineKind;
 
 use crate::application::events::{
     ApplicationEvent, MenuKind, PaneCommand, ReceivedPaneEvent, WantedMenu, WantedPaneCommand,
@@ -15,18 +13,9 @@ use crate::application::events::{
 use crate::application::pane_state::PaneState;
 use crate::application::questions::PastedLines;
 use crate::application::state::Application;
+use crate::terminal_pane::messages::{PaneLook, PaneMessage, PaneSetup};
+use crate::terminal_pane::pane::TerminalPane;
 use crate::window::in_window::InWindow;
-
-use super::stand_in_pane::{PaneLook, PaneMessage, PaneSetup, StandInPane};
-
-pub const PANE_CONTEXT: &str = "ShellPane";
-
-pub fn leave_tab_key_to_panes(cx: &mut App) {
-    cx.bind_keys([
-        KeyBinding::new("tab", NoAction {}, Some(PANE_CONTEXT)),
-        KeyBinding::new("shift-tab", NoAction {}, Some(PANE_CONTEXT)),
-    ]);
-}
 
 pub struct PaneHost {
     application: Entity<Application>,
@@ -35,7 +24,7 @@ pub struct PaneHost {
 }
 
 struct HostedPane {
-    view: Entity<StandInPane>,
+    view: Entity<TerminalPane>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -67,7 +56,7 @@ impl PaneHost {
         host
     }
 
-    pub fn view(&self, pane: PaneId) -> Option<Entity<StandInPane>> {
+    pub fn view(&self, pane: PaneId) -> Option<Entity<TerminalPane>> {
         self.panes.get(&pane).map(|hosted| hosted.view.clone())
     }
 
@@ -77,6 +66,17 @@ impl PaneHost {
         self.panes.retain(|pane, _| open_panes.contains(pane));
         for pane in open_panes {
             self.show_current_look(pane, &mut place);
+        }
+        self.show_first_start_tips(place.cx);
+        self.pick_colours_when_wanted(place.cx);
+    }
+
+    fn pick_colours_when_wanted(&mut self, cx: &mut Context<Self>) {
+        let is_picking = self.application.read(cx).is_picking_colours();
+        for hosted in self.panes.values() {
+            hosted
+                .view
+                .update(cx, |view, cx| view.pick_colours(is_picking, cx));
         }
     }
 
@@ -92,6 +92,18 @@ impl PaneHost {
             .update(place.cx, |view, cx| view.use_look(look, cx));
     }
 
+    fn show_first_start_tips(&self, cx: &mut Context<Self>) {
+        let tips = self
+            .application
+            .update(cx, |application, _| application.take_first_start_tips());
+        let Some(tips) = tips else {
+            return;
+        };
+        if let Some(view) = self.view(tips.pane) {
+            view.update(cx, |view, cx| view.show_tips(&tips.facts, cx));
+        }
+    }
+
     fn look_of(&self, pane: PaneId, cx: &App) -> PaneLook {
         let application = self.application.read(cx);
         PaneLook {
@@ -104,11 +116,12 @@ impl PaneHost {
         let InWindow { window, cx } = place;
         let setup = PaneSetup {
             look: self.look_of(pane, cx),
+            command_line: self.command_line_of(pane, cx),
             send_request: Rc::new(self.application.read(cx).sender_to(pane)),
         };
-        let view = cx.new(|cx| StandInPane::new(setup, window, cx));
+        let view = cx.new(|cx| TerminalPane::new(setup, window, cx));
         for event in self.events_so_far(pane, cx) {
-            view.update(*cx, |view, cx| view.receive(&event, cx));
+            view.update(*cx, |view, cx| view.receive(event, cx));
         }
         let focus = view.focus_handle(cx);
         let subscriptions = [
@@ -124,6 +137,13 @@ impl PaneHost {
             view,
             _subscriptions: subscriptions,
         }
+    }
+
+    fn command_line_of(&self, pane: PaneId, cx: &App) -> CommandLineKind {
+        self.application
+            .read(cx)
+            .pane(pane)
+            .map_or(CommandLineKind::Plain, |state| state.shell.command_line())
     }
 
     fn events_so_far(&self, pane: PaneId, cx: &App) -> Vec<PaneEvent> {
@@ -144,7 +164,9 @@ impl PaneHost {
         let InWindow { window, cx } = place;
         match event {
             ApplicationEvent::PaneChanged(received) => self.forward(received, cx),
-            ApplicationEvent::PaneCommandWanted(wanted) => self.carry_out(*wanted, cx),
+            ApplicationEvent::PaneCommandWanted(wanted) => {
+                self.carry_out(*wanted, InWindow { window, cx })
+            }
             ApplicationEvent::KeyboardWantedInPane => self.focus_shown_pane(window, cx),
             _ => {}
         }
@@ -152,18 +174,19 @@ impl PaneHost {
 
     fn forward(&self, received: &ReceivedPaneEvent, cx: &mut Context<Self>) {
         if let Some(view) = self.view(received.pane) {
-            view.update(cx, |view, cx| view.receive(&received.event, cx));
+            view.update(cx, |view, cx| view.receive(received.event.clone(), cx));
         }
     }
 
-    fn carry_out(&self, wanted: WantedPaneCommand, cx: &mut Context<Self>) {
+    fn carry_out(&self, wanted: WantedPaneCommand, place: InWindow<'_, '_, Self>) {
         let Some(view) = self.view(wanted.pane) else {
             return;
         };
+        let InWindow { window, cx } = place;
         view.update(cx, |view, cx| match wanted.command {
             PaneCommand::Copy => view.copy(),
             PaneCommand::Paste => view.paste_from_clipboard(cx),
-            PaneCommand::Find => {}
+            PaneCommand::Find => view.find(window, cx),
         });
     }
 
@@ -189,6 +212,7 @@ impl PaneHost {
                     let kind = MenuKind::Pane(pane);
                     cx.emit(ApplicationEvent::MenuWanted(WantedMenu { kind, position }));
                 }
+                PaneMessage::ColourRoleChosen(role) => application.pick_colour_role(role, cx),
             });
     }
 }

@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use gpui::{
     App, Bounds, Context, EventEmitter, FocusHandle, Focusable, InteractiveElement as _,
-    IntoElement, ParentElement as _, Pixels, Render, SharedString, Styled as _, Subscription,
-    UniformListScrollHandle, Window, div, px,
+    IntoElement, ParentElement as _, Pixels, Render, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, UniformListScrollHandle, Window,
+    div, px,
 };
 use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::events::PaneEvent;
@@ -128,6 +129,9 @@ impl TerminalPane {
     }
 
     pub fn use_look(&mut self, look: PaneLook, cx: &mut Context<Self>) {
+        if self.look == look {
+            return;
+        }
         let has_new_colours = self.look.palette != look.palette;
         self.look = look;
         if has_new_colours {
@@ -141,8 +145,10 @@ impl TerminalPane {
     }
 
     pub fn pick_colours(&mut self, is_picking: bool, cx: &mut Context<Self>) {
-        self.is_picking_colours = is_picking;
-        cx.notify();
+        if self.is_picking_colours != is_picking {
+            self.is_picking_colours = is_picking;
+            cx.notify();
+        }
     }
 
     pub const fn snapshot(&self) -> &Arc<PaneSnapshot> {
@@ -220,6 +226,10 @@ impl TerminalPane {
 impl Render for TerminalPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let text = div()
+            .id("terminal")
+            .debug_selector(|| "terminal".into())
+            .role(Role::Terminal)
+            .aria_label("Terminal")
             .relative()
             .flex_1()
             .min_h_0()

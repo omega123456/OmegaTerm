@@ -65,6 +65,10 @@ impl Screen {
         self.cx.update(change)
     }
 
+    pub fn finish_waiting_work(&self) {
+        self.cx.run_until_parked();
+    }
+
     fn capture(&mut self, window: AnyWindowHandle) -> RgbaImage {
         self.cx.run_until_parked();
         self.cx.capture_screenshot(window).unwrap()

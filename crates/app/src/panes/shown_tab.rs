@@ -15,7 +15,6 @@ use crate::tab_bar::dragging::DraggedPane;
 
 use super::divider::{DraggedDivider, PlacedDivider};
 use super::dropping::{drop_area, move_under_pointer};
-use super::pane_host::PANE_CONTEXT;
 use super::split_view::SplitView;
 
 const FOCUS_OUTLINE_WIDTH: f32 = 2.0;
@@ -182,7 +181,10 @@ impl Drawing<'_, '_> {
         let problem = application
             .pane(pane)
             .and_then(|state| state.start_problem.clone());
-        let body = div().key_context(PANE_CONTEXT).flex_1().min_h_0().w_full();
+        let body = div().flex_1().min_h_0().w_full().capture_any_mouse_down(
+            self.cx
+                .listener(move |view, _, _, cx| view.note_focused_pane(pane, cx)),
+        );
         if let Some(problem) = problem {
             return body
                 .p(px(PROBLEM_PADDING))

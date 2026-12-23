@@ -8,6 +8,7 @@ use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::{App, AppContext as _, AsyncApp, Entity, WindowHandle};
 use gpui_component::Root;
+use omegaterm_engine::agents::rule_updates::Publisher;
 use omegaterm_engine::contract::events::{Event, EventReceiver};
 use omegaterm_engine::contract::input::KeyboardLayout;
 use omegaterm_engine::contract::requests::Request;
@@ -17,11 +18,13 @@ use omegaterm_engine::engine::{Engine, EnginePlaces, OpenedEngine};
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use omegaterm_engine::shells::catalogue::PlacesToLook;
 
+use crate::alerts::this_computer::ThisComputer;
 use crate::main_window;
 
 use super::app_menu;
 use super::single_copy::RunningCopy;
 use super::state::{Application, ApplicationSetup};
+use super::system_link::SystemLink;
 
 const MOST_EVENTS_AT_ONCE: usize = 256;
 
@@ -32,7 +35,12 @@ pub fn start(
 ) -> anyhow::Result<()> {
     let bundled =
         BundledFolders::of_current_program().context("the bundled programs are missing")?;
-    let application = open_application(EnginePlaces { folders, bundled }, cx)?;
+    let places = EnginePlaces {
+        folders,
+        bundled,
+        rule_publisher: Some(Publisher::project()?),
+    };
+    let application = open_application(places, Rc::new(ThisComputer::default()), cx)?;
     app_menu::install(application.downgrade(), cx);
     release_engine_on_quit(application.clone(), cx);
     show_window(application, running_copy, cx);
@@ -47,7 +55,11 @@ fn release_engine_on_quit(application: Entity<Application>, cx: &App) {
     .detach();
 }
 
-pub fn open_application(places: EnginePlaces, cx: &mut App) -> anyhow::Result<Entity<Application>> {
+pub fn open_application(
+    places: EnginePlaces,
+    system: Rc<dyn SystemLink>,
+    cx: &mut App,
+) -> anyhow::Result<Entity<Application>> {
     let folders = places.folders.clone();
     let (send_event, events) = event_channel();
     let OpenedEngine { engine, saved } = Engine::open(places, send_event)?;
@@ -62,7 +74,8 @@ pub fn open_application(places: EnginePlaces, cx: &mut App) -> anyhow::Result<En
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_default(),
-        settings_file: folders.settings_file(),
+        folders,
+        system,
     };
     let application = cx.new(|cx| Application::new(setup, cx));
     pass_events_on(events, &application, cx);

@@ -6,4 +6,3 @@ pub mod pane_note;
 pub mod room;
 pub mod shown_tab;
 pub mod split_view;
-pub mod stand_in_pane;

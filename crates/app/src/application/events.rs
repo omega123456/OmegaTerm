@@ -1,8 +1,8 @@
 use gpui::{Pixels, Point};
+use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::identifiers::{GroupId, PaneId, TabId};
 use omegaterm_engine::contract::notices::NoticeEvent;
-use omegaterm_engine::contract::remembered_state::SettingsPage;
 
 use crate::window::update_stage::UpdateRequest;
 
@@ -54,9 +54,9 @@ pub enum ApplicationEvent {
     RenamingWanted(RenamedItem),
     QuestionAsked,
     QuestionAnswered,
-    SettingsWanted(Option<SettingsPage>),
-    NotificationListWanted,
-    NextWaitingWanted,
+    SettingsShown,
+    ColourRolePicked(ColourRole),
+    NoticeListOpened,
     NotificationsAccepted,
     UpdateWanted(UpdateRequest),
     RestartAgreed,

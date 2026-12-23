@@ -16,6 +16,8 @@ mod privacy;
 #[cfg(unix)]
 mod programs;
 mod saved_files;
+#[cfg(unix)]
+mod scripted_agents;
 mod shell_ending;
 #[cfg(unix)]
 mod shell_restart;

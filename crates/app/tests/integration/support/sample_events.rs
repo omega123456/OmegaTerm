@@ -1,32 +1,54 @@
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use omegaterm_engine::contract::activity::{PaneActivity, RunningCommand};
-use omegaterm_engine::contract::agents::{AgentDescription, AgentId, AgentReport, AgentStatus};
+use omegaterm_engine::contract::agents::{
+    AgentDescription, AgentId, AgentReport, AgentStatus, PanePlace,
+};
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::notices::{Notice, NoticeEvent, NoticeKind};
+
+const TIME_SINCE_START: Duration = Duration::from_millis(107_500);
 
 pub fn home() -> PathBuf {
     std::env::temp_dir()
 }
 
 pub fn agent_event(pane: PaneId, status: AgentStatus) -> Event {
-    let agent = AgentDescription {
-        id: AgentId("claude".into()),
-        name: "Claude Code".into(),
-        mark: "Cl".into(),
-    };
     Event::Pane {
         pane,
         event: PaneEvent::AgentChanged(Some(AgentReport {
-            agent: Arc::new(agent),
+            agent: Arc::new(claude()),
             status,
             status_since: moments_ago(),
             current_action: Some("Editing the tab bar".into()),
             percentage: None,
         })),
     }
+}
+
+pub fn claude() -> AgentDescription {
+    AgentDescription {
+        id: AgentId("claude".into()),
+        name: "Claude Code".into(),
+        mark: "Cl".into(),
+    }
+}
+
+pub fn notice_event(pane: PaneId, kind: NoticeKind) -> Event {
+    Event::Notice(NoticeEvent::Created(Notice {
+        pane,
+        kind,
+        agent: Arc::new(claude()),
+        place: PanePlace {
+            tab_name: "Resize bug".into(),
+            branch: Some("main".into()),
+        },
+        created: SystemTime::now() - TIME_SINCE_START,
+        is_read: !kind.asks_for_attention(),
+    }))
 }
 
 pub fn running_event(pane: PaneId, command: &str) -> Event {
@@ -40,7 +62,6 @@ pub fn running_event(pane: PaneId, command: &str) -> Event {
 }
 
 fn moments_ago() -> Instant {
-    const TIME_SINCE_START: Duration = Duration::from_millis(107_500);
     let now = Instant::now();
     now.checked_sub(TIME_SINCE_START).unwrap_or(now)
 }

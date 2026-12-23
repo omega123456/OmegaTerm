@@ -52,6 +52,12 @@ fn use_surface_colours(theme: &mut ThemeColor, colours: &WindowColours) {
     theme.scrollbar_thumb = colours.scrollbar_thumb;
     theme.scrollbar_thumb_hover = colours.scrollbar_thumb;
     theme.progress_bar = colours.accent;
+    theme.slider_bar = colours.accent;
+    theme.slider_thumb = colours.ink;
+    theme.tab_bar_segmented = colours.hover;
+    theme.tab_foreground = colours.quiet;
+    theme.tab_active = colours.hover;
+    theme.tab_active_foreground = colours.ink;
     theme.window_border = black().opacity(0.0);
 }
 

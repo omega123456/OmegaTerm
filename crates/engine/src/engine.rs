@@ -1,6 +1,8 @@
+mod agent_rules;
+mod agent_watch;
 mod saved_files;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -9,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Sender, bounded, unbounded};
 
+use crate::agents::rule_updates::Publisher;
 use crate::command_line::history_import::{self, HistoryPlaces};
 use crate::command_line::session::{
     PaneInput, PaneSession, SessionLinks, SessionOptions, SessionPlaces, SessionSetup,
@@ -27,6 +30,8 @@ use crate::folders::{BundledFolders, PersonalFolders};
 use crate::settings::themes::palette_with_changes;
 use crate::shells::catalogue::PlacesToLook;
 
+use agent_rules::{RefreshSetup, RuleRefresh};
+use agent_watch::{AgentWatch, WatchMessage, WatchSetup, tab_names_in};
 use saved_files::SavedFiles;
 pub use saved_files::SavedState;
 
@@ -43,6 +48,7 @@ pub struct EngineSetup {
 pub struct EnginePlaces {
     pub folders: PersonalFolders,
     pub bundled: BundledFolders,
+    pub rule_publisher: Option<Publisher>,
 }
 
 pub struct OpenedEngine {
@@ -55,6 +61,8 @@ pub struct Engine {
     send_event: EventReceiver,
     state: Arc<Mutex<EngineState>>,
     saved_files: Option<SavedFiles>,
+    agent_watch: Option<AgentWatch>,
+    rule_refresh: Option<RuleRefresh>,
 }
 
 struct EngineState {
@@ -82,6 +90,15 @@ impl EngineState {
         for pane in self.panes.values() {
             let _ = pane.inputs.send(input.clone());
         }
+    }
+
+    fn ask_for_facts(&self, receiver: &Sender<PaneFacts>) -> HashSet<PaneId> {
+        let question = PaneInput::ReportFacts(receiver.clone());
+        self.panes
+            .iter()
+            .filter(|(_, pane)| pane.inputs.send(question.clone()).is_ok())
+            .map(|(id, _)| *id)
+            .collect()
     }
 
     fn all_inputs(&self) -> Vec<Sender<PaneInput>> {
@@ -120,6 +137,8 @@ impl Engine {
                 panes: HashMap::new(),
             })),
             saved_files: None,
+            agent_watch: None,
+            rule_refresh: None,
         })
     }
 
@@ -134,10 +153,35 @@ impl Engine {
         let opened = SavedFiles::open(&folders, engine.receiver_that_applies_settings())?;
         engine.use_settings(Settings::clone(&opened.state.settings));
         engine.saved_files = Some(opened.files);
+        engine.watch_agents(places.rule_publisher);
         Ok(OpenedEngine {
             engine,
             saved: opened.state,
         })
+    }
+
+    fn watch_agents(&mut self, publisher: Option<Publisher>) {
+        let watch = AgentWatch::start(WatchSetup {
+            places: self.places.clone(),
+            state: Arc::clone(&self.state),
+            send_event: Arc::clone(&self.send_event),
+        });
+        self.send_event = watch.receiver_that_also_tells_the_watch(Arc::clone(&self.send_event));
+        self.rule_refresh = publisher.map(|publisher| {
+            RuleRefresh::start(RefreshSetup {
+                places: self.places.clone(),
+                publisher,
+                state: Arc::clone(&self.state),
+                watch: watch.messages(),
+            })
+        });
+        self.agent_watch = Some(watch);
+    }
+
+    fn tell_agent_watch(&self, message: WatchMessage) {
+        if let Some(watch) = &self.agent_watch {
+            watch.tell(message);
+        }
     }
 
     fn receiver_that_applies_settings(&self) -> EventReceiver {
@@ -162,10 +206,14 @@ impl Engine {
                 self.with_saved_files(|files| files.change_settings(request));
             }
             Request::Remember(request) => self.with_saved_files(|files| files.remember(request)),
-            Request::SaveLayout(layout) => self.with_saved_files(|files| files.save_layout(layout)),
-            Request::ReportVisiblePanes(_) | Request::Notices(_) => {
-                log::debug!("a request has no receiver in the engine yet");
+            Request::SaveLayout(layout) => {
+                self.tell_agent_watch(WatchMessage::TabNames(tab_names_in(&layout)));
+                self.with_saved_files(|files| files.save_layout(layout));
             }
+            Request::ReportVisiblePanes(visible) => {
+                self.tell_agent_watch(WatchMessage::VisiblePanes(visible));
+            }
+            Request::Notices(request) => self.tell_agent_watch(WatchMessage::Notices(request)),
         }
     }
 
@@ -181,10 +229,7 @@ impl Engine {
     }
 
     pub fn pane_facts(&self) -> Vec<PaneFacts> {
-        let (sender, answers) = unbounded();
-        self.state().tell_all(&PaneInput::ReportFacts(sender));
-        let give_up = Instant::now() + LONGEST_WAIT_FOR_FACTS;
-        std::iter::from_fn(|| answers.recv_deadline(give_up).ok()).collect()
+        collect_facts(&self.state).answers
     }
 
     fn state(&self) -> MutexGuard<'_, EngineState> {
@@ -277,6 +322,22 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         wait_for_end_of(self.take_panes());
+    }
+}
+
+struct CollectedFacts {
+    asked_panes: HashSet<PaneId>,
+    answers: Vec<PaneFacts>,
+}
+
+fn collect_facts(state: &Mutex<EngineState>) -> CollectedFacts {
+    let (sender, answers) = unbounded();
+    let asked_panes = lock(state).ask_for_facts(&sender);
+    drop(sender);
+    let give_up = Instant::now() + LONGEST_WAIT_FOR_FACTS;
+    CollectedFacts {
+        asked_panes,
+        answers: std::iter::from_fn(|| answers.recv_deadline(give_up).ok()).collect(),
     }
 }
 

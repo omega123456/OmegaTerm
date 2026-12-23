@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AppContext as _, Bounds, Context, Entity, KeyUpEvent, Keystroke, Modifiers, MouseButton,
@@ -16,15 +17,19 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::Key;
 use omegaterm_engine::contract::layout::Tab;
 use omegaterm_engine::contract::requests::Request;
+use omegaterm_engine::contract::settings::{SettingChange, SettingsRequest};
 use omegaterm_engine::contract::shortcuts::{KeyCombination, ShortcutAction};
 use omegaterm_engine::workspace::state::Workspace;
 use serde_json::Value;
 
 use super::sample_application::{SampleApplication, SampleSetup, SentRequests};
+use super::scripted_system::ScriptedSystem;
 
 const WINDOW_WIDTH: f32 = 1200.0;
 const WINDOW_HEIGHT: f32 = 760.0;
 const HALF: f32 = 0.5;
+const LONGEST_WAIT: Duration = Duration::from_secs(8);
+const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(5);
 const MOST_KEY_PRESSES: usize = 60;
 
 fn record_events(
@@ -45,6 +50,7 @@ fn record_events(
 pub struct WindowTester<'test> {
     pub application: Entity<Application>,
     pub requests: SentRequests,
+    pub system: ScriptedSystem,
     pub cx: &'test mut VisualTestContext,
     events: Rc<RefCell<Vec<ApplicationEvent>>>,
 }
@@ -52,10 +58,16 @@ pub struct WindowTester<'test> {
 impl<'test> WindowTester<'test> {
     pub fn open(setup: SampleSetup, cx: &'test mut TestAppContext) -> Self {
         cx.update(application::prepare);
+        let sample = cx.update(|cx| setup.open(cx));
+        Self::show(sample, cx)
+    }
+
+    pub fn show(sample: SampleApplication, cx: &'test mut TestAppContext) -> Self {
         let SampleApplication {
             application,
             requests,
-        } = cx.update(|cx| setup.open(cx));
+            system,
+        } = sample;
         let shown = application.clone();
         let window_size = size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT));
         let window = cx.open_window(window_size, |window, cx| {
@@ -70,7 +82,17 @@ impl<'test> WindowTester<'test> {
             events: record_events(&application, cx),
             application,
             requests,
+            system,
             cx,
+        }
+    }
+
+    pub fn wait_until(&mut self, what: &str, is_true: impl Fn(&mut Self) -> bool) {
+        let give_up = Instant::now() + LONGEST_WAIT;
+        while !is_true(self) {
+            assert!(Instant::now() < give_up, "waited in vain until {what}");
+            std::thread::sleep(TIME_BETWEEN_LOOKS);
+            self.cx.run_until_parked();
         }
     }
 
@@ -141,6 +163,10 @@ impl<'test> WindowTester<'test> {
 
     pub fn double_click(&mut self, selector: &str) {
         let position = self.place_of(selector).center();
+        self.double_click_at(position);
+    }
+
+    pub fn double_click_at(&mut self, position: Point<Pixels>) {
         for click_count in 1..=2 {
             self.cx.simulate_event(MouseDownEvent {
                 button: MouseButton::Left,
@@ -267,6 +293,26 @@ impl<'test> WindowTester<'test> {
 
     pub fn has_sent(&self, is_wanted: impl Fn(&Request) -> bool) -> bool {
         self.requests.all().iter().any(is_wanted)
+    }
+
+    pub fn go_to_the_background(&mut self) {
+        self.cx.deactivate_window();
+        self.cx.run_until_parked();
+    }
+
+    pub fn come_to_the_front(&mut self) {
+        self.cx.update(|window, _| window.activate_window());
+        self.cx.run_until_parked();
+    }
+
+    pub fn let_time_pass(&mut self, time: Duration) {
+        self.cx.executor().advance_clock(time);
+        self.cx.run_until_parked();
+    }
+
+    pub fn has_changed_setting(&self, change: &SettingChange) -> bool {
+        let wanted = Request::Settings(SettingsRequest::Change(change.clone()));
+        self.has_sent(|request| *request == wanted)
     }
 
     pub fn split_to_the_right(&mut self) {

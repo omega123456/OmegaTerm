@@ -1,5 +1,3 @@
-#[path = "../../examples/live_panes/mod.rs"]
-mod live_panes;
 mod measured_window;
 #[cfg(target_os = "macos")]
 mod off_screen;

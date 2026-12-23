@@ -1,15 +1,29 @@
 use gpui::{ClipboardItem, Modifiers, MouseButton, MouseDownEvent, TestAppContext};
 use omegaterm_app::terminal_pane::messages::PaneMessage;
 use omegaterm_engine::contract::input::{Paste, PasteStyle};
-use omegaterm_engine::contract::requests::PaneRequest;
+use omegaterm_engine::contract::requests::{PaneRequest, SelectionRequest};
 use omegaterm_engine::contract::settings::{RightClick, Settings};
-use omegaterm_engine::contract::snapshot::ProgramModes;
+use omegaterm_engine::contract::snapshot::{
+    CellRange, GridPoint, PaneSnapshot, ProgramModes, TextArea,
+};
 
 use super::pane_tester::{PaneTester, pressed};
 use super::snapshots::output;
 
 const ONE_LINE: &str = "cargo test";
 const SEVERAL_LINES: &str = "first\nsecond\n";
+
+const fn first_cells() -> CellRange {
+    let first = GridPoint {
+        area: TextArea::Output,
+        visible_row: 0,
+        column: 0,
+    };
+    CellRange {
+        first,
+        last: GridPoint { column: 8, ..first },
+    }
+}
 
 fn paste_of(text: &str) -> PaneRequest {
     PaneRequest::Paste(Paste {
@@ -42,6 +56,28 @@ fn a_right_click_pastes(cx: &mut TestAppContext) {
 
     assert_eq!(tester.take_requests(), [paste_of(ONE_LINE)]);
     assert!(tester.take_messages().is_empty());
+}
+
+#[gpui::test]
+fn a_right_click_copies_selected_text_that_was_not_copied_yet(cx: &mut TestAppContext) {
+    let mut settings = Settings::default();
+    settings.mouse.copy_on_select = false;
+    let mut tester = PaneTester::open_with(settings, cx);
+    copy_elsewhere(&tester, ONE_LINE);
+    tester.show(PaneSnapshot {
+        selection: Some(first_cells()),
+        ..output(&["selected text"])
+    });
+
+    click_right(&mut tester, Modifiers::none());
+
+    assert_eq!(
+        tester.take_requests(),
+        [
+            PaneRequest::CopySelection,
+            PaneRequest::Select(SelectionRequest::Clear)
+        ]
+    );
 }
 
 #[gpui::test]

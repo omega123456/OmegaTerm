@@ -2,7 +2,7 @@ use std::fmt::{self, Display};
 use std::time::Duration;
 
 use anyhow::Context as _;
-use gpui::{PlatformInput, ScrollDelta, ScrollEvent, point, px};
+use gpui::{Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, point, px};
 
 use crate::Measurement;
 use crate::measured_window::DrawnFrame;
@@ -10,7 +10,7 @@ use crate::report::{Durations, verdict};
 
 const LINES: usize = 9_900;
 const LINES_PER_FRAME: f32 = 10.0;
-const POINTER_PLACE: f32 = 100.0;
+const POINTER_IN_THE_FIRST_PANE: Point<Pixels> = point(px(400.0), px(200.0));
 const LONGEST_WAIT: Duration = Duration::from_secs(2);
 const LONGEST_FRAME: Duration = Duration::from_micros(16_700);
 
@@ -33,7 +33,7 @@ pub async fn measure(measurement: &mut Measurement) -> anyhow::Result<ScrollingR
 
 fn scroll(measurement: &mut Measurement) -> anyhow::Result<()> {
     let event = ScrollEvent {
-        position: point(px(POINTER_PLACE), px(POINTER_PLACE)),
+        position: POINTER_IN_THE_FIRST_PANE,
         delta: ScrollDelta::Lines(point(0.0, LINES_PER_FRAME)),
         ..ScrollEvent::default()
     };

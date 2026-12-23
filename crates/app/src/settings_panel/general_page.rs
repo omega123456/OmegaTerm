@@ -1,0 +1,267 @@
+use gpui::{
+    AnyElement, App, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
+};
+use omegaterm_engine::contract::problems::SettingsProblem;
+use omegaterm_engine::contract::settings::{SettingChange, SettingsRequest, UpdateChecks};
+use omegaterm_engine::contract::shells::{ShellDescription, ShellId};
+
+use crate::appearance::WindowColours;
+use crate::application::state::Application;
+use crate::window::controls::SMALL_TEXT_SIZE;
+use crate::window::in_window::InWindow;
+use crate::window::strip_notice::update_text;
+use crate::window::update_stage::{UpdateRequest, UpdateStage};
+
+use super::controls::{checkbox, heading, hint, wide_button};
+use super::select_row::{SelectContent, SelectItem, SelectRow};
+
+const SHELL_LABEL: &str = "Opens in new tabs and splits";
+const SHELL_HINT: &str = "For another shell in one tab, use the arrow next to the plus.";
+const INPUT_FILE_HINT: &str = "Your own key bindings and abbreviations for the command line. Functions and aliases stay in your shell's files.";
+const CLOSING_HINT: &str = "Stopping an agent always asks.";
+const UPDATE_CHECKS_LABEL: &str = "Check for updates";
+const NEWEST_VERSION: &str = "You have the newest version.";
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const PROBLEM_GAP: f32 = 8.0;
+
+pub(super) struct GeneralPage {
+    application: Entity<Application>,
+    shell: SelectRow<ShellId>,
+    update_checks: SelectRow<UpdateChecks>,
+    _application_changed: Subscription,
+}
+
+impl GeneralPage {
+    pub fn new(
+        application: &Entity<Application>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let shells = shells_to_choose(application.read(cx));
+        let update_checks = update_checks_to_choose(application.read(cx));
+        let place = &mut InWindow { window, cx };
+        let shell = SelectRow::new(shells, place, |page, shell, cx| {
+            page.change(SettingChange::DefaultShell(shell), cx);
+        });
+        let update_checks = SelectRow::new(update_checks, place, |page, checks, cx| {
+            page.change(SettingChange::UpdateChecks(checks), cx)
+        });
+        Self {
+            application: application.clone(),
+            shell,
+            update_checks,
+            _application_changed: cx.observe_in(application, window, |page, _, window, cx| {
+                page.follow_application(InWindow { window, cx });
+            }),
+        }
+    }
+
+    fn follow_application(&mut self, mut place: InWindow<'_, '_, Self>) {
+        let application = self.application.read(place.cx);
+        let shells = shells_to_choose(application);
+        let update_checks = update_checks_to_choose(application);
+        self.shell.show(shells, &mut place);
+        self.update_checks.show(update_checks, &mut place);
+        place.cx.notify();
+    }
+
+    fn change(&self, change: SettingChange, cx: &App) {
+        self.application
+            .read(cx)
+            .change_settings(SettingsRequest::Change(change));
+    }
+
+    fn updates(&self, colours: &WindowColours, cx: &App) -> AnyElement {
+        let stage = &self.application.read(cx).strip().update;
+        let state = update_text(stage).unwrap_or_else(|| NEWEST_VERSION.into());
+        let status = format!("omegaTerm {VERSION}. {state}");
+        let UpdateButton { label, request } = update_button(stage);
+        let application = self.application.clone();
+        div()
+            .child(
+                hint(status.clone(), colours)
+                    .id("update-status")
+                    .role(Role::Status)
+                    .aria_label(status),
+            )
+            .child(
+                wide_button("update-button", label, colours).on_click(move |_, _, cx| {
+                    application
+                        .update(cx, |application, cx| application.answer_update(request, cx));
+                }),
+            )
+            .into_any_element()
+    }
+
+    fn settings_file(&self, colours: &WindowColours, cx: &App) -> AnyElement {
+        let application = self.application.read(cx);
+        let problems = application.settings_problems();
+        let rows = problems.iter().map(|problem| problem_row(problem, colours));
+        let opening = self.application.clone();
+        let explanation = format!(
+            "Every setting as text, in {}. Changes apply when you save.",
+            application.shown_settings_file()
+        );
+        div()
+            .child(
+                wide_button("open-settings-file", "Open settings.toml", colours)
+                    .on_click(move |_, _, cx| opening.read(cx).open_settings_file()),
+            )
+            .child(
+                div()
+                    .id("settings-problems")
+                    .role(Role::List)
+                    .aria_label("Problems in the settings file")
+                    .flex()
+                    .flex_col()
+                    .gap(px(PROBLEM_GAP))
+                    .mb(px(PROBLEM_GAP))
+                    .children(rows),
+            )
+            .child(hint(explanation, colours))
+            .into_any_element()
+    }
+}
+
+struct UpdateButton {
+    label: &'static str,
+    request: UpdateRequest,
+}
+
+const fn update_button(stage: &UpdateStage) -> UpdateButton {
+    match stage {
+        UpdateStage::Nothing => UpdateButton {
+            label: "Check now",
+            request: UpdateRequest::Check,
+        },
+        UpdateStage::Available { .. } => UpdateButton {
+            label: "Download",
+            request: UpdateRequest::Download,
+        },
+        UpdateStage::Downloading { .. } => UpdateButton {
+            label: "Cancel",
+            request: UpdateRequest::CancelDownload,
+        },
+        UpdateStage::Ready { .. } | UpdateStage::Postponed { .. } => UpdateButton {
+            label: "Restart",
+            request: UpdateRequest::Restart,
+        },
+        UpdateStage::Failed => UpdateButton {
+            label: "Try again",
+            request: UpdateRequest::Download,
+        },
+    }
+}
+
+fn problem_row(problem: &SettingsProblem, colours: &WindowColours) -> AnyElement {
+    let place = problem
+        .line
+        .map(|line| format!("Line {line}. "))
+        .unwrap_or_default();
+    let text = format!("{place}{}", problem.message);
+    div()
+        .id(text.clone())
+        .role(Role::ListItem)
+        .aria_label(text.clone())
+        .text_size(px(SMALL_TEXT_SIZE))
+        .text_color(colours.statuses.needs_you)
+        .child(text)
+        .into_any_element()
+}
+
+fn shells_to_choose(application: &Application) -> SelectContent<ShellId> {
+    let chosen = application
+        .settings()
+        .general
+        .default_shell(application.platform())
+        .clone();
+    let installed = application.shells().installed();
+    let is_missing = installed.iter().all(|shell| shell.id != chosen);
+    let missing = is_missing.then(|| SelectItem {
+        value: chosen.clone(),
+        title: chosen.label().into(),
+    });
+    let items = installed.iter().map(shell_item).chain(missing).collect();
+    SelectContent {
+        offers_search: false,
+        label: SHELL_LABEL,
+        items,
+        chosen,
+    }
+}
+
+fn shell_item(shell: &ShellDescription) -> SelectItem<ShellId> {
+    SelectItem {
+        value: shell.id.clone(),
+        title: shell.id.label().into(),
+    }
+}
+
+fn update_checks_to_choose(application: &Application) -> SelectContent<UpdateChecks> {
+    let items = UpdateChecks::ALL.iter().map(|checks| SelectItem {
+        value: *checks,
+        title: name_of(*checks).into(),
+    });
+    SelectContent {
+        offers_search: false,
+        label: UPDATE_CHECKS_LABEL,
+        items: items.collect(),
+        chosen: application.settings().general.update_checks,
+    }
+}
+
+const fn name_of(checks: UpdateChecks) -> &'static str {
+    match checks {
+        UpdateChecks::Off => "Off",
+        UpdateChecks::Hourly => "Every hour",
+        UpdateChecks::FiveHours => "Every 5 hours",
+        UpdateChecks::Daily => "Every day",
+        UpdateChecks::Weekly => "Every week",
+    }
+}
+
+impl Render for GeneralPage {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let application = self.application.read(cx);
+        let colours = *application.appearance().colours();
+        let general = application.settings().general.clone();
+        let opening = self.application.clone();
+        let toggle = |change: fn(bool) -> SettingChange| {
+            cx.listener(move |page, is_on: &bool, _, cx| page.change(change(*is_on), cx))
+        };
+        div()
+            .child(heading("Shell"))
+            .child(self.shell.drawn())
+            .child(hint(SHELL_HINT, &colours))
+            .child(heading("Command line"))
+            .child(
+                checkbox(
+                    "shell-prompt",
+                    "Show my shell's own prompt",
+                    general.shell_prompt,
+                )
+                .on_click(toggle(SettingChange::ShellPrompt)),
+            )
+            .child(
+                wide_button("open-input-file", "Open input.fish", &colours)
+                    .on_click(move |_, _, cx| opening.read(cx).open_input_file()),
+            )
+            .child(hint(INPUT_FILE_HINT, &colours))
+            .child(heading("Closing"))
+            .child(
+                checkbox(
+                    "ask-before-stopping",
+                    "Ask before stopping a running command",
+                    general.ask_before_stopping,
+                )
+                .on_click(toggle(SettingChange::AskBeforeStopping)),
+            )
+            .child(hint(CLOSING_HINT, &colours))
+            .child(heading("Updates"))
+            .child(self.updates(&colours, cx))
+            .child(self.update_checks.drawn())
+            .child(heading("Settings file"))
+            .child(self.settings_file(&colours, cx))
+    }
+}

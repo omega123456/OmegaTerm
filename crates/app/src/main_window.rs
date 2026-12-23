@@ -1,26 +1,32 @@
 use gpui::{
-    App, AppContext as _, Context, DragMoveEvent, Entity, InteractiveElement as _, IntoElement,
-    Keystroke, ParentElement as _, Pixels, Point, Render, Styled as _, Subscription, Task,
-    TitlebarOptions, Window, WindowHandle, WindowOptions, div, point, px, relative,
+    App, AppContext as _, Context, DragMoveEvent, Entity, Focusable as _, InteractiveElement as _,
+    IntoElement, Keystroke, ParentElement as _, Pixels, Point, Render, Styled as _, Subscription,
+    Task, TitlebarOptions, Window, WindowHandle, WindowOptions, div, point, px, relative,
 };
+use gpui_component::live_region::LiveRegion;
 use gpui_component::{Root, TitleBar, WindowExt as _};
 use omegaterm_engine::contract::requests::VisiblePanes;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::actions::{key_combination, leaves_the_pane, pressed_action, run_shortcut};
+use crate::alerts::alert_centre::AlertCentre;
+use crate::alerts::bell_list::BellList;
 use crate::appearance::{SystemLook, follow_reduced_motion};
 use crate::application::events::{ApplicationEvent, WantedMenu};
+use crate::application::spoken::SpokenText;
 use crate::application::state::Application;
 use crate::application::window_placement::{
     RestoredWindow, SMALLEST_WINDOW_SIZE, placement_of, restored_window,
 };
 use crate::panes::split_view::SplitView;
+use crate::settings_panel::SettingsPanel;
 use crate::tab_bar::TabBar;
 use crate::tab_bar::dragging::DraggedTabBarEdge;
 use crate::window::dialogs::show_question;
 use crate::window::feedback_pill::feedback_pill;
 use crate::window::in_window::InWindow;
 use crate::window::menus::OpenMenu;
+use crate::window::revealing::reveal_after;
 use crate::window::title_bar::title_bar;
 
 const WINDOW_TITLE: &str = "omegaTerm";
@@ -39,6 +45,9 @@ pub struct MainWindow {
     tab_bar: Entity<TabBar>,
     split_view: Entity<SplitView>,
     menu: Option<OpenMenu>,
+    settings_panel: Option<Entity<SettingsPanel>>,
+    alert_centre: Entity<AlertCentre>,
+    bell_list: Entity<BellList>,
     reported_panes: VisiblePanes,
     _subscriptions: Vec<Subscription>,
 }
@@ -93,6 +102,9 @@ impl MainWindow {
             tab_bar,
             split_view,
             menu: None,
+            settings_panel: None,
+            alert_centre: cx.new(|cx| AlertCentre::new(application, window, cx)),
+            bell_list: cx.new(|cx| BellList::new(application, cx)),
             reported_panes: VisiblePanes::default(),
             _subscriptions: subscriptions,
         };
@@ -113,6 +125,9 @@ impl MainWindow {
                 cx.notify();
             }),
             listen_to_keys(window, cx),
+            cx.observe_keystrokes(|_, event, window, cx| {
+                reveal_after(&event.keystroke.key, window, cx);
+            }),
         ]
     }
 
@@ -129,6 +144,7 @@ impl MainWindow {
                     application.update(cx, Application::keep_time);
                     main_window.report_visible_panes(window, cx);
                     main_window.let_times_in_dialogs_pass(window, cx);
+                    main_window.open_or_close_settings(window, cx);
                     cx.notify();
                 },
             ),
@@ -153,10 +169,39 @@ impl MainWindow {
                 self.open_menu(*wanted, InWindow { window, cx });
             }
             ApplicationEvent::KeyboardWantedInPane => self.close_menu(cx),
+            ApplicationEvent::SettingsShown => self.focus_settings(window, cx),
+            ApplicationEvent::NoticeListOpened => {
+                let bell_list = self.bell_list.focus_handle(cx);
+                window.focus(&bell_list, cx);
+            }
             ApplicationEvent::QuestionAsked => self.show_question(window, cx),
             ApplicationEvent::AppearanceChanged => self.apply_appearance(window, cx),
             ApplicationEvent::ReadyToQuit => cx.quit(),
             _ => {}
+        }
+    }
+
+    fn focus_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_menu(cx);
+        self.open_or_close_settings(window, cx);
+        let Some(panel) = &self.settings_panel else {
+            return;
+        };
+        let panel = panel.focus_handle(cx);
+        if !panel.contains_focused(window, cx) {
+            window.focus(&panel, cx);
+        }
+    }
+
+    fn open_or_close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_wanted = self.application.read(cx).settings_page().is_some();
+        if !is_wanted {
+            self.settings_panel = None;
+            return;
+        }
+        if self.settings_panel.is_none() {
+            let panel = cx.new(|cx| SettingsPanel::new(&self.application, window, cx));
+            self.settings_panel = Some(panel);
         }
     }
 
@@ -220,20 +265,28 @@ impl MainWindow {
         });
     }
 
-    fn report_visible_panes(&mut self, window: &Window, cx: &Context<Self>) {
+    fn report_visible_panes(&mut self, window: &Window, cx: &mut Context<Self>) {
         let application = self.application.read(cx);
         let visible = VisiblePanes {
             panes: application.workspace().visible_panes(),
             is_app_in_front: window.is_window_active(),
         };
-        if self.reported_panes != visible {
-            application.report_visible_panes(visible.clone());
-            self.reported_panes = visible;
+        if self.reported_panes == visible {
+            return;
         }
+        self.reported_panes = visible.clone();
+        self.application.update(cx, |application, _| {
+            application.report_visible_panes(visible);
+        });
     }
 
     fn press_shortcut(&self, keystroke: &Keystroke, place: InWindow<'_, '_, Self>) {
         let InWindow { window, cx } = place;
+        if let Some(panel) = self.panel_that_records_keys(cx) {
+            panel.update(cx, |panel, cx| panel.record_keys(keystroke, cx));
+            cx.stop_propagation();
+            return;
+        }
         match self.command_for(keystroke, cx) {
             Some(PressedCommand::LeaveThePane) => {
                 self.tab_bar
@@ -249,6 +302,12 @@ impl MainWindow {
             }
             Some(PressedCommand::Shortcut(_)) | None => {}
         }
+    }
+
+    fn panel_that_records_keys(&self, cx: &App) -> Option<Entity<SettingsPanel>> {
+        self.settings_panel
+            .clone()
+            .filter(|panel| panel.read(cx).is_recording_keys(cx))
     }
 
     fn command_for(&self, keystroke: &Keystroke, cx: &App) -> Option<PressedCommand> {
@@ -290,11 +349,20 @@ fn belongs_to_text_field(action: ShortcutAction, window: &mut Window, cx: &mut A
     is_text_action && window.has_focused_input(cx)
 }
 
+fn spoken_text(spoken: &SpokenText) -> LiveRegion {
+    LiveRegion::new(("spoken-text", spoken.number), spoken.text.clone())
+        .absolute()
+        .size_0()
+        .overflow_hidden()
+}
+
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = *self.application.read(cx).appearance().colours();
         let is_app_in_front = window.is_window_active();
         let menu = self.menu.as_ref().map(OpenMenu::drawn);
+        let is_bell_list_open = self.application.read(cx).is_notice_list_open();
+        let bell_list = is_bell_list_open.then(|| self.bell_list.clone());
         div()
             .id("main-window")
             .relative()
@@ -308,6 +376,7 @@ impl Render for MainWindow {
             .child(
                 div()
                     .id("window-content")
+                    .relative()
                     .flex()
                     .flex_1()
                     .min_h_0()
@@ -315,8 +384,12 @@ impl Render for MainWindow {
                         main_window.drag_tab_bar_edge(event, cx);
                     }))
                     .child(self.tab_bar.clone())
-                    .child(self.split_view.clone()),
+                    .child(self.split_view.clone())
+                    .children(self.settings_panel.clone()),
             )
+            .child(self.alert_centre.clone())
+            .children(bell_list)
+            .child(spoken_text(self.application.read(cx).spoken()))
             .children(feedback_pill(&self.application, cx))
             .children(menu)
     }
