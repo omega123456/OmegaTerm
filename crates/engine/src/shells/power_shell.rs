@@ -14,11 +14,15 @@ use super::adapter::{
 };
 use super::environment::{give_secret, shell_command};
 use super::module_commands::ModuleSearch;
+use super::remote::connection::AfterConnection;
+use super::remote::start::give_start_of_ssh;
 use super::windows_names::WindowsNames;
 use crate::command_line::completions::{FoundCompletions, MOST_COMPLETIONS};
 use crate::contract::snapshot::Completion;
 
 const HOOKS_FILE: &str = "host.ps1";
+const SSH_FILE: &str = "ssh.ps1";
+const PLACE_FOR_SSH: &str = "FUNCTIONS_FOR_SSH";
 const PIPE_VARIABLE: &str = "OMEGATERM_PIPE";
 const SINGLE_QUOTES: [char; 5] = ['\'', '‘', '’', '‚', '‛'];
 
@@ -35,6 +39,10 @@ pub enum LinkRequest {
         cursor: usize,
     },
     Clear,
+    AfterSsh {
+        connects_again: bool,
+        line: Option<String>,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
@@ -142,9 +150,16 @@ pub fn receive_line(line: &str, receive: &LinkReceiver) {
     }
 }
 
+pub fn hooks_of_power_shell(scripts: &Path) -> io::Result<String> {
+    let functions_for_ssh = fs::read_to_string(scripts.join(SSH_FILE))?;
+    let hooks = fs::read_to_string(scripts.join(HOOKS_FILE))?;
+    Ok(hooks.replace(PLACE_FOR_SSH, &functions_for_ssh))
+}
+
 impl ShellAdapter for PowerShell {
     fn launch(&mut self) -> io::Result<CommandBuilder> {
-        let hooks = fs::read_to_string(self.setup.scripts.join(HOOKS_FILE))?;
+        let hooks = hooks_of_power_shell(&self.setup.scripts)?;
+        give_start_of_ssh(&self.setup)?;
         let (link, requests) = unbounded();
         let pipe = open_link(requests, Arc::clone(&self.setup.receive_link))?;
         self.use_link(link);
@@ -188,6 +203,20 @@ impl ShellAdapter for PowerShell {
             log::warn!("PowerShell could not be asked for completions: {error}");
         }
         None
+    }
+
+    fn go_on_after_connection(&mut self, after: &AfterConnection) -> Vec<u8> {
+        if after.ended.status.is_success() {
+            return Vec::new();
+        }
+        let request = LinkRequest::AfterSsh {
+            connects_again: after.connects_again,
+            line: after.line.clone(),
+        };
+        if let Err(error) = self.send(&request) {
+            log::warn!("PowerShell could not be told how to go on after ssh: {error}");
+        }
+        Vec::new()
     }
 
     fn module_search(&self, module_path: &str) -> Option<ModuleSearch> {

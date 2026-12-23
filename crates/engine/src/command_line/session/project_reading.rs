@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, RecvError, Sender, unbounded};
 
 use super::PaneSession;
+use super::events::ShownPlace;
 use super::levels::{LevelNumber, ShellLevel};
 use super::stages::Stage;
-use crate::contract::events::PaneEvent;
 use crate::project::{ProjectFacts, knows_its_folder_at_start};
 
 const THREAD_NAME: &str = "project";
@@ -118,21 +118,21 @@ impl PaneSession {
 
     pub(super) fn use_folder(&mut self, folder: PathBuf) {
         let level = self.levels.current_mut();
+        let is_saved = level.identity.number == LevelNumber::FIRST;
         if folder != level.facts.folder {
             level.facts.folder.clone_from(&folder);
-            self.events.folder_changed(folder);
+            is_saved.then(|| self.events.folder_changed(folder));
         }
         if level.is_elsewhere() {
-            let place = level.project_elsewhere();
-            self.show_folder_elsewhere();
-            self.use_project(place);
+            level.know_place_elsewhere();
+            self.report_place();
             return;
         }
-        let place = self
+        level.facts.place = self
             .projects
             .ask_and_wait_shortly(level)
             .unwrap_or_else(|| level.facts.expected_place(&self.setup.places.home));
-        self.use_project(place);
+        self.report_place();
     }
 
     pub(super) fn take_read_project(&mut self, read: Result<ReadProject, RecvError>) {
@@ -145,27 +145,23 @@ impl PaneSession {
         if read.folder != level.facts.folder {
             return;
         }
-        if !is_current {
-            level.facts.place = read.facts;
-            return;
-        }
         let has_new_branch = read.facts.branch != level.facts.place.branch;
         let shows_prompt = level.fish.is_some() && matches!(level.stage, Stage::Typing);
-        self.use_project(read.facts);
-        if has_new_branch && shows_prompt {
+        level.facts.place = read.facts;
+        self.report_place();
+        if is_current && has_new_branch && shows_prompt {
             self.refresh_prompt();
             self.note_change();
         }
     }
 
-    fn use_project(&mut self, place: ProjectFacts) {
-        let known = &mut self.levels.current_mut().facts.place;
-        let before = std::mem::replace(known, place.clone());
-        if place.project != before.project {
-            self.events.send(PaneEvent::ProjectChanged(place.project));
-        }
-        if place.branch != before.branch {
-            self.events.send(PaneEvent::BranchChanged(place.branch));
-        }
+    pub(super) fn report_place(&mut self) {
+        let level = self.levels.shown();
+        self.events.place_changed(ShownPlace {
+            server: level.identity.location.server_name(),
+            folder: level.facts.shown_folder.clone(),
+            project: level.facts.place.project.clone(),
+            branch: level.facts.place.branch.clone(),
+        });
     }
 }

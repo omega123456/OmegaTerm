@@ -12,6 +12,7 @@ use super::remote_shell::ShellElsewhere;
 use super::stages::{ReadyShell, Stage};
 use super::{OutputSource, PaneOutput, PaneSession, SessionLinks, SessionSetup};
 use crate::command_line::fish_files::FishFiles;
+use crate::command_line::hidden_fish::HiddenFish;
 use crate::contract::activity::ExitStatus;
 use crate::contract::colour_roles::ColourRole;
 use crate::contract::events::PaneEvent;
@@ -21,12 +22,14 @@ use crate::shells::catalogue::is_installed;
 use crate::shells::names::ShellNames;
 use crate::shells::plain::PlainShell;
 use crate::shells::remote::linux_folder::{WantedFolder, linux_folder};
+use crate::shells::remote::questions::ShellChoices;
 use crate::shells::secret::new_secret;
 use crate::terminal::emulator::{Emulator, EmulatorSetup, Reaction};
 use crate::terminal::messages::{Message, Scanner, StandardMessage, StreamPiece};
 use crate::terminal::pseudo_terminal::{OutputReceiver, ProgramEnd, PseudoTerminal};
 use crate::terminal::styled_text::StyledText;
 
+const MESSAGES_AT_A_PROMPT: [&str; 3] = ["names", "place", "ready"];
 const TIME_FOR_A_LEAVING_KEY: Duration = Duration::from_secs(2);
 
 pub struct ShellSide {
@@ -46,6 +49,10 @@ impl ShellSide {
             terminal: None,
             scanner: Scanner::new(String::new()),
         }
+    }
+
+    pub fn accept(&mut self, secret: String) {
+        self.scanner.accept(secret);
     }
 
     pub fn accept_instead(&mut self, earlier: &str, secret: String) {
@@ -166,12 +173,12 @@ impl PaneSession {
             .shell_setup(&level.identity, level.start_folder.clone());
         level.start_again_with(adapter_for_level(level.has_become_plain, setup));
         self.shell.scanner = Scanner::new(level.identity.secret.clone());
-        self.ask_for_shell_prompt();
+        self.pass_on_choices();
         Ok(())
     }
 
     pub(super) fn report_activity(&mut self) {
-        let activity = self.levels.current().stage.activity();
+        let activity = self.levels.shown().stage.activity();
         self.events.activity_changed(&activity);
     }
 
@@ -192,23 +199,34 @@ impl PaneSession {
         self.show_last_line(&format!("could not be started: {error}."));
     }
 
-    pub(super) fn ask_for_shell_prompt(&self) {
-        let is_wanted = self.setup.options.shows_shell_prompt;
+    pub(super) fn pass_on_choices(&self) {
         let fishes = self.levels.all().filter_map(|level| level.fish.as_ref());
-        for marker in fishes.map(|fish| fish.files().shell_prompt_marker()) {
-            pass_on_choice_of_prompt(&marker, is_wanted);
+        for files in fishes.map(HiddenFish::files) {
+            pass_on(self.setup.options.choices, files);
         }
     }
 
     pub(super) fn take_shell_output(&mut self, bytes: &[u8]) {
-        for piece in self.shell.scanner.split(bytes) {
-            match piece {
-                StreamPiece::Screen(bytes) => self.show_without_echo(bytes),
-                StreamPiece::Message(message) => self.take_shell_message(&message),
-                StreamPiece::Standard(message) => self.take_standard_message(message),
-            }
-        }
+        self.shell.scanner.add(bytes);
+        while self.take_pieces_up_to_a_message() {}
         self.expect_program_change();
+    }
+
+    fn take_pieces_up_to_a_message(&mut self) -> bool {
+        let pieces = self.shell.scanner.pieces_up_to_a_message();
+        let has_pieces = !pieces.is_empty();
+        for piece in pieces {
+            self.take_piece(piece);
+        }
+        has_pieces
+    }
+
+    fn take_piece(&mut self, piece: StreamPiece) {
+        match piece {
+            StreamPiece::Screen(bytes) => self.show_without_echo(bytes),
+            StreamPiece::Message(message) => self.take_shell_message(&message),
+            StreamPiece::Standard(message) => self.take_standard_message(message),
+        }
     }
 
     fn show_without_echo(&mut self, bytes: Vec<u8>) {
@@ -240,9 +258,27 @@ impl PaneSession {
     }
 
     fn take_shell_message(&mut self, message: &Message) {
-        let sender = self.levels.number_of_secret(&message.secret);
-        let is_from_current = sender.is_some_and(|sender| self.levels.is_current(sender));
-        if !is_from_current {
+        if self.has_server_announced_itself(message) {
+            self.enter_server(message);
+            return;
+        }
+        self.bring_back_level_with(&message.secret);
+        let Some(sender) = self.levels.number_of_secret(&message.secret) else {
+            return;
+        };
+        match message.kind.as_str() {
+            "connecting" => self.connection_begins(sender, message),
+            "disconnected" => self.connection_has_ended(sender, message),
+            _ => self.take_message_of_level(sender, message),
+        }
+    }
+
+    fn take_message_of_level(&mut self, sender: LevelNumber, message: &Message) {
+        let is_at_its_prompt = MESSAGES_AT_A_PROMPT.contains(&message.kind.as_str());
+        if is_at_its_prompt {
+            self.prompt_has_come_back(sender);
+        }
+        if !self.levels.is_current(sender) {
             return;
         }
         if self.levels.current().elsewhere.is_some() {
@@ -256,6 +292,7 @@ impl PaneSession {
             "running" => self.shell_is_running(),
             "unfinished" => self.shell_is_unfinished(),
             "names" => self.read_names(),
+            "typed" => self.type_again(message),
             _ => {}
         }
     }
@@ -355,6 +392,7 @@ impl PaneSession {
         if self.starts_plainly_instead(status) {
             return;
         }
+        self.leave_all_servers();
         self.leave_prompt_elsewhere();
         let held_output = self.levels.current_mut().echo.release();
         self.show_output(&held_output);
@@ -403,9 +441,11 @@ fn adapter_for_level(is_plain: bool, setup: ShellSetup) -> Box<dyn ShellAdapter>
     adapter_for(setup)
 }
 
-fn pass_on_choice_of_prompt(marker: &Path, is_wanted: bool) {
-    if let Err(error) = set_marker(marker, is_wanted) {
-        log::warn!("the choice of prompt could not be passed to a shell: {error}");
+fn pass_on(choices: ShellChoices, files: &FishFiles) {
+    for marker in choices.markers() {
+        if let Err(error) = set_marker(&files.marker(marker), marker.is_on) {
+            log::warn!("a setting could not be passed to a shell: {error}");
+        }
     }
 }
 

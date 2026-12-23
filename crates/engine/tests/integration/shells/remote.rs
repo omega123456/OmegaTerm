@@ -4,7 +4,9 @@ use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::folders::BundledFolders;
 use omegaterm_engine::shells::names::{NamesInParts, NamesPart};
 use omegaterm_engine::shells::remote::linux_folder::{WantedFolder, linux_folder};
-use omegaterm_engine::shells::remote::questions::{MarkerChange, Question, ShellAnswer};
+use omegaterm_engine::shells::remote::questions::{
+    Marker, MarkerChange, Question, ShellAnswer, ShellChoices,
+};
 use omegaterm_engine::shells::remote::start::{
     Announcement, Hooks, LoginShell, for_any_login_shell, start_command,
 };
@@ -97,7 +99,7 @@ fn hooks_for<'session>(scripts: &'session Path, login_shell: LoginShell) -> Hook
         scripts,
         login_shell,
         folder: None,
-        shows_shell_prompt: false,
+        choices: ShellChoices::default(),
     }
 }
 
@@ -154,9 +156,12 @@ fn each_login_shell_gets_its_own_files() {
             .collect()
     };
     let bash = hooks_for(&scripts, LoginShell::Bash);
-    assert_eq!(files_of(&bash), ["bashrc"]);
+    assert_eq!(files_of(&bash), ["bashrc", "ssh.sh", "ssh-start"]);
     let zsh = Hooks {
-        shows_shell_prompt: true,
+        choices: ShellChoices {
+            shows_shell_prompt: true,
+            runs_ssh_plainly: true,
+        },
         ..hooks_for(&scripts, LoginShell::Zsh)
     };
     let expected = [
@@ -164,7 +169,10 @@ fn each_login_shell_gets_its_own_files() {
         ".zprofile",
         ".zshrc",
         "hooks.zsh",
+        "ssh.sh",
+        "ssh-start",
         "shell-prompt",
+        "plain-ssh",
     ];
     assert_eq!(files_of(&zsh), expected);
     let other = hooks_for(&scripts, LoginShell::Other);
@@ -221,8 +229,10 @@ fn questions_are_one_control_key_and_printable_text() {
     let switched = |is_on| {
         let change = MarkerChange {
             number: 8,
-            marker: "shell-prompt",
-            is_on,
+            marker: Marker {
+                name: "shell-prompt",
+                is_on,
+            },
         };
         Question::SwitchMarker(change).typed()
     };

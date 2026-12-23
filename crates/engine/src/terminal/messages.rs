@@ -96,8 +96,18 @@ impl Scanner {
         self.accepted_secrets.retain(|accepted| accepted != secret);
     }
 
-    pub fn split(&mut self, bytes: &[u8]) -> Vec<StreamPiece> {
+    pub fn add(&mut self, bytes: &[u8]) {
         self.pending.extend_from_slice(bytes);
+    }
+
+    pub fn pieces_up_to_a_message(&mut self) -> Vec<StreamPiece> {
+        let mut pieces = Pieces::default();
+        while !pieces.end_with_a_message() && self.take_next(&mut pieces) {}
+        pieces.finish()
+    }
+
+    pub fn split(&mut self, bytes: &[u8]) -> Vec<StreamPiece> {
+        self.add(bytes);
         let mut pieces = Pieces::default();
         while self.take_next(&mut pieces) {}
         pieces.finish()
@@ -164,6 +174,10 @@ struct Pieces {
 }
 
 impl Pieces {
+    fn end_with_a_message(&self) -> bool {
+        matches!(self.pieces.last(), Some(StreamPiece::Message(_)))
+    }
+
     fn add_screen(&mut self, bytes: &[u8]) {
         self.screen.extend_from_slice(bytes);
     }

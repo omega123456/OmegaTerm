@@ -26,6 +26,10 @@ mod shell_restart;
 #[cfg(unix)]
 mod shells_own_prompt;
 #[cfg(unix)]
+mod ssh_sessions;
+#[cfg(unix)]
+mod ssh_stand_in;
+#[cfg(unix)]
 mod stand_in;
 #[cfg(unix)]
 mod unusual_folders;

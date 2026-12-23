@@ -21,6 +21,15 @@ const VARIABLES_OF_OTHER_TERMINALS: [&str; 4] = [
     "WT_SESSION",
 ];
 
+#[cfg(unix)]
+const ACCOUNT_VARIABLE: &str = "USER";
+#[cfg(windows)]
+const ACCOUNT_VARIABLE: &str = "USERNAME";
+
+pub fn account_name() -> String {
+    env::var(ACCOUNT_VARIABLE).unwrap_or_default()
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct DescribingVariable {
     pub name: &'static str,

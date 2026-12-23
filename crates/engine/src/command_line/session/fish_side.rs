@@ -72,6 +72,7 @@ impl PaneSession {
         self.start_fish(number);
         if let Some(level) = self.levels.numbered(number) {
             level.renew_windows_names();
+            level.renew_names_elsewhere();
         }
         if self.levels.is_current(number) {
             self.refresh_prompt();

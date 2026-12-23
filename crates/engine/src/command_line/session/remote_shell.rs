@@ -2,7 +2,7 @@ use std::io;
 use std::time::{Duration, Instant};
 
 use super::PaneSession;
-use super::levels::ShellLevel;
+use super::levels::{LevelNumber, ShellLevel, ShellLocation};
 use super::shell_side::ready_shell;
 use super::stages::Stage;
 use super::typing::HeldInput;
@@ -20,7 +20,7 @@ use crate::shells::adapter::CompletionQuestion;
 use crate::shells::names::{NamesInParts, NamesPart};
 use crate::shells::remote::adapter::RemoteShell;
 use crate::shells::remote::linux_folder::linux_folder;
-use crate::shells::remote::questions::{MarkerChange, Question, SHELL_PROMPT_MARKER, ShellAnswer};
+use crate::shells::remote::questions::{Marker, MarkerChange, Question, ShellAnswer, ShellChoices};
 use crate::shells::remote::start::{Announcement, Hooks, LoginShell};
 use crate::terminal::messages::Message;
 
@@ -83,7 +83,7 @@ pub struct ShellElsewhere {
     attention: Attention,
     names: NamesInParts,
     working_copy: ReportedWorkingCopy,
-    shows_shell_prompt: bool,
+    markers: [Marker; 2],
     wanted_completions: Option<u64>,
     last_question: u64,
 }
@@ -96,7 +96,7 @@ impl ShellElsewhere {
             attention: Attention::Away,
             names: NamesInParts::default(),
             working_copy: ReportedWorkingCopy::default(),
-            shows_shell_prompt: false,
+            markers: ShellChoices::default().markers(),
             wanted_completions: None,
             last_question: 0,
         }
@@ -128,6 +128,13 @@ impl ShellElsewhere {
     pub fn expect_confirmation(&mut self) {
         let until = Instant::now() + self.patience;
         self.attention = Attention::Submitted { until };
+    }
+
+    fn note_changed_marker(&mut self, wanted: ShellChoices) -> Option<Marker> {
+        let mut wanted_and_known = wanted.markers().into_iter().zip(&mut self.markers);
+        let (wanted, known) = wanted_and_known.find(|(wanted, known)| wanted != *known)?;
+        *known = wanted;
+        Some(wanted)
     }
 
     fn open_question(&mut self, completions: Option<u64>) -> u64 {
@@ -177,8 +184,11 @@ impl ShellLevel {
     }
 
     pub fn history_elsewhere(&self) -> Option<String> {
-        let distribution = self.identity.location.distribution()?;
-        Some(history_names::of_distribution(distribution))
+        match &self.identity.location {
+            ShellLocation::ThisComputer => None,
+            ShellLocation::Distribution(name) => Some(history_names::of_distribution(name)),
+            ShellLocation::Server(server) => Some(history_names::of_server(server)),
+        }
     }
 
     pub fn hold_while_asking(&mut self, bytes: Vec<u8>) -> Vec<u8> {
@@ -190,7 +200,19 @@ impl ShellLevel {
         Vec::new()
     }
 
-    pub fn project_elsewhere(&self) -> ProjectFacts {
+    pub fn know_place_elsewhere(&mut self) {
+        let folder = short_folder_elsewhere(&self.facts.folder, &self.facts.home);
+        self.facts.shown_folder = Some(ShownFolder::new(&folder));
+        self.facts.place = self.project_elsewhere();
+    }
+
+    pub fn renew_names_elsewhere(&mut self) {
+        if let Some(names) = self.elsewhere.as_ref().map(|shell| shell.names.all()) {
+            self.know_names(names);
+        }
+    }
+
+    fn project_elsewhere(&self) -> ProjectFacts {
         let working_copy = self
             .elsewhere
             .as_ref()
@@ -226,14 +248,12 @@ impl ShellLevel {
         })
     }
 
-    fn next_question(&mut self, wants_shell_prompt: bool) -> Option<Vec<u8>> {
+    fn next_question(&mut self, choices: ShellChoices) -> Option<Vec<u8>> {
         let shell = self.elsewhere.as_mut()?;
-        if shell.shows_shell_prompt != wants_shell_prompt {
-            shell.shows_shell_prompt = wants_shell_prompt;
+        if let Some(marker) = shell.note_changed_marker(choices) {
             let change = MarkerChange {
                 number: shell.open_question(None),
-                marker: SHELL_PROMPT_MARKER,
-                is_on: wants_shell_prompt,
+                marker,
             };
             return Some(Question::SwitchMarker(change).typed());
         }
@@ -294,6 +314,7 @@ impl PaneSession {
             "entered" => level.echo.entered(Instant::now()),
             "running" => self.shell_is_running(),
             "unfinished" => self.shell_is_unfinished(),
+            "typed" => self.type_again(message),
             _ => {}
         }
         self.note_change();
@@ -321,20 +342,20 @@ impl PaneSession {
         }
     }
 
-    fn type_hooks(&mut self, login_shell: LoginShell) -> io::Result<()> {
+    pub(super) fn type_hooks(&mut self, login_shell: LoginShell) -> io::Result<()> {
         let scripts = self.setup.places.bundled.shell_scripts();
-        let shows_shell_prompt = self.setup.options.shows_shell_prompt;
+        let choices = self.setup.options.choices;
         let level = self.levels.current_mut();
         let typed = Hooks {
             scripts: &scripts,
             login_shell,
             folder: linux_folder(&level.start_folder).as_deref(),
-            shows_shell_prompt,
+            choices,
         }
         .typed()?;
         if let Some(shell) = &mut level.elsewhere {
             shell.arrival = Arrival::ReceivingHooks;
-            shell.shows_shell_prompt = shows_shell_prompt;
+            shell.markers = choices.markers();
         }
         self.shell.write(typed);
         Ok(())
@@ -343,6 +364,11 @@ impl PaneSession {
     fn hooks_have_arrived(&mut self, message: &Message) {
         let early_text = message.values().concat();
         let level = self.levels.current_mut();
+        let is_on_server = level.identity.number != LevelNumber::FIRST;
+        if level.has_become_plain && is_on_server {
+            self.go_on_with_plain_ssh(&early_text);
+            return;
+        }
         if level.has_become_plain {
             self.begin_plain_session(&early_text);
             return;
@@ -359,7 +385,7 @@ impl PaneSession {
         self.shell.stop_accepting(&level.identity.secret);
         level.elsewhere = None;
         level.stage = Stage::Typing;
-        self.shell.write(early_text.replace(LINE_BREAK, ENTER));
+        self.shell.write(with_enter_keys(early_text));
         self.report_activity();
         self.release_held_input();
     }
@@ -410,13 +436,13 @@ impl PaneSession {
     }
 
     pub(super) fn go_on_asking(&mut self) {
-        let wants_shell_prompt = self.setup.options.shows_shell_prompt;
+        let choices = self.setup.options.choices;
         let level = self.levels.current_mut();
         let is_at_prompt = matches!(level.stage, Stage::Typing);
         if !is_at_prompt || !level.takes_commands() {
             return;
         }
-        if let Some(question) = level.next_question(wants_shell_prompt) {
+        if let Some(question) = level.next_question(choices) {
             self.shell.write(question);
             return;
         }
@@ -449,15 +475,8 @@ impl PaneSession {
         self.show_output(&held_output);
         self.go_on_asking();
     }
+}
 
-    pub(super) fn show_folder_elsewhere(&mut self) {
-        let facts = &mut self.levels.current_mut().facts;
-        let folder = ShownFolder::new(&short_folder_elsewhere(&facts.folder, &facts.home));
-        if facts.shown_folder.as_ref() == Some(&folder) {
-            return;
-        }
-        facts.shown_folder = Some(folder.clone());
-        self.events
-            .send(PaneEvent::ShownFolderChanged(Some(folder)));
-    }
+pub(super) fn with_enter_keys(text: &str) -> String {
+    text.replace(LINE_BREAK, ENTER)
 }

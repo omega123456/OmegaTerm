@@ -11,6 +11,8 @@ use super::module_commands::ModuleSearch;
 use super::plain::PlainShell;
 use super::power_shell::{LinkMessage, PowerShell};
 use super::remote::adapter::StartingDistribution;
+use super::remote::connection::AfterConnection;
+use super::remote::questions::answer_after_connection;
 use super::zsh::Zsh;
 use crate::contract::shells::{ShellDescription, ShellId};
 
@@ -99,6 +101,10 @@ pub trait ShellAdapter: Send {
 
     fn ask_for_completions(&mut self, _question: CompletionQuestion<'_>) -> Option<Vec<u8>> {
         None
+    }
+
+    fn go_on_after_connection(&mut self, after: &AfterConnection) -> Vec<u8> {
+        answer_after_connection(after)
     }
 
     fn module_search(&self, _module_path: &str) -> Option<ModuleSearch> {

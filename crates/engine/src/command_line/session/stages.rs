@@ -5,12 +5,14 @@ use super::PaneSession;
 use super::typing::CommandBeginning;
 use crate::command_line::completions::TypedText;
 use crate::command_line::outbox::FishMessage;
-use crate::command_line::prompt::PromptFacts;
+use crate::command_line::prompt::{PromptFacts, PromptServer};
 use crate::contract::activity::{ExitStatus, FinishedCommand, PaneActivity, RunningCommand};
 use crate::contract::events::PaneEvent;
 use crate::shells::adapter::{CommandPainter, ShellCommand};
+use crate::shells::environment::account_name;
+use crate::shells::remote::connection::Server;
 
-const INTERRUPT: &[u8] = b"\x03";
+pub const INTERRUPT: &[u8] = b"\x03";
 const TIME_TO_CANCEL: Duration = Duration::from_millis(250);
 const LEAVING_COMMANDS: [&str; 3] = ["exit", "logout", "bye"];
 
@@ -69,6 +71,17 @@ impl Stage {
         Self::Running(StartedCommand {
             text,
             origin: CommandOrigin::Person,
+            started: Instant::now(),
+        })
+    }
+
+    pub fn while_set_aside(before: &Self) -> Self {
+        if before.is_running() {
+            return before.clone();
+        }
+        Self::Running(StartedCommand {
+            text: None,
+            origin: CommandOrigin::CommandLine,
             started: Instant::now(),
         })
     }
@@ -303,6 +316,7 @@ impl PaneSession {
         self.levels.current_mut().facts.shell_prompt = ready.shell_prompt;
         self.use_folder(ready.folder);
         self.levels.current_mut().stage = Stage::Typing;
+        self.report_place();
         self.report_activity();
         self.refresh_prompt();
         self.type_first_command();
@@ -385,6 +399,7 @@ impl PaneSession {
         let known = &level.facts;
         let folder = known.folder.clone();
         let facts = PromptFacts {
+            server: level.identity.location.server().map(prompt_server),
             folder: folder.clone(),
             home: self.home_of_shell(),
             branch: known.place.branch.clone(),
@@ -408,7 +423,7 @@ impl PaneSession {
     }
 
     fn shown_shell_prompt(&self) -> String {
-        if !self.setup.options.shows_shell_prompt {
+        if !self.setup.options.choices.shows_shell_prompt {
             return String::new();
         }
         self.levels.current().facts.shell_prompt.clone()
@@ -423,5 +438,13 @@ impl PaneSession {
             .current_mut()
             .tell_fish(FishMessage::Edit(TypedText { text, cursor }));
         self.view.runs_when_drawn = true;
+    }
+}
+
+fn prompt_server(server: &Server) -> PromptServer {
+    PromptServer {
+        name: server.name.clone(),
+        user: server.user.clone(),
+        account_here: account_name(),
     }
 }

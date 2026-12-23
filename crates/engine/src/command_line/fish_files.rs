@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use super::session::levels::LevelNumber;
 use crate::contract::colour_roles::ColourRole;
 use crate::folders::create_private_folder;
-use crate::shells::remote::questions::SHELL_PROMPT_MARKER;
+use crate::shells::remote::questions::Marker;
 use crate::terminal::colour_marks::mark_of;
 
 const FISH_ROLE_PREFIX: &str = "fish_";
@@ -60,8 +60,8 @@ impl FishFiles {
         self.folder.join("names")
     }
 
-    pub fn shell_prompt_marker(&self) -> PathBuf {
-        self.folder.join(SHELL_PROMPT_MARKER)
+    pub fn marker(&self, marker: Marker) -> PathBuf {
+        self.folder.join(marker.name)
     }
 
     fn command(&self) -> PathBuf {

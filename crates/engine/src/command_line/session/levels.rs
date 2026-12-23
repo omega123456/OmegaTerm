@@ -8,6 +8,7 @@ use super::PaneInput;
 use super::completing::{AnsweredCompletions, CompletionState};
 use super::fish_side::FishRestarts;
 use super::remote_shell::ShellElsewhere;
+use super::servers::{Connection, LevelsSetAside};
 use super::stages::Stage;
 use super::typing::CommandBeginning;
 use super::windows_names::{NumberedNames, WindowsNamesState};
@@ -15,11 +16,12 @@ use crate::command_line::echo::EchoFilter;
 use crate::command_line::hidden_fish::HiddenFish;
 use crate::command_line::outbox::FishMessage;
 use crate::contract::activity::ExitStatus;
-use crate::contract::remote::ShownFolder;
+use crate::contract::remote::{ServerName, ShownFolder};
 use crate::contract::shells::ShellId;
 use crate::project::ProjectFacts;
 use crate::shells::adapter::ShellAdapter;
 use crate::shells::power_shell::LinkMessage;
+use crate::shells::remote::connection::Server;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LevelNumber(u64);
@@ -42,14 +44,19 @@ impl fmt::Display for LevelNumber {
 pub enum ShellLocation {
     ThisComputer,
     Distribution(String),
+    Server(Server),
 }
 
 impl ShellLocation {
-    pub fn distribution(&self) -> Option<&str> {
+    pub const fn server(&self) -> Option<&Server> {
         match self {
-            Self::ThisComputer => None,
-            Self::Distribution(name) => Some(name),
+            Self::Server(server) => Some(server),
+            Self::ThisComputer | Self::Distribution(_) => None,
         }
+    }
+
+    pub fn server_name(&self) -> Option<ServerName> {
+        self.server().map(|server| server.name.clone())
     }
 
     pub fn of(shell: &ShellId) -> Self {
@@ -131,6 +138,8 @@ pub struct ShellLevel {
     pub facts: ShellFacts,
     pub has_become_plain: bool,
     pub elsewhere: Option<ShellElsewhere>,
+    pub connection: Option<Connection>,
+    pub set_aside: Option<LevelsSetAside>,
     pub fish: Option<HiddenFish>,
     pub fish_restarts: FishRestarts,
     pub completing: CompletionState,
@@ -158,6 +167,8 @@ impl ShellLevel {
             },
             has_become_plain: false,
             elsewhere: None,
+            connection: None,
+            set_aside: None,
             fish: None,
             fish_restarts: FishRestarts::default(),
             completing: setup.completing,
@@ -182,6 +193,15 @@ impl ShellLevel {
             return Stage::Typing;
         }
         Stage::Starting
+    }
+
+    pub const fn has_been_ready(&self) -> bool {
+        !matches!(self.stage, Stage::Starting)
+    }
+
+    pub const fn use_new_number(&mut self, number: LevelNumber) {
+        self.identity.number = number;
+        self.answers.level = number;
     }
 
     pub fn is_elsewhere(&self) -> bool {
@@ -240,6 +260,19 @@ impl ShellLevels {
 
     pub fn current_mut(&mut self) -> &mut ShellLevel {
         self.above.last_mut().unwrap_or(&mut self.first)
+    }
+
+    pub fn shown(&self) -> &ShellLevel {
+        let from_the_top = self.above.iter().rev();
+        from_the_top
+            .into_iter()
+            .find(|level| level.has_been_ready())
+            .unwrap_or(&self.first)
+    }
+
+    pub fn number_below_current(&self) -> LevelNumber {
+        let below = self.above.iter().rev().nth(1);
+        below.unwrap_or(&self.first).identity.number
     }
 
     pub fn is_current(&self, number: LevelNumber) -> bool {
