@@ -124,6 +124,10 @@ def send_waiting_keys():
     waiting_keys = waiting_keys[os.write(terminal, waiting_keys):]
 
 
+def ends_with_an_escape(keys):
+    return keys.endswith(ENTER + ESCAPE_KEY) or (is_line_start and keys == ESCAPE_KEY)
+
+
 def is_suspending(keys, position):
     is_after_enter = keys[:position].endswith(ENTER) or (position == 0 and is_line_start)
     return is_after_enter and keys[position:position + 2] == ESCAPE_KEY + SUSPEND
@@ -134,7 +138,7 @@ def pass_on_keys():
     keys = os.read(0, 4096)
     if not keys:
         os._exit(LOST)
-    if is_line_start and keys == ESCAPE_KEY:
+    if ends_with_an_escape(keys):
         keys += os.read(0, 1)
     position = keys.find(ESCAPE_KEY + SUSPEND)
     if position >= 0 and is_suspending(keys, position):
