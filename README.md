@@ -70,10 +70,22 @@ pnpm test
 
 ## Releasing it
 
-1. `pnpm version:bump minor` raises the version. `major`, `patch` or a version such as `0.4.0` work too.
-2. Write what changed in [packaging/release-notes.md](packaging/release-notes.md).
-3. Run `pnpm check` and `pnpm test`, then commit and push.
-4. Push a tag with the same version, such as `v0.4.0`. GitHub builds, signs and publishes the release.
+`pnpm release` leads through a release on macOS and Windows:
+
+1. It checks the repository, and asks for the version and the release notes. It drafts the notes from the commits since the last version.
+2. It writes the version and the notes, and runs `pnpm check` and `pnpm test`. If something fails or you cancel, every file is put back.
+3. It shows what will happen. Only after your yes does it commit, tag and push. GitHub then builds, signs and publishes the release.
+
+The questions need a terminal. These commands do the same in separate steps, for example for a coding agent:
+
+| Command | Purpose |
+|---|---|
+| `pnpm release check` | Show the checks, the possible versions and the commits since the last version |
+| `pnpm release prepare --version minor --notes-file notes.md` | Write the version and the notes, and run all checks. `major`, `patch`, `current` or a version such as `0.4.0` work too. Keep the notes file outside the repository |
+| `pnpm release publish --confirm 0.4.0` | Commit, tag and push the prepared version |
+| `pnpm release cancel` | Put the files of a prepared release back |
+
+If [the GitHub CLI](https://cli.github.com) is installed, the checks also show if GitHub has built the commit and has the secrets that a release needs. `GH_CONFIG_DIR` chooses another login.
 
 `pnpm build`, `pnpm runtime:fetch` and `pnpm package` make the same packages on your own computer, without signatures.
 
