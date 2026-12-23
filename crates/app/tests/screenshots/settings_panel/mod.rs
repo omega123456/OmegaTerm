@@ -11,9 +11,10 @@ use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::settings::{LookSettings, Settings, ThemeName};
 
 use crate::sample_window::sample_window;
-use crate::support::{Screen, assert_matches_accepted};
+use crate::support::{Screen, assert_matches_accepted, press_in_window};
 
 const FONTS_OF_PICTURES: [&str; 4] = ["Wingdings", "Wingdings 2", "Wingdings 3", "Webdings"];
+const CONTROLS_UP_TO_THE_SAVED_LINES: usize = 11;
 const PART_OF_THE_ARRIVAL: Duration = Duration::from_millis(25);
 
 fn assert_page_matches(name: &str, page: SettingsPage, settings: Settings) {
@@ -48,6 +49,44 @@ fn the_general_page_looks_as_accepted() {
     });
 
     assert_matches_accepted("settings_general", &screenshot);
+}
+
+fn assert_refused_number_matches(name: &str, app_zoom: u16) {
+    let look = LookSettings {
+        app_zoom,
+        ..LookSettings::default()
+    };
+    let settings = Settings {
+        look,
+        ..Settings::default()
+    };
+    let mut screen = Screen::new();
+    let application = screen.update(|cx| sample_window(settings, cx));
+
+    let screenshot = screen.show_main_window(&application, |cx| {
+        application.update(cx, |application, cx| {
+            application.open_settings(SettingsPage::General, cx);
+        });
+        cx.windows()[0]
+            .update(cx, |_, window, _| window.activate_window())
+            .unwrap();
+        for _ in 0..CONTROLS_UP_TO_THE_SAVED_LINES {
+            press_in_window("tab", cx);
+        }
+        press_in_window("cmd-a 5 0 0 enter", cx);
+    });
+
+    assert_matches_accepted(name, &screenshot);
+}
+
+#[test]
+fn a_refused_number_of_saved_lines_is_explained() {
+    assert_refused_number_matches("settings_refused_number", 100);
+}
+
+#[test]
+fn the_row_of_the_saved_lines_is_whole_at_200_percent() {
+    assert_refused_number_matches("settings_refused_number_at_200", 200);
 }
 
 #[test]

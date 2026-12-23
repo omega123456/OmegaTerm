@@ -10,7 +10,7 @@ use thiserror::Error;
 use super::completions::TypedText;
 use super::fish_files::FishFiles;
 use super::names_for_fish::NamesForFish;
-use super::outbox::{Delivery, FishMessage, Outbox, OutgoingItem};
+use super::outbox::{AfterFailedWrite, Delivery, FishMessage, Outbox, OutgoingItem};
 use super::painted_command::{CommandStart, DrawnCommand};
 use crate::contract::colours::ColourPalette;
 use crate::contract::snapshot::{CommandLineSnapshot, Cursor, PaneSize};
@@ -257,17 +257,23 @@ impl HiddenFish {
         match item {
             OutgoingItem::Keys(keys) => self.terminal.write(keys),
             OutgoingItem::MessageValues(values) => self.send_message(&values),
+            OutgoingItem::ReadMessageAgain => self.terminal.write(READ_MESSAGE_KEY),
         }
     }
 
     fn send_message(&mut self, values: &[String]) {
         if let Err(error) = self.files.write_message(values) {
-            log::warn!("a message for the command line could not be written: {error}");
-            self.outbox.give_up_on_answer();
-            self.names.note_not_read();
+            self.follow_failed_write(&error);
             return;
         }
         self.terminal.write(READ_MESSAGE_KEY);
+    }
+
+    fn follow_failed_write(&mut self, error: &io::Error) {
+        if self.outbox.note_failed_write(Instant::now()) == AfterFailedWrite::GivesUp {
+            log::warn!("a message for the command line could not be written: {error}");
+            self.names.note_not_read();
+        }
     }
 
     pub fn repeat_due(&self) -> Option<Instant> {
@@ -275,8 +281,9 @@ impl HiddenFish {
     }
 
     pub fn repeat_unanswered_message(&mut self, now: Instant) {
-        if self.outbox.take_due_repeat(now) {
-            self.terminal.write(READ_MESSAGE_KEY);
+        if let Some(item) = self.outbox.take_due_repeat(now) {
+            self.send_item(item);
+            self.send_waiting();
         }
     }
 

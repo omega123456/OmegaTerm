@@ -6,6 +6,8 @@ use super::completions::TypedText;
 use crate::shells::posix_paths::path_for_fish;
 
 const TIME_TO_ANSWER: Duration = Duration::from_secs(1);
+const TIME_BETWEEN_WRITES: Duration = Duration::from_millis(100);
+const MOST_WRITES: usize = 5;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum FishMessage {
@@ -38,11 +40,46 @@ pub enum Delivery {
     Message(FishMessage),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AfterFailedWrite {
+    WritesAgain,
+    GivesUp,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum RepeatedStep {
+    Reading,
+    Writing,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Repeat {
+    step: RepeatedStep,
+    due: Instant,
+}
+
+impl Repeat {
+    fn of_reading(now: Instant) -> Self {
+        Self {
+            step: RepeatedStep::Reading,
+            due: now + TIME_TO_ANSWER,
+        }
+    }
+
+    fn of_writing(now: Instant) -> Self {
+        Self {
+            step: RepeatedStep::Writing,
+            due: now + TIME_BETWEEN_WRITES,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct UnansweredMessage {
     number: u64,
     message: FishMessage,
-    repeat_at: Instant,
+    failed_writes: usize,
+    repeat: Repeat,
 }
 
 impl UnansweredMessage {
@@ -57,6 +94,7 @@ impl UnansweredMessage {
 pub enum OutgoingItem {
     Keys(Vec<u8>),
     MessageValues(Vec<String>),
+    ReadMessageAgain,
 }
 
 #[derive(Default)]
@@ -86,7 +124,8 @@ impl Outbox {
         let unanswered = UnansweredMessage {
             number: self.last_number,
             message,
-            repeat_at: now + TIME_TO_ANSWER,
+            failed_writes: 0,
+            repeat: Repeat::of_reading(now),
         };
         let values = unanswered.numbered_values();
         self.unanswered = Some(unanswered);
@@ -99,26 +138,36 @@ impl Outbox {
             .map(|unanswered| unanswered.message)
     }
 
-    pub fn give_up_on_answer(&mut self) {
-        self.unanswered = None;
+    pub fn note_failed_write(&mut self, now: Instant) -> AfterFailedWrite {
+        let Some(unanswered) = &mut self.unanswered else {
+            return AfterFailedWrite::GivesUp;
+        };
+        unanswered.failed_writes += 1;
+        if unanswered.failed_writes == MOST_WRITES {
+            self.unanswered = None;
+            return AfterFailedWrite::GivesUp;
+        }
+        unanswered.repeat = Repeat::of_writing(now);
+        AfterFailedWrite::WritesAgain
     }
 
     pub fn repeat_due(&self) -> Option<Instant> {
         self.unanswered
             .as_ref()
-            .map(|unanswered| unanswered.repeat_at)
+            .map(|unanswered| unanswered.repeat.due)
     }
 
-    pub fn take_due_repeat(&mut self, now: Instant) -> bool {
-        let due = self
+    pub fn take_due_repeat(&mut self, now: Instant) -> Option<OutgoingItem> {
+        let unanswered = self
             .unanswered
             .as_mut()
-            .filter(|unanswered| unanswered.repeat_at <= now);
-        let Some(unanswered) = due else {
-            return false;
-        };
-        unanswered.repeat_at = now + TIME_TO_ANSWER;
-        true
+            .filter(|unanswered| unanswered.repeat.due <= now)?;
+        let due_step = unanswered.repeat.step;
+        unanswered.repeat = Repeat::of_reading(now);
+        Some(match due_step {
+            RepeatedStep::Reading => OutgoingItem::ReadMessageAgain,
+            RepeatedStep::Writing => OutgoingItem::MessageValues(unanswered.numbered_values()),
+        })
     }
 
     pub fn is_empty(&self) -> bool {

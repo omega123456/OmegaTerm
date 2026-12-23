@@ -1,6 +1,8 @@
 use std::time::{Duration, Instant};
 
-use omegaterm_engine::command_line::outbox::{Delivery, FishMessage, Outbox, OutgoingItem};
+use omegaterm_engine::command_line::outbox::{
+    AfterFailedWrite, Delivery, FishMessage, Outbox, OutgoingItem,
+};
 
 fn keys(text: &str) -> Delivery {
     Delivery::Keys(text.into())
@@ -41,10 +43,39 @@ fn a_message_without_an_answer_is_repeated() {
     assert_eq!(outbox.repeat_due(), None);
     outbox.add(Delivery::Message(FishMessage::MergeHistory));
     outbox.take_next(now);
-    assert!(!outbox.take_due_repeat(now));
+    assert_eq!(outbox.take_due_repeat(now), None);
     let later = now + Duration::from_secs(2);
-    assert!(outbox.take_due_repeat(later));
-    assert!(!outbox.take_due_repeat(later));
-    outbox.give_up_on_answer();
+    let repeated = outbox.take_due_repeat(later);
+    assert_eq!(repeated, Some(OutgoingItem::ReadMessageAgain));
+    assert_eq!(outbox.take_due_repeat(later), None);
+    assert!(outbox.note_answer(1).is_some());
     assert!(outbox.is_empty());
+}
+
+#[test]
+fn a_message_that_was_not_written_goes_out_again_before_a_newer_prompt() {
+    let now = Instant::now();
+    let prompt = |text: &str| {
+        Delivery::Message(FishMessage::Prompt {
+            folder: "/usr".into(),
+            prompt: text.into(),
+        })
+    };
+    let mut outbox = Outbox::default();
+    outbox.add(prompt("old"));
+    outbox.add(keys("a"));
+    let old_prompt = values(&["1", "prompt", "/usr", "old"]);
+    assert_eq!(outbox.take_next(now), Some(old_prompt.clone()));
+
+    assert_eq!(outbox.note_failed_write(now), AfterFailedWrite::WritesAgain);
+    outbox.add(prompt("new"));
+
+    assert_eq!(outbox.take_next(now), None);
+    assert_eq!(outbox.take_due_repeat(now), None);
+    let due = outbox.repeat_due().unwrap();
+    assert_eq!(outbox.take_due_repeat(due), Some(old_prompt));
+    assert!(outbox.note_answer(1).is_some());
+    assert_eq!(outbox.take_next(due), Some(OutgoingItem::Keys("a".into())));
+    let new_prompt = values(&["2", "prompt", "/usr", "new"]);
+    assert_eq!(outbox.take_next(due), Some(new_prompt));
 }

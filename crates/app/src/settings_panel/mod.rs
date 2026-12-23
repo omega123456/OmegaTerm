@@ -6,6 +6,7 @@ mod keys_page;
 mod look_page;
 mod mouse_page;
 mod page_view;
+mod saved_lines_field;
 mod select_row;
 
 use gpui::{
