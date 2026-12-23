@@ -75,13 +75,26 @@ function omegaterm_completes_as_program --argument-names name
 end
 
 function omegaterm_add_names
-    set -l taken_names (builtin --names) (functions --names --all)
+    set -q omegaterm_taken_names
+    or set -g omegaterm_taken_names (builtin --names) (functions --names --all)
+    set -l new_names
     for name in $argv
-        contains -- $name $taken_names; and continue
+        contains -- $name $omegaterm_taken_names; and continue
         omegaterm_completes_as_program $name; and continue
         function $name --description omegaterm
         end
-        set -ga omegaterm_added_names $name
+        set -a new_names $name
+    end
+    set -ga omegaterm_added_names $new_names
+    omegaterm_colour_typed_names_again $new_names
+end
+
+function omegaterm_colour_typed_names_again
+    for word in (commandline | string split -n ' ')
+        contains -- $word $argv; or continue
+        commandline -i ' '
+        commandline -f backward-delete-char
+        return
     end
 end
 

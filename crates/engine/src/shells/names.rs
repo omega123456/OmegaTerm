@@ -78,6 +78,15 @@ impl ShellNames {
         }
     }
 
+    pub fn step_towards(&self, wanted: &Self, most_new_commands: usize) -> Self {
+        let kept = self.commands.intersection(&wanted.commands);
+        let new = wanted.commands.difference(&self.commands);
+        Self {
+            commands: kept.chain(new.take(most_new_commands)).cloned().collect(),
+            variables: wanted.variables.clone(),
+        }
+    }
+
     pub fn fish_script_after(&self, earlier: &Self) -> String {
         let removed_variables = earlier
             .variables

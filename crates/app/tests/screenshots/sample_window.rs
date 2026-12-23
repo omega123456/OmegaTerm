@@ -7,6 +7,7 @@ use gpui::{App, AppContext as _, Entity, SystemNotification, Window};
 use omegaterm_app::alerts::permission::NotificationPermission;
 use omegaterm_app::alerts::sound::Tune;
 use omegaterm_app::application::engine_link::EngineLink;
+use omegaterm_app::application::link_opening::LinkOpening;
 use omegaterm_app::application::state::{Application, ApplicationSetup};
 use omegaterm_app::application::system_link::{PermissionAnswer, SystemLink};
 use omegaterm_engine::contract::agents::AgentStatus;
@@ -56,6 +57,7 @@ impl SystemLink for QuietSystem {
     fn dismiss_notification(&self, _tag: &str, _cx: &App) {}
     fn show_unread_count(&self, _count: usize, _window: &Window) {}
     fn play(&self, _tune: Tune) {}
+    fn open_link(&self, _opening: LinkOpening, _cx: &App) {}
     fn open_in_editor(&self, _file: &Path) {}
 }
 

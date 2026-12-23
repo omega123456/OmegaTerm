@@ -1,5 +1,5 @@
 use gpui::{Context, SharedString};
-use omegaterm_engine::contract::activity::FinishedCommand;
+use omegaterm_engine::contract::activity::{ExitStatus, FinishedCommand};
 use omegaterm_engine::contract::identifiers::PaneId;
 
 use super::pane_state::first_line_with_text;
@@ -40,11 +40,17 @@ impl Application {
     pub(super) fn say_result(&mut self, result: &CommandResult<'_>, cx: &mut Context<Self>) {
         let CommandResult { pane, finished } = *result;
         let is_announced_as_notice =
-            self.has_agent(pane) && !finished.exit_status.is_success() && !self.can_be_seen(pane);
+            self.has_agent(pane) && has_failed(finished) && !self.can_be_seen(pane);
         if !is_announced_as_notice {
             self.say(result_of(finished), cx);
         }
     }
+}
+
+fn has_failed(finished: &FinishedCommand) -> bool {
+    finished
+        .known_exit_status()
+        .is_some_and(|status| !status.is_success())
 }
 
 fn result_of(finished: &FinishedCommand) -> String {
@@ -53,9 +59,9 @@ fn result_of(finished: &FinishedCommand) -> String {
         .as_deref()
         .and_then(first_line_with_text)
         .unwrap_or(UNNAMED_COMMAND);
-    if finished.exit_status.is_success() {
-        return format!("{command} finished");
+    match finished.known_exit_status() {
+        None => format!("{command} ended"),
+        Some(ExitStatus::SUCCESS) => format!("{command} finished"),
+        Some(ExitStatus(code)) => format!("{command} failed with exit code {code}"),
     }
-    let code = finished.exit_status.0;
-    format!("{command} failed with exit code {code}")
 }

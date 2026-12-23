@@ -90,6 +90,10 @@ pub trait ShellAdapter: Send {
         CompletionSource::Fish
     }
 
+    fn aliases(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     fn ask_for_completions(&mut self, _question: CompletionQuestion<'_>) {}
 
     fn time_until_control_c_works(&self) -> Duration {

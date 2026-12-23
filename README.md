@@ -33,7 +33,14 @@ The installer needs no administrator rights and installs omegaTerm for you only.
 
 ### Updates
 
-omegaTerm looks for new versions once a day and tells you at the bottom of the tab bar. It installs a new version only if you download it, and only if it is signed with the project's key. You can change how often it looks in Settings, General.
+omegaTerm looks for new versions once a day and tells you at the bottom of the tab bar. It installs a new version only if you download it, and only if it is signed with the project's key. You can change how often it looks in Settings, General. If an update stops halfway, the old version is brought back, and omegaTerm tells you at the next start.
+
+### What omegaTerm can't know on Windows
+
+- **The result of a command in cmd.** cmd doesn't tell omegaTerm whether a command worked. omegaTerm says that the command has ended and never shows the failure mark. The same is true for Git Bash and WSL, unless your own setup makes the shell report it.
+- **Some names in cmd.** cmd can't list its aliases, so omegaTerm knows only those that you make with `doskey name=text` at the command line. Aliases from a macro file or from cmd's AutoRun setting run as usual, but look like mistakes while you type them.
+- **Modules that you install while omegaTerm is open.** omegaTerm lists the commands of all installed PowerShell modules once, in the background. Commands of a newer module are coloured after you have used the module, or after you restart omegaTerm.
+- **How an agent ended in those shells.** omegaTerm asks Windows for the result of the agent's program. If Windows can't tell, the agent shows "Stopped".
 
 ### Removing it
 

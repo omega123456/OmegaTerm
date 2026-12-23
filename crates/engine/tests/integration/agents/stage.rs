@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use omegaterm_engine::agents::catalogue::Catalogue;
-use omegaterm_engine::agents::programs::{ProgramSource, RunningProgram};
+use omegaterm_engine::agents::programs::{FollowedProgram, ProgramSource, RunningProgram};
 use omegaterm_engine::agents::rules::{RuleFolders, RuleLibrary};
 use omegaterm_engine::agents::tracker::{AgentKnowledge, AgentTracker, Moment, TrackerUpdate};
 use omegaterm_engine::contract::activity::ExitStatus;
@@ -48,6 +48,7 @@ pub fn program(command_line: &[&str]) -> RunningProgram {
     RunningProgram {
         name: command_line[0].into(),
         arguments: command_line.iter().map(ToString::to_string).collect(),
+        ..RunningProgram::default()
     }
 }
 
@@ -57,15 +58,16 @@ pub fn screen_text(text: &str) -> Arc<ScreenText> {
     })
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 struct ScriptedPrograms {
     script: Arc<Mutex<ProgramScript>>,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct ProgramScript {
     programs_by_shell: HashMap<u32, RunningProgram>,
     passes: usize,
+    exit_status: Option<ExitStatus>,
 }
 
 impl ProgramSource for ScriptedPrograms {
@@ -77,6 +79,16 @@ impl ProgramSource for ScriptedPrograms {
             .map(|pane| script.programs_by_shell.get(&pane.shell.unwrap()).cloned())
             .map(|running| running.into_iter().collect())
             .collect()
+    }
+
+    fn follow(&self, _program: u32) -> Option<Box<dyn FollowedProgram>> {
+        Some(Box::new(self.clone()))
+    }
+}
+
+impl FollowedProgram for ScriptedPrograms {
+    fn exit_status(&self) -> Option<ExitStatus> {
+        self.script.lock().unwrap().exit_status
     }
 }
 
@@ -148,6 +160,18 @@ impl Stage {
         self.update();
     }
 
+    pub fn end_command_without_status(&mut self) {
+        self.end_program();
+        self.facts.command.running_since = None;
+        self.facts.command.last_exit_status = None;
+        self.update();
+    }
+
+    pub fn program_ends_with(&self, exit_status: i32) {
+        let mut script = self.programs.script.lock().unwrap();
+        script.exit_status = Some(ExitStatus(exit_status));
+    }
+
     pub fn print(&mut self, text: &str) {
         self.facts.screen.live_bottom = screen_text(text);
         self.facts.screen.last_output = Some(self.now);
@@ -161,6 +185,11 @@ impl Stage {
 
     pub fn press_interrupt_key(&mut self) {
         self.facts.last_interrupt_key = Some(self.now);
+    }
+
+    pub fn press_control_c(&mut self) {
+        self.press_interrupt_key();
+        self.facts.last_control_c = Some(self.now);
     }
 
     pub fn look_from(&mut self, visibility: PaneVisibility) {

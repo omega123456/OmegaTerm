@@ -6,6 +6,7 @@ use futures::channel::oneshot::channel;
 use gpui::{App, SystemNotification, Window};
 use omegaterm_app::alerts::permission::NotificationPermission;
 use omegaterm_app::alerts::sound::Tune;
+use omegaterm_app::application::link_opening::LinkOpening;
 use omegaterm_app::application::system_link::{PermissionAnswer, SystemLink};
 
 #[derive(Clone)]
@@ -21,6 +22,7 @@ struct SystemRecord {
     unread_count: Cell<usize>,
     tunes: RefCell<Vec<Tune>>,
     edited_files: RefCell<Vec<PathBuf>>,
+    opened_links: RefCell<Vec<LinkOpening>>,
     has_opened_settings: Cell<bool>,
 }
 
@@ -63,6 +65,10 @@ impl ScriptedSystem {
         self.0.edited_files.borrow().clone()
     }
 
+    pub fn opened_links(&self) -> Vec<LinkOpening> {
+        self.0.opened_links.borrow().clone()
+    }
+
     pub fn has_opened_settings(&self) -> bool {
         self.0.has_opened_settings.get()
     }
@@ -103,6 +109,10 @@ impl SystemLink for ScriptedSystem {
 
     fn play(&self, tune: Tune) {
         self.0.tunes.borrow_mut().push(tune);
+    }
+
+    fn open_link(&self, opening: LinkOpening, _cx: &App) {
+        self.0.opened_links.borrow_mut().push(opening);
     }
 
     fn open_in_editor(&self, file: &Path) {

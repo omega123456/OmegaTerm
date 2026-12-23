@@ -75,10 +75,11 @@ fn a_program_is_also_found_by_the_name_of_its_file() {
     let renamed = RunningProgram {
         name: "codex".into(),
         arguments: vec!["a changed title".into()],
+        ..RunningProgram::default()
     };
     let without_arguments = RunningProgram {
         name: "codex.exe".into(),
-        arguments: Vec::new(),
+        ..RunningProgram::default()
     };
 
     assert_eq!(agent_of(&renamed).as_deref(), Some("codex"));

@@ -138,6 +138,7 @@ pub struct PaneFacts {
     pub command: CommandFacts,
     pub screen: ScreenFacts,
     pub last_interrupt_key: Option<Instant>,
+    pub last_control_c: Option<Instant>,
     pub visibility: PaneVisibility,
 }
 
@@ -150,6 +151,7 @@ impl PaneFacts {
             command: CommandFacts::default(),
             screen: ScreenFacts::default(),
             last_interrupt_key: None,
+            last_control_c: None,
             visibility: PaneVisibility::default(),
         }
     }

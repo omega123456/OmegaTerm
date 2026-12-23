@@ -75,7 +75,7 @@ impl SavedUpdate {
     }
 }
 
-fn write_whole(path: &Path, contents: &[u8]) -> io::Result<()> {
+pub(super) fn write_whole(path: &Path, contents: &[u8]) -> io::Result<()> {
     let folder = path.parent().unwrap_or(path);
     let mut unfinished_file = NamedTempFile::new_in(folder)?;
     unfinished_file.write_all(contents)?;
@@ -83,7 +83,7 @@ fn write_whole(path: &Path, contents: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-fn remove_if_present(path: &Path) -> io::Result<()> {
+pub(super) fn remove_if_present(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(problem) if problem.kind() != ErrorKind::NotFound => Err(problem),
         _ => Ok(()),

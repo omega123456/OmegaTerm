@@ -104,6 +104,9 @@ impl PaneSession {
         if is_interrupt(press) {
             self.facts.last_interrupt_key = Some(now);
         }
+        if is_control_c(press) {
+            self.facts.last_control_c = Some(now);
+        }
         if self.fish.is_none() && is_leaving_key(press) {
             self.facts.last_leaving_key = Some(now);
         }

@@ -4,18 +4,20 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use cargo_packager_updater::{Config, Update, UpdateFormat, WindowsConfig};
+#[cfg(target_os = "macos")]
+use cargo_packager_updater::{Config, Update, UpdateFormat};
 
 #[cfg(target_os = "macos")]
 use super::app_replacement::AppReplacement;
+#[cfg(target_os = "macos")]
 use super::publisher::{UpdateError, UpdatePublisher};
+#[cfg(target_os = "macos")]
 use super::saved_update::DownloadedUpdate;
-
-const WITHOUT_NEW_SHORTCUTS: &str = "/NS";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Installation {
     place: PathBuf,
+    program: PathBuf,
 }
 
 impl Installation {
@@ -24,20 +26,28 @@ impl Installation {
     }
 
     pub fn of_program(program: &Path) -> Option<Self> {
-        installed_place(program).map(|place| Self { place })
+        installed_place(program).map(|place| Self {
+            place,
+            program: program.into(),
+        })
     }
 
     pub fn place(&self) -> &Path {
         &self.place
     }
 
+    pub fn program(&self) -> &Path {
+        &self.program
+    }
+
+    #[cfg(target_os = "macos")]
     pub fn install(
         &self,
         update: DownloadedUpdate,
         publisher: &UpdatePublisher,
     ) -> Result<(), UpdateError> {
         let installing = Update {
-            config: installer_configuration(),
+            config: Config::default(),
             body: None,
             current_version: String::new(),
             version: update.version.to_string(),
@@ -48,23 +58,13 @@ impl Installation {
             signature: update.signed.signature,
             timeout: None,
             headers: Default::default(),
-            format: format_for_this_system(),
+            format: UpdateFormat::App,
         };
         put_in_place(installing, update.signed.contents)
     }
 
     pub fn open_again(&self) -> io::Result<()> {
         open_place(&self.place)
-    }
-}
-
-fn installer_configuration() -> Config {
-    Config {
-        windows: Some(WindowsConfig {
-            installer_args: Some(vec![WITHOUT_NEW_SHORTCUTS.into()]),
-            install_mode: None,
-        }),
-        ..Config::default()
     }
 }
 
@@ -98,27 +98,12 @@ fn installed_place(program: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(target_os = "macos")]
-const fn format_for_this_system() -> UpdateFormat {
-    UpdateFormat::App
-}
-
-#[cfg(windows)]
-const fn format_for_this_system() -> UpdateFormat {
-    UpdateFormat::Nsis
-}
-
-#[cfg(target_os = "macos")]
 fn put_in_place(mut installing: Update, package: Vec<u8>) -> Result<(), UpdateError> {
     let replacement = AppReplacement::of(&installing.extract_path)?;
     installing.extract_path = replacement.new_app();
     fs::create_dir(&installing.extract_path)?;
     installing.install(package)?;
     Ok(replacement.finish()?)
-}
-
-#[cfg(windows)]
-fn put_in_place(installing: Update, package: Vec<u8>) -> Result<(), UpdateError> {
-    Ok(installing.install(package)?)
 }
 
 #[cfg(target_os = "macos")]

@@ -86,9 +86,13 @@ const HIGH_CONTRAST: BaseColours = BaseColours {
     cyan: Colour::from_hex(0x7df3ff),
 };
 
-const READABLE_GRUVBOX_FAILED: Colour = Colour::from_hex(0xfc6958);
-const READABLE_NORD_ACCENT: Colour = Colour::from_hex(0x8eaac7);
-const READABLE_NORD_FAILED: Colour = Colour::from_hex(0xd5989e);
+const READABLE_GRUVBOX_QUIET: Colour = Colour::from_hex(0xc2b59e);
+const READABLE_GRUVBOX_ACCENT: Colour = Colour::from_hex(0x93b0a5);
+const READABLE_GRUVBOX_FAILED: Colour = Colour::from_hex(0xfd8b7e);
+const READABLE_NORD_QUIET: Colour = Colour::from_hex(0xbcc4d2);
+const READABLE_NORD_ACCENT: Colour = Colour::from_hex(0xa5bbd2);
+const READABLE_NORD_DONE: Colour = Colour::from_hex(0xa8c192);
+const READABLE_NORD_FAILED: Colour = Colour::from_hex(0xddadb1);
 
 pub fn theme_palette(theme: ThemeName) -> ColourPalette {
     match theme {
@@ -113,13 +117,20 @@ pub fn palette_with_changes<'changes>(
 }
 
 fn readable_gruvbox_interface() -> ColourChanges {
-    ColourChanges::from([(ColourRole::AgentFailed, READABLE_GRUVBOX_FAILED)])
+    ColourChanges::from([
+        (ColourRole::QuietText, READABLE_GRUVBOX_QUIET),
+        (ColourRole::Accent, READABLE_GRUVBOX_ACCENT),
+        (ColourRole::AgentWorking, READABLE_GRUVBOX_ACCENT),
+        (ColourRole::AgentFailed, READABLE_GRUVBOX_FAILED),
+    ])
 }
 
 fn readable_nord_interface() -> ColourChanges {
     ColourChanges::from([
+        (ColourRole::QuietText, READABLE_NORD_QUIET),
         (ColourRole::Accent, READABLE_NORD_ACCENT),
         (ColourRole::AgentWorking, READABLE_NORD_ACCENT),
+        (ColourRole::AgentDone, READABLE_NORD_DONE),
         (ColourRole::AgentFailed, READABLE_NORD_FAILED),
     ])
 }

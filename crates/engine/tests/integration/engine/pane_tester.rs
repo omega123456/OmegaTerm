@@ -7,6 +7,8 @@ use crossbeam_channel::{Sender, bounded};
 use omegaterm_engine::agents::programs::{ProgramSource as _, SystemPrograms};
 use omegaterm_engine::command_line::session::PaneInput;
 use omegaterm_engine::contract::activity::{FinishedCommand, PaneActivity};
+#[cfg(windows)]
+use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::agents::{PaneFacts, PaneProcesses};
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
@@ -344,6 +346,16 @@ impl PaneTester {
             .as_ref()
             .and_then(|line| line.completions.clone())
             .unwrap_or_default()
+    }
+
+    #[cfg(windows)]
+    pub fn agent_status(&self) -> Option<AgentStatus> {
+        let mut latest_events = self.pane_events().into_iter().rev();
+        let last_change = latest_events.find_map(|event| match event {
+            PaneEvent::AgentChanged(report) => Some(report),
+            _ => None,
+        });
+        last_change.flatten().map(|report| report.status)
     }
 
     pub fn run(&self, command: &str) -> FinishedCommand {

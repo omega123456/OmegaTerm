@@ -3,6 +3,7 @@ pub mod echo;
 pub mod fish_files;
 pub mod hidden_fish;
 pub mod history_import;
+pub mod names_for_fish;
 pub mod outbox;
 pub mod painted_command;
 pub mod prompt;

@@ -1,7 +1,7 @@
 use gpui::{
     AnyElement, ClickEvent, Context, ElementId, FontWeight, InteractiveElement as _,
     IntoElement as _, MouseButton, MouseDownEvent, ParentElement as _, Role, Stateful,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px, rgb,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
 };
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::identifiers::GroupId;
@@ -72,7 +72,7 @@ impl TabBar {
             .ml(px(TABS_INDENT))
             .pl(px(TABS_PADDING))
             .border_l_2()
-            .border_color(rgb(row.colour.to_hex()))
+            .border_color(colours.group_mark(row.colour))
             .when(is_icon_only, |tabs| tabs.ml_0().pl(px(NARROW_TABS_PADDING)))
             .children(tabs)
             .children(hint)
@@ -120,7 +120,7 @@ impl TabBar {
             .flex_none()
             .size(px(DOT_SIZE))
             .rounded_full()
-            .bg(rgb(row.colour.to_hex()));
+            .bg(colours.group_mark(row.colour));
         let rolled_up = row.rolled_up.map(|status| self.rolled_up(status, cx));
         let name = self.group_name(row, cx);
         div()

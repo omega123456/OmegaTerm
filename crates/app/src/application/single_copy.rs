@@ -7,6 +7,8 @@ use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::settings::watching::FileWatch;
 
+use crate::updates::patience::keep_trying;
+
 const LOCK_FILE: &str = "running.lock";
 const CALL_FILE: &str = "bring-to-front";
 
@@ -22,12 +24,22 @@ pub struct RunningCopy {
     pub calls: UnboundedReceiver<()>,
 }
 
-pub fn claim(folders: &PersonalFolders) -> io::Result<Start> {
-    let lock = OpenOptions::new()
+fn open_lock_file(folders: &PersonalFolders) -> io::Result<File> {
+    OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(folders.data().join(LOCK_FILE))?;
+        .open(folders.data().join(LOCK_FILE))
+}
+
+pub fn keep_other_copies_closed(folders: &PersonalFolders) -> io::Result<File> {
+    let lock = open_lock_file(folders)?;
+    keep_trying(|| lock.try_lock())?;
+    Ok(lock)
+}
+
+pub fn claim(folders: &PersonalFolders) -> io::Result<Start> {
+    let lock = open_lock_file(folders)?;
     match lock.try_lock() {
         Ok(()) => Ok(Start::OnlyCopy(Box::new(RunningCopy::holding(
             lock, folders,

@@ -58,6 +58,7 @@ impl PaneSession {
             return;
         }
         self.start_fish();
+        self.renew_windows_names();
         self.refresh_prompt();
     }
 

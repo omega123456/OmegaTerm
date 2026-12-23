@@ -2,12 +2,16 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use omegaterm_engine::agents::programs::{ProgramSource, RunningProgram, SystemPrograms};
+#[cfg(windows)]
+use omegaterm_engine::contract::activity::ExitStatus;
 use omegaterm_engine::contract::agents::{AgentStatus, PaneProcesses};
 
 use super::stage::{LOOK_TIME, Stage};
 
 const A_MOMENT: Duration = Duration::from_millis(100);
 const NO_SUCH_PROGRAM: u32 = 4_000_000;
+#[cfg(windows)]
+const STATUS_OF_A_KILLED_PROGRAM: ExitStatus = ExitStatus(1);
 
 struct SleepingProgram {
     process: Child,
@@ -111,6 +115,27 @@ fn programs_that_the_pane_knows_are_not_searched_for() {
     assert_eq!(found[0].len(), 1);
     assert!(is_sleeping_program(&found[0][0]));
     assert_eq!(found[1], []);
+}
+
+#[cfg(windows)]
+#[test]
+fn a_followed_program_gives_its_exit_status_when_it_has_ended() {
+    let sleeping = SleepingProgram::start();
+    let programs = SystemPrograms::new().unwrap();
+    let followed = programs.follow(sleeping.process.id()).unwrap();
+    assert_eq!(followed.exit_status(), None);
+
+    drop(sleeping);
+    assert_eq!(followed.exit_status(), Some(STATUS_OF_A_KILLED_PROGRAM));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_gives_no_exit_status_where_the_system_does_not_tell_it() {
+    let sleeping = SleepingProgram::start();
+    let programs = SystemPrograms::new().unwrap();
+
+    assert!(programs.follow(sleeping.process.id()).is_none());
 }
 
 #[test]

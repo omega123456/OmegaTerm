@@ -69,6 +69,9 @@ fn a_plain_terminal_runs_while_its_shell_has_programs() {
     tester.wait_until("its end is noticed", |tester| {
         tester.activity() == PaneActivity::WaitingForCommand
     });
+    let finished = tester.finished_commands();
+    assert_eq!(finished.len(), 1);
+    assert_eq!(finished[0].known_exit_status(), None);
 }
 
 #[test]
@@ -94,6 +97,25 @@ fn the_facts_of_a_plain_terminal_follow_its_programs() {
         let screen = tester.facts().screen;
         screen.title.is_empty() && screen.progress_code.is_empty()
     });
+}
+
+#[test]
+fn only_folders_that_exist_are_taken_over_from_a_program() {
+    let tester = waiting_terminal();
+    let invented = r"printf '\033]7;file:///a%20secret%20text\007'";
+    let existing = r"printf '\033]7;file:///usr\007'";
+    tester.enter(&format!("{invented}; {existing}"));
+
+    tester.wait_until("the existing folder is reported", |tester| {
+        tester
+            .pane_events()
+            .contains(&PaneEvent::FolderChanged("/usr".into()))
+    });
+    let folder_changes = tester
+        .pane_events()
+        .into_iter()
+        .filter(|event| matches!(event, PaneEvent::FolderChanged(_)));
+    assert_eq!(folder_changes.count(), 1);
 }
 
 #[test]

@@ -1,7 +1,10 @@
 #[cfg(target_os = "macos")]
 pub mod app_replacement;
 pub mod check_times;
+pub mod helper;
 pub mod installation;
+pub mod installer_guard;
+pub mod patience;
 pub mod publisher;
 pub mod saved_update;
 pub mod start;

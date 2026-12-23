@@ -34,7 +34,7 @@ fn use_text_colours(theme: &mut ThemeColor, colours: &WindowColours) {
     theme.accent_foreground = colours.ink;
     theme.caret = colours.accent;
     theme.link = colours.accent;
-    theme.selection = colours.drop_area;
+    theme.selection = colours.selected_text;
 }
 
 fn use_surface_colours(theme: &mut ThemeColor, colours: &WindowColours) {

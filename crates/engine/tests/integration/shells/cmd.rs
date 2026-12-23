@@ -79,3 +79,25 @@ fn a_cancelled_command_leaves_no_lines_waiting() {
     cmd.forget_waiting_lines();
     assert_eq!(cmd.next_lines(), None);
 }
+
+#[test]
+fn aliases_made_with_doskey_are_remembered_until_they_are_removed() {
+    let mut cmd = cmd();
+    let mut submit = |text: &str| {
+        cmd.submit(&ShellCommand {
+            text: text.into(),
+            ..ShellCommand::default()
+        })
+        .unwrap();
+        cmd.aliases()
+    };
+
+    assert_eq!(
+        submit("doskey ll=dir $*\nDOSKEY.EXE gs = git status"),
+        ["gs", "ll"]
+    );
+    assert_eq!(submit("doskey /macros"), ["gs", "ll"]);
+    assert_eq!(submit("doskey /exename=ftp.exe x=y"), ["gs", "ll"]);
+    assert_eq!(submit("echo doskey a=b"), ["gs", "ll"]);
+    assert_eq!(submit("doskey ll="), ["gs"]);
+}

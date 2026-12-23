@@ -9,6 +9,7 @@ use thiserror::Error;
 
 use super::completions::TypedText;
 use super::fish_files::FishFiles;
+use super::names_for_fish::NamesForFish;
 use super::outbox::{Delivery, FishMessage, Outbox, OutgoingItem};
 use super::painted_command::{CommandStart, DrawnCommand};
 use crate::contract::colours::ColourPalette;
@@ -88,7 +89,7 @@ pub struct HiddenFish {
     prompt: PromptState,
     drawn_prompt: DrawnPrompt,
     is_started: bool,
-    names: ShellNames,
+    names: NamesForFish,
 }
 
 impl HiddenFish {
@@ -109,7 +110,7 @@ impl HiddenFish {
             prompt: PromptState::default(),
             drawn_prompt: DrawnPrompt::default(),
             is_started: false,
-            names: ShellNames::default(),
+            names: NamesForFish::default(),
         })
     }
 
@@ -228,6 +229,10 @@ impl HiddenFish {
         if is_prompt && self.prompt == PromptState::Requested {
             self.prompt = PromptState::Received;
         }
+        if answered == Some(FishMessage::ReadNames) {
+            self.names.note_read();
+            self.send_next_names();
+        }
         self.send_waiting();
     }
 
@@ -259,6 +264,7 @@ impl HiddenFish {
         if let Err(error) = self.files.write_message(values) {
             log::warn!("a message for the command line could not be written: {error}");
             self.outbox.give_up_on_answer();
+            self.names.note_not_read();
             return;
         }
         self.terminal.write(READ_MESSAGE_KEY);
@@ -275,15 +281,19 @@ impl HiddenFish {
     }
 
     pub fn know(&mut self, names: ShellNames) {
-        let script = names.fish_script_after(&self.names);
-        if script.is_empty() {
+        self.names.want(names);
+        self.send_next_names();
+    }
+
+    fn send_next_names(&mut self) {
+        let Some(script) = self.names.next_script() else {
             return;
-        }
+        };
         if let Err(error) = self.files.write_names_script(&script) {
             log::warn!("the names of a shell could not be passed on: {error}");
+            self.names.note_not_read();
             return;
         }
-        self.names = names;
         self.send(FishMessage::ReadNames);
     }
 

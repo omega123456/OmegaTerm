@@ -29,7 +29,11 @@ live_checks! {
 
 live_checks! {
     windows_checks, CMD =>
+    claims_no_result,
     completes_a_git_command,
+    knows_a_new_alias,
+    knows_programs_in_a_changed_path,
+    shows_that_an_agent_failed,
 }
 
 #[test]
@@ -44,6 +48,6 @@ fn lists_completions() {
 }
 
 #[test]
-fn leaves_out_here_documents_and_exit_statuses() {
-    println!("left out: cmd has no here-documents and does not report exit statuses");
+fn leaves_out_here_documents() {
+    println!("left out: cmd has no here-documents");
 }

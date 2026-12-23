@@ -2,18 +2,75 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::current_action;
+use super::programs::{FollowedProgram, ProgramSource};
 use super::screen_schedule::ScreenSchedule;
 use super::status_history::{ReadingContext, StatusHistory, WorkEnding};
-use super::tracked_pane::Scene;
-use crate::contract::agents::{AgentDescription, AgentReport, PaneFacts, ScreenFacts, ScreenText};
+use super::tracked_pane::{FoundAgent, Scene, Search};
+use crate::contract::activity::ExitStatus;
+use crate::contract::agents::{
+    AgentDescription, AgentReport, AgentStatus, PaneFacts, ScreenFacts, ScreenText,
+};
 
 const TIME_TO_REACT_TO_INTERRUPTION: Duration = Duration::from_secs(2);
+const TIME_TO_END_AFTER_CONTROL_C: Duration = Duration::from_secs(5);
 const PASSES_BEFORE_LEAVING: u8 = 2;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Presence {
     Running { missed_passes: u8 },
-    EndedWithError,
+    Ended,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ProgramEnding {
+    Succeeded,
+    Failed,
+    StoppedByPerson,
+    Unknown,
+}
+
+impl ProgramEnding {
+    const fn with_status(exit_status: Option<ExitStatus>) -> Self {
+        match exit_status {
+            Some(ExitStatus::SUCCESS) => Self::Succeeded,
+            Some(_) => Self::Failed,
+            None => Self::Unknown,
+        }
+    }
+
+    const fn after_control_c(self) -> Self {
+        match self {
+            Self::Failed => Self::StoppedByPerson,
+            _ => self,
+        }
+    }
+
+    const fn status_to_keep(self) -> Option<AgentStatus> {
+        match self {
+            Self::Succeeded => None,
+            Self::Failed => Some(AgentStatus::Failed),
+            Self::StoppedByPerson | Self::Unknown => Some(AgentStatus::Stopped),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct WatchedProgram {
+    id: u32,
+    followed: Option<Box<dyn FollowedProgram>>,
+}
+
+impl WatchedProgram {
+    fn new(id: u32, programs: &dyn ProgramSource) -> Self {
+        Self {
+            id,
+            followed: programs.follow(id),
+        }
+    }
+
+    fn exit_status(&self) -> Option<ExitStatus> {
+        self.followed.as_ref()?.exit_status()
+    }
 }
 
 #[derive(Debug)]
@@ -41,6 +98,7 @@ impl SeenScreen {
 #[derive(Debug)]
 pub(super) struct PaneWatch {
     agent: Arc<AgentDescription>,
+    program: WatchedProgram,
     command_started: Option<Instant>,
     presence: Presence,
     schedule: ScreenSchedule,
@@ -49,10 +107,12 @@ pub(super) struct PaneWatch {
 }
 
 impl PaneWatch {
-    pub(super) fn starting(agent: Arc<AgentDescription>, facts: &PaneFacts, now: Instant) -> Self {
+    pub(super) fn starting(found: FoundAgent, search: &Search<'_>) -> Self {
+        let now = search.now;
         Self {
-            agent,
-            command_started: facts.command.running_since,
+            agent: found.agent,
+            program: WatchedProgram::new(found.program, search.programs),
+            command_started: search.facts.command.running_since,
             presence: Presence::Running { missed_passes: 0 },
             schedule: ScreenSchedule::starting(now),
             seen_screen: None,
@@ -68,9 +128,15 @@ impl PaneWatch {
         matches!(self.presence, Presence::Running { .. })
     }
 
-    pub(super) fn after_finding_program(self) -> Self {
+    pub(super) fn after_finding_program(self, id: u32, programs: &dyn ProgramSource) -> Self {
+        let is_new_program = self.program.id != id;
+        let program = match is_new_program {
+            true => WatchedProgram::new(id, programs),
+            false => self.program,
+        };
         Self {
             presence: Presence::Running { missed_passes: 0 },
+            program,
             ..self
         }
     }
@@ -88,25 +154,38 @@ impl PaneWatch {
     }
 
     pub(super) fn after_command_facts(self, facts: &PaneFacts, now: Instant) -> Option<Self> {
+        let has_next_command = facts.command.running_since.is_some();
         if !self.is_program_running() {
-            let has_next_command = facts.command.running_since.is_some();
             return (!has_next_command).then_some(self);
         }
         if self.is_command_still_running(facts) {
             return Some(self);
         }
-        let has_failed = has_last_command_failed(facts);
-        has_failed.then(|| self.after_failure(now))
+        if has_next_command {
+            return None;
+        }
+        let status = self.ending(facts, now).status_to_keep()?;
+        Some(self.after_ending(status, now))
+    }
+
+    fn ending(&self, facts: &PaneFacts, now: Instant) -> ProgramEnding {
+        let status_from_shell = facts.command.last_exit_status;
+        let exit_status = status_from_shell.or_else(|| self.program.exit_status());
+        let ending = ProgramEnding::with_status(exit_status);
+        if was_control_c_just_pressed(facts, now) {
+            return ending.after_control_c();
+        }
+        ending
     }
 
     fn is_command_still_running(&self, facts: &PaneFacts) -> bool {
         self.command_started == facts.command.running_since && has_something_running(facts)
     }
 
-    fn after_failure(self, now: Instant) -> Self {
+    fn after_ending(self, status: AgentStatus, now: Instant) -> Self {
         Self {
-            presence: Presence::EndedWithError,
-            history: self.history.after_failure(now),
+            presence: Presence::Ended,
+            history: self.history.after_program_ended(status, now),
             ..self
         }
     }
@@ -230,10 +309,10 @@ pub(super) fn has_something_running(facts: &PaneFacts) -> bool {
     facts.command.running_since.is_some() || has_foreground_program
 }
 
-fn has_last_command_failed(facts: &PaneFacts) -> bool {
-    let has_next_command = facts.command.running_since.is_some();
-    let exit_status = facts.command.last_exit_status;
-    !has_next_command && exit_status.is_some_and(|status| !status.is_success())
+fn was_control_c_just_pressed(facts: &PaneFacts, now: Instant) -> bool {
+    facts.last_control_c.is_some_and(|pressed| {
+        now.saturating_duration_since(pressed) <= TIME_TO_END_AFTER_CONTROL_C
+    })
 }
 
 fn work_ending(facts: &PaneFacts, now: Instant) -> WorkEnding {

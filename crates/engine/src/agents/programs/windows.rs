@@ -1,17 +1,24 @@
 use std::collections::HashMap;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 
 use sysinfo::Pid;
-use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
+use windows::Win32::System::Threading::{
+    GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    WaitForSingleObject,
+};
 
-use super::PaneMembers;
+use super::{FollowedProgram, PaneMembers};
+use crate::contract::activity::ExitStatus;
 use crate::contract::agents::PaneProcesses;
 
 pub(super) const CAN_CHANGE_COMMAND_LINE: bool = false;
 
 const EVERY_PROGRAM: u32 = 0;
+const WITHOUT_WAITING: u32 = 0;
 
 type ChildrenByParent = HashMap<Pid, Vec<Pid>>;
 
@@ -24,6 +31,42 @@ pub(super) fn find(panes: &[PaneProcesses]) -> Vec<PaneMembers> {
         .iter()
         .map(|pane| pane_members(pane, &mut children))
         .collect()
+}
+
+#[derive(Debug)]
+struct ProgramHandle(OwnedHandle);
+
+impl ProgramHandle {
+    fn of(program: u32) -> Option<Self> {
+        let access = PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE;
+        let handle = unsafe { OpenProcess(access, false, program) }.ok()?;
+        Some(Self(unsafe { OwnedHandle::from_raw_handle(handle.0) }))
+    }
+
+    fn system_handle(&self) -> HANDLE {
+        HANDLE(self.0.as_raw_handle())
+    }
+
+    fn has_ended(&self) -> bool {
+        let answer = unsafe { WaitForSingleObject(self.system_handle(), WITHOUT_WAITING) };
+        answer == WAIT_OBJECT_0
+    }
+}
+
+impl FollowedProgram for ProgramHandle {
+    fn exit_status(&self) -> Option<ExitStatus> {
+        if !self.has_ended() {
+            return None;
+        }
+        let mut exit_code = 0_u32;
+        unsafe { GetExitCodeProcess(self.system_handle(), &raw mut exit_code) }.ok()?;
+        Some(ExitStatus(i32::from_ne_bytes(exit_code.to_ne_bytes())))
+    }
+}
+
+pub(super) fn follow(program: u32) -> Option<Box<dyn FollowedProgram>> {
+    let handle = ProgramHandle::of(program)?;
+    Some(Box::new(handle))
 }
 
 fn pane_members(pane: &PaneProcesses, children: &mut ChildrenByParent) -> PaneMembers {

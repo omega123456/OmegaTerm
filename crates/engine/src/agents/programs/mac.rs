@@ -3,7 +3,7 @@ use std::ptr;
 
 use sysinfo::Pid;
 
-use super::PaneMembers;
+use super::{FollowedProgram, PaneMembers};
 use crate::contract::agents::PaneProcesses;
 
 pub(super) const CAN_CHANGE_COMMAND_LINE: bool = true;
@@ -28,6 +28,10 @@ pub(super) fn find(panes: &[PaneProcesses]) -> Vec<PaneMembers> {
             programs: foreground_programs(pane, &members_by_group),
         })
         .collect()
+}
+
+pub(super) const fn follow(_program: u32) -> Option<Box<dyn FollowedProgram>> {
+    None
 }
 
 fn foreground_programs(

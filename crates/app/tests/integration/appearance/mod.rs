@@ -1,3 +1,5 @@
+mod readable_window;
+
 use std::sync::Arc;
 
 use gpui::{TestAppContext, WindowBackgroundAppearance};

@@ -2,6 +2,7 @@ mod app_menu;
 mod default_shell;
 mod ended_shells;
 mod first_start;
+mod link_opening;
 mod live;
 mod opening;
 mod single_copy;

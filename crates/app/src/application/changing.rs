@@ -164,7 +164,10 @@ impl Application {
     }
 
     pub fn move_pane_to_own_tab(&mut self, pane: PaneId, cx: &mut Context<Self>) {
-        let name = self.pane_title(pane);
+        let name = self
+            .pane(pane)
+            .map(PaneState::name_to_save)
+            .unwrap_or_default();
         self.change_workspace_and_type(self.workspace.with_pane_in_own_tab(pane, &name), cx);
     }
 

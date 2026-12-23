@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use super::pane_watch::PaneWatch;
+use super::programs::ProgramSource;
 use super::rules::RuleLibrary;
 use crate::contract::agents::{AgentDescription, AgentReport, PaneFacts};
 
@@ -30,17 +31,16 @@ impl TrackedPane {
             .and_then(|watch| watch.after_command_facts(facts, now));
     }
 
-    pub(super) fn check_agent(&mut self, found: FoundAgent<'_>) {
+    pub(super) fn check_agent(&mut self, found: Option<FoundAgent>, search: &Search<'_>) {
         let watch_before = self.watch.take();
-        let Some(agent) = found.agent else {
+        let Some(found) = found else {
             self.watch = watch_before.and_then(PaneWatch::after_missed_pass);
             return;
         };
         let same_agent = watch_before
-            .filter(|watch| watch.is_watching(&agent))
-            .map(PaneWatch::after_finding_program);
-        let watch =
-            same_agent.unwrap_or_else(|| PaneWatch::starting(agent, found.facts, found.now));
+            .filter(|watch| watch.is_watching(&found.agent))
+            .map(|watch| watch.after_finding_program(found.program, search.programs));
+        let watch = same_agent.unwrap_or_else(|| PaneWatch::starting(found, search));
         self.watch = Some(watch);
     }
 
@@ -66,8 +66,13 @@ impl TrackedPane {
     }
 }
 
-pub(super) struct FoundAgent<'a> {
-    pub(super) agent: Option<Arc<AgentDescription>>,
+pub(super) struct FoundAgent {
+    pub(super) agent: Arc<AgentDescription>,
+    pub(super) program: u32,
+}
+
+pub(super) struct Search<'a> {
+    pub(super) programs: &'a dyn ProgramSource,
     pub(super) facts: &'a PaneFacts,
     pub(super) now: Instant,
 }
