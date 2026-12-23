@@ -1,3 +1,5 @@
+mod box_drawing;
+mod cells;
 mod finding;
 mod first_start;
 mod input_methods;

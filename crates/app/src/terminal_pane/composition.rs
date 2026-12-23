@@ -36,6 +36,10 @@ impl Composition {
             .map_or(0, |text| text.width())
     }
 
+    pub fn columns_before_cursor(&self) -> usize {
+        self.columns_before(self.selected.end)
+    }
+
     pub fn row(&self) -> SnapshotRow {
         let style = CellStyle {
             underline: Some(Underline {

@@ -7,6 +7,7 @@ use omegaterm_engine::contract::snapshot::{CellWidth, MouseReporting, UnderlineS
 
 use super::cell_colours::role_colour;
 use super::cell_metrics::{CellMetrics, terminal_font};
+use super::composition::Composition;
 use super::cursor::{CursorPlace, DrawnCursor, cursor_colour, cursor_place};
 use super::drawn_row::{ColouredCells, DrawnLine, DrawnRow, LineKind, RowLook};
 use super::grid::{RowSpan, TextGrid, size_in};
@@ -138,7 +139,10 @@ impl TerminalPane {
     }
 
     fn prepare_cursor(&self, canvas: &Canvas, window: &Window) -> Option<ColouredCursor> {
-        let place = cursor_place(&self.snapshot, &canvas.grid)?;
+        let mut place = cursor_place(&self.snapshot, &canvas.grid)?;
+        place.cursor.column += self
+            .composition()
+            .map_or(0, Composition::columns_before_cursor);
         let usual_shape = self.look.settings.look.cursor;
         let colour = canvas.colour(ColourRole::Cursor);
         Some(ColouredCursor {

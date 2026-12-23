@@ -1,16 +1,17 @@
 use gpui::{
     AnyElement, Context, IntoElement as _, ParentElement as _, Pixels, SharedString, Styled as _,
-    div, px,
+    div, px, relative,
 };
 use omegaterm_engine::contract::colour_roles::ColourRole;
 
 use super::cell_colours::role_colour;
 use super::pane::TerminalPane;
-use super::tool_button::{ButtonText, ToolButton};
+use super::tool_button::{ButtonColours, ButtonText, ToolButton};
 use crate::icons::{ControlIcon, control_icon};
 
 const HISTORY_TIP: &str = "Your command history was copied in from fish, zsh and PowerShell, so suggestions work straight away.";
 const TEXT_SIZE: Pixels = px(13.0);
+const LINE_HEIGHT: f32 = 1.375;
 const LONGEST_LINE: Pixels = px(400.0);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -68,6 +69,7 @@ impl TerminalPane {
             .pt(padding)
             .bg(role_colour(palette, ColourRole::Background).opacity(self.background_opacity()))
             .text_size(TEXT_SIZE)
+            .line_height(relative(LINE_HEIGHT))
             .text_color(role_colour(palette, ColourRole::QuietText))
             .children(self.tips.iter().map(|tip| self.tip_row(tip, cx)));
         Some(list.into_any_element())
@@ -75,12 +77,12 @@ impl TerminalPane {
 
     fn tip_row(&self, tip: &SharedString, cx: &Context<Self>) -> AnyElement {
         let dismissed = tip.clone();
-        let colour = role_colour(&self.look.palette, ColourRole::QuietText);
+        let colours = ButtonColours::new(ColourRole::QuietText, &self.look.palette);
         let text = ButtonText {
             name: format!("Dismiss this tip: {tip}").into(),
             hint: "Dismiss this tip".into(),
         };
-        let dismiss = ToolButton::new(control_icon(ControlIcon::Close), text, colour)
+        let dismiss = ToolButton::new(control_icon(ControlIcon::Close), text, colours)
             .on_click(cx.listener(move |pane, _, _window, cx| pane.dismiss_tip(&dismissed, cx)));
         div()
             .flex()

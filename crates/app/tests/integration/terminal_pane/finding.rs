@@ -114,17 +114,9 @@ fn an_empty_find_field_ends_the_search(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_open_find_bar_leaves_fewer_rows_for_the_terminal(cx: &mut TestAppContext) {
     let mut tester = PaneTester::open(cx);
-    let rows = |tester: &PaneTester| {
-        let requests = tester.take_requests().into_iter();
-        let sizes = requests.filter_map(|request| match request {
-            PaneRequest::Resize(size) => Some(size.rows),
-            _ => None,
-        });
-        sizes.last().unwrap()
-    };
-    let rows_before = rows(&tester);
+    let rows_before = tester.take_latest_rows();
 
     open_bar(&mut tester);
 
-    assert!(rows(&tester) < rows_before);
+    assert!(tester.take_latest_rows() < rows_before);
 }

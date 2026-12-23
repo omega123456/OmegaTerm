@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    AppContext as _, Entity, Focusable as _, KeyDownEvent, Keystroke, Modifiers, MouseButton,
+    App, AppContext as _, Entity, Focusable as _, KeyDownEvent, Keystroke, Modifiers, MouseButton,
     MouseDownEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext, point, px, size,
 };
@@ -59,12 +59,10 @@ impl PaneTester {
         let pane = opened.take().unwrap();
         let messages = Rc::new(RefCell::new(Vec::new()));
         let told = Rc::clone(&messages);
-        cx.update(|cx| {
-            cx.subscribe(&pane, move |_, message, _| {
-                told.borrow_mut().push(message.clone());
-            })
-            .detach();
-        });
+        let note = move |_, message: &PaneMessage, _: &mut App| {
+            told.borrow_mut().push(message.clone());
+        };
+        cx.update(|cx| cx.subscribe(&pane, note).detach());
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, _cx| window.activate_window());
         cx.run_until_parked();
@@ -109,6 +107,15 @@ impl PaneTester {
 
     pub fn take_requests(&self) -> Vec<PaneRequest> {
         self.requests.take()
+    }
+
+    pub fn take_latest_rows(&self) -> Option<u16> {
+        let requests = self.take_requests().into_iter();
+        let mut sizes = requests.filter_map(|request| match request {
+            PaneRequest::Resize(size) => Some(size.rows),
+            _ => None,
+        });
+        sizes.next_back()
     }
 
     pub fn take_messages(&self) -> Vec<PaneMessage> {

@@ -100,9 +100,16 @@ impl TerminalPane {
                 .filter_map(|position| pane.completion_entry(position, cx))
                 .collect()
         });
-        let entries = uniform_list("completions", list.entries.len(), draw_entries)
+        let rows = uniform_list("completions", list.entries.len(), draw_entries)
             .track_scroll(&self.completion_scroll)
-            .flex_1();
+            .size_full();
+        let entries = div()
+            .flex_1()
+            .min_h_0()
+            .font_family(self.look.settings.look.font_family.clone())
+            .text_size(grid.metrics.font_size)
+            .line_height(grid.metrics.height)
+            .child(rows);
         let count = div()
             .flex_none()
             .h(COUNT_HEIGHT)
@@ -129,9 +136,6 @@ impl TerminalPane {
             .border(BORDER)
             .border_color(ink.opacity(LINE_OPACITY))
             .bg(role_colour(palette, ColourRole::Background))
-            .font_family(self.look.settings.look.font_family.clone())
-            .text_size(grid.metrics.font_size)
-            .line_height(grid.metrics.height)
             .child(entries)
             .child(count);
         Some(box_with_list.into_any_element())
@@ -158,9 +162,11 @@ impl TerminalPane {
             .truncate()
             .text_color(colour(colours.description))
             .child(own(entry.description.as_deref().unwrap_or_default()));
+        let corner = corner_of_row(position);
         let bar = is_chosen.then(|| {
             div()
                 .absolute()
+                .rounded_tl(corner)
                 .left_0()
                 .top_0()
                 .h_full()
@@ -175,6 +181,7 @@ impl TerminalPane {
             .role(Role::ListBoxOption)
             .aria_label(own(&entry.text))
             .relative()
+            .rounded_t(corner)
             .flex()
             .w_full()
             .justify_between()
@@ -188,6 +195,13 @@ impl TerminalPane {
             .child(description)
             .children(bar);
         Some(row.into_any_element())
+    }
+}
+
+fn corner_of_row(position: usize) -> Pixels {
+    match position {
+        0 => CORNER - BORDER,
+        _ => px(0.0),
     }
 }
 

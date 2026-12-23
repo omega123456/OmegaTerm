@@ -11,7 +11,7 @@ use omegaterm_engine::contract::requests::{PaneRequest, SearchRequest};
 
 use super::cell_colours::role_colour;
 use super::pane::TerminalPane;
-use super::tool_button::{ButtonText, ToolButton};
+use super::tool_button::{ButtonColours, ButtonText, ToolButton};
 use crate::icons::{ControlIcon, control_icon};
 
 const LABEL: &str = "Find in this pane";
@@ -122,6 +122,7 @@ impl TerminalPane {
         let ink = role_colour(palette, ColourRole::Foreground);
         let quiet = role_colour(palette, ColourRole::QuietText);
         let line = ink.opacity(LINE_OPACITY);
+        let button_colours = ButtonColours::new(ColourRole::Foreground, palette);
         let count = div()
             .flex_none()
             .px_1()
@@ -146,16 +147,20 @@ impl TerminalPane {
             .child(self.find_field(&bar.input))
             .child(count)
             .child(
-                ToolButton::new(chevron(THREE_QUARTER_TURN), previous_text(), ink)
+                ToolButton::new(chevron(THREE_QUARTER_TURN), previous_text(), button_colours)
                     .on_click(cx.listener(|pane, _, _window, _cx| pane.go_to_match(true))),
             )
             .child(
-                ToolButton::new(chevron(QUARTER_TURN), next_text(), ink)
+                ToolButton::new(chevron(QUARTER_TURN), next_text(), button_colours)
                     .on_click(cx.listener(|pane, _, _window, _cx| pane.go_to_match(false))),
             )
             .child(
-                ToolButton::new(control_icon(ControlIcon::Close), close_text(), ink)
-                    .on_click(cx.listener(|pane, _, window, cx| pane.close_find(window, cx))),
+                ToolButton::new(
+                    control_icon(ControlIcon::Close),
+                    close_text(),
+                    button_colours,
+                )
+                .on_click(cx.listener(|pane, _, window, cx| pane.close_find(window, cx))),
             );
         Some(bar.into_any_element())
     }

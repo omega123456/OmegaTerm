@@ -24,7 +24,7 @@ impl CellMetrics {
         let text_system = window.text_system();
         let font = text_system.resolve_font(&terminal_font(look));
         let ascent = text_system.ascent(font, font_size);
-        let descent = text_system.descent(font, font_size);
+        let descent = text_system.descent(font, font_size).abs();
         let width = text_system
             .advance(font, font_size, WIDTH_CHARACTER)
             .map_or(font_size * WIDTH_WITHOUT_FONT, |advance| advance.width);
