@@ -1,8 +1,10 @@
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{App, Entity};
-use omegaterm_app::application::state::Application;
+use gpui::{App, AppContext as _, Entity};
+use omegaterm_app::application::engine_link::EngineLink;
+use omegaterm_app::application::state::{Application, ApplicationSetup};
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::colours::ColourChanges;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
@@ -10,19 +12,45 @@ use omegaterm_engine::contract::identifiers::{GroupId, PaneId, TabId};
 use omegaterm_engine::contract::layout::{
     GROUP_COLOURS, Group, Layout, LayoutPane, Split, SplitDirection, SplitTree, Tab, TabIcon,
 };
+use omegaterm_engine::contract::remembered_state::RememberedState;
+use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::Settings;
-use omegaterm_engine::contract::shells::ShellId;
+use omegaterm_engine::contract::shells::{Platform, ShellDescription, ShellId};
 use omegaterm_engine::contract::snapshot::{Cell, PaneSnapshot, SnapshotRow};
+use omegaterm_engine::engine::SavedState;
 
-use crate::sample_application::{SampleSetup, agent_event, home, running_event};
+use crate::sample_events::{agent_event, home, running_event};
+
+struct NoEngine;
+
+impl EngineLink for NoEngine {
+    fn request(&self, _request: Request) {}
+}
+
+fn described(id: ShellId) -> ShellDescription {
+    ShellDescription {
+        program: PathBuf::from(id.to_string()),
+        id,
+    }
+}
 
 pub fn sample_window(settings: Settings, cx: &mut App) -> Entity<Application> {
-    let setup = SampleSetup {
-        settings,
-        layout: sample_layout(),
-        ..SampleSetup::default()
+    let setup = ApplicationSetup {
+        engine: Rc::new(NoEngine),
+        saved: SavedState {
+            settings: Arc::new(settings),
+            settings_problems: Vec::new(),
+            layout: sample_layout(),
+            remembered: RememberedState::default(),
+        },
+        shells: [ShellId::Zsh, ShellId::Bash, ShellId::Fish]
+            .map(described)
+            .to_vec(),
+        platform: Platform::Mac,
+        home: home(),
+        settings_file: PathBuf::new(),
     };
-    let application = setup.open(cx).application;
+    let application = cx.new(|cx| Application::new(setup, cx));
     application.update(cx, |application, cx| {
         for event in sample_events(application) {
             application.receive(event, cx);

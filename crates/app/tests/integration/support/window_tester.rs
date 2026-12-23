@@ -213,24 +213,25 @@ impl<'test> WindowTester<'test> {
     }
 
     pub fn go_to_with_tab_key(&mut self, label: &str) {
-        for _ in 0..MOST_KEY_PRESSES {
-            if self.has_keyboard_on(label) {
-                return;
-            }
+        let mut presses = 0;
+        while !self.has_keyboard_on(label) {
+            assert!(
+                presses < MOST_KEY_PRESSES,
+                "the Tab key never reaches {label}"
+            );
             self.press("tab");
+            presses += 1;
         }
-        panic!("the Tab key never reaches {label}");
     }
 
     pub fn choose_in_menu(&mut self, label: &str) {
-        for _ in 0..MOST_KEY_PRESSES {
+        let mut presses = 0;
+        while !self.is_chosen_in_menu(label) {
+            assert!(presses < MOST_KEY_PRESSES, "the menu has no {label}");
             self.press("down");
-            if self.is_chosen_in_menu(label) {
-                self.press("enter");
-                return;
-            }
+            presses += 1;
         }
-        panic!("the menu has no {label}");
+        self.press("enter");
     }
 
     fn is_chosen_in_menu(&mut self, label: &str) -> bool {
@@ -301,6 +302,12 @@ impl AccessibleElement {
 
     pub fn label(&self) -> &str {
         self.details["label"].as_str().unwrap_or_default()
+    }
+
+    pub fn can_be_used(&self) -> bool {
+        self.details["on_action"]
+            .as_array()
+            .is_some_and(|actions| !actions.is_empty())
     }
 
     pub fn state(&self, name: &str) -> &Value {

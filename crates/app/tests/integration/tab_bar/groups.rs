@@ -2,7 +2,8 @@ use gpui::TestAppContext;
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::layout::{GROUP_COLOURS, Group};
 
-use crate::support::sample_application::{SampleSetup, agent_event};
+use crate::support::sample_application::SampleSetup;
+use crate::support::sample_events::agent_event;
 use crate::support::window_tester::WindowTester;
 
 fn window_with_a_group(cx: &mut TestAppContext) -> WindowTester<'_> {

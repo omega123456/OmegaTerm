@@ -1,7 +1,8 @@
 use gpui::{TestAppContext, px, size};
 use omegaterm_engine::contract::agents::AgentStatus;
 
-use crate::support::sample_application::{SampleSetup, agent_event, running_event};
+use crate::support::sample_application::SampleSetup;
+use crate::support::sample_events::{agent_event, running_event};
 use crate::support::window_tester::WindowTester;
 
 #[gpui::test]

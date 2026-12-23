@@ -8,7 +8,8 @@ use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::remembered_state::RememberRequest;
 use omegaterm_engine::contract::requests::Request;
 
-use crate::support::sample_application::{SampleSetup, home};
+use crate::support::sample_application::SampleSetup;
+use crate::support::sample_events::home;
 use crate::support::window_tester::WindowTester;
 
 const PROBLEM: &str = "settings.toml, line 3: There is no setting called \"fontsize\". And 1 more.";

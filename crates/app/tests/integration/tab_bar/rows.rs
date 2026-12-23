@@ -7,7 +7,8 @@ use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::TabIcon;
 
-use crate::support::sample_application::{SampleSetup, agent_event, home, running_event};
+use crate::support::sample_application::SampleSetup;
+use crate::support::sample_events::{agent_event, home, running_event};
 use crate::support::window_tester::WindowTester;
 
 fn only_row(window: &WindowTester<'_>) -> TabRow {

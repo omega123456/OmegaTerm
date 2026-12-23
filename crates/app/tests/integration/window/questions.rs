@@ -7,7 +7,8 @@ use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::{SettingChange, SettingsRequest};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-use crate::support::sample_application::{SampleSetup, agent_event, running_event};
+use crate::support::sample_application::SampleSetup;
+use crate::support::sample_events::{agent_event, running_event};
 use crate::support::window_tester::WindowTester;
 
 const QUIT_QUESTION: &str = "Quit omegaTerm and stop 2 agents and 1 command?";

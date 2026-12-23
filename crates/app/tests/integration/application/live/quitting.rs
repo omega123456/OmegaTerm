@@ -7,7 +7,7 @@ use omegaterm_app::application::state::Application;
 use omegaterm_engine::contract::agents::AgentStatus;
 use tempfile::TempDir;
 
-use crate::support::sample_application::agent_event;
+use crate::support::sample_events::agent_event;
 
 use super::live_app::{LiveApp, full_path};
 

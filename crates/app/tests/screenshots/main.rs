@@ -4,8 +4,8 @@ mod alerts;
 mod icons;
 mod main_window;
 mod panes;
-#[path = "../integration/support/sample_application.rs"]
-mod sample_application;
+#[path = "../integration/support/sample_events.rs"]
+mod sample_events;
 mod sample_window;
 mod settings_panel;
 mod support;
