@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod app_replacement;
 mod check_times;
 mod downloading;
 mod feed_server;

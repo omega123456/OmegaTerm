@@ -145,9 +145,14 @@ fn a_saved_update_that_is_not_newer_is_deleted() {
 
 #[cfg(target_os = "macos")]
 mod on_the_mac {
+    use std::fs::Permissions;
+    use std::os::unix::fs::PermissionsExt as _;
     use std::process::Command;
 
     use super::*;
+
+    const READ_ONLY_FOLDER: u32 = 0o555;
+    const WRITABLE_FOLDER: u32 = 0o755;
 
     fn archive_with_program(contents: &str) -> Vec<u8> {
         let folder = TempDir::new().unwrap();
@@ -164,6 +169,42 @@ mod on_the_mac {
             .unwrap();
         assert!(status.success());
         fs::read(archive).unwrap()
+    }
+
+    fn archive_of_an_app_that_cannot_be_moved() -> Vec<u8> {
+        let folder = TempDir::new().unwrap();
+        write_program(folder.path(), "new");
+        let app = folder.path().join("omegaTerm.app");
+        fs::set_permissions(&app, Permissions::from_mode(READ_ONLY_FOLDER)).unwrap();
+        let archive = folder.path().join("archive.tar.gz");
+        let status = Command::new("/usr/bin/tar")
+            .arg("--no-mac-metadata")
+            .arg("--no-recursion")
+            .arg("-czf")
+            .arg(&archive)
+            .arg("-C")
+            .arg(folder.path())
+            .arg("omegaTerm.app/Contents/MacOS/omegaterm")
+            .arg("omegaTerm.app")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        fs::set_permissions(&app, Permissions::from_mode(WRITABLE_FOLDER)).unwrap();
+        fs::read(archive).unwrap()
+    }
+
+    #[test]
+    fn an_update_that_cannot_be_moved_in_leaves_the_old_version_working() {
+        let test = TestCopy::new();
+        let archive = archive_of_an_app_that_cannot_be_moved();
+        test.save(
+            NEW_VERSION,
+            &test.signer.sign(&archive, &package_name(NEW_VERSION)),
+        );
+
+        assert_eq!(test.start(), StartStep::OpenWindow(UpdateStage::Failed));
+        assert_eq!(test.program(), "old");
+        assert_eq!(test.start(), StartStep::default());
     }
 
     #[test]

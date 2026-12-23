@@ -1,9 +1,13 @@
 use std::env;
+#[cfg(target_os = "macos")]
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use cargo_packager_updater::{Config, Update, UpdateFormat, WindowsConfig};
 
+#[cfg(target_os = "macos")]
+use super::app_replacement::AppReplacement;
 use super::publisher::{UpdateError, UpdatePublisher};
 use super::saved_update::DownloadedUpdate;
 
@@ -46,7 +50,7 @@ impl Installation {
             headers: Default::default(),
             format: format_for_this_system(),
         };
-        Ok(installing.install(update.signed.contents)?)
+        put_in_place(installing, update.signed.contents)
     }
 
     pub fn open_again(&self) -> io::Result<()> {
@@ -101,6 +105,20 @@ const fn format_for_this_system() -> UpdateFormat {
 #[cfg(windows)]
 const fn format_for_this_system() -> UpdateFormat {
     UpdateFormat::Nsis
+}
+
+#[cfg(target_os = "macos")]
+fn put_in_place(mut installing: Update, package: Vec<u8>) -> Result<(), UpdateError> {
+    let replacement = AppReplacement::of(&installing.extract_path)?;
+    installing.extract_path = replacement.new_app();
+    fs::create_dir(&installing.extract_path)?;
+    installing.install(package)?;
+    Ok(replacement.finish()?)
+}
+
+#[cfg(windows)]
+fn put_in_place(installing: Update, package: Vec<u8>) -> Result<(), UpdateError> {
+    Ok(installing.install(package)?)
 }
 
 #[cfg(target_os = "macos")]
