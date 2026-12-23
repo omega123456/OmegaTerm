@@ -1,8 +1,8 @@
 use gpui::{
     AnyElement, App, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, KeyDownEvent, ParentElement as _, Pixels, Role, SharedString,
+    IntoElement, KeyDownEvent, ParentElement as _, Rems, Role, SharedString,
     StatefulInteractiveElement as _, Styled as _, Subscription, Svg, Transformation, Window, div,
-    percentage, px,
+    percentage,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::{Sizable as _, Size};
@@ -12,15 +12,16 @@ use omegaterm_engine::contract::requests::{PaneRequest, SearchRequest};
 use super::cell_colours::role_colour;
 use super::pane::TerminalPane;
 use super::tool_button::{ButtonColours, ButtonText, ToolButton};
+use crate::app_zoom::sized;
 use crate::icons::{ControlIcon, control_icon};
 
 const LABEL: &str = "Find in this pane";
 const NO_MATCHES: &str = "No matches";
 const CLOSING_KEY: &str = "escape";
-const BAR_HEIGHT: Pixels = px(32.0);
-const INPUT_HEIGHT: Pixels = px(24.0);
-const TEXT_SIZE: Pixels = px(12.0);
-const CORNER: Pixels = px(4.0);
+const BAR_HEIGHT: Rems = sized(32.0);
+const INPUT_HEIGHT: Rems = sized(24.0);
+const TEXT_SIZE: Rems = sized(12.0);
+const CORNER: Rems = sized(4.0);
 const LINE_OPACITY: f32 = 0.16;
 const QUARTER_TURN: f32 = 0.25;
 const THREE_QUARTER_TURN: f32 = 0.75;

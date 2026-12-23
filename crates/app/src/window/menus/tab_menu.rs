@@ -1,6 +1,6 @@
 use gpui::{
     Div, InteractiveElement as _, ParentElement as _, Stateful, Styled as _,
-    prelude::FluentBuilder as _, px,
+    prelude::FluentBuilder as _,
 };
 use gpui_component::menu::PopupMenuItem;
 use omegaterm_engine::contract::identifiers::TabId;
@@ -8,6 +8,7 @@ use omegaterm_engine::contract::layout::{Tab, TabIcon};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::workspace::tabs::Step;
 
+use crate::app_zoom::sized;
 use crate::application::events::{ApplicationEvent, RenamedItem};
 use crate::application::questions::ClosingTarget;
 use crate::icons::tab_icon;
@@ -74,10 +75,14 @@ fn icon_choices(tab: TabId, chosen: Option<TabIcon>, choices: &ChoiceParts) -> V
                     let next = application.workspace().with_tab_icon(tab, Some(icon));
                     application.change_workspace(next, cx);
                 })
-                .rounded(px(CORNER))
+                .rounded(sized(CORNER))
                 .hover(move |style| style.bg(colours.hover))
                 .when(is_chosen, |choice| choice.bg(colours.hover))
-                .child(tab_icon(icon).size(px(ICON_SIZE)).text_color(colours.quiet))
+                .child(
+                    tab_icon(icon)
+                        .size(sized(ICON_SIZE))
+                        .text_color(colours.quiet),
+                )
         })
         .collect()
 }

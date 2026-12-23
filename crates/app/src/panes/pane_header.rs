@@ -6,6 +6,7 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::actions::{PaneShortcut, run_in_pane};
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::{ApplicationEvent, MenuKind, WantedMenu};
 use crate::icons::ControlIcon;
@@ -72,7 +73,7 @@ impl Drawing<'_, '_> {
             .child(state.title());
         let frame = header_frame(pane, &colours)
             .on_drag(DraggedPane(pane), preview_named(state.title(), colours))
-            .child(mark.drawn(&colours).size(px(MARK_SIZE)))
+            .child(mark.drawn(&colours).size(sized(MARK_SIZE)))
             .children(agent)
             .child(title)
             .children(pane_note(state, &colours))
@@ -81,8 +82,14 @@ impl Drawing<'_, '_> {
         Some(frame.child(self.more_button(pane)).into_any_element())
     }
 
+    fn width_without_zoom(&self, pane: PaneId) -> Pixels {
+        let application = self.view.application.read(self.cx);
+        let drawn_width = self.shown.width_of(pane);
+        application.app_zoom().length_without_zoom(drawn_width)
+    }
+
     fn header_tools(&self, pane: PaneId) -> Vec<Stateful<Div>> {
-        if self.shown.width_of(pane) <= NARROWEST_WITH_BUTTONS {
+        if self.width_without_zoom(pane) <= NARROWEST_WITH_BUTTONS {
             return Vec::new();
         }
         HEADER_TOOLS
@@ -102,7 +109,7 @@ impl Drawing<'_, '_> {
         let application = application.clone();
         let wanted = PaneShortcut { pane, action };
         tool_button(look, &self.colours())
-            .size(px(SMALL_TOOL_SIZE))
+            .size(sized(SMALL_TOOL_SIZE))
             .keeps_press_from_row()
             .on_click(move |_, _, cx| {
                 application.update(cx, |application, cx| run_in_pane(application, wanted, cx));
@@ -117,7 +124,7 @@ impl Drawing<'_, '_> {
         };
         let application = self.view.application.clone();
         tool_button(look, &self.colours())
-            .size(px(SMALL_TOOL_SIZE))
+            .size(sized(SMALL_TOOL_SIZE))
             .keeps_press_from_row()
             .on_click(move |event, _, cx| {
                 let wanted = WantedMenu {
@@ -136,14 +143,14 @@ fn header_frame(pane: PaneId, colours: &WindowColours) -> Stateful<Div> {
         .flex()
         .flex_none()
         .items_center()
-        .gap(px(GAP))
-        .h(px(HEADER_HEIGHT))
-        .pl(px(LEFT_PADDING))
-        .pr(px(RIGHT_PADDING))
+        .gap(sized(GAP))
+        .h(sized(HEADER_HEIGHT))
+        .pl(sized(LEFT_PADDING))
+        .pr(sized(RIGHT_PADDING))
         .border_b_1()
         .border_color(colours.line)
         .bg(colours.see_through.tab_bar)
-        .text_size(px(SMALL_TEXT_SIZE))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .text_color(colours.ink)
         .cursor_grab()
 }

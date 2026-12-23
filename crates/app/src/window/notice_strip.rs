@@ -1,10 +1,11 @@
 use gpui::{
     AnyElement, App, Context, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
     ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, div,
-    prelude::FluentBuilder as _, px, relative,
+    prelude::FluentBuilder as _, relative,
 };
 use omegaterm_engine::contract::agents::Percentage;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::icons::control_icon;
@@ -47,7 +48,7 @@ fn only_the_icon(
         .flex()
         .flex_none()
         .justify_center()
-        .p(px(NARROW_PADDING))
+        .p(sized(NARROW_PADDING))
         .border_t_1()
         .border_color(colours.line)
         .bg(colours.strip)
@@ -82,16 +83,16 @@ fn whole_strip(
         .aria_label(notice.text.clone())
         .flex()
         .flex_none()
-        .gap(px(GAP))
-        .p(px(PADDING))
+        .gap(sized(GAP))
+        .p(sized(PADDING))
         .border_t_1()
         .border_color(colours.line)
         .bg(colours.strip)
-        .text_size(px(SMALL_TEXT_SIZE))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .child(
             control_icon(notice.icon)
                 .flex_none()
-                .size(px(ICON_SIZE))
+                .size(sized(ICON_SIZE))
                 .text_color(colours.accent),
         )
         .child(
@@ -100,10 +101,10 @@ fn whole_strip(
                 .flex_1()
                 .flex_col()
                 .min_w_0()
-                .gap(px(GAP))
+                .gap(sized(GAP))
                 .child(notice.text.clone())
                 .children(progress)
-                .child(div().flex().flex_wrap().gap(px(GAP)).children(buttons)),
+                .child(div().flex().flex_wrap().gap(sized(GAP)).children(buttons)),
         )
         .into_any_element()
 }
@@ -129,7 +130,7 @@ fn progress_bar(downloaded: Percentage, name: &str, colours: &WindowColours) -> 
         .role(Role::ProgressIndicator)
         .aria_label(name.to_owned())
         .aria_numeric_value(f64::from(downloaded.value()))
-        .h(px(PROGRESS_HEIGHT))
+        .h(sized(PROGRESS_HEIGHT))
         .rounded_full()
         .overflow_hidden()
         .bg(colours.raised)

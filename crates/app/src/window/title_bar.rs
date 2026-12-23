@@ -1,12 +1,13 @@
 use gpui::{
     AnyElement, Context, Entity, FontWeight, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, px,
+    StatefulInteractiveElement as _, Styled as _, div,
 };
 use gpui_component::TitleBar;
 use omegaterm_engine::contract::layout::Tab;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::actions::run_shortcut;
+use crate::app_zoom::sized;
 use crate::application::state::Application;
 use crate::icons::ControlIcon;
 use crate::panes::pane_note::pane_note;
@@ -63,8 +64,8 @@ pub fn title_bar<View: 'static>(
         .flex_1()
         .min_w_0()
         .items_center()
-        .gap(px(GAP))
-        .pr(px(SIDE_PADDING))
+        .gap(sized(GAP))
+        .pr(sized(SIDE_PADDING))
         .opacity(opacity)
         .child(tool(&SIDEBAR, application, cx))
         .child(
@@ -74,7 +75,7 @@ pub fn title_bar<View: 'static>(
                 .min_w_0()
                 .items_center()
                 .justify_center()
-                .gap(px(NOTE_GAP))
+                .gap(sized(NOTE_GAP))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(colours.quiet)
                 .children(title),
@@ -83,7 +84,7 @@ pub fn title_bar<View: 'static>(
         .child(tool(&SPLIT_DOWN, application, cx))
         .child(tool(&SETTINGS, application, cx));
     TitleBar::new()
-        .h(px(TITLE_BAR_HEIGHT))
+        .h(sized(TITLE_BAR_HEIGHT))
         .bg(colours.see_through.tab_bar)
         .border_color(colours.line)
         .child(content)
@@ -99,7 +100,7 @@ fn title(tab: &Tab, application: &Application) -> AnyElement {
         .flex()
         .min_w_0()
         .items_center()
-        .gap(px(NOTE_GAP))
+        .gap(sized(NOTE_GAP))
         .child(div().min_w_0().truncate().child(tab.name.clone()))
         .children(note)
         .into_any_element()

@@ -22,6 +22,7 @@ use omegaterm_engine::workspace::tab_room::TabRoom;
 
 use crate::alerts::notice_list::NoticeList;
 use crate::alerts::permission::NotificationPermission;
+use crate::app_zoom::AppZoom;
 use crate::appearance::{Appearance, SystemLook};
 use crate::window::update_stage::UpdateStage;
 
@@ -244,6 +245,10 @@ impl Application {
             .cloned()
             .chain(self.shells.problem())
             .collect()
+    }
+
+    pub fn app_zoom(&self) -> AppZoom {
+        AppZoom::of(&self.settings.look)
     }
 
     pub fn has_icon_only_tab_bar(&self) -> bool {

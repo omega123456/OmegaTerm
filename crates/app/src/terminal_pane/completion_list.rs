@@ -2,12 +2,14 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _, Pixels,
-    Role, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Rems, Role, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
     UniformListScrollHandle, div, px, uniform_list,
 };
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::snapshot::{Completion, CompletionList, PaneSnapshot};
+
+use crate::app_zoom::{AppZoom, sized};
 
 use super::cell_colours::role_colour;
 use super::grid::TextGrid;
@@ -17,7 +19,7 @@ const MOST_VISIBLE_ENTRIES: usize = 8;
 const FEWEST_VISIBLE_ENTRIES: usize = 1;
 const GAP_TO_LINE: Pixels = px(4.0);
 const COUNT_HEIGHT: Pixels = px(18.0);
-const COUNT_TEXT_SIZE: Pixels = px(12.0);
+const COUNT_TEXT_SIZE: Rems = sized(12.0);
 const BORDER: Pixels = px(1.0);
 const CORNER: Pixels = px(6.0);
 const CHOSEN_BAR_WIDTH: Pixels = px(3.0);
@@ -69,12 +71,13 @@ pub fn show_chosen_entry(snapshot: &PaneSnapshot, scroll: &UniformListScrollHand
 
 impl ListPlace {
     fn new(grid: &TextGrid, entries: usize) -> Self {
-        let line_top = grid.row_origin(grid.output_rows).y - GAP_TO_LINE;
+        let gap = grid.zoom.enlarge(GAP_TO_LINE);
+        let line_top = grid.row_origin(grid.output_rows).y - gap;
         let end_of_line = grid.output_rows + grid.command_line_rows;
-        let line_bottom = grid.row_origin(end_of_line).y + GAP_TO_LINE;
+        let line_bottom = grid.row_origin(end_of_line).y + gap;
         let room_above = line_top - grid.bounds.top();
         let room_below = grid.bounds.bottom() - line_bottom;
-        let height = |room| height_in(room, entries, grid.metrics.height);
+        let height = |room| height_in(room, entries, grid);
 
         let fits_below = height(Pixels::MAX) <= room_below;
         if fits_below || room_below >= room_above {
@@ -90,8 +93,9 @@ impl ListPlace {
     }
 }
 
-fn height_in(room: Pixels, entries: usize, row_height: Pixels) -> Pixels {
-    let around_entries = COUNT_HEIGHT + BORDER * 2.0;
+fn height_in(room: Pixels, entries: usize, grid: &TextGrid) -> Pixels {
+    let row_height = grid.metrics.height;
+    let around_entries = grid.zoom.enlarge(COUNT_HEIGHT) + BORDER * 2.0;
     let rows_with_room = usize::from(px((room - around_entries) / row_height));
     let visible_entries = entries
         .min(MOST_VISIBLE_ENTRIES)
@@ -122,13 +126,14 @@ impl TerminalPane {
             .text_size(grid.metrics.font_size)
             .line_height(grid.metrics.height)
             .child(rows);
+        let count_height = grid.zoom.enlarge(COUNT_HEIGHT);
         let count = div()
             .flex_none()
-            .h(COUNT_HEIGHT)
+            .h(count_height)
             .px_2()
             .text_right()
             .text_size(COUNT_TEXT_SIZE)
-            .line_height(COUNT_HEIGHT)
+            .line_height(count_height)
             .text_color(role_colour(palette, ColourRole::QuietText))
             .child(count_text(list));
         let box_with_list = div()
@@ -144,7 +149,7 @@ impl TerminalPane {
             .flex()
             .flex_col()
             .overflow_hidden()
-            .rounded(CORNER)
+            .rounded(grid.zoom.enlarge(CORNER))
             .border(BORDER)
             .border_color(ink.opacity(LINE_OPACITY))
             .bg(role_colour(palette, ColourRole::Background))
@@ -174,7 +179,7 @@ impl TerminalPane {
             .truncate()
             .text_color(colour(colours.description))
             .child(own(entry.description.as_deref().unwrap_or_default()));
-        let corner = corner_of_row(position);
+        let corner = corner_of_row(position, self.zoom());
         let bar = is_chosen.then(|| {
             div()
                 .absolute()
@@ -182,7 +187,7 @@ impl TerminalPane {
                 .left_0()
                 .top_0()
                 .h_full()
-                .w(CHOSEN_BAR_WIDTH)
+                .w(self.zoom().enlarge(CHOSEN_BAR_WIDTH))
                 .bg(colour(ColourRole::Accent))
         });
         let choose = cx.listener(move |pane, _, _window, _cx| {
@@ -210,9 +215,9 @@ impl TerminalPane {
     }
 }
 
-fn corner_of_row(position: usize) -> Pixels {
+fn corner_of_row(position: usize, zoom: AppZoom) -> Pixels {
     match position {
-        0 => CORNER - BORDER,
+        0 => zoom.enlarge(CORNER) - BORDER,
         _ => px(0.0),
     }
 }

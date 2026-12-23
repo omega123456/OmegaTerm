@@ -2,6 +2,8 @@ use gpui::{App, Hsla, black, px, transparent_black};
 use gpui_component::scroll::ScrollbarMode;
 use gpui_component::theme::{Theme, ThemeColor, ThemeMode};
 
+use crate::app_zoom::AppZoom;
+
 use super::window_colours::WindowColours;
 
 const DARK_LIGHTNESS: f32 = 0.5;
@@ -12,11 +14,17 @@ pub fn use_colours(colours: &WindowColours, cx: &mut App) {
     Theme::change(mode_for(colours.terminal), None, cx);
     Theme::set_scrollbar_mode(ScrollbarMode::Scrolling, cx);
     Theme::update(cx, |theme| {
-        theme.radius = px(CONTROL_RADIUS);
-        theme.radius_lg = px(SURFACE_RADIUS);
         use_text_colours(&mut theme.colors, colours);
         use_surface_colours(&mut theme.colors, colours);
         use_button_colours(&mut theme.colors, colours);
+    });
+}
+
+pub fn use_zoom(zoom: AppZoom, cx: &mut App) {
+    Theme::update(cx, |theme| {
+        theme.font_size = zoom.rem_size();
+        theme.radius = zoom.enlarge(px(CONTROL_RADIUS));
+        theme.radius_lg = zoom.enlarge(px(SURFACE_RADIUS));
     });
 }
 

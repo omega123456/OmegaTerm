@@ -14,6 +14,8 @@ use omegaterm_engine::contract::snapshot::{
     GridPoint, PaneSize, PaneSnapshot, SnapshotRow, TextArea,
 };
 
+use crate::app_zoom::AppZoom;
+
 use super::completion_list;
 use super::composition::Composition;
 use super::cursor::cursor_place;
@@ -176,7 +178,12 @@ impl TerminalPane {
     }
 
     pub(super) fn padding(&self) -> Pixels {
-        px(f32::from(self.look.settings.look.pane_padding))
+        self.zoom()
+            .enlarge(px(f32::from(self.look.settings.look.pane_padding)))
+    }
+
+    pub(super) fn zoom(&self) -> AppZoom {
+        AppZoom::of(&self.look.settings.look)
     }
 
     pub(super) fn background_opacity(&self) -> f32 {

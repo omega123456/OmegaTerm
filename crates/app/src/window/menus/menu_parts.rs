@@ -3,11 +3,12 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
     KeyBinding, ParentElement as _, Role, SharedString, Stateful, StatefulInteractiveElement as _,
-    Styled as _, actions, div, px,
+    Styled as _, actions, div,
 };
 use gpui_component::menu::PopupMenuItem;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE};
@@ -112,7 +113,7 @@ impl ChoiceParts {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(CHOICE_SIZE))
+            .size(sized(CHOICE_SIZE))
             .focus_outline(&self.colours)
             .on_action(move |_: &ChooseThis, _, cx| choose_by_keyboard(cx))
             .on_action(|_: &PreviousChoice, window, cx| window.focus_prev(cx))
@@ -139,8 +140,8 @@ pub fn row_of_choices(build: impl Fn() -> Vec<Stateful<Div>> + 'static) -> Popup
         div()
             .flex()
             .flex_wrap()
-            .gap(px(CHOICE_GAP))
-            .py(px(CHOICE_GAP))
+            .gap(sized(CHOICE_GAP))
+            .py(sized(CHOICE_GAP))
             .children(build())
     })
     .disabled(true)
@@ -157,11 +158,11 @@ pub fn line_with(label: impl IntoElement, note: Option<Div>) -> AnyElement {
         .flex()
         .w_full()
         .min_w_0()
-        .min_h(px(ITEM_HEIGHT))
+        .min_h(sized(ITEM_HEIGHT))
         .items_center()
         .justify_between()
-        .gap(px(GAP))
-        .text_size(px(TEXT_SIZE))
+        .gap(sized(GAP))
+        .text_size(sized(TEXT_SIZE))
         .font_weight(FontWeight::NORMAL)
         .child(label)
         .children(note)
@@ -171,7 +172,7 @@ pub fn line_with(label: impl IntoElement, note: Option<Div>) -> AnyElement {
 pub fn quiet_note(note: SharedString, colours: &WindowColours) -> Div {
     div()
         .flex_none()
-        .text_size(px(SMALL_TEXT_SIZE))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .text_color(colours.quiet)
         .child(note)
 }

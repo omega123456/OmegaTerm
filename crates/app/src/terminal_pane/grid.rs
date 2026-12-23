@@ -5,6 +5,8 @@ use omegaterm_engine::contract::snapshot::{
     CellRange, GridPoint, PaneSize, PaneSnapshot, TextArea,
 };
 
+use crate::app_zoom::AppZoom;
+
 use super::cell_metrics::{CellMetrics, on_device_pixels};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -12,6 +14,7 @@ pub struct TextGrid {
     pub bounds: Bounds<Pixels>,
     pub metrics: CellMetrics,
     pub scale_factor: f32,
+    pub zoom: AppZoom,
     pub size: PaneSize,
     pub output_rows: usize,
     pub command_line_rows: usize,

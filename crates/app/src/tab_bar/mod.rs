@@ -21,6 +21,7 @@ use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::layout::TabBarLayout;
 use omegaterm_engine::workspace::state::Workspace;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::{ApplicationEvent, MenuKind, WantedMenu};
 use crate::application::state::Application;
@@ -33,7 +34,7 @@ use dragging::{DraggedTabBarEdge, NothingToShow};
 use renaming::Renaming;
 use rows::{RowId, TabBarRows};
 
-pub const ICON_ONLY_WIDTH: f32 = 52.0;
+const ICON_ONLY_WIDTH: Pixels = px(52.0);
 const EDGE_GRAB_WIDTH: f32 = 8.0;
 const EDGE_KEY_STEP: f64 = 16.0;
 const LIST_PADDING: f32 = 8.0;
@@ -232,8 +233,8 @@ impl TabBar {
                     .size_full()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .px(px(side_padding))
-                    .pb(px(LIST_BOTTOM_PADDING))
+                    .px(sized(side_padding))
+                    .pb(sized(LIST_BOTTOM_PADDING))
                     .on_key_down(cx.listener(|tab_bar, event, window, cx| {
                         tab_bar.move_between_rows(event, InWindow { window, cx });
                     }))
@@ -262,11 +263,11 @@ impl TabBar {
                 .aria_label(text.clone())
                 .flex()
                 .items_center()
-                .gap(px(WAITING_BAR_GAP))
-                .mb(px(WAITING_BAR_GAP))
-                .p(px(WAITING_BAR_PADDING))
-                .px(px(LIST_PADDING))
-                .rounded(px(CORNER))
+                .gap(sized(WAITING_BAR_GAP))
+                .mb(sized(WAITING_BAR_GAP))
+                .p(sized(WAITING_BAR_PADDING))
+                .px(sized(LIST_PADDING))
+                .rounded(sized(CORNER))
                 .bg(colours.waiting_bar)
                 .text_color(colours.statuses.needs_you)
                 .font_weight(gpui::FontWeight::SEMIBOLD)
@@ -278,7 +279,7 @@ impl TabBar {
                 .child(
                     Mark::plain(AgentStatus::NeedsYou)
                         .drawn(&colours)
-                        .size(px(MARK_SIZE)),
+                        .size(sized(MARK_SIZE)),
                 )
                 .when(!is_icon_only, |bar| bar.child(text))
                 .into_any_element(),
@@ -289,8 +290,8 @@ impl TabBar {
         let colours = self.colours(cx);
         div()
             .flex()
-            .gap(px(NARROW_LIST_PADDING))
-            .p(px(EMPTY_TEXT_PADDING))
+            .gap(sized(NARROW_LIST_PADDING))
+            .p(sized(EMPTY_TEXT_PADDING))
             .text_color(colours.quiet)
             .child("No tabs match.")
             .child(
@@ -328,8 +329,8 @@ impl TabBar {
             .aria_numeric_value(layout.width)
             .absolute()
             .top_0()
-            .right(px(-EDGE_GRAB_WIDTH / 2.0))
-            .w(px(EDGE_GRAB_WIDTH))
+            .right(sized(-EDGE_GRAB_WIDTH / 2.0))
+            .w(sized(EDGE_GRAB_WIDTH))
             .h_full()
             .cursor_col_resize()
             .hover(|style| style.bg(colours.drop_area))
@@ -347,9 +348,21 @@ impl TabBar {
             .into_any_element()
     }
 
-    pub fn resize_to(&self, width: f64, cx: &mut Context<Self>) {
+    pub fn move_edge_to(&self, drawn_width: Pixels, cx: &mut Context<Self>) {
+        let zoom = self.application.read(cx).app_zoom();
+        self.resize_to(f64::from(zoom.length_without_zoom(drawn_width)), cx);
+    }
+
+    fn resize_to(&self, width: f64, cx: &mut Context<Self>) {
         self.change_workspace(cx, |workspace| workspace.with_tab_bar_width(width));
     }
+}
+
+pub fn width_of_tab_bar(application: &Application) -> Pixels {
+    if application.has_icon_only_tab_bar() {
+        return ICON_ONLY_WIDTH;
+    }
+    Pixels::from(application.workspace().layout().tab_bar.width)
 }
 
 fn waiting_text(count: usize) -> String {
@@ -366,10 +379,10 @@ impl Render for TabBar {
         let colours = self.colours(cx);
         let layout = self.application.read(cx).workspace().layout().tab_bar;
         let is_icon_only = self.is_icon_only(cx);
-        let width = match is_icon_only {
-            true => px(ICON_ONLY_WIDTH),
-            false => Pixels::from(layout.width),
-        };
+        let application = self.application.read(cx);
+        let width = application
+            .app_zoom()
+            .enlarge(width_of_tab_bar(application));
         let strip = notice_strip(&self.application, cx);
         div()
             .id("tab-bar")

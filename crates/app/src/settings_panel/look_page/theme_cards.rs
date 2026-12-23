@@ -1,11 +1,12 @@
 use gpui::{
     AnyElement, App, Div, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, div, px,
+    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, div,
 };
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::settings::{SettingsRequest, ThemeName};
 use omegaterm_engine::settings::themes::palette_with_changes;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::terminal_pane::cell_colours::role_colour;
@@ -39,7 +40,11 @@ pub(super) fn theme_cards(
         };
         card.drawn(application, colours)
     });
-    div().grid().grid_cols(COLUMNS).gap(px(GAP)).children(cards)
+    div()
+        .grid()
+        .grid_cols(COLUMNS)
+        .gap(sized(GAP))
+        .children(cards)
 }
 
 struct ThemeCard {
@@ -53,7 +58,7 @@ impl ThemeCard {
         let palette = palette_with_changes(theme, []);
         let dots = PREVIEW_ROLES.map(|role| {
             div()
-                .size(px(DOT_SIZE))
+                .size(sized(DOT_SIZE))
                 .rounded_full()
                 .bg(role_colour(&palette, role))
         });
@@ -70,13 +75,13 @@ impl ThemeCard {
             .role(Role::RadioButton)
             .aria_label(format!("{theme} theme"))
             .aria_selected(self.is_chosen)
-            .p(px(PADDING))
-            .rounded(px(CORNER))
-            .border(px(CHOSEN_OUTLINE))
+            .p(sized(PADDING))
+            .rounded(sized(CORNER))
+            .border(sized(CHOSEN_OUTLINE))
             .border_color(border)
             .bg(role_colour(&palette, ColourRole::Background))
             .text_color(role_colour(&palette, ColourRole::Foreground))
-            .text_size(px(SMALL_TEXT_SIZE))
+            .text_size(sized(SMALL_TEXT_SIZE))
             .font_weight(FontWeight::MEDIUM)
             .cursor_pointer()
             .focus_outline(colours)
@@ -85,7 +90,13 @@ impl ThemeCard {
                     .read(cx)
                     .change_settings(SettingsRequest::ChooseTheme(theme));
             })
-            .child(div().flex().gap(px(DOT_GAP)).mb(px(DOT_GAP)).children(dots))
+            .child(
+                div()
+                    .flex()
+                    .gap(sized(DOT_GAP))
+                    .mb(sized(DOT_GAP))
+                    .children(dots),
+            )
             .scrolls_into_view()
             .child(theme.name())
             .into_any_element()

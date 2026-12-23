@@ -1,10 +1,11 @@
 use gpui::{
     Div, ElementId, FontWeight, InteractiveElement as _, ParentElement as _, Role, Stateful,
-    StatefulInteractiveElement as _, Styled as _, div, px,
+    StatefulInteractiveElement as _, Styled as _, div,
 };
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::notices::{Notice, NoticeKind};
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE};
 use crate::window::marks::{Mark, agent_mark};
@@ -37,7 +38,7 @@ pub(super) fn notice_button(
         .child(
             div()
                 .truncate()
-                .text_size(px(SMALL_TEXT_SIZE))
+                .text_size(sized(SMALL_TEXT_SIZE))
                 .text_color(colours.quiet)
                 .child(place.clone()),
         );
@@ -50,7 +51,7 @@ pub(super) fn notice_button(
         .aria_label(format!("{title}, {place}"))
         .flex()
         .items_center()
-        .gap(px(GAP))
+        .gap(sized(GAP))
         .cursor_pointer()
         .focus_outline(colours)
         .scrolls_into_view()
@@ -59,7 +60,7 @@ pub(super) fn notice_button(
         .child(
             Mark::plain(status_behind(notice.kind))
                 .drawn(colours)
-                .size(px(STATUS_MARK_SIZE)),
+                .size(sized(STATUS_MARK_SIZE)),
         )
 }
 

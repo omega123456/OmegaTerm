@@ -1,7 +1,7 @@
 use gpui::{
     AnyElement, Context, Div, DragMoveEvent, ElementId, InteractiveElement as _, IntoElement as _,
     ParentElement as _, Pixels, Role, Size, StatefulInteractiveElement as _, Styled as _, div,
-    prelude::FluentBuilder as _, px, relative,
+    prelude::FluentBuilder as _, relative,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::{Split, SplitDirection, SplitTree, Tab};
@@ -9,6 +9,7 @@ use omegaterm_engine::workspace::areas::Area;
 use omegaterm_engine::workspace::panes::Divider;
 use omegaterm_engine::workspace::split_tree::Side;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::tab_bar::dragging::DraggedPane;
@@ -187,7 +188,7 @@ impl Drawing<'_, '_> {
         );
         if let Some(problem) = problem {
             return body
-                .p(px(PROBLEM_PADDING))
+                .p(sized(PROBLEM_PADDING))
                 .bg(colours.see_through.pane)
                 .text_color(colours.statuses.failed)
                 .child(format!("The shell didn't start: {problem}"));
@@ -209,6 +210,6 @@ fn focus_outline(colours: &WindowColours) -> Div {
     div()
         .absolute()
         .inset_0()
-        .border(px(FOCUS_OUTLINE_WIDTH))
+        .border(sized(FOCUS_OUTLINE_WIDTH))
         .border_color(colours.accent)
 }

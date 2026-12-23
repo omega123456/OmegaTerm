@@ -1,10 +1,11 @@
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _,
-    MouseButton, ParentElement as _, Styled as _, Subscription, Window, div, px,
+    MouseButton, ParentElement as _, Styled as _, Subscription, Window, div,
 };
 use gpui_component::Sizable as _;
 use gpui_component::input::{Escape, Input, InputEvent, InputState};
 
+use crate::app_zoom::sized;
 use crate::application::events::RenamedItem;
 use crate::application::state::Application;
 use crate::window::in_window::InWindow;
@@ -95,8 +96,8 @@ impl TabBar {
             div()
                 .debug_selector(|| "name-field".into())
                 .w_full()
-                .h(px(FIELD_HEIGHT))
-                .rounded(px(FIELD_PADDING))
+                .h(sized(FIELD_HEIGHT))
+                .rounded(sized(FIELD_PADDING))
                 .border_1()
                 .border_color(colours.accent)
                 .bg(colours.terminal)
@@ -109,9 +110,9 @@ impl TabBar {
                         .aria_label("New name")
                         .appearance(false)
                         .h_full()
-                        .px(px(FIELD_PADDING))
+                        .px(sized(FIELD_PADDING))
                         .xsmall()
-                        .text_size(px(TEXT_SIZE)),
+                        .text_size(sized(TEXT_SIZE)),
                 )
                 .into_any_element(),
         )

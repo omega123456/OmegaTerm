@@ -1,6 +1,8 @@
 use gpui::{Font, FontFeatures, Pixels, Window, font, px, underline_y_offset};
 use omegaterm_engine::contract::settings::LookSettings;
 
+use crate::app_zoom::AppZoom;
+
 const WIDTH_CHARACTER: char = '0';
 const WIDTH_WITHOUT_FONT: f32 = 0.6;
 const STROKE_SHARE_OF_FONT_SIZE: f32 = 0.08;
@@ -18,7 +20,7 @@ pub struct CellMetrics {
 
 impl CellMetrics {
     pub fn measure(look: &LookSettings, window: &Window) -> Self {
-        let font_size = Pixels::from(look.font_size);
+        let font_size = AppZoom::of(look).enlarge(Pixels::from(look.font_size));
         let scale_factor = window.scale_factor();
         let height = on_device_pixels(font_size * line_height(look), scale_factor);
         let text_system = window.text_system();

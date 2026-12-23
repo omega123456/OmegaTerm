@@ -1,7 +1,7 @@
 use gpui::{
     App, AppContext as _, Context, DragMoveEvent, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, Keystroke, ParentElement as _, Pixels, Point, Render, Styled as _, Subscription,
-    Task, TitlebarOptions, Window, WindowHandle, WindowOptions, div, point, px, relative,
+    IntoElement, Keystroke, ParentElement as _, Render, Styled as _, Subscription, Task,
+    TitlebarOptions, Window, WindowHandle, WindowOptions, div, px, relative,
 };
 use gpui_component::live_region::LiveRegion;
 use gpui_component::{Root, TitleBar, WindowExt as _};
@@ -11,6 +11,7 @@ use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use crate::actions::{leaves_the_pane, pressed_action, recorded_keys, run_shortcut};
 use crate::alerts::alert_centre::AlertCentre;
 use crate::alerts::bell_list::BellList;
+use crate::app_zoom::sized;
 use crate::appearance::{SystemLook, follow_reduced_motion};
 use crate::application::events::{ApplicationEvent, WantedMenu};
 use crate::application::spoken::SpokenText;
@@ -27,13 +28,13 @@ use crate::window::feedback_pill::feedback_pill;
 use crate::window::in_window::InWindow;
 use crate::window::menus::OpenMenu;
 use crate::window::revealing::reveal_after;
+use crate::window::system_buttons::place_of_system_buttons;
 use crate::window::title_bar::title_bar;
 
 const WINDOW_TITLE: &str = "omegaTerm";
 const NARROW_WINDOW_WIDTH: f32 = 720.0;
 const TEXT_SIZE: f32 = 13.0;
 const LINE_HEIGHT: f32 = 1.375;
-const SYSTEM_BUTTONS: Point<Pixels> = point(px(12.0), px(13.0));
 
 enum PressedCommand {
     LeaveThePane,
@@ -65,7 +66,7 @@ pub fn open(
         window_min_size: Some(SMALLEST_WINDOW_SIZE),
         window_background,
         titlebar: Some(TitlebarOptions {
-            traffic_light_position: Some(SYSTEM_BUTTONS),
+            traffic_light_position: Some(place_of_system_buttons(state.app_zoom())),
             ..TitleBar::title_bar_options()
         }),
         ..TitleBar::window_options()
@@ -175,7 +176,10 @@ impl MainWindow {
                 window.focus(&bell_list, cx);
             }
             ApplicationEvent::QuestionAsked => self.show_question(window, cx),
-            ApplicationEvent::AppearanceChanged => self.apply_appearance(window, cx),
+            ApplicationEvent::AppearanceChanged => {
+                self.apply_appearance(window, cx);
+                self.note_size(window, cx);
+            }
             ApplicationEvent::ReadyToQuit => cx.quit(),
             ApplicationEvent::ReadyToRestart => cx.restart(),
             _ => {}
@@ -267,7 +271,9 @@ impl MainWindow {
     }
 
     fn note_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_narrow = window.viewport_size().width < px(NARROW_WINDOW_WIDTH);
+        let zoom = self.application.read(cx).app_zoom();
+        let narrow_width = zoom.enlarge(px(NARROW_WINDOW_WIDTH));
+        let is_narrow = window.viewport_size().width < narrow_width;
         let placement = placement_of(window);
         self.application.update(cx, |application, cx| {
             application.note_window_width(is_narrow, cx);
@@ -336,7 +342,7 @@ impl MainWindow {
     fn drag_tab_bar_edge(&self, event: &DragMoveEvent<DraggedTabBarEdge>, cx: &mut Context<Self>) {
         let width = event.event.position.x - event.bounds.left();
         self.tab_bar
-            .update(cx, |tab_bar, cx| tab_bar.resize_to(f64::from(width), cx));
+            .update(cx, |tab_bar, cx| tab_bar.move_edge_to(width, cx));
     }
 }
 
@@ -380,7 +386,7 @@ impl Render for MainWindow {
             .flex()
             .flex_col()
             .size_full()
-            .text_size(px(TEXT_SIZE))
+            .text_size(sized(TEXT_SIZE))
             .line_height(relative(LINE_HEIGHT))
             .text_color(colours.ink)
             .child(title_bar(&self.application, is_app_in_front, cx))

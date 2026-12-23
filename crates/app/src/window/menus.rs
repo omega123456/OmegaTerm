@@ -10,6 +10,7 @@ use gpui::{
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 
+use crate::app_zoom::drawn_length;
 use crate::application::events::{MenuKind, WantedMenu};
 use crate::application::state::Application;
 
@@ -44,9 +45,10 @@ impl OpenMenu {
             },
         );
         let widest = widest_menu(wanted.kind, place.window);
+        let narrowest = usual_menu_width(place.window);
         let menu = PopupMenu::build(place.window, place.cx, |menu, _, _| {
             let menu = menu
-                .min_w(px(MENU_WIDTH))
+                .min_w(narrowest)
                 .max_w(widest)
                 .accessibility_label(name_of(wanted.kind));
             items.into_iter().fold(menu, PopupMenu::item)
@@ -101,13 +103,20 @@ fn items_of(kind: MenuKind, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
 fn widest_menu(kind: MenuKind, window: &Window) -> Pixels {
     match kind {
         MenuKind::NewTab => widest_shell_menu(window),
-        MenuKind::Tab(_) | MenuKind::Group(_) | MenuKind::Pane(_) => px(MENU_WIDTH),
+        MenuKind::Tab(_) | MenuKind::Group(_) | MenuKind::Pane(_) => usual_menu_width(window),
     }
 }
 
 fn widest_shell_menu(window: &Window) -> Pixels {
-    let room_in_window = window.viewport_size().width - px(MENU_MARGIN * BOTH_SIDES);
-    room_in_window.clamp(px(MENU_WIDTH), px(WIDEST_SHELL_MENU))
+    drawn_length(WIDEST_SHELL_MENU, window).min(room_for_menus(window))
+}
+
+fn usual_menu_width(window: &Window) -> Pixels {
+    drawn_length(MENU_WIDTH, window).min(room_for_menus(window))
+}
+
+fn room_for_menus(window: &Window) -> Pixels {
+    window.viewport_size().width - px(MENU_MARGIN * BOTH_SIDES)
 }
 
 const fn name_of(kind: MenuKind) -> &'static str {

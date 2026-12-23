@@ -3,13 +3,14 @@ use std::sync::Arc;
 use gpui::{
     AnyElement, ClickEvent, Context, Div, ElementId, FontWeight, InteractiveElement as _,
     IntoElement as _, MouseButton, MouseDownEvent, ParentElement as _, Role, Stateful,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
 };
 use omegaterm_engine::contract::agents::{AgentDescription, AgentStatus};
 use omegaterm_engine::contract::identifiers::TabId;
 use omegaterm_engine::contract::settings::TabRows;
 use omegaterm_engine::workspace::state::Workspace;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::{MenuKind, RenamedItem};
 use crate::icons::tab_icon;
@@ -82,7 +83,7 @@ impl TabBar {
         div()
             .child(line)
             .when(shows_pane_rows, |tab| {
-                tab.child(div().mb(px(PANE_ROWS_GAP)).children(pane_rows))
+                tab.child(div().mb(sized(PANE_ROWS_GAP)).children(pane_rows))
             })
             .into_any_element()
     }
@@ -112,11 +113,11 @@ impl TabBar {
             .flex_1()
             .min_w_0()
             .items_center()
-            .gap(px(ICON_GAP))
-            .h(px(height))
-            .px(px(ROW_PADDING))
+            .gap(sized(ICON_GAP))
+            .h(sized(height))
+            .px(sized(ROW_PADDING))
             .when(has_unfold_button, |main| main.pr_0())
-            .rounded(px(CORNER))
+            .rounded(sized(CORNER))
             .when(is_icon_only, |main| main.justify_center().px_0())
             .focus_outline(&colours)
             .on_click(cx.listener(move |tab_bar, event: &ClickEvent, window, cx| {
@@ -186,8 +187,8 @@ impl TabBar {
         };
         Some(
             tool_frame(name, &colours)
-                .w(px(UNFOLD_WIDTH))
-                .text_size(px(SMALL_TEXT_SIZE))
+                .w(sized(UNFOLD_WIDTH))
+                .text_size(sized(SMALL_TEXT_SIZE))
                 .aria_expanded(lists_panes)
                 .keeps_press_from_row()
                 .on_click(
@@ -222,11 +223,11 @@ impl TabBar {
             .debug_selector(move || format!("pane-row-{}", id.number()))
             .flex()
             .items_center()
-            .gap(px(MARK_GAP))
-            .h(px(PANE_ROW_HEIGHT))
-            .pl(px(PANE_ROW_INDENT))
-            .pr(px(ROW_PADDING))
-            .rounded(px(CORNER))
+            .gap(sized(MARK_GAP))
+            .h(sized(PANE_ROW_HEIGHT))
+            .pl(sized(PANE_ROW_INDENT))
+            .pr(sized(ROW_PADDING))
+            .rounded(sized(CORNER))
             .when(row.is_focused, |line| {
                 line.font_weight(FontWeight::SEMIBOLD)
             })
@@ -238,7 +239,7 @@ impl TabBar {
             .on_click(cx.listener(move |tab_bar, _, _, cx| {
                 tab_bar.update_application(cx, |application, cx| application.focus_pane(id, cx));
             }))
-            .child(row.mark.drawn(&colours).size(px(SMALL_MARK_SIZE)))
+            .child(row.mark.drawn(&colours).size(sized(SMALL_MARK_SIZE)))
             .child(div().flex_1().min_w_0().truncate().child(row.title.clone()))
             .child(small_text(&row.time, &colours))
             .into_any_element()
@@ -249,9 +250,9 @@ fn shown_line(colours: &WindowColours) -> Div {
     div()
         .absolute()
         .left_0()
-        .top(px(SHOWN_LINE_INSET))
-        .bottom(px(SHOWN_LINE_INSET))
-        .w(px(SHOWN_LINE_WIDTH))
+        .top(sized(SHOWN_LINE_INSET))
+        .bottom(sized(SHOWN_LINE_INSET))
+        .w(sized(SHOWN_LINE_WIDTH))
         .rounded_full()
         .bg(colours.accent)
 }
@@ -259,7 +260,7 @@ fn shown_line(colours: &WindowColours) -> Div {
 fn small_text(text: &str, colours: &WindowColours) -> Div {
     div()
         .flex_none()
-        .text_size(px(SMALL_TEXT_SIZE))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .text_color(colours.quiet)
         .child(text.to_owned())
 }
@@ -267,7 +268,7 @@ fn small_text(text: &str, colours: &WindowColours) -> Div {
 fn tab_picture(row: &TabRow, shows_mark: bool, colours: &WindowColours) -> Div {
     let picture = match &row.picture {
         TabPicture::Icon(icon) => tab_icon(*icon)
-            .size(px(ICON_SIZE))
+            .size(sized(ICON_SIZE))
             .text_color(colours.quiet)
             .into_any_element(),
         TabPicture::Agent(agent) => agent_mark(agent, ICON_FRAME, colours).into_any_element(),
@@ -279,7 +280,7 @@ fn tab_picture(row: &TabRow, shows_mark: bool, colours: &WindowColours) -> Div {
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(ICON_FRAME))
+        .size(sized(ICON_FRAME))
         .child(picture)
         .when(shows_badge, |frame| frame.child(badge(row.mark, colours)))
 }
@@ -287,24 +288,24 @@ fn tab_picture(row: &TabRow, shows_mark: bool, colours: &WindowColours) -> Div {
 fn badge(mark: Mark, colours: &WindowColours) -> Div {
     div()
         .absolute()
-        .bottom(px(BADGE_OFFSET))
-        .right(px(BADGE_OFFSET))
-        .p(px(SHOWN_LINE_WIDTH))
+        .bottom(sized(BADGE_OFFSET))
+        .right(sized(BADGE_OFFSET))
+        .p(sized(SHOWN_LINE_WIDTH))
         .rounded_full()
         .bg(colours.tab_bar)
-        .child(mark.drawn(colours).size(px(MARK_SIZE)))
+        .child(mark.drawn(colours).size(sized(MARK_SIZE)))
 }
 
 fn second_line(row: &TabRow, colours: &WindowColours) -> Div {
     let mark = row
         .is_busy()
-        .then(|| row.mark.drawn(colours).size(px(SMALL_MARK_SIZE)));
+        .then(|| row.mark.drawn(colours).size(sized(SMALL_MARK_SIZE)));
     div()
         .flex()
         .items_center()
-        .gap(px(MARK_GAP))
+        .gap(sized(MARK_GAP))
         .min_w_0()
-        .text_size(px(SMALL_TEXT_SIZE))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .text_color(colours.status_text(row.mark.status))
         .children(mark)
         .child(div().min_w_0().truncate().child(row.subtitle.clone()))
@@ -323,7 +324,7 @@ impl MarksAtTheEnd<'_> {
     fn drawn(&self, colours: &WindowColours) -> Div {
         let status = self
             .status
-            .map(|mark| mark.drawn(colours).size(px(MARK_SIZE)));
+            .map(|mark| mark.drawn(colours).size(sized(MARK_SIZE)));
         let agents = self
             .agents
             .iter()
@@ -332,7 +333,7 @@ impl MarksAtTheEnd<'_> {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(GAP_BETWEEN_MARKS))
+            .gap(sized(GAP_BETWEEN_MARKS))
             .children(status)
             .children(agents)
     }

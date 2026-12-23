@@ -8,6 +8,7 @@ pub mod menus;
 pub mod notice_strip;
 pub mod revealing;
 pub mod strip_notice;
+pub mod system_buttons;
 pub mod title_bar;
 pub mod update_stage;
 pub mod whole_name;

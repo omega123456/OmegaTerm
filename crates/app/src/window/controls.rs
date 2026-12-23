@@ -5,6 +5,7 @@ use gpui::{
 };
 use gpui_component::tooltip::Tooltip;
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::icons::{ControlIcon, control_icon};
 
@@ -83,9 +84,9 @@ pub fn tool_frame(name: ToolName, colours: &WindowColours) -> Stateful<Div> {
         .flex_none()
         .items_center()
         .justify_center()
-        .size(px(TOOL_SIZE))
-        .p(px(TOOL_PADDING))
-        .rounded(px(CORNER))
+        .size(sized(TOOL_SIZE))
+        .p(sized(TOOL_PADDING))
+        .rounded(sized(CORNER))
         .text_color(colours.quiet)
         .hover(move |style| style.bg(colours.hover).text_color(colours.ink))
         .focus_outline(&colours)
@@ -100,7 +101,7 @@ pub fn in_text_colour(drawing: Svg) -> impl IntoElement {
 pub fn chevron(points_down: bool) -> impl IntoElement {
     let arrow = control_icon(ControlIcon::Chevron)
         .flex_none()
-        .size(px(CHEVRON_SIZE));
+        .size(sized(CHEVRON_SIZE));
     if points_down {
         return in_text_colour(
             arrow.with_transformation(Transformation::rotate(percentage(QUARTER_TURN))),
@@ -141,9 +142,9 @@ pub fn text_button(
         .flex_none()
         .items_center()
         .justify_center()
-        .min_h(px(TEXT_BUTTON_HEIGHT))
-        .px(px(TEXT_BUTTON_PADDING))
-        .rounded(px(CORNER))
+        .min_h(sized(TEXT_BUTTON_HEIGHT))
+        .px(sized(TEXT_BUTTON_PADDING))
+        .rounded(sized(CORNER))
         .border_1()
         .border_color(colours.line)
         .font_weight(FontWeight::SEMIBOLD)

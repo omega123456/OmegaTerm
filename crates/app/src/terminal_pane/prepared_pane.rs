@@ -60,6 +60,7 @@ impl Canvas {
             bounds: text_bounds,
             metrics,
             scale_factor: window.scale_factor(),
+            zoom: pane.zoom(),
             size: size_in(text_bounds.size, &metrics),
             output_rows: 0,
             command_line_rows: 0,

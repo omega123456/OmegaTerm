@@ -1,18 +1,19 @@
 use gpui::{
-    AnyElement, Context, IntoElement as _, ParentElement as _, Pixels, SharedString, Styled as _,
-    div, px, relative,
+    AnyElement, Context, IntoElement as _, ParentElement as _, Rems, SharedString, Styled as _,
+    div, relative,
 };
 use omegaterm_engine::contract::colour_roles::ColourRole;
 
 use super::cell_colours::role_colour;
 use super::pane::TerminalPane;
 use super::tool_button::{ButtonColours, ButtonText, ToolButton};
+use crate::app_zoom::sized;
 use crate::icons::{ControlIcon, control_icon};
 
 const HISTORY_TIP: &str = "Your command history was copied in from fish, zsh and PowerShell, so suggestions work straight away.";
-const TEXT_SIZE: Pixels = px(13.0);
+const TEXT_SIZE: Rems = sized(13.0);
 const LINE_HEIGHT: f32 = 1.375;
-const LONGEST_LINE: Pixels = px(400.0);
+const LONGEST_LINE: Rems = sized(400.0);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FirstStartFacts {

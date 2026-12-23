@@ -1,7 +1,7 @@
 use gpui::{
     AnyElement, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement as _,
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
-    div, prelude::FluentBuilder as _, px,
+    div, prelude::FluentBuilder as _,
 };
 use gpui_component::Sizable as _;
 use gpui_component::color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState};
@@ -10,6 +10,7 @@ use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourPalette};
 use omegaterm_engine::contract::settings::ColourChange;
 
+use crate::app_zoom::sized;
 use crate::appearance::{WindowColours, exact_colour};
 use crate::application::settings_view::ScopedColourChange;
 use crate::icons::ControlIcon;
@@ -132,10 +133,10 @@ impl ColourRows<'_, '_> {
             .debug_selector(move || format!("colour-{role}"))
             .flex()
             .items_center()
-            .gap(px(GAP))
-            .min_h(px(ROW_HEIGHT))
-            .px(px(ROW_PADDING))
-            .rounded(px(CORNER))
+            .gap(sized(GAP))
+            .min_h(sized(ROW_HEIGHT))
+            .px(sized(ROW_PADDING))
+            .rounded(sized(CORNER))
             .when(is_picked, |row| {
                 row.anchor_scroll(Some(self.page.picked_row.clone()))
                     .shadow(focus_outline(&self.colours))
@@ -146,7 +147,7 @@ impl ColourRows<'_, '_> {
             .child(
                 div()
                     .flex_none()
-                    .w(px(SPACE_FOR_RESET))
+                    .w(sized(SPACE_FOR_RESET))
                     .children(self.reset_button(role)),
             )
             .into_any_element()
@@ -157,7 +158,7 @@ impl ColourRows<'_, '_> {
         if palette.is_readable(role) {
             return div()
                 .flex_none()
-                .text_size(px(SMALL_TEXT_SIZE))
+                .text_size(sized(SMALL_TEXT_SIZE))
                 .text_color(self.colours.quiet)
                 .child(ratio)
                 .into_any_element();
@@ -172,9 +173,9 @@ impl ColourRows<'_, '_> {
             &self.colours,
         )
         .aria_label(format!("Fix {}, contrast {ratio}", role.label()))
-        .min_h(px(FIX_HEIGHT))
-        .px(px(FIX_SIDE_PADDING))
-        .text_size(px(SMALL_TEXT_SIZE))
+        .min_h(sized(FIX_HEIGHT))
+        .px(sized(FIX_SIDE_PADDING))
+        .text_size(sized(SMALL_TEXT_SIZE))
         .text_color(self.colours.statuses.needs_you)
         .border_color(self.colours.statuses.needs_you)
         .tooltip(|window, cx| Tooltip::new(FIX_EXPLAINED).build(window, cx))
