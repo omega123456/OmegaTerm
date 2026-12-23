@@ -2,7 +2,7 @@ use std::fs::OpenOptions;
 use std::io::{self, ErrorKind, Write as _};
 use std::path::Path;
 
-use gpui::Context;
+use gpui::{App, Context};
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::layout::OwnColours;
 use omegaterm_engine::contract::remembered_state::{RememberRequest, SettingsPage};
@@ -15,6 +15,7 @@ use crate::appearance::theme_in_use;
 
 use super::events::ApplicationEvent;
 use super::pane_state::short_folder;
+use super::shown_settings::ShownSettings;
 use super::state::Application;
 
 const FIRST_INPUT_FILE: &str =
@@ -30,16 +31,35 @@ pub struct ScopedColourChange {
 }
 
 impl Application {
-    pub const fn settings_page(&self) -> Option<SettingsPage> {
-        self.settings_page
+    pub fn settings_page(&self) -> Option<SettingsPage> {
+        self.shown_settings.map(|shown| shown.page)
+    }
+
+    pub fn are_settings_arriving(&self) -> bool {
+        self.shown_settings.is_some_and(ShownSettings::is_arriving)
+    }
+
+    pub fn share_of_settings_arrived(&self, cx: &App) -> f32 {
+        let now = cx.background_executor().now();
+        self.shown_settings
+            .map_or(0.0, |shown| shown.share_arrived(now))
+    }
+
+    pub fn end_arrival_of_settings_in_time(&mut self, cx: &App) {
+        let now = cx.background_executor().now();
+        let must_be_in_place =
+            |shown: &ShownSettings| cx.reduce_motion() || shown.has_had_time_to_arrive(now);
+        if let Some(shown) = self.shown_settings.filter(must_be_in_place) {
+            self.shown_settings = Some(ShownSettings::arrived(shown.page));
+        }
     }
 
     pub fn is_picking_colours(&self) -> bool {
-        self.settings_page == Some(SettingsPage::Look)
+        self.settings_page() == Some(SettingsPage::Look)
     }
 
     pub fn switch_settings(&mut self, cx: &mut Context<Self>) {
-        if self.settings_page.is_some() {
+        if self.shown_settings.is_some() {
             self.close_settings(cx);
             return;
         }
@@ -47,7 +67,7 @@ impl Application {
     }
 
     pub fn open_settings(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
-        self.settings_page = Some(page);
+        self.shown_settings = Some(self.settings_with_page(page, cx));
         if self.remembered.last_settings_page != page {
             self.remembered.last_settings_page = page;
             self.request(Request::Remember(RememberRequest::LastSettingsPage(page)));
@@ -56,8 +76,18 @@ impl Application {
         cx.notify();
     }
 
+    fn settings_with_page(&self, page: SettingsPage, cx: &App) -> ShownSettings {
+        if let Some(shown) = self.shown_settings {
+            return shown.with_page(page);
+        }
+        if cx.reduce_motion() {
+            return ShownSettings::arrived(page);
+        }
+        ShownSettings::arriving(page, cx.background_executor().now())
+    }
+
     pub fn close_settings(&mut self, cx: &mut Context<Self>) {
-        self.settings_page = None;
+        self.shown_settings = None;
         self.give_keyboard_to_pane(cx);
         cx.notify();
     }

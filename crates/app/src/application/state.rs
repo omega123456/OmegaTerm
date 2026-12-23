@@ -9,7 +9,7 @@ use omegaterm_engine::contract::colours::ColourPalette;
 use omegaterm_engine::contract::identifiers::{PaneId, TabId};
 use omegaterm_engine::contract::layout::TabBarMode;
 use omegaterm_engine::contract::problems::SettingsProblem;
-use omegaterm_engine::contract::remembered_state::{RememberedState, SettingsPage};
+use omegaterm_engine::contract::remembered_state::RememberedState;
 use omegaterm_engine::contract::requests::{PaneRequest, Request, VisiblePanes};
 use omegaterm_engine::contract::settings::{Settings, SettingsRequest};
 use omegaterm_engine::contract::shells::{Platform, ShellDescription};
@@ -34,6 +34,7 @@ use super::pane_state::{PaneState, short_folder};
 use super::questions::Question;
 use super::quitting::Departure;
 use super::shell_choice::ShellChoice;
+use super::shown_settings::ShownSettings;
 use super::spoken::SpokenText;
 use super::system_link::SystemLink;
 
@@ -73,7 +74,7 @@ pub struct Application {
     pub(super) arc_turn: ArcTurn,
     pub(super) passing_time: Option<PassingTime>,
     pub(super) first_start_tips: Option<FirstStartTips>,
-    pub(super) settings_page: Option<SettingsPage>,
+    pub(super) shown_settings: Option<ShownSettings>,
     pub(super) visible: VisiblePanes,
     pub(super) notices: NoticeList,
     pub(super) is_notice_list_open: bool,
@@ -132,7 +133,7 @@ impl Application {
             arc_turn: ArcTurn::default(),
             passing_time: None,
             first_start_tips: None,
-            settings_page: None,
+            shown_settings: None,
             visible: VisiblePanes::default(),
             notices: NoticeList::default(),
             is_notice_list_open: false,

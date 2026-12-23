@@ -10,7 +10,9 @@ use crate::appearance::WindowColours;
 use crate::application::events::{ApplicationEvent, MenuKind, WantedMenu};
 use crate::icons::ControlIcon;
 use crate::tab_bar::dragging::{DraggedPane, preview_named};
-use crate::window::controls::{SMALL_TEXT_SIZE, SMALL_TOOL_SIZE, ToolLook, tool_button};
+use crate::window::controls::{
+    KeepsPressFromRow as _, SMALL_TEXT_SIZE, SMALL_TOOL_SIZE, ToolLook, tool_button,
+};
 use crate::window::marks::{Mark, agent_mark};
 
 use super::pane_note::{pane_note, small_label};
@@ -101,6 +103,7 @@ impl Drawing<'_, '_> {
         let wanted = PaneShortcut { pane, action };
         tool_button(look, &self.colours())
             .size(px(SMALL_TOOL_SIZE))
+            .keeps_press_from_row()
             .on_click(move |_, _, cx| {
                 application.update(cx, |application, cx| run_in_pane(application, wanted, cx));
             })
@@ -115,6 +118,7 @@ impl Drawing<'_, '_> {
         let application = self.view.application.clone();
         tool_button(look, &self.colours())
             .size(px(SMALL_TOOL_SIZE))
+            .keeps_press_from_row()
             .on_click(move |event, _, cx| {
                 let wanted = WantedMenu {
                     kind: MenuKind::Pane(pane),

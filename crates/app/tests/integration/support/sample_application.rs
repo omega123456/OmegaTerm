@@ -45,6 +45,7 @@ pub struct SampleSetup {
     pub layout: Layout,
     pub is_first_start: bool,
     pub permission: NotificationPermission,
+    pub linux_systems: Vec<String>,
 }
 
 impl Default for SampleSetup {
@@ -55,6 +56,7 @@ impl Default for SampleSetup {
             layout: Layout::default(),
             is_first_start: false,
             permission: NotificationPermission::Allowed,
+            linux_systems: vec!["Ubuntu".into()],
         }
     }
 }
@@ -63,6 +65,7 @@ impl SampleSetup {
     pub fn open(self, cx: &mut App) -> SampleApplication {
         let requests = SentRequests::default();
         let system = ScriptedSystem::with_permission(self.permission);
+        let shells = shells_of(self.platform, self.linux_systems);
         let setup = ApplicationSetup {
             version: env!("CARGO_PKG_VERSION"),
             engine: Rc::new(requests.clone()),
@@ -76,7 +79,7 @@ impl SampleSetup {
                     ..RememberedState::default()
                 },
             },
-            shells: shells_of(self.platform),
+            shells,
             platform: self.platform,
             home: home(),
             folders: PersonalFolders::in_home(&home()),
@@ -90,15 +93,13 @@ impl SampleSetup {
     }
 }
 
-fn shells_of(platform: Platform) -> Vec<ShellDescription> {
+fn shells_of(platform: Platform, linux_systems: Vec<String>) -> Vec<ShellDescription> {
     let shells = match platform {
         Platform::Mac => vec![ShellId::Zsh, ShellId::Bash, ShellId::Fish],
-        Platform::Windows => vec![
-            ShellId::PowerShell,
-            ShellId::Cmd,
-            ShellId::GitBash,
-            ShellId::Wsl("Ubuntu".into()),
-        ],
+        Platform::Windows => [ShellId::PowerShell, ShellId::Cmd, ShellId::GitBash]
+            .into_iter()
+            .chain(linux_systems.into_iter().map(ShellId::Wsl))
+            .collect(),
     };
     shells
         .into_iter()

@@ -1,4 +1,4 @@
-use gpui::Keystroke;
+use gpui::{Keystroke, MouseMoveEvent, Pixels, PlatformInput, Point, point, px};
 use omegaterm_app::application::events::ApplicationEvent;
 use omegaterm_app::application::events::RenamedItem;
 use omegaterm_app::application::state::Application;
@@ -8,6 +8,8 @@ use omegaterm_engine::contract::settings::{LookSettings, Settings, TabRows};
 
 use crate::sample_window::sample_window;
 use crate::support::{Screen, assert_matches_accepted};
+
+const ON_THE_TAB_WITH_THREE_PANES: Point<Pixels> = point(px(100.0), px(172.0));
 
 #[test]
 fn the_icon_only_tab_bar_looks_as_accepted() {
@@ -66,4 +68,26 @@ fn the_row_with_the_keyboard_has_an_outline() {
     });
 
     assert_matches_accepted("tab_bar_keyboard", &screenshot);
+}
+
+#[test]
+fn the_three_dots_show_beside_the_number_of_panes_of_the_row_pointed_at() {
+    let mut screen = Screen::new();
+    let application = screen.update(|cx| sample_window(Settings::default(), cx));
+
+    let screenshot = screen.show_main_window(&application, |cx| {
+        let pointer = PlatformInput::MouseMove(MouseMoveEvent {
+            position: ON_THE_TAB_WITH_THREE_PANES,
+            ..MouseMoveEvent::default()
+        });
+        cx.windows()[0]
+            .update(cx, |_, window, cx| {
+                window.draw(cx).clear(cx);
+                window.dispatch_event(pointer, cx);
+                window.draw(cx).clear(cx);
+            })
+            .unwrap();
+    });
+
+    assert_matches_accepted("tab_bar_pointed_at", &screenshot);
 }

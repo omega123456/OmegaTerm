@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use gpui::{
     AppContext as _, Bounds, Context, Entity, KeyUpEvent, Keystroke, Modifiers, MouseButton,
     MouseDownEvent, MouseUpEvent, OperatingSystem, Pixels, Point, TestAppContext,
-    VisualTestContext, px, size,
+    VisualTestContext, point, px, size,
 };
 use gpui_component::Root;
 use omegaterm_app::application;
@@ -28,6 +28,7 @@ use super::scripted_system::ScriptedSystem;
 const WINDOW_WIDTH: f32 = 1200.0;
 const WINDOW_HEIGHT: f32 = 760.0;
 const HALF: f32 = 0.5;
+const HAND_MOVEMENT: f32 = 4.0;
 const LONGEST_WAIT: Duration = Duration::from_secs(8);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(5);
 const MOST_KEY_PRESSES: usize = 60;
@@ -45,6 +46,23 @@ fn record_events(
         .detach();
     });
     events
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Hand {
+    Still,
+    Moving,
+}
+
+impl Hand {
+    pub const ALL: [Self; 2] = [Self::Still, Self::Moving];
+
+    const fn movement(self) -> Point<Pixels> {
+        match self {
+            Self::Still => point(px(0.0), px(0.0)),
+            Self::Moving => point(px(HAND_MOVEMENT), px(0.0)),
+        }
+    }
 }
 
 pub struct WindowTester<'test> {
@@ -156,9 +174,36 @@ impl<'test> WindowTester<'test> {
     }
 
     pub fn click(&mut self, selector: &str) {
-        let position = self.place_of(selector).center();
-        self.cx.simulate_click(position, Modifiers::default());
+        self.click_with(Hand::Still, selector);
+    }
+
+    pub fn click_with(&mut self, hand: Hand, selector: &str) {
+        let pressed_at = self.point_at(selector);
+        let let_go_at = pressed_at + hand.movement();
+        self.cx
+            .simulate_mouse_down(pressed_at, MouseButton::Left, Modifiers::default());
+        self.cx
+            .simulate_mouse_move(let_go_at, MouseButton::Left, Modifiers::default());
         self.cx.run_until_parked();
+        self.let_go_at(let_go_at);
+    }
+
+    fn point_at(&mut self, selector: &str) -> Point<Pixels> {
+        let place_before_pointing = self.place_of(selector).center();
+        self.move_pointer_to(place_before_pointing);
+        let place = self.place_of(selector).center();
+        self.move_pointer_to(place);
+        place
+    }
+
+    pub fn move_pointer_to(&mut self, position: Point<Pixels>) {
+        self.cx
+            .simulate_mouse_move(position, None, Modifiers::default());
+        self.cx.run_until_parked();
+    }
+
+    pub fn is_menu_open(&mut self, name: &str) -> bool {
+        self.accessible("Menu", name).is_some()
     }
 
     pub fn double_click(&mut self, selector: &str) {
@@ -198,6 +243,10 @@ impl<'test> WindowTester<'test> {
 
     pub fn drag_without_letting_go(&mut self, selector: &str, target: Point<Pixels>) {
         let start = self.place_of(selector).center();
+        self.press_and_drag(start, target);
+    }
+
+    pub fn press_and_drag(&mut self, start: Point<Pixels>, target: Point<Pixels>) {
         self.cx
             .simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
         let on_the_way = start + (target - start) * HALF;

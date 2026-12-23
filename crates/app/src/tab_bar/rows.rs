@@ -117,6 +117,10 @@ impl TabRow {
             .collect()
     }
 
+    pub const fn has_several_panes(&self) -> bool {
+        self.pane_count > 1
+    }
+
     pub const fn is_busy(&self) -> bool {
         !matches!(self.mark.status, AgentStatus::Idle)
     }

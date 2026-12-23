@@ -3,7 +3,7 @@ use omegaterm_engine::contract::settings::LookSettings;
 use omegaterm_engine::workspace::tab_room::{CellSpan, TabRoom};
 
 use crate::application::state::Application;
-use crate::settings_panel::width_taken_by_settings;
+use crate::settings_panel::width_lost_to_settings;
 use crate::tab_bar::ICON_ONLY_WIDTH;
 use crate::terminal_pane::cell_metrics::CellMetrics;
 use crate::window::title_bar::TITLE_BAR_HEIGHT;
@@ -19,7 +19,7 @@ pub fn space_for_panes(window: &Window, application: &Application) -> Size<Pixel
         true => px(ICON_ONLY_WIDTH),
         false => Pixels::from(application.workspace().layout().tab_bar.width),
     };
-    let settings = width_taken_by_settings(application);
+    let settings = width_lost_to_settings(application);
     size(
         (whole.width - tab_bar - settings).max(px(0.0)),
         (whole.height - px(TITLE_BAR_HEIGHT)).max(px(0.0)),

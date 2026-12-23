@@ -1,8 +1,9 @@
 use std::cell::OnceCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
-use omegaterm_app::settings_panel::fonts::monospace_fonts;
+use omegaterm_app::settings_panel::fonts::{has_letters_and_digits, monospace_fonts};
 use omegaterm_app::window::update_stage::UpdateStage;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::problems::SettingsProblem;
@@ -11,6 +12,9 @@ use omegaterm_engine::contract::settings::{LookSettings, Settings, ThemeName};
 
 use crate::sample_window::sample_window;
 use crate::support::{Screen, assert_matches_accepted};
+
+const FONTS_OF_PICTURES: [&str; 4] = ["Wingdings", "Wingdings 2", "Wingdings 3", "Webdings"];
+const PART_OF_THE_ARRIVAL: Duration = Duration::from_millis(25);
 
 fn assert_page_matches(name: &str, page: SettingsPage, settings: Settings) {
     let mut screen = Screen::new();
@@ -49,6 +53,30 @@ fn the_general_page_looks_as_accepted() {
 #[test]
 fn the_look_page_looks_as_accepted() {
     assert_page_matches("settings_look", SettingsPage::Look, Settings::default());
+}
+
+#[test]
+fn the_panes_show_right_up_to_the_arriving_panel_of_a_see_through_window() {
+    let look = LookSettings {
+        opacity: 80,
+        ..LookSettings::default()
+    };
+    let settings = Settings {
+        look,
+        ..Settings::default()
+    };
+    let mut screen = Screen::new();
+    let application = screen.update(|cx| sample_window(settings, cx));
+    screen.update(|cx| cx.set_reduce_motion(false));
+    screen.wait_before_picture(PART_OF_THE_ARRIVAL);
+
+    let screenshot = screen.show_main_window(&application, |cx| {
+        application.update(cx, |application, cx| {
+            application.open_settings(SettingsPage::Look, cx);
+        });
+    });
+
+    assert_matches_accepted("settings_arriving", &screenshot);
 }
 
 #[test]
@@ -96,4 +124,18 @@ fn only_monospace_fonts_can_be_chosen() {
     assert!(fonts.contains(&"JetBrains Mono".into()));
     assert!(fonts.contains(&"Menlo".into()));
     assert!(!fonts.contains(&"Helvetica".into()));
+    assert!(!fonts.contains(&"Wingdings 2".into()));
+}
+
+#[test]
+fn a_font_of_pictures_has_no_letters_and_digits() {
+    let screen = Screen::new();
+    let text_system = screen.text_system();
+
+    for name in FONTS_OF_PICTURES {
+        assert!(!has_letters_and_digits(name, text_system), "{name}");
+    }
+    for name in ["Menlo", "Monaco", "Courier New", "Helvetica"] {
+        assert!(has_letters_and_digits(name, text_system), "{name}");
+    }
 }

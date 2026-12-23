@@ -1,14 +1,29 @@
 use gpui::Keystroke;
 use omegaterm_app::actions::{key_called, pressed_action};
 use omegaterm_engine::contract::input::{Key, NamedKey};
-use omegaterm_engine::contract::settings::Settings;
+use omegaterm_engine::contract::settings::{Settings, ShortcutChange, ShortcutKeys};
 use omegaterm_engine::contract::shells::Platform;
-use omegaterm_engine::contract::shortcuts::ShortcutAction;
-use omegaterm_engine::settings::shortcuts::Shortcuts;
+use omegaterm_engine::contract::shortcuts::{KeyCombination, ShortcutAction};
+use omegaterm_engine::settings::shortcuts::{Shortcuts, with_shortcut};
 
 fn action_on(platform: Platform, keystroke: &Keystroke) -> Option<ShortcutAction> {
     let shortcuts = Shortcuts::on(platform, &Settings::default());
     pressed_action(keystroke, &shortcuts, platform)
+}
+
+fn shortcuts_with(platform: Platform, keys_to_split: &str) -> Shortcuts {
+    let keys = KeyCombination::read(keys_to_split, platform).unwrap();
+    let change = ShortcutChange {
+        platform,
+        action: ShortcutAction::SplitRight,
+        keys: ShortcutKeys::Changed(keys),
+    };
+    let settings = Settings::default();
+    let settings = Settings {
+        shortcuts: with_shortcut(settings.shortcuts.clone(), change),
+        ..settings
+    };
+    Shortcuts::on(platform, &settings)
 }
 
 fn keystroke(keys: &'static str, text: Option<&str>) -> Keystroke {
@@ -41,6 +56,38 @@ fn keys_that_type_a_character_are_never_a_shortcut() {
 
     assert_eq!(action_on(Platform::Windows, &typed_with_alt_gr), None);
     assert_eq!(action_on(Platform::Mac, &typed_with_option), None);
+}
+
+#[test]
+fn an_assigned_option_combination_wins_over_the_character_it_types() {
+    let shortcuts = shortcuts_with(Platform::Mac, "Option+V");
+    let with_option = keystroke("alt-v", Some("@"));
+    let another_character = keystroke("alt-f", Some("["));
+    let bare_letter = keystroke("v", Some("v"));
+
+    let action = |keys| pressed_action(keys, &shortcuts, Platform::Mac);
+    assert_eq!(action(&with_option), Some(ShortcutAction::SplitRight));
+    assert_eq!(action(&another_character), None);
+    assert_eq!(action(&bare_letter), None);
+}
+
+#[test]
+fn on_windows_alt_gr_types_even_when_the_file_assigns_it() {
+    let shortcuts = shortcuts_with(Platform::Windows, "Ctrl+Alt+Q");
+    let typed_with_alt_gr = keystroke("ctrl-alt-q", Some("@"));
+
+    let action = pressed_action(&typed_with_alt_gr, &shortcuts, Platform::Windows);
+
+    assert_eq!(action, None);
+}
+
+#[test]
+fn alt_with_a_letter_is_a_shortcut_on_windows() {
+    let shortcuts = shortcuts_with(Platform::Windows, "Alt+T");
+
+    let action = pressed_action(&keystroke("alt-t", None), &shortcuts, Platform::Windows);
+
+    assert_eq!(action, Some(ShortcutAction::SplitRight));
 }
 
 #[test]

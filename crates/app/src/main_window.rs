@@ -8,7 +8,7 @@ use gpui_component::{Root, TitleBar, WindowExt as _};
 use omegaterm_engine::contract::requests::VisiblePanes;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-use crate::actions::{key_combination, leaves_the_pane, pressed_action, run_shortcut};
+use crate::actions::{leaves_the_pane, pressed_action, recorded_keys, run_shortcut};
 use crate::alerts::alert_centre::AlertCentre;
 use crate::alerts::bell_list::BellList;
 use crate::appearance::{SystemLook, follow_reduced_motion};
@@ -206,6 +206,15 @@ impl MainWindow {
         }
     }
 
+    fn move_settings_into_place(&self, window: &Window, cx: &mut Context<Self>) {
+        self.application.update(cx, |application, cx| {
+            application.end_arrival_of_settings_in_time(cx);
+        });
+        if self.application.read(cx).are_settings_arriving() {
+            window.request_animation_frame();
+        }
+    }
+
     fn open_menu(&mut self, wanted: WantedMenu, mut place: InWindow<'_, '_, Self>) {
         let mut menu = OpenMenu::new(wanted, &self.application, &mut place);
         menu.when_dismissed(Self::return_from_menu, &mut place);
@@ -317,8 +326,8 @@ impl MainWindow {
         if application.question().is_some() {
             return None;
         }
-        let pressed = key_combination(keystroke, platform);
-        if pressed.is_some_and(|keys| leaves_the_pane(keys, platform)) {
+        let pressed = recorded_keys(keystroke, platform);
+        if pressed.is_some_and(|pressed| leaves_the_pane(pressed.keys, platform)) {
             return Some(PressedCommand::LeaveThePane);
         }
         pressed_action(keystroke, application.shortcuts(), platform).map(PressedCommand::Shortcut)
@@ -359,6 +368,7 @@ fn spoken_text(spoken: &SpokenText) -> LiveRegion {
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.move_settings_into_place(window, cx);
         let colours = *self.application.read(cx).appearance().colours();
         let is_app_in_front = window.is_window_active();
         let menu = self.menu.as_ref().map(OpenMenu::drawn);

@@ -1,5 +1,5 @@
 use gpui::{
-    App, BoxShadow, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement,
+    App, BoxShadow, Div, ElementId, FontWeight, InteractiveElement, IntoElement, MouseButton,
     ParentElement as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement,
     Styled, Svg, Transformation, Window, div, percentage, point, px,
 };
@@ -39,6 +39,14 @@ pub trait FocusOutline: StatefulInteractiveElement + Styled + Sized {
 }
 
 impl<Control: StatefulInteractiveElement + Styled + Sized> FocusOutline for Control {}
+
+pub trait KeepsPressFromRow: InteractiveElement {
+    fn keeps_press_from_row(self) -> Self {
+        self.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    }
+}
+
+impl KeepsPressFromRow for Stateful<Div> {}
 
 pub struct ToolLook {
     pub id: ElementId,

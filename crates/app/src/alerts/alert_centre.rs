@@ -13,7 +13,7 @@ use omegaterm_engine::contract::notices::{Notice, NoticeEvent};
 use crate::application::events::ApplicationEvent;
 use crate::application::state::Application;
 use crate::application::system_link::{PermissionAnswer, SystemLink};
-use crate::settings_panel::width_taken_by_settings;
+use crate::settings_panel::width_covered_by_settings;
 use crate::window::in_window::InWindow;
 
 use super::notice_list::{headline, place_text};
@@ -270,12 +270,12 @@ pub fn open_tagged_pane(application: &mut Application, tag: &str, cx: &mut Conte
 
 impl Render for AlertCentre {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let taken_by_settings = width_taken_by_settings(self.application.read(cx));
+        let covered_by_settings = width_covered_by_settings(self.application.read(cx), cx);
         let popups = self.newest_first.iter().map(|popup| self.drawn(popup, cx));
         div()
             .absolute()
             .bottom(px(EDGE_DISTANCE))
-            .right(taken_by_settings + px(EDGE_DISTANCE))
+            .right(covered_by_settings + px(EDGE_DISTANCE))
             .flex()
             .flex_col()
             .gap(px(GAP))

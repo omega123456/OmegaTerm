@@ -1,6 +1,7 @@
 pub mod dragging;
 mod group_view;
 mod renaming;
+mod row_line;
 mod row_text;
 mod row_view;
 pub mod rows;
@@ -51,6 +52,8 @@ pub struct TabBar {
     is_filter_focused: bool,
     renaming: Option<Renaming>,
     row_focus: HashMap<RowId, FocusHandle>,
+    dots_focus: HashMap<RowId, FocusHandle>,
+    row_with_focused_dots: Option<RowId>,
     shown_rows: Vec<RowId>,
     scroll: ScrollHandle,
     _subscriptions: Vec<Subscription>,
@@ -79,6 +82,8 @@ impl TabBar {
             is_filter_focused: false,
             renaming: None,
             row_focus: HashMap::new(),
+            dots_focus: HashMap::new(),
+            row_with_focused_dots: None,
             shown_rows: Vec::new(),
             scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
@@ -137,6 +142,8 @@ impl TabBar {
     fn remember_shown_rows(&mut self, rows: &TabBarRows) {
         self.shown_rows = rows.ids_in_shown_order();
         self.row_focus
+            .retain(|row, _| self.shown_rows.contains(row));
+        self.dots_focus
             .retain(|row, _| self.shown_rows.contains(row));
     }
 
@@ -355,6 +362,7 @@ fn waiting_text(count: usize) -> String {
 impl Render for TabBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.is_filter_focused = self.filter.focus_handle(cx).is_focused(window);
+        self.note_focused_dots(window);
         let colours = self.colours(cx);
         let layout = self.application.read(cx).workspace().layout().tab_bar;
         let is_icon_only = self.is_icon_only(cx);

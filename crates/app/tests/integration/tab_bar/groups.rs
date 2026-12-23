@@ -49,17 +49,32 @@ fn a_click_folds_a_group_which_then_shows_its_most_urgent_status(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn a_double_click_renames_a_group_and_leaves_it_open(cx: &mut TestAppContext) {
+fn fast_clicks_only_fold_and_unfold_a_group(cx: &mut TestAppContext) {
+    let mut window = window_with_a_group(cx);
+    let group = only_group(&window);
+    let header = format!("group-{}", group.id);
+
+    window.double_click(&header);
+    assert!(!only_group(&window).is_folded);
+    assert!(!window.is_on_screen("name-field"));
+
+    window.double_click(&header);
+    window.click(&header);
+    assert!(only_group(&window).is_folded);
+    assert!(!window.is_on_screen("name-field"));
+}
+
+#[gpui::test]
+fn a_group_is_renamed_from_its_menu(cx: &mut TestAppContext) {
     let mut window = window_with_a_group(cx);
     let group = only_group(&window);
 
-    window.double_click(&format!("group-{}", group.id));
+    window.right_click(&format!("group-{}", group.id));
+    window.choose_in_menu("Rename");
     window.cx.simulate_input("Servers");
     window.press("enter");
 
-    let renamed = only_group(&window);
-    assert_eq!(renamed.name, "Servers");
-    assert!(!renamed.is_folded);
+    assert_eq!(only_group(&window).name, "Servers");
 }
 
 #[gpui::test]

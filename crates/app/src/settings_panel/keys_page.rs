@@ -14,7 +14,7 @@ use omegaterm_engine::contract::shortcuts::{KeyCombination, ShortcutAction};
 use omegaterm_engine::settings::shortcut_details::ShortcutGroup;
 use omegaterm_engine::settings::shortcuts::KeysVerdict;
 
-use crate::actions::key_combination;
+use crate::actions::{RecordedKeys, recorded_keys};
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::icons::ControlIcon;
@@ -28,6 +28,7 @@ use super::controls::{heading, hint, wide_button};
 
 const SEARCH_LABEL: &str = "Find an action or keys";
 const RECORDING_HINT: &str = "Esc cancels. Backspace removes the shortcut.";
+const UNKNOWN_KEY: &str = "This key can't be part of a shortcut. Choose another one.";
 const ROW_HEIGHT: f32 = 32.0;
 const KEYS_HEIGHT: f32 = 28.0;
 const SEARCH_HEIGHT: f32 = 32.0;
@@ -61,10 +62,9 @@ struct Proposal {
     reason: String,
 }
 
-#[derive(Clone, Copy)]
 struct PressedKeys {
     action: ShortcutAction,
-    keys: KeyCombination,
+    recorded: RecordedKeys,
 }
 
 #[derive(Clone, Copy)]
@@ -80,8 +80,8 @@ struct Drawing<'drawing, 'app> {
 }
 
 impl PressedKeys {
-    fn are_only(self, wanted: NamedKey) -> bool {
-        self.keys == KeyCombination::new(Modifiers::default(), Key::Named(wanted))
+    fn are_only(&self, wanted: NamedKey) -> bool {
+        self.recorded.keys == KeyCombination::new(Modifiers::default(), Key::Named(wanted))
     }
 }
 
@@ -90,6 +90,15 @@ impl Editing {
         Self {
             action,
             step: EditingStep::WaitingForKeys { problem: None },
+        }
+    }
+
+    fn refusing(action: ShortcutAction, problem: impl Into<String>) -> Self {
+        Self {
+            action,
+            step: EditingStep::WaitingForKeys {
+                problem: Some(problem.into()),
+            },
         }
     }
 }
@@ -124,12 +133,9 @@ impl KeysPage {
             return;
         };
         let platform = self.application.read(cx).platform();
-        let next = key_combination(keystroke, platform).map_or_else(
-            || {
-                let typed = keystroke.key.to_uppercase();
-                Some(needed_for_typing(action, &typed, platform))
-            },
-            |keys| self.after_keys(PressedKeys { action, keys }, cx),
+        let next = recorded_keys(keystroke, platform).map_or_else(
+            || Some(Editing::refusing(action, UNKNOWN_KEY)),
+            |recorded| self.after_keys(PressedKeys { action, recorded }, cx),
         );
         self.editing = next;
         cx.notify();
@@ -153,7 +159,8 @@ impl KeysPage {
     }
 
     fn after_judging(&self, pressed: PressedKeys, cx: &Context<Self>) -> Option<Editing> {
-        let PressedKeys { action, keys } = pressed;
+        let PressedKeys { action, recorded } = pressed;
+        let keys = recorded.keys;
         let application = self.application.read(cx);
         let platform = application.platform();
         let verdict = application.shortcuts().judge(action, keys);
@@ -161,11 +168,22 @@ impl KeysPage {
         if verdict == KeysVerdict::NeededForTyping {
             return Some(needed_for_typing(action, &keys_text, platform));
         }
-        let Some(reason) = verdict.explanation(&keys_text) else {
+        let typed_text = recorded.typed_text(platform);
+        if recorded.is_needed_for_typing {
+            let refusal = format!("{} Choose other keys.", typed_text.unwrap_or_default());
+            return Some(Editing::refusing(action, refusal));
+        }
+        let lost_character = typed_text.map(|typed| format!("{typed} It won't any more."));
+        let reasons: Vec<String> = [verdict.explanation(&keys_text), lost_character]
+            .into_iter()
+            .flatten()
+            .collect();
+        if reasons.is_empty() {
             let keys = ShortcutKeys::Changed(keys);
             self.use_keys(NewKeys { action, keys }, cx);
             return None;
-        };
+        }
+        let reason = reasons.join(" ");
         Some(Editing {
             action,
             step: EditingStep::Asking(Proposal { keys, reason }),
@@ -399,12 +417,7 @@ fn needed_for_typing(action: ShortcutAction, keys: &str, platform: Platform) -> 
     let explanation = KeysVerdict::NeededForTyping
         .explanation(keys)
         .unwrap_or_default();
-    Editing {
-        action,
-        step: EditingStep::WaitingForKeys {
-            problem: Some(format!("{explanation} Add {modifiers}.")),
-        },
-    }
+    Editing::refusing(action, format!("{explanation} Add {modifiers}."))
 }
 
 const fn name_of(platform: Platform) -> &'static str {
