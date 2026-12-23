@@ -48,7 +48,7 @@ fn expected_shells() -> Vec<ExpectedShell> {
         windows_shell(ShellId::PowerShell7, "pwsh", "PowerShell 7"),
         windows_shell(ShellId::Cmd, "cmd", "cmd"),
         plain_windows_shell(ShellId::GitBash, "git_bash", "Git Bash"),
-        plain_windows_shell(ShellId::Wsl("Ubuntu".into()), "wsl:Ubuntu", "Ubuntu (WSL)"),
+        windows_shell(ShellId::Wsl("Ubuntu".into()), "wsl:Ubuntu", "Ubuntu (WSL)"),
     ]
 }
 

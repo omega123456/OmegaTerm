@@ -2,11 +2,21 @@ set -g omegaterm_secret $OMEGATERM_SECRET
 set -g omegaterm_folder $OMEGATERM_FOLDER
 set -g omegaterm_own_bindings $OMEGATERM_INPUT_FISH
 set -g omegaterm_draws_list $OMEGATERM_DRAWS_LIST
+set -g omegaterm_history_elsewhere $OMEGATERM_HISTORY_ELSEWHERE
 set -g omegaterm_prompt ''
 set -g omegaterm_list_text ''
 set -g omegaterm_added_names
 set -g fish_greeting
-set -e OMEGATERM_SECRET OMEGATERM_FOLDER OMEGATERM_INPUT_FISH OMEGATERM_DRAWS_LIST
+set -e OMEGATERM_SECRET OMEGATERM_FOLDER OMEGATERM_INPUT_FISH OMEGATERM_DRAWS_LIST OMEGATERM_HISTORY_ELSEWHERE
+
+function omegaterm_is_elsewhere
+    test -n "$omegaterm_history_elsewhere"
+end
+
+if omegaterm_is_elsewhere
+    set -g fish_history $omegaterm_history_elsewhere
+    set -gx PATH $omegaterm_folder/no-programs
+end
 
 function fish_prompt
     omegaterm_tell prompt_started
@@ -86,7 +96,14 @@ function omegaterm_add_names
         set -a new_names $name
     end
     set -ga omegaterm_added_names $new_names
+    omegaterm_is_elsewhere; and omegaterm_forget_completions $argv
     omegaterm_colour_typed_names_again $new_names
+end
+
+function omegaterm_forget_completions
+    set -l commands -c$argv
+    complete --erase $commands
+    complete --no-files $commands
 end
 
 function omegaterm_colour_typed_names_again
@@ -105,16 +122,21 @@ function omegaterm_remove_name --argument-names name
     set -e omegaterm_added_names[$position]
 end
 
-function omegaterm_show_prompt --argument-names folder prompt
+function omegaterm_follow_folder --argument-names folder
+    omegaterm_is_elsewhere; and return
     set -g omegaterm_is_told_folder
     cd $folder 2>/dev/null
     set -e omegaterm_is_told_folder
+end
+
+function omegaterm_show_prompt --argument-names folder prompt
+    omegaterm_follow_folder $folder
     set -g omegaterm_prompt $prompt
     commandline -f repaint
 end
 
 function omegaterm_folder_changed --on-variable PWD
-    set -q omegaterm_is_told_folder
+    set -q omegaterm_is_told_folder; or omegaterm_is_elsewhere
     or omegaterm_tell folder $PWD
 end
 
@@ -178,6 +200,10 @@ for mode in default insert replace replace_one visual
 end
 
 source $omegaterm_folder/colours.fish
+
+if omegaterm_is_elsewhere
+    set -g fish_color_valid_path
+end
 
 if test -n "$omegaterm_draws_list"
     set -g fish_complete_path

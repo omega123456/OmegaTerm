@@ -62,6 +62,22 @@ impl CompletionState {
         self.menu = None;
     }
 
+    pub fn git_commands(&self) -> Arc<str> {
+        Arc::clone(&self.git_commands)
+    }
+
+    pub fn ask_after_tab(&mut self, typed: TypedText) -> Option<u64> {
+        let is_asked = self.is_tab_the_last_key;
+        is_asked.then(|| self.ask(typed))
+    }
+
+    pub fn typed_for(&self, number: u64) -> Option<&TypedText> {
+        self.question
+            .as_ref()
+            .filter(|question| question.number == number)
+            .map(|question| &question.typed)
+    }
+
     fn ask(&mut self, typed: TypedText) -> u64 {
         self.last_number += 1;
         self.menu = None;
@@ -81,13 +97,12 @@ impl CompletionState {
 
 impl ShellLevel {
     pub fn look_for_completions(&mut self, typed: TypedText) {
-        if !self.completing.is_tab_the_last_key {
-            return;
-        }
         let before_cursor = typed.before_cursor();
-        let number = self.completing.ask(typed);
+        let Some(number) = self.completing.ask_after_tab(typed) else {
+            return;
+        };
         let source = self.adapter.completions();
-        let git_commands = Arc::clone(&self.completing.git_commands);
+        let git_commands = self.completing.git_commands();
         let places = FilePlaces {
             folder: self.facts.folder.clone(),
             program_folders: self.windows_names.program_folders(),
@@ -126,7 +141,7 @@ impl ShellLevel {
         self.open_menu(answer.number, |typed| answer.into_found(&typed.text));
     }
 
-    fn open_menu(&mut self, number: u64, found: impl FnOnce(&TypedText) -> FoundCompletions) {
+    pub fn open_menu(&mut self, number: u64, found: impl FnOnce(&TypedText) -> FoundCompletions) {
         let Some(typed) = self.completing.take_question(number) else {
             return;
         };
@@ -190,6 +205,17 @@ impl ShellLevel {
 }
 
 impl PaneSession {
+    pub(super) fn look_for_completions(&mut self, typed: TypedText) {
+        let level = self.levels.current_mut();
+        if level.adapter.completions() != CompletionSource::Elsewhere {
+            level.look_for_completions(typed);
+            return;
+        }
+        level.look_elsewhere_for_completions(typed);
+        self.go_on_asking();
+        self.note_change();
+    }
+
     pub(super) fn menu_takes_key(&mut self, press: &KeyPress) -> bool {
         let level = self.levels.current_mut();
         if level.completing.menu.is_none() || press.action == KeyAction::Release {

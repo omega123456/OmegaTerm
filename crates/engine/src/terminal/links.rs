@@ -37,17 +37,36 @@ pub struct LinkFolders {
     pub home: PathBuf,
 }
 
-pub fn find(output: &Emulator, point: Point, folders: &LinkFolders) -> Option<FoundLink> {
-    if let Some(link) = link_set_by_program(output, point) {
+#[derive(Clone, Debug)]
+pub enum OutputOrigin {
+    ThisComputer(LinkFolders),
+    Elsewhere,
+}
+
+impl OutputOrigin {
+    const fn folders(&self) -> Option<&LinkFolders> {
+        match self {
+            Self::ThisComputer(folders) => Some(folders),
+            Self::Elsewhere => None,
+        }
+    }
+}
+
+pub fn find(output: &Emulator, point: Point, origin: &OutputOrigin) -> Option<FoundLink> {
+    if let Some(link) = link_set_by_program(output, point, origin) {
         return Some(link);
     }
     let line = LogicalLine::around(output, point);
     let position = line.position_of(point)?;
-    line.address_at(position)
-        .or_else(|| line.file_at(position, folders))
+    line.address_at(position, origin)
+        .or_else(|| line.file_at(position, origin.folders()?))
 }
 
-fn link_set_by_program(output: &Emulator, point: Point) -> Option<FoundLink> {
+fn link_set_by_program(
+    output: &Emulator,
+    point: Point,
+    origin: &OutputOrigin,
+) -> Option<FoundLink> {
     let grid = output.term().grid();
     let link = grid[point].hyperlink()?;
     let row = &grid[point.line];
@@ -61,14 +80,14 @@ fn link_set_by_program(output: &Emulator, point: Point) -> Option<FoundLink> {
         .last()?;
     Some(FoundLink {
         cells: Point::new(point.line, Column(first))..=Point::new(point.line, Column(last)),
-        target: openable_address(link.uri())?,
+        target: openable_address(link.uri(), origin)?,
     })
 }
 
-fn openable_address(address: &str) -> Option<LinkTarget> {
+fn openable_address(address: &str, origin: &OutputOrigin) -> Option<LinkTarget> {
     let url = Url::parse(address).ok()?;
     if url.scheme() == FILE_SCHEME {
-        return file_of(&url);
+        return origin.folders().and_then(|_| file_of(&url));
     }
     OPENABLE_SCHEMES
         .contains(&url.scheme())
@@ -127,12 +146,12 @@ impl LogicalLine {
             .map(|character| character.text_position)
     }
 
-    fn address_at(&self, position: usize) -> Option<FoundLink> {
+    fn address_at(&self, position: usize, origin: &OutputOrigin) -> Option<FoundLink> {
         let found = match_at(ADDRESS.as_ref()?, &self.text, position)?;
         let address = without_punctuation(found.as_str());
         self.link(
             found.start()..=found.start() + address.len(),
-            openable_address(address)?,
+            openable_address(address, origin)?,
         )
     }
 

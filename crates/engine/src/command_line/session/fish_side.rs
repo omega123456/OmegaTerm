@@ -37,6 +37,7 @@ impl PaneSession {
             home: self.setup.places.home.clone(),
             start_folder: level.facts.folder.clone(),
             messages: level.identity.messages.clone(),
+            history_elsewhere: level.history_elsewhere(),
             secret: level.identity.secret.clone(),
             engine_draws_list: level.adapter.completions() != CompletionSource::Fish,
             size: self.setup.size,
@@ -55,7 +56,10 @@ impl PaneSession {
         let Some(level) = self.levels.numbered(number) else {
             return;
         };
-        level.fish = None;
+        if level.fish.take().is_none() {
+            return;
+        }
+        self.expects_submission = false;
         let starts_again = level.fish_restarts.allows_another(Instant::now());
         self.note_change();
         if !starts_again {
@@ -132,7 +136,7 @@ impl PaneSession {
         match request {
             FishRequest::Started => self.release_held_input(),
             FishRequest::Submit(text) => self.submit_typed(text),
-            FishRequest::Complete(typed) => self.levels.current_mut().look_for_completions(typed),
+            FishRequest::Complete(typed) => self.look_for_completions(typed),
             FishRequest::ClearScreen => self.clear_screen(),
             FishRequest::ChangeFolder(folder) => {
                 let command = self.levels.current().adapter.change_folder(&folder);

@@ -43,6 +43,7 @@ impl FishTester {
             start_folder: files.path().into(),
             messages: messages.clone(),
             secret: "secret".into(),
+            history_elsewhere: None,
             engine_draws_list: false,
             size: PaneSize::default(),
             palette: Arc::default(),

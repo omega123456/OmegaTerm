@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use super::session::levels::LevelNumber;
 use crate::contract::colour_roles::ColourRole;
 use crate::folders::create_private_folder;
+use crate::shells::remote::questions::SHELL_PROMPT_MARKER;
 use crate::terminal::colour_marks::mark_of;
 
 const FISH_ROLE_PREFIX: &str = "fish_";
@@ -39,6 +40,7 @@ impl FishFiles {
         write_private(&files.names_script(), "")?;
         write_private(&files.names(), "")?;
         write_private(&files.command(), "")?;
+        create_private_folder(&files.no_programs())?;
         Ok(files)
     }
 
@@ -60,7 +62,11 @@ impl FishFiles {
     }
 
     pub fn shell_prompt_marker(&self) -> PathBuf {
-        self.folder.join("shell-prompt")
+        self.folder.join(SHELL_PROMPT_MARKER)
+    }
+
+    pub fn no_programs(&self) -> PathBuf {
+        self.folder.join("no-programs")
     }
 
     fn command(&self) -> PathBuf {

@@ -8,6 +8,7 @@ use super::completing::CompletionState;
 use super::levels::{
     Answer, AnswerSender, LevelIdentity, LevelNumber, LevelSetup, ShellLevel, ShellLocation,
 };
+use super::remote_shell::ShellElsewhere;
 use super::stages::{ReadyShell, Stage};
 use super::{OutputSource, PaneOutput, PaneSession, SessionLinks, SessionSetup};
 use crate::command_line::fish_files::FishFiles;
@@ -15,10 +16,11 @@ use crate::contract::activity::ExitStatus;
 use crate::contract::colour_roles::ColourRole;
 use crate::contract::events::PaneEvent;
 use crate::contract::snapshot::PaneSize;
-use crate::shells::adapter::{ShellSetup, adapter_for};
+use crate::shells::adapter::{ShellAdapter, ShellSetup, adapter_for};
 use crate::shells::catalogue::is_installed;
 use crate::shells::names::ShellNames;
-use crate::shells::remote::linux_folder::WantedFolder;
+use crate::shells::plain::PlainShell;
+use crate::shells::remote::linux_folder::{WantedFolder, linux_folder};
 use crate::shells::secret::new_secret;
 use crate::terminal::emulator::{Emulator, EmulatorSetup, Reaction};
 use crate::terminal::messages::{Message, Scanner, StandardMessage, StreamPiece};
@@ -44,6 +46,15 @@ impl ShellSide {
             terminal: None,
             scanner: Scanner::new(String::new()),
         }
+    }
+
+    pub fn accept_instead(&mut self, earlier: &str, secret: String) {
+        self.scanner.stop_accepting(earlier);
+        self.scanner.accept(secret);
+    }
+
+    pub fn stop_accepting(&mut self, secret: &str) {
+        self.scanner.stop_accepting(secret);
     }
 
     pub fn write(&self, bytes: impl Into<Vec<u8>>) {
@@ -127,7 +138,23 @@ pub fn send_output_of(source: OutputSource, links: &SessionLinks) -> OutputRecei
 
 impl PaneSession {
     pub(super) fn start_shell(&mut self) {
+        let launched = self.prepare_level().and_then(|()| self.launch_shell());
+        match launched {
+            Ok(terminal) => self.shell.terminal = Some(terminal),
+            Err(error) => self.show_not_started(&error),
+        }
+        self.report_activity();
+        self.note_change();
+    }
+
+    fn prepare_level(&mut self) -> io::Result<()> {
         let level = self.levels.current_mut();
+        let starts_elsewhere = level.is_elsewhere() && !level.has_become_plain;
+        if starts_elsewhere {
+            level.identity.secret = new_secret().map_err(io::Error::other)?;
+        }
+        level.elsewhere =
+            starts_elsewhere.then(|| ShellElsewhere::starting(self.setup.options.patience));
         level.start_folder = WantedFolder {
             shell: &self.setup.shell.id,
             folder: &level.facts.folder,
@@ -137,15 +164,10 @@ impl PaneSession {
         let setup = self
             .setup
             .shell_setup(&level.identity, level.start_folder.clone());
-        level.start_again_with(adapter_for(setup));
+        level.start_again_with(adapter_for_level(level.has_become_plain, setup));
         self.shell.scanner = Scanner::new(level.identity.secret.clone());
         self.ask_for_shell_prompt();
-        match self.launch_shell() {
-            Ok(terminal) => self.shell.terminal = Some(terminal),
-            Err(error) => self.show_not_started(&error),
-        }
-        self.report_activity();
-        self.note_change();
+        Ok(())
     }
 
     pub(super) fn report_activity(&mut self) {
@@ -164,7 +186,7 @@ impl PaneSession {
         PseudoTerminal::start(command, self.setup.size, send_output).map_err(io::Error::other)
     }
 
-    fn show_not_started(&mut self, error: &io::Error) {
+    pub(super) fn show_not_started(&mut self, error: &io::Error) {
         self.levels.current_mut().stage = Stage::Ended(ExitStatus(1));
         self.report_not_started(error.to_string());
         self.show_last_line(&format!("could not be started: {error}."));
@@ -190,8 +212,9 @@ impl PaneSession {
     }
 
     fn show_without_echo(&mut self, bytes: Vec<u8>) {
-        let echo = &mut self.levels.current_mut().echo;
-        let shown = echo.pass(bytes, Instant::now());
+        let level = self.levels.current_mut();
+        let bytes = level.hold_while_asking(bytes);
+        let shown = level.echo.pass(bytes, Instant::now());
         self.show_output(&shown);
     }
 
@@ -222,6 +245,10 @@ impl PaneSession {
         if !is_from_current {
             return;
         }
+        if self.levels.current().elsewhere.is_some() {
+            self.take_message_from_elsewhere(message);
+            return;
+        }
         match message.kind.as_str() {
             "ready" => self.shell_is_ready(ready_shell(message)),
             "prompt" => self.take_cmd_prompt(&message.body),
@@ -250,7 +277,7 @@ impl PaneSession {
         });
     }
 
-    fn shell_is_running(&mut self) {
+    pub(super) fn shell_is_running(&mut self) {
         let is_submitted = matches!(self.levels.current().stage, Stage::Submitted(_));
         if is_submitted {
             self.begin_running();
@@ -301,8 +328,11 @@ impl PaneSession {
     }
 
     fn use_reported_folder(&mut self, folder: PathBuf) {
-        let is_checked_elsewhere = self.levels.current().is_in_distribution();
-        if is_checked_elsewhere || folder.is_dir() {
+        if self.levels.current().is_elsewhere() {
+            self.use_folder(linux_folder(&folder).unwrap_or(folder));
+            return;
+        }
+        if folder.is_dir() {
             self.use_folder(folder);
         }
     }
@@ -322,6 +352,10 @@ impl PaneSession {
 
     pub(super) fn shell_ended(&mut self, end: &ProgramEnd) {
         let status = end.exit_status;
+        if self.starts_plainly_instead(status) {
+            return;
+        }
+        self.leave_prompt_elsewhere();
         let held_output = self.levels.current_mut().echo.release();
         self.show_output(&held_output);
         let was_asked_to_leave = end.signal.is_none() && self.was_asked_to_leave();
@@ -362,6 +396,13 @@ impl PaneSession {
     }
 }
 
+fn adapter_for_level(is_plain: bool, setup: ShellSetup) -> Box<dyn ShellAdapter> {
+    if is_plain {
+        return Box::new(PlainShell::new(setup));
+    }
+    adapter_for(setup)
+}
+
 fn pass_on_choice_of_prompt(marker: &Path, is_wanted: bool) {
     if let Err(error) = set_marker(marker, is_wanted) {
         log::warn!("the choice of prompt could not be passed to a shell: {error}");
@@ -385,7 +426,7 @@ fn happening(end: &ProgramEnd) -> String {
     )
 }
 
-fn ready_shell(message: &Message) -> ReadyShell {
+pub(super) fn ready_shell(message: &Message) -> ReadyShell {
     let mut values = message.values().into_iter();
     let status = values.next().and_then(|status| status.parse().ok());
     ReadyShell {

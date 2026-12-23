@@ -27,6 +27,7 @@ const SCRIPT_FILE: &str = "input-box.fish";
 const GENERATED_COMPLETIONS: &str = "fish/generated_completions";
 const DRAWS_LIST_VARIABLE: &str = "OMEGATERM_DRAWS_LIST";
 const OWN_BINDINGS_VARIABLE: &str = "OMEGATERM_INPUT_FISH";
+const HISTORY_ELSEWHERE_VARIABLE: &str = "OMEGATERM_HISTORY_ELSEWHERE";
 const LINES_FOR_LONG_COMMANDS: usize = 1000;
 
 #[derive(Clone)]
@@ -38,6 +39,7 @@ pub struct FishSetup {
     pub messages: PathBuf,
     pub secret: String,
     pub engine_draws_list: bool,
+    pub history_elsewhere: Option<String>,
     pub size: PaneSize,
     pub palette: Arc<ColourPalette>,
 }
@@ -400,7 +402,7 @@ fn fish_command(setup: &FishSetup) -> CommandBuilder {
         "source {}",
         quoted_for_fish(&path_for_fish(&script))
     ));
-    command.cwd(&setup.start_folder);
+    command.cwd(start_folder(setup));
     describe_terminal(&mut command);
     command.env("HOME", path_for_fish(&setup.home));
     command.env(
@@ -418,5 +420,15 @@ fn fish_command(setup: &FishSetup) -> CommandBuilder {
     if setup.engine_draws_list {
         command.env(DRAWS_LIST_VARIABLE, "yes");
     }
+    if let Some(history) = &setup.history_elsewhere {
+        command.env(HISTORY_ELSEWHERE_VARIABLE, history);
+    }
     command
+}
+
+fn start_folder(setup: &FishSetup) -> PathBuf {
+    if setup.history_elsewhere.is_some() {
+        return FishFiles::of_folder(&setup.messages).no_programs();
+    }
+    setup.start_folder.clone()
 }

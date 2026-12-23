@@ -178,7 +178,7 @@ impl ShellAdapter for PowerShell {
         CompletionSource::PowerShell
     }
 
-    fn ask_for_completions(&mut self, question: CompletionQuestion<'_>) {
+    fn ask_for_completions(&mut self, question: CompletionQuestion<'_>) -> Option<Vec<u8>> {
         let request = LinkRequest::Complete {
             number: question.number,
             text: question.text.into(),
@@ -187,6 +187,7 @@ impl ShellAdapter for PowerShell {
         if let Err(error) = self.send(&request) {
             log::warn!("PowerShell could not be asked for completions: {error}");
         }
+        None
     }
 
     fn module_search(&self, module_path: &str) -> Option<ModuleSearch> {

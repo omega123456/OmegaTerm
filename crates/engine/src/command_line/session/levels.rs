@@ -7,6 +7,7 @@ use crossbeam_channel::Sender;
 use super::PaneInput;
 use super::completing::{AnsweredCompletions, CompletionState};
 use super::fish_side::FishRestarts;
+use super::remote_shell::ShellElsewhere;
 use super::stages::Stage;
 use super::typing::CommandBeginning;
 use super::windows_names::{NumberedNames, WindowsNamesState};
@@ -14,6 +15,7 @@ use crate::command_line::echo::EchoFilter;
 use crate::command_line::hidden_fish::HiddenFish;
 use crate::command_line::outbox::FishMessage;
 use crate::contract::activity::ExitStatus;
+use crate::contract::remote::ShownFolder;
 use crate::contract::shells::ShellId;
 use crate::project::ProjectFacts;
 use crate::shells::adapter::ShellAdapter;
@@ -43,6 +45,13 @@ pub enum ShellLocation {
 }
 
 impl ShellLocation {
+    pub fn distribution(&self) -> Option<&str> {
+        match self {
+            Self::ThisComputer => None,
+            Self::Distribution(name) => Some(name),
+        }
+    }
+
     pub fn of(shell: &ShellId) -> Self {
         match shell {
             ShellId::Wsl(distribution) => Self::Distribution(distribution.clone()),
@@ -62,6 +71,8 @@ pub struct LevelIdentity {
 #[derive(Clone, Debug, Default)]
 pub struct ShellFacts {
     pub folder: PathBuf,
+    pub home: PathBuf,
+    pub shown_folder: Option<ShownFolder>,
     pub place: ProjectFacts,
     pub shell_prompt: String,
     pub last_status: Option<ExitStatus>,
@@ -118,6 +129,8 @@ pub struct ShellLevel {
     pub start_folder: PathBuf,
     pub stage: Stage,
     pub facts: ShellFacts,
+    pub has_become_plain: bool,
+    pub elsewhere: Option<ShellElsewhere>,
     pub fish: Option<HiddenFish>,
     pub fish_restarts: FishRestarts,
     pub completing: CompletionState,
@@ -143,6 +156,8 @@ impl ShellLevel {
                 folder: setup.folder,
                 ..ShellFacts::default()
             },
+            has_become_plain: false,
+            elsewhere: None,
             fish: None,
             fish_restarts: FishRestarts::default(),
             completing: setup.completing,
@@ -151,9 +166,13 @@ impl ShellLevel {
         }
     }
 
-    pub fn start_again_with(&mut self, adapter: Box<dyn ShellAdapter>) {
+    pub fn use_adapter(&mut self, adapter: Box<dyn ShellAdapter>) {
         self.echo = EchoFilter::new(adapter.echo_end());
         self.adapter = adapter;
+    }
+
+    pub fn start_again_with(&mut self, adapter: Box<dyn ShellAdapter>) {
+        self.use_adapter(adapter);
         self.started = Instant::now();
         self.stage = self.first_stage();
     }
@@ -165,8 +184,14 @@ impl ShellLevel {
         Stage::Starting
     }
 
-    pub const fn is_in_distribution(&self) -> bool {
-        matches!(self.identity.location, ShellLocation::Distribution(_))
+    pub fn is_elsewhere(&self) -> bool {
+        self.identity.location != ShellLocation::ThisComputer
+    }
+
+    pub fn questions_answered_from(&self) -> Option<Instant> {
+        self.elsewhere
+            .as_ref()
+            .map_or(Some(self.started), ShellElsewhere::hooks_arrived)
     }
 
     pub fn tell_fish(&mut self, message: FishMessage) {

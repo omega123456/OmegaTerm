@@ -97,10 +97,6 @@ fn bash_gets_control_characters_as_text() {
 fn plain_terminals_start_without_hooks() {
     assert_eq!(arguments_of(ShellId::Fish), ["--login", "-i"]);
     assert_eq!(arguments_of(ShellId::GitBash), ["--login", "-i"]);
-    assert_eq!(
-        arguments_of(ShellId::Wsl("Ubuntu".into())),
-        ["--distribution", "Ubuntu", "--cd", "/start"]
-    );
     let mut plain = adapter_for(setup_for(ShellId::GitBash, &scripts()));
     let command = plain.launch().unwrap();
     assert_eq!(command.get_env("OMEGATERM_SECRET"), None);

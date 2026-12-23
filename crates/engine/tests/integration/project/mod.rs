@@ -3,7 +3,7 @@ use std::path::Path;
 
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
-use omegaterm_engine::project::ProjectFacts;
+use omegaterm_engine::project::{PlaceElsewhere, ProjectFacts, ReportedWorkingCopy};
 use tempfile::TempDir;
 
 const HOME: &str = "/people/someone";
@@ -12,8 +12,16 @@ fn project_without_reading(folder: &str) -> Option<String> {
     ProjectFacts::without_reading(Path::new(folder), Path::new(HOME)).project
 }
 
+fn project_elsewhere(folder: &str, working_copy: ReportedWorkingCopy) -> ProjectFacts {
+    ProjectFacts::elsewhere(&PlaceElsewhere {
+        folder: Path::new(folder),
+        home: Path::new(HOME),
+        working_copy,
+    })
+}
+
 fn project_in_linux(folder: &str) -> Option<String> {
-    ProjectFacts::in_linux(Path::new(folder)).project
+    project_elsewhere(folder, ReportedWorkingCopy::default()).project
 }
 
 fn project_at_start(shell: ShellId) -> Option<String> {
@@ -107,6 +115,26 @@ fn a_drive_shows_its_path() {
 fn a_linux_folder_has_its_own_name() {
     let project = project_in_linux("/home/someone/shop");
     assert_eq!(project.as_deref(), Some("shop"));
+}
+
+#[test]
+fn a_shell_elsewhere_names_projects_by_the_same_rule() {
+    let shop = ReportedWorkingCopy {
+        repository: Some("/people/someone/shop".into()),
+        branch: Some("main".into()),
+    };
+    let inside = project_elsewhere("/people/someone/shop/src", shop);
+    assert_eq!(inside.project.as_deref(), Some("shop"));
+    assert_eq!(inside.branch.as_deref(), Some("main"));
+
+    let whole_home = ReportedWorkingCopy {
+        repository: Some(HOME.into()),
+        branch: Some("0123456".into()),
+    };
+    let at_home = project_elsewhere(HOME, whole_home);
+    assert_eq!(at_home.project.as_deref(), Some("~"));
+    assert_eq!(at_home.branch.as_deref(), Some("0123456"));
+    assert_eq!(project_in_linux(HOME).as_deref(), Some("~"));
 }
 
 #[test]

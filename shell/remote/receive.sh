@@ -68,6 +68,7 @@ shell=${shell:-/bin/sh}
 export SHELL="$shell"
 case $kind in
     other)
+        receive omegaterm-end
         omegaterm_begin_session
         exec "$shell" -l
         ;;
