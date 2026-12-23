@@ -46,6 +46,7 @@ const WORDS_PER_LINE: usize = 8;
 const COLOUR_COUNT: usize = 6;
 const FIRST_COLOUR_CODE: usize = 31;
 const TEXT_FILE: &str = "coloured.txt";
+const STATE_AFTER_THE_FIRST_START: &str = "tips_shown = true\n";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CommandLineCursor {
@@ -105,6 +106,7 @@ pub fn open_window(
     folders.create()?;
     let settings = format!("app_zoom = {}\n", wanted_app_zoom());
     fs::write(folders.settings_file(), settings)?;
+    fs::write(folders.state_file(), STATE_AFTER_THE_FIRST_START)?;
     let places = EnginePlaces {
         folders,
         bundled,
