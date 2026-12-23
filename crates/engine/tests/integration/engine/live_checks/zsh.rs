@@ -25,6 +25,7 @@ live_checks! {
     continues_an_unfinished_command,
     shows_output_before_the_ready_message,
     keeps_text_when_resized_to_60_columns_and_back,
+    keeps_keys_typed_while_resized,
     leaves_no_program_behind,
 }
 

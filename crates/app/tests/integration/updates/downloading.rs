@@ -6,6 +6,7 @@ use super::signed_package::Signer;
 use super::update_tester::{NEW_VERSION, PACKAGE, UpdateTester, available, package_name, ready};
 
 const REFUSED: &str = "Update failed. Your current version still works.";
+const MOST_PERCENTAGE_ON_THE_WAY: u8 = 7;
 
 fn tester_with_offer(cx: &mut TestAppContext) -> UpdateTester<'_> {
     let mut tester = UpdateTester::asking_only(cx);
@@ -15,11 +16,20 @@ fn tester_with_offer(cx: &mut TestAppContext) -> UpdateTester<'_> {
     tester
 }
 
-fn half_downloaded() -> UpdateStage {
-    UpdateStage::Downloading {
-        version: NEW_VERSION.into(),
-        percentage: Percentage::limited(50),
-    }
+fn wait_for_progress_near(tester: &mut UpdateTester<'_>, sent_percentage: u8) {
+    let still_on_the_way = sent_percentage - MOST_PERCENTAGE_ON_THE_WAY;
+    let plausible = Percentage::limited(still_on_the_way)..=Percentage::limited(sent_percentage);
+    let what = format!("the progress is plausible for {sent_percentage}% sent");
+    tester.wait_until(&what, |tester| {
+        let UpdateStage::Downloading {
+            version,
+            percentage,
+        } = tester.stage()
+        else {
+            return false;
+        };
+        version == NEW_VERSION && plausible.contains(&percentage)
+    });
 }
 
 #[gpui::test]
@@ -37,14 +47,18 @@ fn a_finished_download_is_kept_for_the_next_start(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_progress_is_shown_while_downloading(cx: &mut TestAppContext) {
+fn the_shown_progress_grows_with_what_has_arrived(cx: &mut TestAppContext) {
     let mut tester = tester_with_offer(cx);
-    tester.server.hold_back_answers();
+    tester.server.send_only(20);
 
     tester.window.click("Download");
-    tester.wait_for(&half_downloaded());
+    wait_for_progress_near(&mut tester, 20);
+    for sent_percentage in [50, 80] {
+        tester.server.send_only(sent_percentage);
+        wait_for_progress_near(&mut tester, sent_percentage);
+    }
 
-    tester.server.let_answers_go();
+    tester.server.send_everything();
     tester.wait_for(&ready());
 }
 
@@ -52,14 +66,14 @@ fn the_progress_is_shown_while_downloading(cx: &mut TestAppContext) {
 fn a_cancelled_download_is_thrown_away_when_it_arrives(cx: &mut TestAppContext) {
     let mut tester = tester_with_offer(cx);
     let answers_before = tester.server.finished_answers();
-    tester.server.hold_back_answers();
+    tester.server.send_only(50);
     tester.window.click("Download");
-    tester.wait_for(&half_downloaded());
+    wait_for_progress_near(&mut tester, 50);
 
     tester.window.click("Cancel");
     assert_eq!(tester.stage(), available());
 
-    tester.server.let_answers_go();
+    tester.server.send_everything();
     tester.wait_until("the rest arrives", |tester| {
         tester.server.finished_answers() > answers_before
     });

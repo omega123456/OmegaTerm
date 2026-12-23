@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -12,14 +12,25 @@ use url::Url;
 
 const FEED_PATH: &str = "/latest.json";
 const PACKAGE_PATH: &str = "/package";
+const WHOLE_PERCENTAGE: u8 = 100;
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(5);
 
-#[derive(Default)]
 struct Published {
     files: Mutex<HashMap<String, Vec<u8>>>,
     feed_requests: AtomicUsize,
     finished_answers: AtomicUsize,
-    is_holding_back: AtomicBool,
+    allowed_percentage: AtomicU8,
+}
+
+impl Default for Published {
+    fn default() -> Self {
+        Self {
+            files: Mutex::default(),
+            feed_requests: AtomicUsize::default(),
+            finished_answers: AtomicUsize::default(),
+            allowed_percentage: AtomicU8::new(WHOLE_PERCENTAGE),
+        }
+    }
 }
 
 pub struct FeedServer {
@@ -56,14 +67,14 @@ impl FeedServer {
         files.insert(PACKAGE_PATH.into(), package.contents.clone());
     }
 
-    pub fn hold_back_answers(&self) {
-        self.published.is_holding_back.store(true, Ordering::SeqCst);
+    pub fn send_only(&self, percentage: u8) {
+        self.published
+            .allowed_percentage
+            .store(percentage, Ordering::SeqCst);
     }
 
-    pub fn let_answers_go(&self) {
-        self.published
-            .is_holding_back
-            .store(false, Ordering::SeqCst);
+    pub fn send_everything(&self) {
+        self.send_only(WHOLE_PERCENTAGE);
     }
 
     pub fn finished_answers(&self) -> usize {
@@ -101,14 +112,25 @@ impl Published {
         let length = contents.len();
         let head =
             format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n");
-        let (first_half, second_half) = contents.split_at(length / 2);
         let _ = connection.set_nodelay(true);
-        let _ = connection.write_all(&[head.as_bytes(), first_half].concat());
-        while self.is_holding_back.load(Ordering::SeqCst) {
+        let _ = connection.write_all(head.as_bytes());
+        self.send_as_allowed(&contents, &mut connection);
+        self.finished_answers.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn send_as_allowed(&self, contents: &[u8], connection: &mut TcpStream) {
+        let mut sent = 0;
+        while sent < contents.len() {
+            let allowed = self.allowed_length(contents.len()).max(sent);
+            let _ = connection.write_all(&contents[sent..allowed]);
+            sent = allowed;
             thread::sleep(TIME_BETWEEN_LOOKS);
         }
-        let _ = connection.write_all(second_half);
-        self.finished_answers.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn allowed_length(&self, whole_length: usize) -> usize {
+        let allowed_percentage = self.allowed_percentage.load(Ordering::SeqCst);
+        whole_length * usize::from(allowed_percentage) / usize::from(WHOLE_PERCENTAGE)
     }
 }
 

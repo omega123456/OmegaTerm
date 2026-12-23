@@ -2,6 +2,7 @@ pub mod box_characters;
 pub mod box_lines;
 pub mod cell_colours;
 pub mod cell_metrics;
+pub mod colour_picking;
 pub mod completion_list;
 pub mod composition;
 pub mod cursor;

@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
-use gpui::{Modifiers, TestAppContext, point, px};
+use gpui::{CursorStyle, Modifiers, TestAppContext, point, px};
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourChanges};
 use omegaterm_engine::contract::events::{Event, PaneEvent};
+use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::ColourOwner;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
@@ -13,6 +14,8 @@ use omegaterm_engine::contract::settings::{
 use omegaterm_engine::contract::snapshot::{
     Cell, CellColour, CellStyle, PaneSnapshot, SnapshotRow,
 };
+
+use crate::support::pointer_style::shown_pointer_style;
 
 use super::panel_tester::PanelTester;
 
@@ -31,7 +34,7 @@ fn with_colours(colors: ColourChanges) -> Settings {
     }
 }
 
-fn screen_with_a_command() -> Event {
+fn screen_with_a_command(pane: PaneId) -> Event {
     let cell = Cell {
         character: 'g',
         style: CellStyle {
@@ -45,7 +48,7 @@ fn screen_with_a_command() -> Event {
         continues_on_next_row: false,
     };
     Event::Pane {
-        pane: omegaterm_engine::contract::identifiers::PaneId::unique(),
+        pane,
         event: PaneEvent::ScreenChanged(Arc::new(PaneSnapshot {
             output_rows: vec![Arc::new(row)],
             ..PaneSnapshot::default()
@@ -145,10 +148,7 @@ fn every_section_can_show_all_its_colours(cx: &mut TestAppContext) {
 fn a_click_on_a_word_in_the_terminal_shows_its_colour(cx: &mut TestAppContext) {
     let mut window = PanelTester::open(SettingsPage::Look, cx);
     let pane = window.focused_pane();
-    let Event::Pane { event, .. } = screen_with_a_command() else {
-        panic!("the screen belongs to a pane");
-    };
-    window.receive(Event::Pane { pane, event });
+    window.receive(screen_with_a_command(pane));
     window.click("Colours of: Tab bar");
 
     let word = window.place_of(&format!("pane-{pane}")).origin + FIRST_LETTER;
@@ -158,4 +158,24 @@ fn a_click_on_a_word_in_the_terminal_shows_its_colour(cx: &mut TestAppContext) {
     assert!(window.is_on_screen("colour-fish_color_keyword"));
     let fish = window.accessible("RadioButton", "Fish").unwrap();
     assert_eq!(fish.state("selected"), true);
+}
+
+#[gpui::test]
+fn the_pointer_over_a_word_is_a_hand_only_on_the_look_page(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Look, cx);
+    let pane = window.focused_pane();
+    window.receive(screen_with_a_command(pane));
+    let word = window.place_of(&format!("pane-{pane}")).origin + FIRST_LETTER;
+
+    window.move_pointer_to(word);
+    assert_eq!(shown_pointer_style(window.cx), CursorStyle::PointingHand);
+
+    window.change(|application, cx| application.open_settings(SettingsPage::General, cx));
+    assert_eq!(shown_pointer_style(window.cx), CursorStyle::IBeam);
+
+    window.change(|application, cx| application.open_settings(SettingsPage::Look, cx));
+    assert_eq!(shown_pointer_style(window.cx), CursorStyle::PointingHand);
+
+    window.change(|application, cx| application.close_settings(cx));
+    assert_eq!(shown_pointer_style(window.cx), CursorStyle::IBeam);
 }

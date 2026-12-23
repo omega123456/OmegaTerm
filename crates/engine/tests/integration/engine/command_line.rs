@@ -3,6 +3,7 @@ use std::fs;
 use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::input::{KeyboardLayout, Modifiers, NamedKey, Paste, PasteStyle};
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::snapshot::PaneSize;
 
 use super::pane_tester::{PaneTester, Plan, character_with, default_shell, named, waiting_pane};
 
@@ -89,6 +90,22 @@ fn commands_are_painted_with_the_roles_of_the_command_line() {
     assert!(tester.has_output_colour("echo", "fish_color_command"));
     assert!(tester.has_output_colour("'quoted'", "fish_color_quote"));
     assert!(tester.has_output_colour("~", "fish_color_cwd"));
+}
+
+#[test]
+fn a_command_typed_as_soon_as_the_shell_is_ready_gets_its_colour() {
+    let tester = PaneTester::start(Plan::for_shell(default_shell()));
+    tester.wait_until("the shell is ready", |tester| {
+        tester.activity() == PaneActivity::WaitingForCommand
+    });
+    tester.ask(PaneRequest::Resize(PaneSize {
+        columns: 70,
+        rows: 30,
+    }));
+    tester.type_text("echo");
+    tester.wait_until("the command has its colour", |tester| {
+        tester.has_command_line_colour("echo", "fish_color_command")
+    });
 }
 
 #[test]

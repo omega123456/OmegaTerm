@@ -29,12 +29,12 @@ fn checking_is_shown_until_the_answer_arrives(cx: &mut TestAppContext) {
     let old = Signer::new().sign(b"same version", &package_name("0.3.0"));
     tester.server.publish("0.3.0", &old);
     assert_eq!(tester.stage(), UpdateStage::Nothing);
-    tester.server.hold_back_answers();
+    tester.server.send_only(50);
 
     tester.ask(UpdateRequest::Check);
     assert_eq!(tester.stage(), UpdateStage::Checking);
 
-    tester.server.let_answers_go();
+    tester.server.send_everything();
     tester.wait_for(&UpdateStage::UpToDate);
 }
 

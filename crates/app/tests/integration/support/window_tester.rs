@@ -65,6 +65,11 @@ impl Hand {
     }
 }
 
+pub struct Awaited<'text> {
+    pub what: &'text str,
+    pub describe: fn(&mut WindowTester<'_>) -> String,
+}
+
 pub struct WindowTester<'test> {
     pub application: Entity<Application>,
     pub requests: SentRequests,
@@ -106,9 +111,22 @@ impl<'test> WindowTester<'test> {
     }
 
     pub fn wait_until(&mut self, what: &str, is_true: impl Fn(&mut Self) -> bool) {
+        let awaited = Awaited {
+            what,
+            describe: |_| String::new(),
+        };
+        self.wait_for(&awaited, is_true);
+    }
+
+    pub fn wait_for(&mut self, awaited: &Awaited<'_>, is_true: impl Fn(&mut Self) -> bool) {
         let give_up = Instant::now() + LONGEST_WAIT;
         while !is_true(self) {
-            assert!(Instant::now() < give_up, "waited in vain until {what}");
+            assert!(
+                Instant::now() < give_up,
+                "waited in vain until {}\n{}",
+                awaited.what,
+                (awaited.describe)(self)
+            );
             std::thread::sleep(TIME_BETWEEN_LOOKS);
             self.cx.run_until_parked();
         }

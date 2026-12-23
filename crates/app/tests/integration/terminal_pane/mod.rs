@@ -7,6 +7,7 @@ mod links;
 mod look;
 mod pane_tester;
 mod pasting;
+mod picking_colours;
 mod programs_with_mouse;
 mod scrolling;
 mod selecting;

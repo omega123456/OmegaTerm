@@ -1,10 +1,9 @@
 use std::time::Duration;
 
 use gpui::{
-    Context, MouseButton as PressedButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Point, Task,
+    Context, CursorStyle, MouseButton as PressedButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, Task,
 };
-use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::input::{Modifiers, MouseAction, MouseButton, MouseInput};
 use omegaterm_engine::contract::requests::{
     PaneRequest, ScrollMove, SelectionRequest, SelectionUnit,
@@ -12,13 +11,11 @@ use omegaterm_engine::contract::requests::{
 use omegaterm_engine::contract::settings::RightClick;
 use omegaterm_engine::contract::snapshot::{GridPoint, MouseReporting, TextArea};
 
-use super::cell_colours::role_of;
 use super::keys;
 use super::messages::PaneMessage;
 use super::pane::TerminalPane;
 
 const TIME_BETWEEN_EDGE_SCROLLS: Duration = Duration::from_millis(40);
-const BLANK: char = ' ';
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum PressedPointer {
@@ -53,13 +50,18 @@ impl PointerState {
     pub const fn is_moving_scrollbar(&self) -> bool {
         matches!(self.pressed, Some(PressedPointer::MovingScrollbar { .. }))
     }
+
+    pub fn is_selecting_text(&self) -> bool {
+        matches!(self.pressed, Some(PressedPointer::Selecting(drag)) if drag.selects_text())
+    }
 }
 
 impl TerminalPane {
     pub(super) fn press_pointer(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {
         self.pointer.position = Some(event.position);
-        if self.is_picking_colours {
-            self.choose_colour_role(event, cx);
+        let is_other_button = event.button != PressedButton::Left;
+        if self.is_picking_colours && is_other_button {
+            self.choose_pointed_colour(cx);
             return;
         }
         self.pointer.pressed = match event.button {
@@ -77,6 +79,9 @@ impl TerminalPane {
         }
         if self.is_on_link(event.position, event.modifiers) {
             return Some(PressedPointer::OpeningLink);
+        }
+        if self.is_picking_colours {
+            return self.start_selection(event);
         }
         self.give_press_to_program(MouseButton::Left, event)
             .or_else(|| self.start_selection(event))
@@ -151,7 +156,15 @@ impl TerminalPane {
     }
 
     pub(super) fn move_pointer(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let style_before = self.pointer_style();
         self.pointer.position = Some(event.position);
+        self.follow_pointer(event, cx);
+        if self.pointer_style() != style_before {
+            cx.notify();
+        }
+    }
+
+    fn follow_pointer(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
         match self.pointer.pressed {
             None => self.hover(event, cx),
             Some(PressedPointer::Selecting(drag)) => self.extend_selection(drag, cx),
@@ -231,7 +244,7 @@ impl TerminalPane {
     pub(super) fn release_pointer(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
         self.pointer.edge_scrolling = None;
         match self.pointer.pressed.take() {
-            Some(PressedPointer::Selecting(drag)) => self.finish_selection(drag),
+            Some(PressedPointer::Selecting(drag)) => self.finish_selection(drag, cx),
             Some(PressedPointer::GivenToProgram(button)) => {
                 self.give_release_to_program(button, event);
             }
@@ -241,13 +254,20 @@ impl TerminalPane {
         }
     }
 
-    fn finish_selection(&self, drag: SelectionDrag) {
+    fn finish_selection(&self, drag: SelectionDrag, cx: &mut Context<Self>) {
         if !drag.selects_text() {
-            self.clear_selection();
+            self.finish_plain_click(cx);
             return;
         }
         if self.look.settings.mouse.copy_on_select {
             self.copy();
+        }
+    }
+
+    fn finish_plain_click(&self, cx: &mut Context<Self>) {
+        self.clear_selection();
+        if self.is_picking_colours {
+            self.choose_pointed_colour(cx);
         }
     }
 
@@ -268,24 +288,26 @@ impl TerminalPane {
             .map(|grid| grid.place_at(position))
     }
 
-    fn choose_colour_role(&self, event: &MouseDownEvent, cx: &mut Context<Self>) {
-        if let Some(role) = self.colour_role_at(event.position) {
-            cx.emit(PaneMessage::ColourRoleChosen(role));
+    pub(super) fn pointer_style(&self) -> CursorStyle {
+        if self.links.found().is_some() {
+            return CursorStyle::PointingHand;
         }
+        if self.is_on_scrollbar() {
+            return CursorStyle::Arrow;
+        }
+        if self.is_picking_colours {
+            return self.pointer_style_while_picking();
+        }
+        let gives_clicks_away = self.snapshot.modes.mouse != MouseReporting::Off;
+        if gives_clicks_away {
+            return CursorStyle::Arrow;
+        }
+        CursorStyle::IBeam
     }
 
-    pub fn colour_role_at(&self, position: Point<Pixels>) -> Option<ColourRole> {
-        let place = self.place_at(position)?;
-        let row = self.snapshot_row(place);
-        let Some(cell) = row.and_then(|row| row.cells.get(place.column)) else {
-            return Some(ColourRole::Background);
-        };
-        let style = cell.style;
-        let is_blank = cell.character == BLANK && style.underline.is_none();
-        if is_blank {
-            return role_of(style.background);
-        }
-        role_of(style.foreground)
+    fn is_on_scrollbar(&self) -> bool {
+        self.shown_scrollbar()
+            .is_some_and(|scrollbar| self.pointer.position.is_some_and(|at| scrollbar.covers(at)))
     }
 }
 
