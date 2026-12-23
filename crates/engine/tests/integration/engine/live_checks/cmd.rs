@@ -31,6 +31,8 @@ live_checks! {
     windows_checks, CMD =>
     claims_no_result,
     completes_a_git_command,
+    knows_a_new_alias,
+    knows_programs_in_a_changed_path,
     shows_that_an_agent_failed,
 }
 

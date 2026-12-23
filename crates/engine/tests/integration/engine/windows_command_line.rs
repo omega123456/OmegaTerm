@@ -7,13 +7,15 @@ use omegaterm_engine::contract::input::{Modifiers, NamedKey};
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::shells::power_shell::{
-    LinkMessage, PowerShellCompletion, PowerShellCompletions, PowerShellNames,
+    LinkMessage, PowerShellCompletion, PowerShellCompletions,
 };
+use omegaterm_engine::shells::program_environment::environment_of;
+use omegaterm_engine::shells::windows_names::WindowsNames;
 
 use super::pane_tester::{PaneTester, named};
 use super::stand_in;
 
-const COMMANDS_OF_POWER_SHELL: usize = 800;
+const COMMANDS_OF_POWER_SHELL: usize = 3000;
 const FOLDERS_IN_A_LONG_PATH: usize = 5000;
 const LONGEST_TIME_TO_LEARN_NAMES: Duration = Duration::from_millis(1000);
 
@@ -35,6 +37,20 @@ fn waiting_pane() -> PaneTester {
     let tester = stand_in::start_program(ShellId::Cmd, STAND_IN_FOR_CMD);
     tester.wait_for_command_line();
     tester
+}
+
+fn report_names(tester: &PaneTester, names: WindowsNames) {
+    tester.wait_until("cmd's own names are known", |tester| {
+        tester.pane_file("names.fish").contains("'assoc'")
+    });
+    tester.tell_session(PaneInput::Link(LinkMessage::Names(names)));
+}
+
+fn wait_until_known(tester: &PaneTester, command: &str) {
+    tester.ask_text(command);
+    tester.wait_until(&format!("{command} is known"), |tester| {
+        tester.has_command_line_colour(command, "fish_color_command")
+    });
 }
 
 fn pane_with_open_list() -> PaneTester {
@@ -198,9 +214,9 @@ fn power_shells_answers_open_the_same_list() {
 #[test]
 fn power_shells_names_colour_its_commands() {
     let tester = waiting_pane();
-    tester.tell_session(PaneInput::Link(LinkMessage::Names(PowerShellNames {
+    tester.tell_session(PaneInput::Link(LinkMessage::Names(WindowsNames {
         commands: vec!["Get-Something".into()],
-        ..PowerShellNames::default()
+        ..WindowsNames::default()
     })));
     tester.wait_until("the names are passed on", |tester| {
         tester.pane_file("names.fish").contains("Get-Something")
@@ -221,7 +237,7 @@ fn many_names_and_a_long_path_do_not_hold_up_typing() {
     let folders: Vec<String> = (0..FOLDERS_IN_A_LONG_PATH)
         .map(|number| format!("/missing/folder{number}"))
         .collect();
-    tester.tell_session(PaneInput::Link(LinkMessage::Names(PowerShellNames {
+    tester.tell_session(PaneInput::Link(LinkMessage::Names(WindowsNames {
         commands: commands.collect(),
         variables: [("PATH".into(), folders.join(";"))].into(),
     })));
@@ -236,4 +252,60 @@ fn many_names_and_a_long_path_do_not_hold_up_typing() {
     let time_to_learn = passed_on.elapsed();
     println!("the names were known after {time_to_learn:?}");
     assert!(time_to_learn < LONGEST_TIME_TO_LEARN_NAMES);
+}
+
+#[test]
+fn programs_in_the_panes_own_path_are_known_and_offered() {
+    let tester = waiting_pane();
+    let tools = tester.home.join("tools");
+    fs::create_dir(&tools).unwrap();
+    fs::write(tools.join("own-tool.cmd"), "").unwrap();
+    let mut variables = environment_of(None);
+    variables.insert("PATH".into(), tools.to_string_lossy().into_owned());
+    report_names(
+        &tester,
+        WindowsNames {
+            variables,
+            ..WindowsNames::default()
+        },
+    );
+
+    wait_until_known(&tester, "own-tool");
+    tester.press_control('u');
+    tester.ask_text("own-t");
+    tester.press_tab_until_completed("own-tool");
+}
+
+#[test]
+fn commands_of_modules_that_are_not_loaded_become_known_later() {
+    let tester = waiting_pane();
+    tester.ask_text("Compress-Things");
+    tester.wait_until("the command is unknown", |tester| {
+        tester.has_command_line_colour("Compress-Things", "fish_color_error")
+    });
+    report_names(
+        &tester,
+        WindowsNames {
+            commands: vec!["Get-Loaded".into()],
+            ..WindowsNames::default()
+        },
+    );
+    tester.tell_session(PaneInput::ModuleCommands(vec!["Compress-Things".into()]));
+
+    tester.wait_until("the typed command is known", |tester| {
+        tester.has_command_line_colour("Compress-Things", "fish_color_command")
+    });
+    tester.wait_until("the typed text is as before", |tester| {
+        tester.command_line_cursor_column() == Some("Compress-Things".len())
+    });
+    tester.press_control('u');
+    wait_until_known(&tester, "Get-Loaded");
+}
+
+#[test]
+fn an_alias_made_at_the_command_line_of_cmd_is_known() {
+    let tester = waiting_pane();
+    tester.run("doskey greet=echo hello");
+
+    wait_until_known(&tester, "greet");
 }

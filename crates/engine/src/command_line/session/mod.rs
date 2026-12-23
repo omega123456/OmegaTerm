@@ -7,6 +7,7 @@ mod pointing;
 mod shell_side;
 mod stages;
 mod typing;
+mod windows_names;
 
 use std::io;
 use std::path::PathBuf;
@@ -23,6 +24,7 @@ use self::fish_side::FishRestarts;
 use self::shell_side::ShellSide;
 use self::stages::Stage;
 use self::typing::{CommandBeginning, HeldInput};
+use self::windows_names::{NumberedNames, WindowsNamesState};
 use super::completions::FoundCompletions;
 use super::hidden_fish::HiddenFish;
 use super::outbox::FishMessage;
@@ -37,7 +39,6 @@ use crate::contract::settings::{OptionKey, Settings};
 use crate::contract::shells::{CommandLineKind, PaneLaunch, ShellDescription};
 use crate::contract::snapshot::PaneSize;
 use crate::folders::{BundledFolders, PersonalFolders};
-use crate::shells::names::ShellNames;
 use crate::shells::power_shell::LinkMessage;
 use crate::shells::secret::new_secret;
 use crate::terminal::pseudo_terminal::TerminalOutput;
@@ -103,6 +104,7 @@ pub enum PaneInput {
     UseOptions(SessionOptions),
     Link(LinkMessage),
     KnowNames(NumberedNames),
+    ModuleCommands(Vec<String>),
     Completions(AnsweredCompletions),
     MergeHistory,
     ReportFacts(Sender<PaneFacts>),
@@ -113,12 +115,6 @@ pub enum PaneInput {
 pub struct AnsweredCompletions {
     pub number: u64,
     pub found: Option<FoundCompletions>,
-}
-
-#[derive(Clone, Debug)]
-pub struct NumberedNames {
-    pub number: u64,
-    pub names: ShellNames,
 }
 
 pub struct PaneSession {
@@ -133,7 +129,7 @@ pub struct PaneSession {
     view: PaneView,
     facts: KnownFacts,
     completing: CompletionState,
-    last_names_number: u64,
+    windows_names: WindowsNamesState,
     held_input: Vec<HeldInput>,
     command_beginning: CommandBeginning,
     is_closed: bool,
@@ -152,7 +148,7 @@ impl PaneSession {
             shell: ShellSide::new(&setup),
             view: PaneView::default(),
             completing: CompletionState::new(&setup.places.bundled),
-            last_names_number: 0,
+            windows_names: WindowsNamesState::default(),
             setup,
             messages,
             secret,
@@ -203,6 +199,7 @@ impl PaneSession {
             PaneInput::UseOptions(options) => self.use_options(options),
             PaneInput::Link(message) => self.take_link_message(message),
             PaneInput::KnowNames(names) => self.know_latest_names(names),
+            PaneInput::ModuleCommands(commands) => self.know_module_commands(commands),
             PaneInput::Completions(answer) => self.take_completions(answer),
             PaneInput::MergeHistory => self.tell_fish(FishMessage::MergeHistory),
             PaneInput::ReportFacts(receiver) => {

@@ -226,10 +226,7 @@ impl PaneSession {
         if !is_expected || !folder.is_dir() {
             return;
         }
-        let is_first = matches!(self.stage, Stage::Starting);
-        if is_first {
-            self.know_cmd_names();
-        }
+        self.know_cmd_names();
         self.shell_is_ready(ReadyShell {
             status: None,
             folder,
@@ -265,7 +262,7 @@ impl PaneSession {
     pub(super) fn take_link_message(&mut self, message: LinkMessage) {
         match message {
             LinkMessage::Unfinished => self.power_shell_is_unfinished(),
-            LinkMessage::Names(names) => self.know_windows_names(names.into_shell_names()),
+            LinkMessage::Names(names) => self.know_windows_names(names),
             LinkMessage::Completions(answer) => self.take_power_shell_completions(answer),
         }
     }

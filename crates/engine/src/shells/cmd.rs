@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::io;
 use std::path::Path;
 use std::time::Duration;
@@ -20,6 +20,9 @@ const FOUR_SPACES: &str = "    ";
 const COMMAND_SEPARATORS: [char; 4] = ['&', '|', '(', '@'];
 const WORDS_BEFORE_BLOCKS: [&str; 3] = ["do", "else", "in"];
 const CONDITION_START: &str = "if ";
+const ALIAS_PROGRAMS: [&str; 2] = ["doskey", "doskey.exe"];
+const ALIAS_SEPARATOR: char = '=';
+const OPTION_START: char = '/';
 const COMMENT_STARTS: [&str; 2] = ["rem ", "::"];
 
 pub const BUILT_IN_COMMANDS: [&str; 43] = [
@@ -32,6 +35,7 @@ pub const BUILT_IN_COMMANDS: [&str; 43] = [
 pub struct Cmd {
     setup: ShellSetup,
     waiting_commands: VecDeque<Vec<u8>>,
+    aliases: BTreeSet<String>,
 }
 
 impl Cmd {
@@ -39,7 +43,45 @@ impl Cmd {
         Self {
             setup,
             waiting_commands: VecDeque::new(),
+            aliases: BTreeSet::new(),
         }
+    }
+}
+
+impl Cmd {
+    fn note_alias(&mut self, command: &str) {
+        let Some(alias) = AliasChange::in_command(command) else {
+            return;
+        };
+        if alias.is_removed {
+            self.aliases.remove(&alias.name);
+            return;
+        }
+        self.aliases.insert(alias.name);
+    }
+}
+
+struct AliasChange {
+    name: String,
+    is_removed: bool,
+}
+
+impl AliasChange {
+    fn in_command(command: &str) -> Option<Self> {
+        let (program, definition) = command.trim().split_once(char::is_whitespace)?;
+        let sets_aliases = ALIAS_PROGRAMS
+            .iter()
+            .any(|alias_program| alias_program.eq_ignore_ascii_case(program));
+        let (name, text) = definition.split_once(ALIAS_SEPARATOR)?;
+        let name = name.trim();
+        let has_options = name.contains(char::is_whitespace) || name.starts_with(OPTION_START);
+        if !sets_aliases || has_options {
+            return None;
+        }
+        Some(Self {
+            name: name.into(),
+            is_removed: text.trim().is_empty(),
+        })
     }
 }
 
@@ -56,10 +98,11 @@ impl ShellAdapter for Cmd {
     }
 
     fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>> {
-        self.waiting_commands = complete_commands(&command.text)
-            .into_iter()
-            .map(|lines| typed(&lines))
-            .collect();
+        let commands = complete_commands(&command.text);
+        for command in &commands {
+            self.note_alias(command);
+        }
+        self.waiting_commands = commands.into_iter().map(|lines| typed(&lines)).collect();
         Ok(self.next_lines().unwrap_or_else(|| typed("")))
     }
 
@@ -81,6 +124,10 @@ impl ShellAdapter for Cmd {
 
     fn completions(&self) -> CompletionSource {
         CompletionSource::Files
+    }
+
+    fn aliases(&self) -> Vec<String> {
+        self.aliases.iter().cloned().collect()
     }
 
     fn time_until_control_c_works(&self) -> Duration {

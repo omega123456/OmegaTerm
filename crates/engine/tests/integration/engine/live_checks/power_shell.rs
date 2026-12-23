@@ -32,6 +32,9 @@ live_checks! {
 live_checks! {
     windows_checks, POWER_SHELL =>
     completes_a_git_command,
+    knows_a_new_alias,
+    knows_commands_of_unloaded_modules,
+    knows_programs_in_a_changed_path,
     works_with_the_restricted_policy,
 }
 

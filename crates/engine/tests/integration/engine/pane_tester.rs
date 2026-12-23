@@ -350,14 +350,12 @@ impl PaneTester {
 
     #[cfg(windows)]
     pub fn agent_status(&self) -> Option<AgentStatus> {
-        let changes = self
-            .pane_events()
-            .into_iter()
-            .filter_map(|event| match event {
-                PaneEvent::AgentChanged(report) => Some(report.map(|report| report.status)),
-                _ => None,
-            });
-        changes.last().flatten()
+        let mut latest_events = self.pane_events().into_iter().rev();
+        let last_change = latest_events.find_map(|event| match event {
+            PaneEvent::AgentChanged(report) => Some(report),
+            _ => None,
+        });
+        last_change.flatten().map(|report| report.status)
     }
 
     pub fn run(&self, command: &str) -> FinishedCommand {

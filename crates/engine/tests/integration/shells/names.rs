@@ -48,3 +48,15 @@ fn quotes_are_escaped_for_each_shell() {
     assert_eq!(quoted_for_fish(r"a'b\"), r"'a\'b\\'");
     assert_eq!(quoted_for_posix("a'b"), r"'a'\''b'");
 }
+
+#[test]
+fn many_new_commands_are_learned_in_steps() {
+    let known = ShellNames::from_records("nkept\0nremoved\0");
+    let wanted = ShellNames::from_records("nkept\0nnew1\0nnew2\0nnew3\0vNAME=value\0");
+
+    let first = known.step_towards(&wanted, 2);
+    let commands: Vec<&str> = first.commands.iter().map(String::as_str).collect();
+    assert_eq!(commands, ["kept", "new1", "new2"]);
+    assert_eq!(first.variables, wanted.variables);
+    assert_eq!(first.step_towards(&wanted, 2), wanted);
+}

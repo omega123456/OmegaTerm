@@ -1,10 +1,9 @@
-use std::env;
 use std::fs;
 use std::sync::Arc;
 use std::thread;
 
-use super::{AnsweredCompletions, NumberedNames, PaneInput, PaneSession};
-use crate::command_line::completions::files::{self, FilePlaces, batch_files_in, exe_files_in};
+use super::{AnsweredCompletions, PaneInput, PaneSession};
+use crate::command_line::completions::files::{self, FilePlaces};
 use crate::command_line::completions::git::GitCompletions;
 use crate::command_line::completions::menu::{CompletionMenu, MenuMove, OpenedMenu};
 use crate::command_line::completions::{FoundCompletions, TypedText};
@@ -12,12 +11,9 @@ use crate::command_line::outbox::FishMessage;
 use crate::contract::input::{Key, KeyAction, KeyPress, NamedKey};
 use crate::folders::BundledFolders;
 use crate::shells::adapter::{CompletionQuestion, CompletionSource};
-use crate::shells::cmd::BUILT_IN_COMMANDS;
-use crate::shells::names::ShellNames;
-use crate::shells::power_shell::{PowerShellCompletions, add_windows_variable};
+use crate::shells::power_shell::PowerShellCompletions;
 
 const GIT_COMMANDS_FILE: &str = "git-commands.txt";
-const PATH_VARIABLE: &str = "PATH";
 
 pub struct CompletionState {
     git_commands: Arc<str>,
@@ -85,15 +81,14 @@ impl PaneSession {
         let number = self.completing.ask(typed);
         let source = self.shell.adapter.completions();
         let git_commands = Arc::clone(&self.completing.git_commands);
-        let folder = self.facts.folder.clone();
+        let places = FilePlaces {
+            folder: self.facts.folder.clone(),
+            program_folders: self.windows_names.program_folders(),
+        };
         let inputs = self.setup.links.inputs.clone();
         thread::spawn(move || {
             let from_git =
-                GitCompletions::from_list(&git_commands).complete(&before_cursor, &folder);
-            let places = FilePlaces {
-                folder: folder.clone(),
-                program_folders: search_path(),
-            };
+                GitCompletions::from_list(&git_commands).complete(&before_cursor, &places.folder);
             let has_files = source == CompletionSource::Files;
             let from_files = || has_files.then(|| files::complete(&before_cursor, &places));
             let _ = inputs.send(PaneInput::Completions(AnsweredCompletions {
@@ -196,54 +191,6 @@ impl PaneSession {
         self.tell_fish(FishMessage::Edit(menu.shown_text()));
         self.note_change();
     }
-
-    pub(super) fn know_cmd_names(&mut self) {
-        let mut names = ShellNames::default();
-        for command in BUILT_IN_COMMANDS {
-            names.add_command(command);
-        }
-        for (name, value) in env::vars_os() {
-            add_windows_variable(
-                &mut names,
-                &name.to_string_lossy(),
-                &value.to_string_lossy(),
-            );
-        }
-        self.know_windows_names(names);
-    }
-
-    pub(super) fn know_windows_names(&mut self, names: ShellNames) {
-        self.last_names_number += 1;
-        let number = self.last_names_number;
-        let inputs = self.setup.links.inputs.clone();
-        thread::spawn(move || {
-            let names = names_unknown_to_fish(names);
-            let _ = inputs.send(PaneInput::KnowNames(NumberedNames { number, names }));
-        });
-    }
-
-    pub(super) fn know_latest_names(&mut self, names: NumberedNames) {
-        if names.number == self.last_names_number {
-            self.know_names(names.names);
-        }
-    }
-}
-
-fn names_unknown_to_fish(mut names: ShellNames) -> ShellNames {
-    let folders = search_path();
-    for name in folders.iter().flat_map(|folder| batch_files_in(folder)) {
-        names.add_command(&name);
-    }
-    let programs: Vec<String> = folders
-        .iter()
-        .flat_map(|folder| exe_files_in(folder))
-        .collect();
-    names.leave_out_commands(&programs);
-    names
-}
-
-fn search_path() -> Vec<std::path::PathBuf> {
-    env::split_paths(&env::var_os(PATH_VARIABLE).unwrap_or_default()).collect()
 }
 
 const fn menu_move(press: &KeyPress) -> Option<MenuMove> {

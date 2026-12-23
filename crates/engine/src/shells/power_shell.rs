@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -14,17 +13,13 @@ use super::adapter::{
     ShellSetup, TIME_FOR_A_WINDOWS_SHELL_TO_BEGIN,
 };
 use super::environment::{give_secret, shell_command};
-use super::names::ShellNames;
-use super::posix_paths::posix_path;
+use super::windows_names::WindowsNames;
 use crate::command_line::completions::{FoundCompletions, MOST_COMPLETIONS};
 use crate::contract::snapshot::Completion;
 
 const HOOKS_FILE: &str = "host.ps1";
 const PIPE_VARIABLE: &str = "OMEGATERM_PIPE";
-const PATH_VARIABLE: &str = "PATH";
-const WINDOWS_PATH_SEPARATOR: char = ';';
 const SINGLE_QUOTES: [char; 5] = ['\'', '‘', '’', '‚', '‛'];
-const FISH_PATH_SEPARATOR: &str = ":";
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -45,14 +40,8 @@ pub enum LinkRequest {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LinkMessage {
     Unfinished,
-    Names(PowerShellNames),
+    Names(WindowsNames),
     Completions(PowerShellCompletions),
-}
-
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
-pub struct PowerShellNames {
-    pub commands: Vec<String>,
-    pub variables: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq)]
@@ -67,19 +56,6 @@ pub struct PowerShellCompletions {
 pub struct PowerShellCompletion {
     pub text: String,
     pub tip: Option<String>,
-}
-
-impl PowerShellNames {
-    pub fn into_shell_names(self) -> ShellNames {
-        let mut names = ShellNames::default();
-        for command in &self.commands {
-            names.add_command(command);
-        }
-        for (name, value) in &self.variables {
-            add_windows_variable(&mut names, name, value);
-        }
-        names
-    }
 }
 
 impl PowerShellCompletions {
@@ -131,23 +107,6 @@ fn characters_before(text: &str, position: usize) -> usize {
 
 fn position_in_units(text: &str, characters: usize) -> usize {
     text.chars().take(characters).map(char::len_utf16).sum()
-}
-
-pub fn add_windows_variable(names: &mut ShellNames, name: &str, value: &str) {
-    if name.eq_ignore_ascii_case(PATH_VARIABLE) {
-        names.add_variable(PATH_VARIABLE, &path_list_for_fish(value));
-        return;
-    }
-    names.add_variable(name, value);
-}
-
-fn path_list_for_fish(folders: &str) -> String {
-    folders
-        .split(WINDOWS_PATH_SEPARATOR)
-        .filter(|folder| !folder.is_empty())
-        .map(|folder| posix_path(Path::new(folder)))
-        .collect::<Vec<_>>()
-        .join(FISH_PATH_SEPARATOR)
 }
 
 pub struct PowerShell {
