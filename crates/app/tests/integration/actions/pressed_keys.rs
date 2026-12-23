@@ -34,6 +34,34 @@ fn keystroke(keys: &'static str, text: Option<&str>) -> Keystroke {
 }
 
 #[test]
+fn both_windows_paste_shortcuts_use_the_app_clipboard() {
+    for keys in ["ctrl-v", "ctrl-shift-v"] {
+        let action = action_on(Platform::Windows, &keystroke(keys, None));
+        assert_eq!(action, Some(ShortcutAction::Paste));
+    }
+    assert_eq!(action_on(Platform::Mac, &keystroke("ctrl-v", None)), None);
+}
+
+#[test]
+fn assigning_control_v_keeps_control_shift_v_for_paste() {
+    let platform = Platform::Windows;
+    let shortcuts = shortcuts_with(platform, "Ctrl+V");
+    let action = |keys| pressed_action(&keystroke(keys, None), &shortcuts, platform);
+    assert_eq!(action("ctrl-v"), Some(ShortcutAction::SplitRight));
+    assert_eq!(action("ctrl-shift-v"), Some(ShortcutAction::Paste));
+}
+
+#[test]
+fn removing_windows_paste_also_releases_control_v() {
+    let platform = Platform::Windows;
+    let mut settings = Settings::default();
+    settings.shortcuts[platform].insert(ShortcutAction::Paste, None);
+    let shortcuts = Shortcuts::on(platform, &settings);
+    let action = pressed_action(&keystroke("ctrl-v", None), &shortcuts, platform);
+    assert_eq!(action, None);
+}
+
+#[test]
 fn a_bracket_with_shift_is_found_the_way_macos_reports_it() {
     let next_tab = action_on(Platform::Mac, &keystroke("cmd-}", None));
     let previous_tab = action_on(Platform::Mac, &keystroke("cmd-{", None));
