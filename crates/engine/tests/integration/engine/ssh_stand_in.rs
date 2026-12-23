@@ -114,9 +114,14 @@ def suspend():
 
 
 def pass_on(keys):
+    global waiting_keys
     note("typed", keys)
-    while keys:
-        keys = keys[os.write(terminal, keys):]
+    waiting_keys += keys
+
+
+def send_waiting_keys():
+    global waiting_keys
+    waiting_keys = waiting_keys[os.write(terminal, waiting_keys):]
 
 
 def is_suspending(keys, position):
@@ -134,6 +139,7 @@ def pass_on_keys():
     position = keys.find(ESCAPE_KEY + SUSPEND)
     if position >= 0 and is_suspending(keys, position):
         pass_on(keys[:position])
+        send_waiting_keys()
         suspend()
         keys = keys[position + 2:]
     pass_on(keys)
@@ -166,10 +172,14 @@ signal.signal(signal.SIGWINCH, pass_on_size)
 signal.signal(signal.SIGUSR1, lose_connection)
 tty.setraw(0, termios.TCSADRAIN)
 pass_on_size()
+os.set_blocking(terminal, False)
+waiting_keys = b""
 is_line_start = True
 is_open = True
 while is_open:
-    ready, _, _ = select.select([0, terminal], [], [])
+    ready, writable, _ = select.select([0, terminal], [terminal] if waiting_keys else [], [])
+    if writable:
+        send_waiting_keys()
     if 0 in ready:
         pass_on_keys()
     if terminal in ready:

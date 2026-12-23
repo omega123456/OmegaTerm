@@ -57,7 +57,7 @@ pub const SERVER: Commands = Commands {
     quotes: r#"echo "it's $((40+2))" 'a  b' # a note"#,
     quotes_answer: "it's 42 a  b",
     make_alias: "alias greet='echo hello from an alias'",
-    visible_output: "while true; do echo row; sleep 0.01; done",
+    visible_output: "awk 'BEGIN { while (1) { print \"row\"; fflush(); for (step = 0; step < 100000; step++); } }'",
     hidden_output: "sleep 20",
     two_programs: |mark| format!("sleep {mark} & sleep {mark}"),
     numbered_rows: "for row in 1 2 3 4 5 6 7 8 9; do echo \"row $row of nine\"; done",
