@@ -4,6 +4,8 @@ mod checks;
 #[cfg(windows)]
 mod cmd;
 mod commands;
+#[cfg(windows)]
+mod linux;
 #[cfg(unix)]
 mod mac_checks;
 mod passage;

@@ -54,6 +54,15 @@ pub fn start_program(shell: ShellId, script: &str) -> PaneTester {
     start(StandIn::of(shell, script))
 }
 
+fn note_shell_output(output: &PaneOutput, record: &RecordedOutput) {
+    let is_from_shell = output.source == OutputSource::Shell;
+    if let TerminalOutput::Bytes(bytes) = &output.output
+        && is_from_shell
+    {
+        record.lock().unwrap().extend(bytes);
+    }
+}
+
 fn record_shell_output(
     outputs: Receiver<PaneOutput>,
     record: RecordedOutput,
@@ -61,11 +70,7 @@ fn record_shell_output(
     let (sender, recorded) = unbounded();
     thread::spawn(move || {
         for output in outputs {
-            if let (OutputSource::Shell, TerminalOutput::Bytes(bytes)) =
-                (output.source, &output.output)
-            {
-                record.lock().unwrap().extend(bytes);
-            }
+            note_shell_output(&output, &record);
             let _ = sender.send(output);
         }
     });

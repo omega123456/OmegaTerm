@@ -1,12 +1,16 @@
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
+use omegaterm_engine::contract::input::NamedKey;
 use omegaterm_engine::contract::requests::{PaneRequest, ScrollMove};
+use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::logging;
 
 use super::pane_tester::{PaneTester, Plan};
+use super::stand_in::{self, RecordedOutput, StandIn};
 
 const PLANTED_VALUE: &str = "planted-secret-value-90210";
 
@@ -119,6 +123,113 @@ fn only_the_person_can_read_the_message_files() {
             .permissions()
             .mode();
         assert_eq!(mode & EVERYONE_ELSE, 0, "{file}");
+    }
+}
+
+const RECORDS_WHAT_IS_TYPED: &str = r#"#!/usr/bin/python3
+import os, pty, sys
+linux = os.path.join(os.path.dirname(sys.argv[0]), "linux")
+os.chdir(linux)
+shell = open("shell").read()
+os.environ.update(HOME=linux, SHELL=shell, TMPDIR=os.path.join(linux, "tmp"))
+for start in ("start", "typed"):
+    open(start, "wb").close()
+def note(name, data):
+    with open(name, "ab") as record:
+        record.write(data)
+    return data
+note("start", " ".join(sys.argv).encode())
+pty.spawn(["sh", "-c", sys.argv[-1]], stdin_read=lambda typed: note("typed", os.read(typed, 1024)))
+"#;
+
+fn prepare_linux(home: &Path) {
+    let linux = home.join("linux");
+    for folder in ["tmp", "folder-name-90210"] {
+        fs::create_dir_all(linux.join(folder)).unwrap();
+    }
+    fs::write(linux.join("folder-name-90210/file-name-90210"), "").unwrap();
+    plant_value(&linux);
+}
+
+fn check_what_travels_to_and_from_linux(prepare_home: fn(&Path)) {
+    let record = RecordedOutput::default();
+    let mut settings = Settings::default();
+    settings.general.shell_prompt = true;
+    let tester = stand_in::start(StandIn {
+        record: Arc::clone(&record),
+        settings,
+        prepare_home,
+        start_folder: Some(r"C:\Users\me".into()),
+        ..StandIn::of(ShellId::Wsl("Ubuntu".into()), RECORDS_WHAT_IS_TYPED)
+    });
+    let folders = PersonalFolders::in_home(&tester.home);
+    folders.create().unwrap();
+    let running_log = logging::start(&folders).unwrap();
+    tester.run("cd folder-name-90210");
+    tester.ask_text("cat file-na");
+    tester.wait_for_typed("cat file-na");
+    tester.press_named(NamedKey::Tab);
+    tester.wait_for_typed("cat file-name-90210");
+    tester.press_named(NamedKey::Enter);
+    tester.wait_for_output("cat file-name-90210");
+    tester.run("(exit 3)");
+    log::logger().flush();
+    drop(running_log);
+
+    let stream = String::from_utf8_lossy(&record.lock().unwrap()).into_owned();
+    let read = |name: &str| fs::read_to_string(tester.home.join("linux").join(name)).unwrap();
+    let start = read("start");
+    let typed = read("typed");
+    let secret = stream.split(";there;").nth(1).unwrap();
+    let secret = secret.split(';').next().unwrap();
+    assert_eq!(secret.len(), 32);
+    assert!(!stream.contains(PLANTED_VALUE));
+    assert!(typed.contains("omegaterm-begin"));
+    assert!(!typed.contains(secret) && !start.contains(secret));
+    assert!(!start.contains("hooks") && !start.contains("PROMPT"));
+    let log_text = text_of_files_in(&folders.logs());
+    for private in ["90210", secret, "exit 3"] {
+        assert!(!log_text.contains(private), "{private} in {log_text}");
+    }
+}
+
+fn prepare_linux_with_bash(home: &Path) {
+    prepare_linux(home);
+    fs::write(home.join("linux/shell"), "/bin/bash").unwrap();
+}
+
+fn prepare_linux_with_zsh(home: &Path) {
+    prepare_linux(home);
+    fs::write(home.join("linux/shell"), "/bin/zsh").unwrap();
+}
+
+#[test]
+fn bash_elsewhere_sends_no_value_and_is_told_no_secret() {
+    check_what_travels_to_and_from_linux(prepare_linux_with_bash);
+}
+
+#[test]
+fn zsh_elsewhere_sends_no_value_and_is_told_no_secret() {
+    check_what_travels_to_and_from_linux(prepare_linux_with_zsh);
+}
+
+#[test]
+fn only_the_person_can_read_the_files_of_a_shell_elsewhere() {
+    use std::os::unix::fs::PermissionsExt;
+
+    const EVERYONE_ELSE: u32 = 0o077;
+    let tester = stand_in::start(StandIn {
+        prepare_home: prepare_linux_with_bash,
+        ..StandIn::of(ShellId::Wsl("Ubuntu".into()), RECORDS_WHAT_IS_TYPED)
+    });
+    tester.wait_for_command_line();
+    let private_folder = fs::read_dir(tester.home.join("linux/tmp")).unwrap().next();
+    let private_folder = private_folder.unwrap().unwrap().path();
+    let files = fs::read_dir(&private_folder).unwrap();
+    let paths = files.map(|file| file.unwrap().path());
+    for path in paths.chain([private_folder.clone()]) {
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & EVERYONE_ELSE, 0, "{}", path.display());
     }
 }
 

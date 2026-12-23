@@ -8,10 +8,10 @@ mod typing_mode;
 use std::time::Duration;
 
 #[cfg(windows)]
-use omegaterm_engine::contract::shells::{Platform, ShellId};
-#[cfg(windows)]
-use omegaterm_engine::shells::catalogue::PlacesToLook;
+use omegaterm_engine::contract::shells::{ShellDescription, ShellId};
 
+#[cfg(windows)]
+use super::commands::first_distribution;
 use trial::{Interruption, Patience, Person, Route, passed_text, script};
 
 const SERVER_VARIABLE: &str = "OMEGATERM_CHECK_SERVER";
@@ -71,12 +71,11 @@ fn a_server_gets_everything_that_is_typed() {
 #[cfg(windows)]
 #[test]
 fn a_linux_distribution_gets_everything_that_is_typed() {
-    let shells = PlacesToLook::on_this_computer().shells(Platform::current());
-    let first_distribution = shells.iter().find_map(|shell| match &shell.id {
-        ShellId::Wsl(distribution) => Some((&shell.program, distribution)),
-        _ => None,
-    });
-    let Some((program, distribution)) = first_distribution else {
+    let Some(ShellDescription {
+        id: ShellId::Wsl(distribution),
+        program,
+    }) = first_distribution()
+    else {
         println!("left out: no Linux distribution is installed");
         return;
     };
@@ -84,7 +83,7 @@ fn a_linux_distribution_gets_everything_that_is_typed() {
     let arguments = [
         &program,
         "--distribution",
-        distribution,
+        &distribution,
         "--exec",
         "sh",
         "-c",
