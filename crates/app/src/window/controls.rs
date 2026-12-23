@@ -57,8 +57,10 @@ pub fn tool_button(look: ToolLook, colours: &WindowColours) -> Stateful<Div> {
 pub fn tool_frame(name: ToolName, colours: &WindowColours) -> Stateful<Div> {
     let colours = *colours;
     let tooltip = name.label.clone();
+    let selector = name.id.to_string();
     div()
         .id(name.id)
+        .debug_selector(move || selector)
         .focusable()
         .tab_stop(true)
         .role(Role::Button)
@@ -111,8 +113,11 @@ pub fn text_button(
 ) -> Stateful<Div> {
     let label = label.into();
     let hover = colours.hover;
+    let id = id.into();
+    let selector = id.to_string();
     div()
         .id(id)
+        .debug_selector(move || selector)
         .focusable()
         .tab_stop(true)
         .role(Role::Button)

@@ -25,6 +25,7 @@ const TWO_LINE_HEIGHT: f32 = 44.0;
 const ONE_LINE_HEIGHT: f32 = 32.0;
 const PANE_ROW_HEIGHT: f32 = 28.0;
 const PANE_ROW_INDENT: f32 = 42.0;
+const PANE_ROWS_GAP: f32 = 4.0;
 const ROW_PADDING: f32 = 8.0;
 const ICON_GAP: f32 = 10.0;
 const ICON_FRAME: f32 = 24.0;
@@ -57,6 +58,7 @@ impl TabBar {
             .map(|pane| self.pane_row(pane, cx))
             .collect();
         let open_menu = self.opens_menu(MenuKind::Tab(id));
+        let shows_pane_rows = !is_icon_only && !pane_rows.is_empty();
         let more = MoreButton {
             id: ElementId::NamedInteger("tab-more".into(), id.number()),
             row_name: row.name.clone(),
@@ -89,7 +91,9 @@ impl TabBar {
             });
         div()
             .child(line)
-            .when(!is_icon_only, |tab| tab.children(pane_rows))
+            .when(shows_pane_rows, |tab| {
+                tab.child(div().mb(px(PANE_ROWS_GAP)).children(pane_rows))
+            })
             .into_any_element()
     }
 

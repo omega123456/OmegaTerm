@@ -23,6 +23,7 @@ pub fn feedback_pill(application: &Entity<Application>, cx: &gpui::App) -> Optio
         let application = application.clone();
         div()
             .id("reopen")
+            .debug_selector(|| "reopen".into())
             .focusable()
             .tab_stop(true)
             .role(Role::Button)

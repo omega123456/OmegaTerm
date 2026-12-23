@@ -2,8 +2,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    AppContext as _, Bounds, Context, Entity, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent,
-    Pixels, Point, TestAppContext, VisualTestContext, px, size,
+    AppContext as _, Bounds, Context, Entity, KeyUpEvent, Keystroke, Modifiers, MouseButton,
+    MouseDownEvent, MouseUpEvent, OperatingSystem, Pixels, Point, TestAppContext,
+    VisualTestContext, px, size,
 };
 use gpui_component::Root;
 use omegaterm_app::application;
@@ -24,6 +25,7 @@ use super::sample_application::{SampleApplication, SampleSetup, SentRequests};
 const WINDOW_WIDTH: f32 = 1200.0;
 const WINDOW_HEIGHT: f32 = 760.0;
 const HALF: f32 = 0.5;
+const MOST_KEY_PRESSES: usize = 60;
 
 fn record_events(
     application: &Entity<Application>,
@@ -85,8 +87,16 @@ impl<'test> WindowTester<'test> {
     }
 
     pub fn press(&mut self, keys: &str) {
-        self.cx.simulate_keystrokes(keys);
+        for key in keys.split(' ') {
+            self.cx.simulate_keystrokes(key);
+            self.let_go_of(key);
+        }
         self.cx.run_until_parked();
+    }
+
+    fn let_go_of(&mut self, key: &str) {
+        let keystroke = Keystroke::parse_with_os(key, OperatingSystem::Mac).unwrap();
+        self.cx.simulate_event(KeyUpEvent { keystroke });
     }
 
     pub fn workspace(&self) -> Workspace {
@@ -167,14 +177,69 @@ impl<'test> WindowTester<'test> {
         }
     }
 
-    pub fn accessible_elements(&mut self) -> Vec<AccessibleElement> {
-        self.cx.refresh().unwrap();
+    fn accessibility_tree(&mut self) -> Value {
+        self.cx.update(|window, _| window.refresh());
         self.cx.run_until_parked();
         let tree = self
             .cx
             .update(|window, _| window.debug_a11y_tree_json())
             .unwrap();
-        AccessibleElement::all_in(&serde_json::from_str(&tree).unwrap())
+        serde_json::from_str(&tree).unwrap()
+    }
+
+    pub fn accessible_elements(&mut self) -> Vec<AccessibleElement> {
+        AccessibleElement::all_in(&self.accessibility_tree())
+    }
+
+    pub fn element_with_keyboard(&mut self) -> Option<AccessibleElement> {
+        let tree = self.accessibility_tree();
+        let focused = tree["gpui_focus"].as_str()?;
+        AccessibleElement::from_node(&tree["nodes"][focused])
+    }
+
+    pub fn has_keyboard_on(&mut self, label: &str) -> bool {
+        self.element_with_keyboard()
+            .is_some_and(|element| element.label() == label)
+    }
+
+    pub fn go_to_with_tab_key_from_tab_bar(&mut self, label: &str) {
+        self.press("cmd-f6");
+        self.go_to_with_tab_key(label);
+    }
+
+    pub fn go_to_with_tab_key(&mut self, label: &str) {
+        for _ in 0..MOST_KEY_PRESSES {
+            if self.has_keyboard_on(label) {
+                return;
+            }
+            self.press("tab");
+        }
+        panic!("the Tab key never reaches {label}");
+    }
+
+    pub fn choose_in_menu(&mut self, label: &str) {
+        for _ in 0..MOST_KEY_PRESSES {
+            self.press("down");
+            if self.is_chosen_in_menu(label) {
+                self.press("enter");
+                return;
+            }
+        }
+        panic!("the menu has no {label}");
+    }
+
+    fn is_chosen_in_menu(&mut self, label: &str) -> bool {
+        self.accessible("MenuItem", label)
+            .is_some_and(|item| *item.state("selected") == Value::Bool(true))
+    }
+
+    pub fn right_click(&mut self, selector: &str) {
+        let position = self.place_of(selector).center();
+        self.cx
+            .simulate_mouse_down(position, MouseButton::Right, Modifiers::default());
+        self.cx
+            .simulate_mouse_up(position, MouseButton::Right, Modifiers::default());
+        self.cx.run_until_parked();
     }
 
     pub fn accessible(&mut self, role: &str, label: &str) -> Option<AccessibleElement> {
@@ -213,12 +278,16 @@ impl AccessibleElement {
         let Value::Object(fields) = value else {
             return Vec::new();
         };
-        let own = fields.get("aria").map(|details| Self {
-            details: details.clone(),
-        });
-        own.into_iter()
+        Self::from_node(value)
+            .into_iter()
             .chain(fields.values().flat_map(Self::all_in))
             .collect()
+    }
+
+    fn from_node(node: &Value) -> Option<Self> {
+        node.get("aria").map(|details| Self {
+            details: details.clone(),
+        })
     }
 
     pub fn role(&self) -> &str {

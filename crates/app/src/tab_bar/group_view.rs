@@ -184,6 +184,7 @@ impl TabBar {
             )
             .child(
                 div()
+                    .text_size(px(SMALL_TEXT_SIZE))
                     .text_color(colours.quiet)
                     .child(row.tab_count.to_string()),
             )

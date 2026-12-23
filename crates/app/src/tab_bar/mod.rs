@@ -309,6 +309,7 @@ impl TabBar {
         let colours = self.colours(cx);
         div()
             .id("tab-bar-edge")
+            .debug_selector(|| "tab-bar-edge".into())
             .focusable()
             .tab_stop(true)
             .role(Role::Splitter)

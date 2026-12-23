@@ -1,7 +1,7 @@
 use gpui::{
     App, AppContext as _, Context, DragMoveEvent, Entity, InteractiveElement as _, IntoElement,
-    Keystroke, ParentElement as _, Render, Styled as _, Subscription, Task, Window, WindowHandle,
-    WindowOptions, div, px,
+    Keystroke, ParentElement as _, Pixels, Point, Render, Styled as _, Subscription, Task,
+    TitlebarOptions, Window, WindowHandle, WindowOptions, div, point, px, relative,
 };
 use gpui_component::{Root, TitleBar, WindowExt as _};
 use omegaterm_engine::contract::requests::VisiblePanes;
@@ -26,6 +26,8 @@ use crate::window::title_bar::title_bar;
 const WINDOW_TITLE: &str = "omegaTerm";
 const NARROW_WINDOW_WIDTH: f32 = 720.0;
 const TEXT_SIZE: f32 = 13.0;
+const LINE_HEIGHT: f32 = 1.375;
+const SYSTEM_BUTTONS: Point<Pixels> = point(px(12.0), px(13.0));
 
 enum PressedCommand {
     LeaveThePane,
@@ -48,13 +50,16 @@ pub fn open(
     let state = application.read(cx);
     let RestoredWindow { bounds, display } = restored_window(state.workspace().layout().window, cx);
     let window_background = state.appearance().window_background();
-    let default_options = TitleBar::window_options();
     let options = WindowOptions {
         window_bounds: Some(bounds),
         display_id: display.map(|display| display.id()),
         window_min_size: Some(SMALLEST_WINDOW_SIZE),
         window_background,
-        ..default_options
+        titlebar: Some(TitlebarOptions {
+            traffic_light_position: Some(SYSTEM_BUTTONS),
+            ..TitleBar::title_bar_options()
+        }),
+        ..TitleBar::window_options()
     };
     let application = application.clone();
     cx.open_window(options, move |window, cx| {
@@ -297,6 +302,7 @@ impl Render for MainWindow {
             .flex_col()
             .size_full()
             .text_size(px(TEXT_SIZE))
+            .line_height(relative(LINE_HEIGHT))
             .text_color(colours.ink)
             .child(title_bar(&self.application, is_app_in_front, cx))
             .child(
