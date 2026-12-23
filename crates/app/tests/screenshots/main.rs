@@ -8,6 +8,7 @@ mod project_names;
 #[path = "../integration/support/sample_events.rs"]
 mod sample_events;
 mod sample_window;
+mod servers;
 mod settings_panel;
 mod support;
 mod tab_bar;
