@@ -93,11 +93,17 @@ impl PaneState {
     }
 
     pub fn title(&self) -> String {
-        self.agent
-            .as_ref()
-            .map(|agent| agent.agent.name.clone())
+        self.agent_name()
             .or_else(|| self.running_program())
             .unwrap_or_else(|| self.shell.label())
+    }
+
+    pub fn name_to_save(&self) -> String {
+        self.agent_name().unwrap_or_else(|| self.shell.label())
+    }
+
+    fn agent_name(&self) -> Option<String> {
+        self.agent.as_ref().map(|agent| agent.agent.name.clone())
     }
 
     pub fn running_program(&self) -> Option<String> {

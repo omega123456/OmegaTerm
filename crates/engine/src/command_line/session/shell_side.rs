@@ -285,7 +285,7 @@ impl PaneSession {
             return;
         }
         match message {
-            StandardMessage::Folder(folder) => self.use_folder(folder),
+            StandardMessage::Folder(folder) => self.use_reported_folder(folder),
             StandardMessage::CommandStarted(text) => {
                 self.facts.reports_commands = true;
                 self.forget_program_details();
@@ -293,6 +293,12 @@ impl PaneSession {
             }
             StandardMessage::CommandFinished(status) => self.finish_plain_command(status),
             StandardMessage::Progress(_) => {}
+        }
+    }
+
+    fn use_reported_folder(&mut self, folder: PathBuf) {
+        if self.is_wsl() || folder.is_dir() {
+            self.use_folder(folder);
         }
     }
 
