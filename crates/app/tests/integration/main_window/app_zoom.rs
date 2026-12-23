@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui::{Modifiers, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext, point, px, size};
+use gpui::{Modifiers, Pixels, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
 use omegaterm_app::app_zoom::AppZoom;
 use omegaterm_app::application::state::Application;
 use omegaterm_app::window::system_buttons::place_of_system_buttons;
@@ -145,10 +145,10 @@ fn the_last_item_of_a_menu_higher_than_the_window_can_be_reached(cx: &mut TestAp
     window.right_click(&format!("tab-{tab}"));
     let last_place_in_menu = point(px(200.0), low_window.height - px(48.0));
 
-    window.cx.simulate_event(ScrollWheelEvent {
+    window.cx.simulate_event(ScrollEvent {
         position: last_place_in_menu,
         delta: ScrollDelta::Pixels(point(px(0.0), px(-5000.0))),
-        ..ScrollWheelEvent::default()
+        ..ScrollEvent::default()
     });
     window.cx.run_until_parked();
     window
