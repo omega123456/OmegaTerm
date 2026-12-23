@@ -1,6 +1,7 @@
 use gpui::{
-    AnyElement, App, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
+    AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window, div,
 };
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::settings::{
@@ -26,6 +27,7 @@ use super::typed_field::TypedField;
 
 const SHELL_LABEL: &str = "Opens in new tabs and splits";
 const SHELL_HINT: &str = "For another shell in one tab, use the arrow next to the plus.";
+const SSH_HINT: &str = "When it's off, typing goes straight to the server's shell.";
 const INPUT_FILE_HINT: &str = "Your own key bindings and abbreviations for the command line. Functions and aliases stay in your shell's files.";
 const CLOSING_HINT: &str = "Stopping an agent always asks.";
 const UPDATE_CHECKS_LABEL: &str = "Check for updates";
@@ -82,6 +84,47 @@ impl GeneralPage {
         self.application
             .read(cx)
             .change_settings(SettingsRequest::Change(change));
+    }
+
+    fn toggle(
+        change: fn(bool) -> SettingChange,
+        cx: &Context<Self>,
+    ) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
+        cx.listener(move |page, is_on: &bool, _, cx| page.change(change(*is_on), cx))
+    }
+
+    fn command_line(&self, resetting: &Resetting<'_>, cx: &Context<Self>) -> Div {
+        let colours = resetting.colours();
+        let general = &self.application.read(cx).settings().general;
+        let opening = self.application.clone();
+        let shell_prompt = checkbox(
+            CheckboxName {
+                id: "shell-prompt",
+                label: "Show my shell's own prompt",
+            },
+            general.shell_prompt,
+            colours,
+        )
+        .on_click(Self::toggle(SettingChange::ShellPrompt, cx));
+        let ssh_command_line = checkbox(
+            CheckboxName {
+                id: "ssh-command-line",
+                label: "Use the command line over SSH",
+            },
+            general.ssh_command_line,
+            colours,
+        )
+        .on_click(Self::toggle(SettingChange::SshCommandLine, cx));
+        div()
+            .child(heading("Command line"))
+            .child(resetting.beside(SettingName::ShellPrompt, shell_prompt))
+            .child(resetting.beside(SettingName::SshCommandLine, ssh_command_line))
+            .child(hint(SSH_HINT, colours))
+            .child(
+                wide_button("open-input-file", "Open input.fish", colours)
+                    .on_click(move |_, _, cx| opening.read(cx).open_input_file()),
+            )
+            .child(hint(INPUT_FILE_HINT, colours))
     }
 
     fn updates(&self, colours: &WindowColours, cx: &App) -> AnyElement {
@@ -232,29 +275,15 @@ impl Render for GeneralPage {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let application = self.application.read(cx);
         let colours = *application.appearance().colours();
-        let general = application.settings().general.clone();
-        let opening = self.application.clone();
-        let toggle = |change: fn(bool) -> SettingChange| {
-            cx.listener(move |page, is_on: &bool, _, cx| page.change(change(*is_on), cx))
-        };
-        let shell_prompt = checkbox(
-            CheckboxName {
-                id: "shell-prompt",
-                label: "Show my shell's own prompt",
-            },
-            general.shell_prompt,
-            &colours,
-        )
-        .on_click(toggle(SettingChange::ShellPrompt));
         let ask_before_stopping = checkbox(
             CheckboxName {
                 id: "ask-before-stopping",
                 label: "Ask before stopping a running command",
             },
-            general.ask_before_stopping,
+            application.settings().general.ask_before_stopping,
             &colours,
         )
-        .on_click(toggle(SettingChange::AskBeforeStopping));
+        .on_click(Self::toggle(SettingChange::AskBeforeStopping, cx));
         let update_checks_title =
             SettingTitle::label(SettingName::UpdateChecks, UPDATE_CHECKS_LABEL);
         let resetting = Resetting {
@@ -266,13 +295,7 @@ impl Render for GeneralPage {
             .child(resetting.title(SettingTitle::label(SettingName::DefaultShell, SHELL_LABEL)))
             .child(self.shell.drawn())
             .child(hint(SHELL_HINT, &colours))
-            .child(heading("Command line"))
-            .child(resetting.beside(SettingName::ShellPrompt, shell_prompt))
-            .child(
-                wide_button("open-input-file", "Open input.fish", &colours)
-                    .on_click(move |_, _, cx| opening.read(cx).open_input_file()),
-            )
-            .child(hint(INPUT_FILE_HINT, &colours))
+            .child(self.command_line(&resetting, cx))
             .child(heading("Output"))
             .child(saved_lines_row(&self.saved_lines, &resetting))
             .child(heading("Closing"))
