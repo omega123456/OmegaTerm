@@ -4,9 +4,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    App, AppContext as _, Entity, Focusable as _, KeyDownEvent, Keystroke, Modifiers, MouseButton,
-    MouseDownEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext,
-    VisualTestContext, point, px, size,
+    App, AppContext as _, CursorStyle, Entity, Focusable as _, KeyDownEvent, Keystroke, Modifiers,
+    MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent,
+    TestAppContext, VisualTestContext, point, px, size,
 };
 use gpui_component::Root;
 use omegaterm_app::app_zoom::AppZoom;
@@ -21,6 +21,8 @@ use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::CommandLineKind;
 use omegaterm_engine::contract::snapshot::{GridPoint, PaneSnapshot, TextArea};
+
+use crate::support::pointer_style::shown_pointer_style;
 
 const WINDOW_WIDTH: Pixels = px(900.0);
 const WINDOW_HEIGHT: Pixels = px(500.0);
@@ -154,6 +156,10 @@ impl PaneTester {
     pub fn move_mouse(&mut self, position: Point<Pixels>, modifiers: Modifiers) {
         self.cx.simulate_mouse_move(position, None, modifiers);
         self.cx.run_until_parked();
+    }
+
+    pub fn pointer_style(&self) -> CursorStyle {
+        shown_pointer_style(&self.cx)
     }
 
     pub fn turn_wheel(&mut self, lines: f32, modifiers: Modifiers) {

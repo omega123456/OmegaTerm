@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use gpui::{App, CursorStyle, Hitbox, Hsla, Window, fill};
 use omegaterm_engine::contract::colour_roles::ColourRole;
-use omegaterm_engine::contract::snapshot::{CellWidth, MouseReporting, UnderlineShape};
+use omegaterm_engine::contract::snapshot::{CellWidth, UnderlineShape};
 
 use super::cell_colours::role_colour;
 use super::cell_metrics::{CellMetrics, terminal_font};
@@ -177,23 +177,6 @@ impl TerminalPane {
             drawn: DrawnRow::prepare(&row, &canvas.look, window),
             background: canvas.colour(ColourRole::Background),
         })
-    }
-
-    fn pointer_style(&self) -> CursorStyle {
-        let is_on_scrollbar = self
-            .shown_scrollbar()
-            .is_some_and(|scrollbar| self.pointer.position.is_some_and(|at| scrollbar.covers(at)));
-        if self.is_picking_colours {
-            return CursorStyle::Crosshair;
-        }
-        if self.links.found().is_some() {
-            return CursorStyle::PointingHand;
-        }
-        let gives_clicks_away = self.snapshot.modes.mouse != MouseReporting::Off;
-        if is_on_scrollbar || gives_clicks_away {
-            return CursorStyle::Arrow;
-        }
-        CursorStyle::IBeam
     }
 }
 
