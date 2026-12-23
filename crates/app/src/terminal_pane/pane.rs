@@ -224,6 +224,7 @@ impl Render for TerminalPane {
             .flex_1()
             .min_h_0()
             .w_full()
+            .overflow_hidden()
             .track_focus(&self.focus)
             .key_context(keys::KEY_CONTEXT)
             .on_key_down(cx.listener(|pane, event, _window, cx| pane.press_key(event, cx)))

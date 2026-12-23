@@ -14,6 +14,7 @@ use super::grid::TextGrid;
 use super::pane::TerminalPane;
 
 const MOST_VISIBLE_ENTRIES: usize = 8;
+const FEWEST_VISIBLE_ENTRIES: usize = 1;
 const GAP_TO_LINE: Pixels = px(4.0);
 const COUNT_HEIGHT: Pixels = px(18.0);
 const COUNT_TEXT_SIZE: Pixels = px(12.0);
@@ -66,33 +67,44 @@ pub fn show_chosen_entry(snapshot: &PaneSnapshot, scroll: &UniformListScrollHand
     }
 }
 
-fn place_of_list(grid: &TextGrid, entries: usize) -> ListPlace {
-    let visible_entries = entries.min(MOST_VISIBLE_ENTRIES);
-    let height = grid.metrics.height * visible_entries + COUNT_HEIGHT + BORDER * 2.0;
-    let end_of_line = grid.output_rows + grid.command_line_rows;
-    let below = grid.row_origin(end_of_line).y + GAP_TO_LINE;
-    let above = grid.row_origin(grid.output_rows).y - GAP_TO_LINE - height;
-    let has_room_below = below + height <= grid.bounds.bottom();
-    let has_room_above = above >= grid.bounds.top();
-    let opens_above = !has_room_below && has_room_above;
-    ListPlace {
-        top: if_above(opens_above, above, below),
-        height,
+impl ListPlace {
+    fn new(grid: &TextGrid, entries: usize) -> Self {
+        let line_top = grid.row_origin(grid.output_rows).y - GAP_TO_LINE;
+        let end_of_line = grid.output_rows + grid.command_line_rows;
+        let line_bottom = grid.row_origin(end_of_line).y + GAP_TO_LINE;
+        let room_above = line_top - grid.bounds.top();
+        let room_below = grid.bounds.bottom() - line_bottom;
+        let height = |room| height_in(room, entries, grid.metrics.height);
+
+        let fits_below = height(Pixels::MAX) <= room_below;
+        if fits_below || room_below >= room_above {
+            return Self {
+                top: line_bottom,
+                height: height(room_below),
+            };
+        }
+        Self {
+            top: line_top - height(room_above),
+            height: height(room_above),
+        }
     }
 }
 
-fn if_above(opens_above: bool, above: Pixels, below: Pixels) -> Pixels {
-    if opens_above {
-        return above;
-    }
-    below
+fn height_in(room: Pixels, entries: usize, row_height: Pixels) -> Pixels {
+    let around_entries = COUNT_HEIGHT + BORDER * 2.0;
+    let rows_with_room = usize::from(px((room - around_entries) / row_height));
+    let visible_entries = entries
+        .min(MOST_VISIBLE_ENTRIES)
+        .min(rows_with_room)
+        .max(FEWEST_VISIBLE_ENTRIES);
+    row_height * visible_entries + around_entries
 }
 
 impl TerminalPane {
     pub(super) fn completion_list(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let list = completions(&self.snapshot)?;
         let grid = self.drawing.grid?.show(&self.snapshot);
-        let place = place_of_list(&grid, list.entries.len());
+        let place = ListPlace::new(&grid, list.entries.len());
         let palette = &self.look.palette;
         let ink = role_colour(palette, ColourRole::Foreground);
         let draw_entries = cx.processor(|pane, visible: Range<usize>, _window, cx| {

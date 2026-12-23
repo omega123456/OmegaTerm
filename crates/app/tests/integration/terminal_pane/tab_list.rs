@@ -1,4 +1,4 @@
-use gpui::{Modifiers, TestAppContext, point, px};
+use gpui::{Modifiers, TestAppContext, point, px, size};
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::snapshot::{Completion, CompletionList, PaneSnapshot};
 
@@ -71,4 +71,22 @@ fn the_list_scrolls_to_the_chosen_row(cx: &mut TestAppContext) {
     click_on_list(&mut tester, last_visible_row, GAP_AND_BORDER);
 
     assert_eq!(tester.take_requests(), [PaneRequest::ChooseCompletion(20)]);
+}
+
+#[gpui::test]
+fn the_list_shows_fewer_rows_when_there_is_little_room(cx: &mut TestAppContext) {
+    let mut tester = PaneTester::open(cx);
+    let names = ["choice"; 30];
+    let small_window = size(px(500.0), px(260.0));
+    tester.cx.simulate_resize(small_window);
+    let rows_of_the_small_window = 12;
+    let rows_above = 5;
+    tester.show(with_completions(rows_above, &names));
+
+    let last_row = rows_of_the_small_window - 2;
+    click_on_list(&mut tester, last_row, GAP_AND_BORDER);
+    assert!(tester.take_requests().is_empty());
+
+    click_on_list(&mut tester, last_row - 1, GAP_AND_BORDER);
+    assert_eq!(tester.take_requests(), [PaneRequest::ChooseCompletion(3)]);
 }
