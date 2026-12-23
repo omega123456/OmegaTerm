@@ -4,6 +4,9 @@ use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::input::{KeyboardLayout, Modifiers, NamedKey, Paste, PasteStyle};
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
 use omegaterm_engine::contract::snapshot::PaneSize;
+use omegaterm_engine::folders::PersonalFolders;
+
+use crate::read_only_file::ReadOnlyFile;
 
 use super::pane_tester::{PaneTester, Plan, character_with, default_shell, named, waiting_pane};
 
@@ -172,6 +175,23 @@ fn keys_pressed_while_the_shell_starts_are_kept() {
     let tester = PaneTester::start(Plan::for_shell(default_shell()));
     tester.enter("echo early");
     tester.wait_for_output("echo early\nearly\n");
+}
+
+#[test]
+fn typing_goes_on_when_messages_for_the_command_line_cannot_be_written() {
+    let tester = waiting_pane();
+    let messages = PersonalFolders::in_home(&tester.home).pane_messages(tester.pane);
+    let protected = ReadOnlyFile::protect(&messages.join("message"));
+    tester.enter("echo first");
+    tester.wait_for_output("echo first\nfirst\n");
+
+    tester.enter("echo second");
+    tester.wait_for_output("echo second\nsecond\n");
+
+    drop(protected);
+    tester.enter("echo third");
+    tester.wait_for_output("echo third\nthird\n");
+    tester.wait_for_command_line();
 }
 
 #[test]
