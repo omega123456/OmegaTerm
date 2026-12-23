@@ -44,11 +44,12 @@ struct Misbehaviour {
     expected: &'static str,
 }
 
-const MISBEHAVIOURS: [Misbehaviour; 6] = [
-    Misbehaviour {
-        script: |secret| script(secret).replace("stty -echo", "stty echo"),
-        expected: "the echo stayed on, and typed text came back",
-    },
+const ECHO_STAYS_ON: Misbehaviour = Misbehaviour {
+    script: |secret| script(secret).replace("stty -echo", "stty echo"),
+    expected: "the echo stayed on, and typed text came back",
+};
+
+const MISBEHAVIOURS: [Misbehaviour; 5] = [
     Misbehaviour {
         script: |secret| script(secret).replace("od -An", "tr \\~ x|od -An"),
         expected: "printable character changed: `~` became `x`",
@@ -89,6 +90,15 @@ fn each_kind_of_difference_is_named() {
             "{differences:?}"
         );
     }
+}
+
+#[test]
+fn an_echo_is_named_even_if_it_falls_into_a_report() {
+    let differences = differences_of(&ECHO_STAYS_ON);
+    let is_named = differences
+        .iter()
+        .any(|difference| difference.starts_with(ECHO_STAYS_ON.expected));
+    assert!(is_named, "{differences:?}");
 }
 
 #[test]
