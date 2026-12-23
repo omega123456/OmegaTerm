@@ -27,6 +27,7 @@ use crate::updates::updater::{self, UpdaterSetup};
 use crate::window::update_stage::UpdateStage;
 
 use super::app_menu;
+use super::own_folders::AppIdentity;
 use super::single_copy::RunningCopy;
 use super::start_time::log_when_first_command_line_shows;
 use super::state::{Application, ApplicationSetup};
@@ -35,6 +36,7 @@ use super::system_link::SystemLink;
 const MOST_EVENTS_AT_ONCE: usize = 256;
 
 pub struct StartingCopy {
+    pub identity: AppIdentity,
     pub folders: PersonalFolders,
     pub running_copy: RunningCopy,
     pub update: UpdateStage,

@@ -44,7 +44,7 @@ omegaTerm looks for new versions once a day and tells you at the bottom of the t
 
 ### Removing it
 
-On a Mac, quit omegaTerm and move it to the Trash. On Windows, remove it in Settings, Apps. Your settings, layout and history stay in the `.omegaterm` folder in your home folder. Delete that folder too if you don't want to keep them.
+On a Mac, quit omegaTerm and move it to the Trash. On Windows, remove it in Settings, Apps. Your settings, layout and history stay in the `.omegaterm` folder in your home folder. Delete that folder too if you don't want to keep them. omegaTerm's own log is in `.omegaterm/data/logs`. It never contains text from the terminal.
 
 ## Building it
 
@@ -58,6 +58,21 @@ pnpm dev
 ```
 
 `pnpm runtime:fetch` downloads the programs that omegaTerm ships with, such as fish, and unpacks them into `runtime/`.
+
+A copy that you build and start from the repository keeps its settings, layout and history in `.omegaterm-dev` in your home folder, and its log in `.omegaterm-dev/data/logs`. It never uses the folder of the installed app, so both can be open at the same time. To start with the settings of the installed app, copy them once.
+
+On a Mac:
+
+```sh
+mkdir -p -m 700 ~/.omegaterm-dev && cp ~/.omegaterm/settings.toml ~/.omegaterm-dev/
+```
+
+On Windows, in PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.omegaterm-dev"
+Copy-Item "$HOME\.omegaterm\settings.toml" "$HOME\.omegaterm-dev\"
+```
 
 ## Testing it
 

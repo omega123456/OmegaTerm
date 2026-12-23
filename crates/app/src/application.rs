@@ -7,6 +7,7 @@ pub mod feedback;
 mod first_start;
 pub mod link_opening;
 mod notices;
+pub mod own_folders;
 pub mod pane_state;
 pub mod questions;
 mod quitting;
@@ -24,10 +25,11 @@ pub mod system_link;
 pub mod window_placement;
 
 use std::env;
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::Instant;
 
-use anyhow::Context as _;
+use anyhow::{Context as _, ensure};
 use gpui::App;
 use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::logging::{self, RunningLog};
@@ -39,11 +41,9 @@ use crate::updates::helper::HelperCall;
 use crate::updates::start::{InstalledCopy, StartStep};
 use crate::window::menus::bind_choice_keys;
 
+use own_folders::AppIdentity;
 use single_copy::Start;
 use starting::StartingCopy;
-
-const APP_IDENTIFIER: &str = "com.omegaterm.app";
-const APP_NAME: &str = "omegaTerm";
 
 pub fn run() {
     let helper_call = HelperCall::from_arguments(env::args_os().skip(1));
@@ -53,14 +53,12 @@ pub fn run() {
     }
 }
 
-fn personal_folders() -> anyhow::Result<PersonalFolders> {
-    let folders = PersonalFolders::of_current_person().context("there is no home folder")?;
-    folders.create()?;
-    Ok(folders)
+fn home_folder() -> anyhow::Result<PathBuf> {
+    env::home_dir().context("there is no home folder")
 }
 
 fn help_with_update(call: &HelperCall) -> anyhow::Result<()> {
-    let folders = personal_folders()?;
+    let folders = own_folders::prepare(&call.program, &home_folder()?)?;
     let other_copies_stay_closed = single_copy::keep_other_copies_closed(&folders)?;
     let running_log = start_log(&folders);
     if let Err(problem) = call.carry_out(&folders) {
@@ -74,7 +72,10 @@ fn help_with_update(call: &HelperCall) -> anyhow::Result<()> {
 
 fn start_first_copy() -> anyhow::Result<()> {
     let started = Instant::now();
-    let folders = personal_folders()?;
+    let program = env::current_exe()?;
+    let has_its_files = own_folders::has_its_files(&program);
+    ensure!(has_its_files, "the bundled programs are missing");
+    let folders = own_folders::prepare(&program, &home_folder()?)?;
     let Start::OnlyCopy(running_copy) = single_copy::claim(&folders)? else {
         return Ok(());
     };
@@ -91,6 +92,7 @@ fn start_first_copy() -> anyhow::Result<()> {
         }
         StartStep::LeaveToHelper => {}
         StartStep::OpenWindow(update) => show_app(StartingCopy {
+            identity: AppIdentity::of_program(&program),
             folders,
             running_copy: *running_copy,
             update,
@@ -102,7 +104,6 @@ fn start_first_copy() -> anyhow::Result<()> {
 }
 
 fn start_log(folders: &PersonalFolders) -> anyhow::Result<RunningLog> {
-    logging::leave_note_on_crash(folders);
     Ok(logging::start(folders)?)
 }
 
@@ -110,7 +111,8 @@ fn show_app(starting_copy: StartingCopy) {
     gpui_platform::application()
         .with_assets(BundledAssets)
         .run(move |cx| {
-            cx.set_app_identity(APP_IDENTIFIER, APP_NAME);
+            let identity = starting_copy.identity;
+            cx.set_app_identity(identity.identifier, identity.name);
             prepare(cx);
             follow_reduced_motion(cx);
             if let Err(problem) = starting::start(starting_copy, cx) {

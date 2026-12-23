@@ -59,7 +59,11 @@ fn personal_folders(throwaway_home: PathBuf) -> anyhow::Result<PersonalFolders> 
     if has_option(THROWAWAY_OPTION) {
         return Ok(PersonalFolders::in_home(&throwaway_home));
     }
-    PersonalFolders::of_current_person().context("there is no home folder")
+    let home = std::env::home_dir().context("there is no home folder")?;
+    Ok(PersonalFolders::for_program(
+        &std::env::current_exe()?,
+        &home,
+    ))
 }
 
 fn has_option(name: &str) -> bool {

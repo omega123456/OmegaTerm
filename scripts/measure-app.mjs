@@ -11,6 +11,7 @@ const PROGRAMS = {
   darwin: 'target/packages/omegaTerm.app/Contents/MacOS/omegaterm',
   win32: 'target/release/omegaterm.exe',
 }
+const PERSONAL_FOLDERS = ['.omegaterm', '.omegaterm-dev']
 const START_MESSAGE = /The first command line was ready after (\d+) ms/g
 const MANY_PANES = 8
 const MILLISECONDS_BETWEEN_LOOKS = 20
@@ -84,8 +85,13 @@ function usageOf(appId) {
   }
 }
 
+function personalFolder(home) {
+  const folders = PERSONAL_FOLDERS.map((name) => path.join(home, name))
+  return folders.find((folder) => existsSync(folder)) ?? home
+}
+
 function startTimes(home) {
-  const logs = path.join(home, '.omegaterm', 'data', 'logs')
+  const logs = path.join(personalFolder(home), 'data', 'logs')
   if (!existsSync(logs)) {
     return []
   }
@@ -118,7 +124,7 @@ async function stop(app) {
 }
 
 function openManyTabs(home) {
-  const file = path.join(home, '.omegaterm', 'layout.toml')
+  const file = path.join(personalFolder(home), 'layout.toml')
   const layout = parse(readFileSync(file, 'utf8'))
   const [tab] = layout.tabs
   layout.tabs = Array.from({ length: MANY_PANES }, (_, place) => {

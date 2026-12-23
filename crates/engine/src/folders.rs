@@ -6,11 +6,35 @@ use std::path::{Path, PathBuf};
 use crate::contract::identifiers::PaneId;
 use crate::contract::shells::Platform;
 
-const PERSONAL_FOLDER_NAME: &str = ".omegaterm";
+const INSTALLED_APP_FOLDER_NAME: &str = ".omegaterm";
+const DEVELOPMENT_APP_FOLDER_NAME: &str = ".omegaterm-dev";
 const REPOSITORY_MARKER: &str = "packaging/runtime/manifest.toml";
 const MAC_PROGRAM_FOLDER: &str = "Contents/MacOS";
 const MAC_RESOURCES_FOLDER_NAME: &str = "Resources";
 const RUNTIME_FOLDER_NAME: &str = "runtime";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AppCopy {
+    Installed,
+    Development,
+}
+
+impl AppCopy {
+    pub fn of_program(program: &Path) -> Self {
+        let is_development = !is_packaged(program) && repository_around(program).is_some();
+        if is_development {
+            return Self::Development;
+        }
+        Self::Installed
+    }
+
+    const fn personal_folder_name(self) -> &'static str {
+        match self {
+            Self::Installed => INSTALLED_APP_FOLDER_NAME,
+            Self::Development => DEVELOPMENT_APP_FOLDER_NAME,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PersonalFolders {
@@ -18,13 +42,17 @@ pub struct PersonalFolders {
 }
 
 impl PersonalFolders {
-    pub fn of_current_person() -> Option<Self> {
-        env::home_dir().map(|home| Self::in_home(&home))
+    pub fn for_program(program: &Path, home: &Path) -> Self {
+        Self::of_copy(AppCopy::of_program(program), home)
     }
 
     pub fn in_home(home: &Path) -> Self {
+        Self::of_copy(AppCopy::Installed, home)
+    }
+
+    pub fn of_copy(copy: AppCopy, home: &Path) -> Self {
         Self {
-            root: home.join(PERSONAL_FOLDER_NAME),
+            root: home.join(copy.personal_folder_name()),
         }
     }
 
@@ -155,8 +183,7 @@ impl BundledFolders {
     }
 
     pub fn for_program(program: &Path) -> Option<Self> {
-        mac_resources_of(program)
-            .or_else(|| folder_with_runtime_beside(program))
+        packaged_files_of(program)
             .or_else(|| repository_around(program))
             .map(|root| Self { root })
     }
@@ -197,6 +224,14 @@ const fn fish_program_in_runtime() -> &'static str {
         Platform::Mac => "fish",
         Platform::Windows => "fish/usr/bin/fish.exe",
     }
+}
+
+fn is_packaged(program: &Path) -> bool {
+    packaged_files_of(program).is_some()
+}
+
+fn packaged_files_of(program: &Path) -> Option<PathBuf> {
+    mac_resources_of(program).or_else(|| folder_with_runtime_beside(program))
 }
 
 fn mac_resources_of(program: &Path) -> Option<PathBuf> {
