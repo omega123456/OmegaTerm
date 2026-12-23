@@ -2,6 +2,7 @@ use std::future::ready;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 use anyhow::Context as _;
 use futures::StreamExt as _;
@@ -27,6 +28,7 @@ use crate::window::update_stage::UpdateStage;
 
 use super::app_menu;
 use super::single_copy::RunningCopy;
+use super::start_time::log_when_first_command_line_shows;
 use super::state::{Application, ApplicationSetup};
 use super::system_link::SystemLink;
 
@@ -37,6 +39,7 @@ pub struct StartingCopy {
     pub running_copy: RunningCopy,
     pub update: UpdateStage,
     pub is_installed: bool,
+    pub started: Instant,
 }
 
 pub fn start(copy: StartingCopy, cx: &mut App) -> anyhow::Result<()> {
@@ -53,6 +56,7 @@ pub fn start(copy: StartingCopy, cx: &mut App) -> anyhow::Result<()> {
     application.update(cx, |application, cx| {
         application.show_update(copy.update, cx);
     });
+    log_when_first_command_line_shows(copy.started, &application, cx);
     let updates = UpdaterSetup {
         publisher: UpdatePublisher::project()?,
         folders: copy.folders,

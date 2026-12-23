@@ -14,11 +14,14 @@ pub mod settings_view;
 pub mod shell_choice;
 pub mod single_copy;
 pub mod spoken;
+mod start_time;
 pub mod starting;
 pub mod state;
 mod strip_answers;
 pub mod system_link;
 pub mod window_placement;
+
+use std::time::Instant;
 
 use anyhow::Context as _;
 use gpui::App;
@@ -44,6 +47,7 @@ pub fn run() {
 }
 
 fn start_first_copy() -> anyhow::Result<()> {
+    let started = Instant::now();
     let folders = PersonalFolders::of_current_person().context("there is no home folder")?;
     folders.create()?;
     let Start::OnlyCopy(running_copy) = single_copy::claim(&folders)? else {
@@ -65,6 +69,7 @@ fn start_first_copy() -> anyhow::Result<()> {
             running_copy: *running_copy,
             update,
             is_installed: installed.is_some(),
+            started,
         }),
     }
     Ok(())
