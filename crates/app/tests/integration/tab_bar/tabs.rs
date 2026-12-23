@@ -1,5 +1,6 @@
 use gpui::TestAppContext;
 use omegaterm_engine::contract::layout::TabIcon;
+use omegaterm_engine::contract::shells::ShellId;
 
 use crate::support::sample_application::SampleSetup;
 use crate::support::window_tester::WindowTester;
@@ -106,7 +107,9 @@ fn the_new_tab_menu_opens_the_chosen_shell(cx: &mut TestAppContext) {
     window.click("new-tab-menu");
     window.choose_in_menu("fish, Your own fish setup");
 
-    assert_eq!(window.tab_names(), ["first", "second", "fish"]);
+    let shown_tab = window.shown_tab();
+    assert_eq!(window.tab_names().len(), 3);
+    assert_eq!(shown_tab.splits.panes()[0].shell, ShellId::Fish);
 }
 
 #[gpui::test]

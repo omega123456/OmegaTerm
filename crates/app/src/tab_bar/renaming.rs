@@ -19,6 +19,7 @@ const FIELD_PADDING: f32 = 4.0;
 pub struct Renaming {
     item: RenamedItem,
     field: Entity<InputState>,
+    has_typed: bool,
     _events: Subscription,
 }
 
@@ -35,14 +36,22 @@ impl TabBar {
         let events = cx.subscribe(&field, |tab_bar, _, event, cx| match event {
             InputEvent::PressEnter { .. } => tab_bar.finish_renaming(cx),
             InputEvent::Blur => tab_bar.save_new_name(cx),
-            InputEvent::Change | InputEvent::Focus => {}
+            InputEvent::Change => tab_bar.note_typing(),
+            InputEvent::Focus => {}
         });
         self.renaming = Some(Renaming {
             item,
             field,
+            has_typed: false,
             _events: events,
         });
         cx.notify();
+    }
+
+    fn note_typing(&mut self) {
+        if let Some(renaming) = &mut self.renaming {
+            renaming.has_typed = true;
+        }
     }
 
     fn make_names_visible(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -61,12 +70,15 @@ impl TabBar {
         let Some(renaming) = self.renaming.take() else {
             return;
         };
+        cx.notify();
+        if !renaming.has_typed {
+            return;
+        }
         let name = renaming.field.read(cx).value();
         self.change_workspace(cx, |workspace| match renaming.item {
             RenamedItem::Tab(tab) => workspace.with_renamed_tab(tab, &name),
             RenamedItem::Group(group) => workspace.with_renamed_group(group, &name),
         });
-        cx.notify();
     }
 
     fn cancel_renaming(&mut self, cx: &mut Context<Self>) {

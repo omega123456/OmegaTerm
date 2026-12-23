@@ -8,15 +8,16 @@ use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSnapshot;
+use omegaterm_engine::project::{HOME_MARK, ProjectFacts};
 use omegaterm_engine::workspace::closing::PaneWork;
 
-const HOME_SIGN: &str = "~";
 const PART_SEPARATOR: &str = " · ";
 
 #[derive(Clone, Debug)]
 pub struct PaneState {
     pub shell: ShellId,
     pub folder: PathBuf,
+    pub project: Option<String>,
     pub branch: Option<String>,
     pub activity: PaneActivity,
     pub agent: Option<AgentReport>,
@@ -27,8 +28,9 @@ pub struct PaneState {
 }
 
 impl PaneState {
-    pub fn starting(launch: &PaneLaunch) -> Self {
+    pub fn starting(launch: &PaneLaunch, home: &Path) -> Self {
         Self {
+            project: ProjectFacts::expected_at_start(launch, home).project,
             shell: launch.shell.clone(),
             folder: launch.folder.clone(),
             branch: None,
@@ -47,6 +49,7 @@ impl PaneState {
                 self.program_title = Some(title.clone()).filter(|title| !title.is_empty());
             }
             PaneEvent::FolderChanged(folder) => self.folder.clone_from(folder),
+            PaneEvent::ProjectChanged(project) => self.project.clone_from(project),
             PaneEvent::BranchChanged(branch) => self.branch.clone_from(branch),
             PaneEvent::ActivityChanged(activity) => self.activity = activity.clone(),
             PaneEvent::ProgressChanged(progress) => self.progress.clone_from(progress),
@@ -98,8 +101,8 @@ impl PaneState {
             .unwrap_or_else(|| self.shell.label())
     }
 
-    pub fn name_to_save(&self) -> String {
-        self.agent_name().unwrap_or_else(|| self.shell.label())
+    pub fn name_for_a_tab(&self) -> String {
+        self.project.clone().unwrap_or_else(|| self.shell.label())
     }
 
     fn agent_name(&self) -> Option<String> {
@@ -172,7 +175,7 @@ pub fn short_folder(folder: &Path, home: &Path) -> String {
         return folder.display().to_string();
     };
     if below_home.as_os_str().is_empty() {
-        return HOME_SIGN.into();
+        return HOME_MARK.into();
     }
-    Path::new(HOME_SIGN).join(below_home).display().to_string()
+    Path::new(HOME_MARK).join(below_home).display().to_string()
 }

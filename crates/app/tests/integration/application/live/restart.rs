@@ -58,6 +58,36 @@ fn everything_but_the_programs_comes_back_after_a_restart(cx: &mut TestAppContex
     );
 }
 
+#[gpui::test]
+fn an_automatic_name_follows_cd_and_a_typed_one_stays_after_a_restart(cx: &mut TestAppContext) {
+    let files = TempDir::new().unwrap();
+    let home = full_path(files.path());
+    let repository = home.join("shop/.git");
+    fs::create_dir_all(home.join("shop/src")).unwrap();
+    fs::create_dir(&repository).unwrap();
+    fs::write(repository.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    let mut app = LiveApp::start_in(&home, cx);
+    app.wait_for_every_shell();
+    app.change(|application, cx| {
+        let tab = application.workspace().active_tab().unwrap().id;
+        application.change_with(|workspace| workspace.with_renamed_tab(tab, "Terminal"), cx);
+        application.open_default_tab(cx);
+    });
+    app.wait_for_every_shell();
+    app.enter("cd shop/src");
+    app.wait_until("the tab is named after the project", |application| {
+        application.workspace().active_tab().unwrap().name == "shop"
+    });
+    app.end();
+
+    let mut app = LiveApp::start_in(&home, cx);
+    app.wait_until("the project is read again", |application| {
+        let names = application.workspace().layout().tabs.iter();
+        names.map(|tab| tab.name.as_str()).eq(["Terminal", "shop"])
+    });
+    app.end();
+}
+
 fn arrange(app: &mut LiveApp<'_>) {
     let pane = app.focused_pane();
     let beside = Neighbour {

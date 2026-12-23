@@ -7,6 +7,7 @@ mod reopening;
 mod restoring;
 mod shares;
 mod support;
+mod tab_names;
 mod tabs;
 mod urgency;
 mod window_state;

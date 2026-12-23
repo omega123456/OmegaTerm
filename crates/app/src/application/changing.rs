@@ -65,13 +65,20 @@ impl Application {
         for launch in step.panes_to_start {
             self.start_pane(launch);
         }
+        self.name_tabs_after_projects();
         self.request(Request::SaveLayout(self.workspace.layout().clone()));
         cx.notify();
     }
 
+    fn name_tabs_after_projects(&mut self) {
+        let name_of = |pane: PaneId| self.panes.get(&pane).map(PaneState::name_for_a_tab);
+        self.workspace = self.workspace.with_automatic_names(name_of);
+    }
+
     fn start_pane(&mut self, launch: PaneLaunch) {
         let pane = launch.pane;
-        self.panes.insert(pane, PaneState::starting(&launch));
+        let state = PaneState::starting(&launch, &self.home);
+        self.panes.insert(pane, state);
         self.request(Request::OpenPane {
             launch,
             size: PaneSize::default(),
@@ -164,11 +171,7 @@ impl Application {
     }
 
     pub fn move_pane_to_own_tab(&mut self, pane: PaneId, cx: &mut Context<Self>) {
-        let name = self
-            .pane(pane)
-            .map(PaneState::name_to_save)
-            .unwrap_or_default();
-        self.change_workspace_and_type(self.workspace.with_pane_in_own_tab(pane, &name), cx);
+        self.change_workspace_and_type(self.workspace.with_pane_in_own_tab(pane), cx);
     }
 
     pub fn move_divider(&mut self, towards: Edge, cx: &mut Context<Self>) {

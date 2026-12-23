@@ -34,6 +34,7 @@ pub enum PaneEvent {
     TitleChanged(String),
     FolderChanged(PathBuf),
     BranchChanged(Option<String>),
+    ProjectChanged(Option<String>),
     ActivityChanged(PaneActivity),
     CommandFinished(FinishedCommand),
     ProgressChanged(Option<Progress>),

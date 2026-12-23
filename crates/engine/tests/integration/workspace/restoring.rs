@@ -22,6 +22,7 @@ fn saved_tab(number: u64, splits: SplitTree) -> Tab {
     Tab {
         id: TabId::from_number(number),
         name: format!("tab {number}"),
+        name_origin: None,
         icon: None,
         group: Some(GroupId::from_number(5)),
         lists_panes: false,
@@ -138,7 +139,7 @@ fn names_that_point_nowhere_are_corrected() {
 fn an_empty_layout_opens_one_tab() {
     let step = Workspace::restore(&Layout::default(), new_panes());
 
-    assert_eq!(tab_names(&step.workspace), ["Terminal"]);
+    assert_eq!(tab_names(&step.workspace), ["zsh"]);
     assert_eq!(step.panes_to_start.len(), 1);
     assert_eq!(step.panes_to_start[0].shell, ShellId::Zsh);
     assert_eq!(step.panes_to_start[0].folder, home());

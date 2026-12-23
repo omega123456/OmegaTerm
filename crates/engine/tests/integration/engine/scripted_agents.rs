@@ -8,7 +8,7 @@ use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::{PaneId, TabId};
 use omegaterm_engine::contract::input::Modifiers;
-use omegaterm_engine::contract::layout::{Layout, LayoutPane, SplitTree, Tab};
+use omegaterm_engine::contract::layout::{Layout, LayoutPane, NameOrigin, SplitTree, Tab};
 use omegaterm_engine::contract::notices::{NoticeEvent, NoticeKind, NoticeRequest};
 use omegaterm_engine::contract::requests::{PaneRequest, Request, VisiblePanes};
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
@@ -30,6 +30,24 @@ const ROOM_FOR_THE_SCREEN: PaneSize = PaneSize {
     rows: 40,
 };
 
+const PROJECT: &str = "shop";
+
+struct AgentPlan {
+    rule_publisher: Option<Publisher>,
+    tab_name: &'static str,
+    name_origin: NameOrigin,
+}
+
+impl Default for AgentPlan {
+    fn default() -> Self {
+        Self {
+            rule_publisher: None,
+            tab_name: TAB_NAME,
+            name_origin: NameOrigin::Person,
+        }
+    }
+}
+
 struct AgentTester {
     engine: Engine,
     events: Receiver<Event>,
@@ -39,18 +57,20 @@ struct AgentTester {
 
 impl AgentTester {
     fn start_pretend_claude() -> Self {
-        Self::start_with(None)
+        Self::start(AgentPlan::default())
     }
 
-    fn start_with(rule_publisher: Option<Publisher>) -> Self {
+    fn start(plan: AgentPlan) -> Self {
         let home = TempDir::new().unwrap();
-        fs::write(home.path().join("screen.txt"), ASKING_SCREEN).unwrap();
-        fs::write(home.path().join("pretend-claude"), PRETEND_CLAUDE).unwrap();
+        let folder = home.path().join(PROJECT);
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("screen.txt"), ASKING_SCREEN).unwrap();
+        fs::write(folder.join("pretend-claude"), PRETEND_CLAUDE).unwrap();
         let (sender, events) = unbounded();
         let places = EnginePlaces {
             folders: PersonalFolders::in_home(home.path()),
             bundled: BundledFolders::of_current_program().unwrap(),
-            rule_publisher,
+            rule_publisher: plan.rule_publisher,
         };
         let receiver = Arc::new(move |event| {
             let _ = sender.send(event);
@@ -60,10 +80,18 @@ impl AgentTester {
         let launch = PaneLaunch {
             pane,
             shell: ShellId::Zsh,
-            folder: home.path().into(),
+            folder,
             first_command: Some(START_AS_CLAUDE.into()),
         };
-        engine.request(Request::SaveLayout(layout_with(&launch)));
+        let tab = Tab {
+            name: plan.tab_name.into(),
+            name_origin: Some(plan.name_origin),
+            ..tab_with(&launch)
+        };
+        engine.request(Request::SaveLayout(Layout {
+            tabs: vec![tab],
+            ..Layout::default()
+        }));
         engine.request(Request::OpenPane {
             launch,
             size: ROOM_FOR_THE_SCREEN,
@@ -137,25 +165,23 @@ fn notice_in(event: Event) -> Option<NoticeEvent> {
     Some(notice)
 }
 
-fn layout_with(launch: &PaneLaunch) -> Layout {
+fn tab_with(launch: &PaneLaunch) -> Tab {
     let pane = LayoutPane {
         id: launch.pane,
         shell: launch.shell.clone(),
         folder: launch.folder.clone(),
     };
-    Layout {
-        tabs: vec![Tab {
-            id: TabId::unique(),
-            name: TAB_NAME.into(),
-            icon: None,
-            group: None,
-            lists_panes: false,
-            focused_pane: launch.pane,
-            zoomed_pane: None,
-            colors: Default::default(),
-            splits: SplitTree::Pane(pane),
-        }],
-        ..Layout::default()
+    Tab {
+        id: TabId::unique(),
+        name: TAB_NAME.into(),
+        name_origin: None,
+        icon: None,
+        group: None,
+        lists_panes: false,
+        focused_pane: launch.pane,
+        zoomed_pane: None,
+        colors: Default::default(),
+        splits: SplitTree::Pane(pane),
     }
 }
 
@@ -169,10 +195,30 @@ fn a_question_in_a_hidden_pane_becomes_a_notice_until_the_pane_is_seen() {
     assert_eq!(notice.kind, NoticeKind::NeedsYou);
     assert_eq!(notice.agent.name, "Claude Code");
     assert_eq!(notice.place.tab_name, TAB_NAME);
+    assert_eq!(notice.place.project, None);
 
     agent.show_pane();
     let seen = agent.wait_for_notice("the read notice");
     assert_eq!(seen, NoticeEvent::Read(agent.pane));
+}
+
+#[test]
+fn a_notice_names_the_project_when_the_tab_is_named_after_another_one() {
+    let project_beside = |tab_name: &'static str| {
+        let agent = AgentTester::start(AgentPlan {
+            tab_name,
+            name_origin: NameOrigin::Automatic,
+            ..AgentPlan::default()
+        });
+        let NoticeEvent::Created(notice) = agent.wait_for_notice("the question") else {
+            panic!("the first notice event must create a notice");
+        };
+        assert_eq!(notice.place.tab_name, tab_name);
+        notice.place.project
+    };
+
+    assert_eq!(project_beside("omegaTerm").as_deref(), Some(PROJECT));
+    assert_eq!(project_beside(PROJECT), None);
 }
 
 #[test]
@@ -200,7 +246,10 @@ fn an_agent_that_ends_after_control_c_has_stopped() {
 #[test]
 fn newly_published_rules_are_used_at_once() {
     let rules = "id = 'claude'\nversion = '2999.1'\n[[rules]]\nid = 'any'\nstate = 'working'\ncontains = ['Do you want']";
-    let agent = AgentTester::start_with(Some(publisher_of(&[("claude.toml", rules)])));
+    let agent = AgentTester::start(AgentPlan {
+        rule_publisher: Some(publisher_of(&[("claude.toml", rules)])),
+        ..AgentPlan::default()
+    });
 
     agent.wait_for_status(AgentStatus::Working);
 }

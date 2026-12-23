@@ -15,7 +15,8 @@ use omegaterm_engine::contract::colours::ColourChanges;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::{GroupId, PaneId, TabId};
 use omegaterm_engine::contract::layout::{
-    GROUP_COLOURS, Group, Layout, LayoutPane, Split, SplitDirection, SplitTree, Tab, TabIcon,
+    GROUP_COLOURS, Group, Layout, LayoutPane, NameOrigin, Split, SplitDirection, SplitTree, Tab,
+    TabIcon,
 };
 use omegaterm_engine::contract::remembered_state::RememberedState;
 use omegaterm_engine::contract::requests::Request;
@@ -25,7 +26,7 @@ use omegaterm_engine::contract::snapshot::{Cell, PaneSnapshot, SnapshotRow};
 use omegaterm_engine::engine::SavedState;
 use omegaterm_engine::folders::PersonalFolders;
 
-use crate::sample_events::{agent_event, home, running_event};
+use crate::sample_events::{agent_event, branch_event, home, project_event, running_event};
 
 struct NoEngine;
 
@@ -142,6 +143,7 @@ fn tab(name: &str, icon: Option<TabIcon>, splits: SplitTree) -> Tab {
     Tab {
         id: TabId::unique(),
         name: name.into(),
+        name_origin: Some(NameOrigin::Person),
         icon,
         group: None,
         lists_panes: false,
@@ -196,7 +198,8 @@ fn sample_events(application: &Application) -> Vec<Event> {
         .flat_map(|pane| {
             [
                 from_pane(pane, PaneEvent::FolderChanged(project_folder())),
-                from_pane(pane, PaneEvent::BranchChanged(Some("main".into()))),
+                project_event(pane, "omegaTerm"),
+                branch_event(pane, "main"),
                 screen_event(pane),
             ]
         });

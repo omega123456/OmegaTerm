@@ -70,6 +70,7 @@ impl Application {
                 let next = self.workspace.with_pane_folder(pane, folder.clone());
                 self.change_workspace(next, cx);
             }
+            PaneEvent::ProjectChanged(_) => self.change_workspace(self.workspace.clone(), cx),
             PaneEvent::SelectionCopied(_) => self.show_note(COPIED_NOTE, cx),
             PaneEvent::CommandFinished(finished) => {
                 self.say_result(&CommandResult { pane, finished }, cx);

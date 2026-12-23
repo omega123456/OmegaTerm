@@ -108,7 +108,7 @@ impl Workspace {
         .with_focused_pane(focused)
     }
 
-    pub fn with_pane_in_own_tab(&self, pane: PaneId, name: &str) -> Self {
+    pub fn with_pane_in_own_tab(&self, pane: PaneId) -> Self {
         let Some(tab) = self.tab_holding(pane) else {
             return self.clone();
         };
@@ -118,7 +118,7 @@ impl Workspace {
         if !tab.splits.has_several_panes() {
             return self.clone();
         }
-        let own_tab = Tab::with_one_pane(name, tab.group, moved_pane.clone());
+        let own_tab = Tab::with_one_pane(tab.group, moved_pane.clone());
         self.without_pane(pane).add_tab(own_tab).workspace
     }
 

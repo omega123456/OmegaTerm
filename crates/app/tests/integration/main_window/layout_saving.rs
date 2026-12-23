@@ -46,7 +46,7 @@ fn commands_and_titles_of_programs_are_never_saved(cx: &mut TestAppContext) {
     window.change(|application, cx| application.move_pane_to_own_tab(pane, cx));
 
     let saved = last_saved_layout(&window);
-    assert_eq!(window.tab_names(), ["Terminal", "zsh"]);
+    assert_eq!(window.tab_names(), ["~", "~"]);
     assert!(!format!("{saved:?}").contains("hunter2"));
 }
 
