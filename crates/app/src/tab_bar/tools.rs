@@ -1,0 +1,113 @@
+use gpui::{
+    AnyElement, Context, IntoElement as _, ParentElement as _, StatefulInteractiveElement as _,
+    Styled as _, div, prelude::FluentBuilder as _, px,
+};
+use gpui_component::Sizable as _;
+use gpui_component::input::Input;
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
+
+use crate::application::events::{ApplicationEvent, MenuKind};
+use crate::application::state::Application;
+use crate::icons::ControlIcon;
+use crate::window::controls::{
+    ToolLook, ToolName, chevron, focus_outline, tool_button, tool_frame,
+};
+
+use super::{CORNER, NARROW_LIST_PADDING, TabBar};
+
+const TOOLS_PADDING: f32 = 8.0;
+const FIELD_HEIGHT: f32 = 28.0;
+const FIELD_PADDING: f32 = 8.0;
+const TEXT_SIZE: f32 = 13.0;
+const ARROW_WIDTH: f32 = 16.0;
+
+impl TabBar {
+    pub(super) fn tools(&self, cx: &mut Context<Self>) -> AnyElement {
+        let is_icon_only = self.is_icon_only(cx);
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(NARROW_LIST_PADDING))
+            .p(px(TOOLS_PADDING))
+            .when(is_icon_only, |tools| {
+                tools.flex_col().px(px(NARROW_LIST_PADDING))
+            })
+            .when(!is_icon_only, |tools| tools.child(self.filter_field(cx)))
+            .child(self.bell(cx))
+            .child(self.new_tab_buttons(cx))
+            .into_any_element()
+    }
+
+    fn filter_field(&self, cx: &Context<Self>) -> AnyElement {
+        let colours = self.colours(cx);
+        div()
+            .flex_1()
+            .min_w_0()
+            .h(px(FIELD_HEIGHT))
+            .rounded(px(CORNER))
+            .border_1()
+            .border_color(colours.line)
+            .when(self.is_filter_focused, |field| {
+                field.shadow(focus_outline(&colours))
+            })
+            .child(
+                Input::new(&self.filter)
+                    .aria_label("Filter tabs")
+                    .appearance(false)
+                    .h_full()
+                    .px(px(FIELD_PADDING))
+                    .small()
+                    .text_size(px(TEXT_SIZE)),
+            )
+            .into_any_element()
+    }
+
+    fn bell(&self, cx: &mut Context<Self>) -> AnyElement {
+        let application = self.application.read(cx);
+        let look = ToolLook {
+            id: "notifications".into(),
+            icon: ControlIcon::Bell,
+            label: application.label_with_keys("Notifications", ShortcutAction::Notifications),
+        };
+        tool_button(look, application.appearance().colours())
+            .on_click(cx.listener(|tab_bar, _, _, cx| {
+                tab_bar.announce(ApplicationEvent::NotificationListWanted, cx);
+            }))
+            .into_any_element()
+    }
+
+    fn new_tab_buttons(&self, cx: &mut Context<Self>) -> AnyElement {
+        let application = self.application.read(cx);
+        let colours = *application.appearance().colours();
+        let plus = ToolLook {
+            id: "new-terminal".into(),
+            icon: ControlIcon::Plus,
+            label: application.label_with_keys("New terminal", ShortcutAction::NewTerminal),
+        };
+        let arrow = ToolName {
+            id: "new-tab-menu".into(),
+            label: "Choose a shell, agent or group".into(),
+        };
+        let open_menu = self.opens_menu(MenuKind::NewTab);
+        div()
+            .flex()
+            .flex_none()
+            .child(
+                tool_button(plus, &colours)
+                    .rounded_r_none()
+                    .on_click(cx.listener(|tab_bar, _, _, cx| {
+                        tab_bar.update_application(cx, Application::open_default_tab);
+                    })),
+            )
+            .child(
+                tool_frame(arrow, &colours)
+                    .w(px(ARROW_WIDTH))
+                    .p_0()
+                    .rounded_l_none()
+                    .child(chevron(true))
+                    .on_click(move |event, _, cx| open_menu(event.position(), cx)),
+            )
+            .into_any_element()
+    }
+}

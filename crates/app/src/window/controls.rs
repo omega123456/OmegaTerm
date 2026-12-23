@@ -1,0 +1,142 @@
+use gpui::{
+    App, BoxShadow, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement,
+    Styled, Svg, Transformation, Window, div, percentage, point, px,
+};
+use gpui_component::tooltip::Tooltip;
+
+use crate::appearance::WindowColours;
+use crate::icons::{ControlIcon, control_icon};
+
+pub const TOOL_SIZE: f32 = 28.0;
+pub const SMALL_TOOL_SIZE: f32 = 24.0;
+pub const SMALL_TEXT_SIZE: f32 = 12.0;
+const TOOL_PADDING: f32 = 4.0;
+const CORNER: f32 = 6.0;
+const CHEVRON_SIZE: f32 = 12.0;
+const QUARTER_TURN: f32 = 0.25;
+const FOCUS_OUTLINE_WIDTH: f32 = 2.0;
+const TEXT_BUTTON_HEIGHT: f32 = 28.0;
+const TEXT_BUTTON_PADDING: f32 = 10.0;
+
+pub fn focus_outline(colours: &WindowColours) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: colours.accent,
+        offset: point(px(0.0), px(0.0)),
+        blur_radius: px(0.0),
+        spread_radius: px(FOCUS_OUTLINE_WIDTH),
+        inset: true,
+    }]
+}
+
+pub trait FocusOutline: StatefulInteractiveElement + Styled + Sized {
+    fn focus_outline(self, colours: &WindowColours) -> Self {
+        let outline = focus_outline(colours);
+        self.focus_visible(|style| style.shadow(outline))
+    }
+}
+
+impl<Control: StatefulInteractiveElement + Styled + Sized> FocusOutline for Control {}
+
+pub struct ToolLook {
+    pub id: ElementId,
+    pub icon: ControlIcon,
+    pub label: SharedString,
+}
+
+pub struct ToolName {
+    pub id: ElementId,
+    pub label: SharedString,
+}
+
+pub fn tool_button(look: ToolLook, colours: &WindowColours) -> Stateful<Div> {
+    let name = ToolName {
+        id: look.id,
+        label: look.label,
+    };
+    let icon = control_icon(look.icon).size_full();
+    tool_frame(name, colours).child(in_text_colour(icon))
+}
+
+pub fn tool_frame(name: ToolName, colours: &WindowColours) -> Stateful<Div> {
+    let colours = *colours;
+    let tooltip = name.label.clone();
+    let selector = name.id.to_string();
+    div()
+        .id(name.id)
+        .debug_selector(move || selector)
+        .focusable()
+        .tab_stop(true)
+        .role(Role::Button)
+        .aria_label(name.label)
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(TOOL_SIZE))
+        .p(px(TOOL_PADDING))
+        .rounded(px(CORNER))
+        .text_color(colours.quiet)
+        .hover(move |style| style.bg(colours.hover).text_color(colours.ink))
+        .focus_outline(&colours)
+        .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+}
+
+pub fn in_text_colour(drawing: Svg) -> impl IntoElement {
+    ColouredLikeText { drawing }
+}
+
+pub fn chevron(points_down: bool) -> impl IntoElement {
+    let arrow = control_icon(ControlIcon::Chevron)
+        .flex_none()
+        .size(px(CHEVRON_SIZE));
+    if points_down {
+        return in_text_colour(
+            arrow.with_transformation(Transformation::rotate(percentage(QUARTER_TURN))),
+        );
+    }
+    in_text_colour(arrow)
+}
+
+#[derive(IntoElement)]
+struct ColouredLikeText {
+    drawing: Svg,
+}
+
+impl RenderOnce for ColouredLikeText {
+    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let colour = window.text_style().color;
+        self.drawing.text_color(colour)
+    }
+}
+
+pub fn text_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    colours: &WindowColours,
+) -> Stateful<Div> {
+    let label = label.into();
+    let hover = colours.hover;
+    let id = id.into();
+    let selector = id.to_string();
+    div()
+        .id(id)
+        .debug_selector(move || selector)
+        .focusable()
+        .tab_stop(true)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .min_h(px(TEXT_BUTTON_HEIGHT))
+        .px(px(TEXT_BUTTON_PADDING))
+        .rounded(px(CORNER))
+        .border_1()
+        .border_color(colours.line)
+        .font_weight(FontWeight::SEMIBOLD)
+        .hover(move |style| style.bg(hover))
+        .focus_outline(colours)
+        .child(label)
+}

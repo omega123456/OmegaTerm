@@ -1,0 +1,284 @@
+use std::time::Instant;
+
+use omegaterm_engine::contract::agents::{AgentDescription, AgentStatus};
+use omegaterm_engine::contract::identifiers::{PaneId, TabId};
+use omegaterm_engine::contract::input::PasteStyle;
+use omegaterm_engine::contract::settings::{SettingChange, SettingsRequest};
+use omegaterm_engine::workspace::closing::{ClosingQuestion, PaneWork, WorkKind};
+use std::sync::Arc;
+
+use gpui::Context;
+
+use super::events::ApplicationEvent;
+use super::state::Application;
+
+const LAYOUT_NOTE: &str =
+    "Your tabs, groups and splits come back. What was running stops and doesn't restart.";
+const PASTE_NOTE: &str = "The program gets each line as if you had typed it and pressed Enter.";
+const PREVIEW_LENGTH: usize = 60;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ClosingTarget {
+    Pane(PaneId),
+    Tab(TabId),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PastedLines {
+    pub pane: PaneId,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum QuestionKind {
+    Close(ClosingTarget),
+    Quit,
+    Restart,
+    Paste(PastedLines),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StoppedProgram {
+    pub name: String,
+    pub place: String,
+    pub agent: Option<Arc<AgentDescription>>,
+    pub status: AgentStatus,
+    pub since: Option<Instant>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Question {
+    pub kind: QuestionKind,
+    pub title: String,
+    pub note: Option<&'static str>,
+    pub preview: Option<String>,
+    pub stopped: Vec<StoppedProgram>,
+    pub answers: AnswerLabels,
+    pub can_be_switched_off: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AnswerLabels {
+    pub cancel: &'static str,
+    pub other: Option<&'static str>,
+    pub confirm: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Answer {
+    Cancel,
+    Other,
+    Confirm { asks_again: bool },
+}
+
+const CLOSE_ANSWERS: AnswerLabels = AnswerLabels {
+    cancel: "Keep open",
+    other: None,
+    confirm: "Close and stop",
+};
+const QUIT_ANSWERS: AnswerLabels = AnswerLabels {
+    cancel: "Cancel",
+    other: None,
+    confirm: "Quit and stop",
+};
+const RESTART_ANSWERS: AnswerLabels = AnswerLabels {
+    cancel: "Keep working",
+    other: None,
+    confirm: "Restart and stop",
+};
+const PASTE_ANSWERS: AnswerLabels = AnswerLabels {
+    cancel: "Cancel",
+    other: Some("Paste as one line"),
+    confirm: "Paste",
+};
+
+impl Application {
+    pub const fn question(&self) -> Option<&Question> {
+        self.question.as_ref()
+    }
+
+    pub fn close_when_agreed(&mut self, target: ClosingTarget, cx: &mut Context<Self>) {
+        let panes = self.panes_of(target);
+        let Some(closing) = self.question_before_stopping(&panes) else {
+            self.close_now(target, cx);
+            return;
+        };
+        let name = self.name_of(target);
+        let title = format!("Close \"{name}\" and stop {}?", closing.summary());
+        self.ask(
+            Question {
+                can_be_switched_off: closing.can_be_switched_off(),
+                stopped: self.stopped_programs(&closing),
+                ..Question::new(QuestionKind::Close(target), title, CLOSE_ANSWERS)
+            },
+            cx,
+        );
+    }
+
+    pub fn quit_when_agreed(&mut self, cx: &mut Context<Self>) {
+        let Some(closing) = self.question_before_stopping(&self.workspace.all_panes()) else {
+            self.quit_now(cx);
+            return;
+        };
+        let title = format!("Quit omegaTerm and stop {}?", closing.summary());
+        self.ask(
+            Question {
+                note: Some(LAYOUT_NOTE),
+                stopped: self.stopped_programs(&closing),
+                ..Question::new(QuestionKind::Quit, title, QUIT_ANSWERS)
+            },
+            cx,
+        );
+    }
+
+    pub fn restart_when_agreed(&mut self, cx: &mut Context<Self>) {
+        let Some(closing) = self.question_before_stopping(&self.workspace.all_panes()) else {
+            cx.emit(ApplicationEvent::RestartAgreed);
+            return;
+        };
+        let title = format!("Restart and stop {}?", closing.summary());
+        self.ask(
+            Question {
+                note: Some(LAYOUT_NOTE),
+                stopped: self.stopped_programs(&closing),
+                ..Question::new(QuestionKind::Restart, title, RESTART_ANSWERS)
+            },
+            cx,
+        );
+    }
+
+    pub fn ask_before_pasting(&mut self, pasted: PastedLines, cx: &mut Context<Self>) {
+        let Some(pane) = self.panes.get(&pasted.pane) else {
+            return;
+        };
+        let lines = pasted.text.lines().count();
+        let program = pane.title();
+        let title = format!("Paste {lines} lines into {program}?");
+        let first_line = pasted.text.lines().next().unwrap_or_default();
+        let preview = first_line.chars().take(PREVIEW_LENGTH).collect();
+        self.ask(
+            Question {
+                note: Some(PASTE_NOTE),
+                preview: Some(preview),
+                ..Question::new(QuestionKind::Paste(pasted), title, PASTE_ANSWERS)
+            },
+            cx,
+        );
+    }
+
+    pub fn answer(&mut self, answer: Answer, cx: &mut Context<Self>) {
+        let Some(question) = self.question.take() else {
+            return;
+        };
+        match answer {
+            Answer::Cancel => {}
+            Answer::Other => self.paste_as_one_line(question.kind, cx),
+            Answer::Confirm { asks_again } => {
+                self.stop_asking_unless(asks_again);
+                self.carry_out(question.kind, cx);
+            }
+        }
+        cx.emit(ApplicationEvent::QuestionAnswered);
+        self.give_keyboard_to_pane(cx);
+        cx.notify();
+    }
+
+    fn carry_out(&mut self, kind: QuestionKind, cx: &mut Context<Self>) {
+        match kind {
+            QuestionKind::Close(target) => self.close_now(target, cx),
+            QuestionKind::Quit => self.quit_now(cx),
+            QuestionKind::Restart => cx.emit(ApplicationEvent::RestartAgreed),
+            QuestionKind::Paste(pasted) => self.paste(pasted, PasteStyle::KeepLines),
+        }
+    }
+
+    fn paste_as_one_line(&self, kind: QuestionKind, _cx: &mut Context<Self>) {
+        if let QuestionKind::Paste(pasted) = kind {
+            self.paste(pasted, PasteStyle::OneLine);
+        }
+    }
+
+    fn stop_asking_unless(&self, asks_again: bool) {
+        if !asks_again {
+            self.change_settings(SettingsRequest::Change(SettingChange::AskBeforeStopping(
+                false,
+            )));
+        }
+    }
+
+    fn ask(&mut self, question: Question, cx: &mut Context<Self>) {
+        self.question = Some(question);
+        cx.emit(ApplicationEvent::QuestionAsked);
+        cx.notify();
+    }
+
+    fn question_before_stopping(&self, panes: &[PaneId]) -> Option<ClosingQuestion> {
+        let work = panes
+            .iter()
+            .filter_map(|pane| self.panes.get(pane).map(|state| state.work(*pane)));
+        ClosingQuestion::before_closing(work.collect::<Vec<PaneWork<'_>>>(), &self.settings.general)
+    }
+
+    fn stopped_programs(&self, closing: &ClosingQuestion) -> Vec<StoppedProgram> {
+        closing
+            .stopped
+            .iter()
+            .filter_map(|work| self.stopped_program(work.pane, work.kind))
+            .collect()
+    }
+
+    fn stopped_program(&self, pane: PaneId, kind: WorkKind) -> Option<StoppedProgram> {
+        let state = self.panes.get(&pane)?;
+        let tab = self.workspace.tab_holding(pane)?;
+        let agent = state.agent.as_ref().filter(|_| kind == WorkKind::Agent);
+        Some(StoppedProgram {
+            name: state.title(),
+            place: format!("{} · {}", tab.name, self.short_folder_of(state)),
+            agent: agent.map(|report| Arc::clone(&report.agent)),
+            status: state.status(),
+            since: agent
+                .map(|report| report.status_since)
+                .or_else(|| state.status_since()),
+        })
+    }
+
+    fn panes_of(&self, target: ClosingTarget) -> Vec<PaneId> {
+        match target {
+            ClosingTarget::Pane(pane) => vec![pane],
+            ClosingTarget::Tab(tab) => self
+                .workspace
+                .tab(tab)
+                .map(|tab| tab.splits.pane_ids())
+                .unwrap_or_default(),
+        }
+    }
+
+    fn name_of(&self, target: ClosingTarget) -> String {
+        match target {
+            ClosingTarget::Pane(pane) => self.pane_title(pane),
+            ClosingTarget::Tab(tab) => self
+                .workspace
+                .tab(tab)
+                .map(|tab| tab.name.clone())
+                .unwrap_or_default(),
+        }
+    }
+}
+
+impl Question {
+    const fn new(kind: QuestionKind, title: String, answers: AnswerLabels) -> Self {
+        Self {
+            kind,
+            title,
+            note: None,
+            preview: None,
+            stopped: Vec::new(),
+            answers,
+            can_be_switched_off: false,
+        }
+    }
+
+    pub const fn stops_programs(&self) -> bool {
+        !self.stopped.is_empty()
+    }
+}

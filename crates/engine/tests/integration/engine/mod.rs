@@ -15,6 +15,7 @@ mod plain_terminals;
 mod privacy;
 #[cfg(unix)]
 mod programs;
+mod saved_files;
 mod shell_ending;
 #[cfg(unix)]
 mod shell_restart;

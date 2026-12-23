@@ -1,1 +1,323 @@
+use gpui::{
+    App, AppContext as _, Context, DragMoveEvent, Entity, InteractiveElement as _, IntoElement,
+    Keystroke, ParentElement as _, Pixels, Point, Render, Styled as _, Subscription, Task,
+    TitlebarOptions, Window, WindowHandle, WindowOptions, div, point, px, relative,
+};
+use gpui_component::{Root, TitleBar, WindowExt as _};
+use omegaterm_engine::contract::requests::VisiblePanes;
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
+use crate::actions::{key_combination, leaves_the_pane, pressed_action, run_shortcut};
+use crate::appearance::{SystemLook, follow_reduced_motion};
+use crate::application::events::{ApplicationEvent, WantedMenu};
+use crate::application::state::Application;
+use crate::application::window_placement::{
+    RestoredWindow, SMALLEST_WINDOW_SIZE, placement_of, restored_window,
+};
+use crate::panes::split_view::SplitView;
+use crate::tab_bar::TabBar;
+use crate::tab_bar::dragging::DraggedTabBarEdge;
+use crate::window::dialogs::show_question;
+use crate::window::feedback_pill::feedback_pill;
+use crate::window::in_window::InWindow;
+use crate::window::menus::OpenMenu;
+use crate::window::title_bar::title_bar;
+
+const WINDOW_TITLE: &str = "omegaTerm";
+const NARROW_WINDOW_WIDTH: f32 = 720.0;
+const TEXT_SIZE: f32 = 13.0;
+const LINE_HEIGHT: f32 = 1.375;
+const SYSTEM_BUTTONS: Point<Pixels> = point(px(12.0), px(13.0));
+
+enum PressedCommand {
+    LeaveThePane,
+    Shortcut(ShortcutAction),
+}
+
+pub struct MainWindow {
+    application: Entity<Application>,
+    tab_bar: Entity<TabBar>,
+    split_view: Entity<SplitView>,
+    menu: Option<OpenMenu>,
+    reported_panes: VisiblePanes,
+    _subscriptions: Vec<Subscription>,
+}
+
+pub fn open(
+    application: &Entity<Application>,
+    cx: &mut App,
+) -> Task<anyhow::Result<WindowHandle<Root>>> {
+    let state = application.read(cx);
+    let RestoredWindow { bounds, display } = restored_window(state.workspace().layout().window, cx);
+    let window_background = state.appearance().window_background();
+    let options = WindowOptions {
+        window_bounds: Some(bounds),
+        display_id: display.map(|display| display.id()),
+        window_min_size: Some(SMALLEST_WINDOW_SIZE),
+        window_background,
+        titlebar: Some(TitlebarOptions {
+            traffic_light_position: Some(SYSTEM_BUTTONS),
+            ..TitleBar::title_bar_options()
+        }),
+        ..TitleBar::window_options()
+    };
+    let application = application.clone();
+    cx.open_window(options, move |window, cx| {
+        window.set_window_title(WINDOW_TITLE);
+        window_content(&application, window, cx)
+    })
+}
+
+pub fn window_content(
+    application: &Entity<Application>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<Root> {
+    let main_window = cx.new(|cx| MainWindow::new(application, window, cx));
+    cx.new(|cx| Root::new(main_window, window, cx))
+}
+
+impl MainWindow {
+    pub fn new(
+        application: &Entity<Application>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let tab_bar = cx.new(|cx| TabBar::new(application.clone(), window, cx));
+        let split_view = cx.new(|cx| SplitView::new(application, window, cx));
+        let mut subscriptions = Self::follow_window(window, cx);
+        subscriptions.extend(Self::follow_application(application, window, cx));
+        Self::ask_before_the_window_closes(application, window, cx);
+        let mut main_window = Self {
+            application: application.clone(),
+            tab_bar,
+            split_view,
+            menu: None,
+            reported_panes: VisiblePanes::default(),
+            _subscriptions: subscriptions,
+        };
+        main_window.use_system_look(window, cx);
+        main_window.apply_appearance(window, cx);
+        main_window.note_size(window, cx);
+        main_window.type_in_the_pane(window, cx);
+        main_window
+    }
+
+    fn follow_window(window: &mut Window, cx: &mut Context<Self>) -> Vec<Subscription> {
+        vec![
+            cx.observe_window_bounds(window, Self::note_size),
+            cx.observe_window_appearance(window, Self::use_system_look),
+            cx.observe_window_activation(window, |main_window, window, cx| {
+                follow_reduced_motion(cx);
+                main_window.report_visible_panes(window, cx);
+                cx.notify();
+            }),
+            listen_to_keys(window, cx),
+        ]
+    }
+
+    fn follow_application(
+        application: &Entity<Application>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> [Subscription; 2] {
+        [
+            cx.observe_in(
+                application,
+                window,
+                |main_window, application, window, cx| {
+                    application.update(cx, Application::keep_time);
+                    main_window.report_visible_panes(window, cx);
+                    main_window.let_times_in_dialogs_pass(window, cx);
+                    cx.notify();
+                },
+            ),
+            cx.subscribe_in(application, window, |main_window, _, event, window, cx| {
+                main_window.receive(event, InWindow { window, cx });
+            }),
+        ]
+    }
+
+    fn ask_before_the_window_closes(application: &Entity<Application>, window: &Window, cx: &App) {
+        let application = application.clone();
+        window.on_window_should_close(cx, move |_, cx| {
+            application.update(cx, Application::quit_when_agreed);
+            false
+        });
+    }
+
+    fn receive(&mut self, event: &ApplicationEvent, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        match event {
+            ApplicationEvent::MenuWanted(wanted) => {
+                self.open_menu(*wanted, InWindow { window, cx });
+            }
+            ApplicationEvent::KeyboardWantedInPane => self.close_menu(cx),
+            ApplicationEvent::QuestionAsked => self.show_question(window, cx),
+            ApplicationEvent::AppearanceChanged => self.apply_appearance(window, cx),
+            ApplicationEvent::ReadyToQuit => cx.quit(),
+            _ => {}
+        }
+    }
+
+    fn open_menu(&mut self, wanted: WantedMenu, mut place: InWindow<'_, '_, Self>) {
+        let mut menu = OpenMenu::new(wanted, &self.application, &mut place);
+        menu.when_dismissed(Self::return_from_menu, &mut place);
+        self.menu = Some(menu);
+        place.cx.notify();
+    }
+
+    fn close_menu(&mut self, cx: &mut Context<Self>) {
+        if self.menu.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    fn return_from_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(menu) = self.menu.take() else {
+            return;
+        };
+        if menu.has_keyboard(window, cx) {
+            self.type_in_the_pane(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn type_in_the_pane(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let host = self.split_view.read(cx).host().clone();
+        host.update(cx, |host, cx| host.focus_shown_pane(window, cx));
+    }
+
+    fn show_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_menu(cx);
+        window.close_all_dialogs(cx);
+        show_question(&self.application, window, cx);
+    }
+
+    fn let_times_in_dialogs_pass(&self, window: &mut Window, cx: &Context<Self>) {
+        if self.application.read(cx).question().is_some() {
+            window.refresh();
+        }
+    }
+
+    fn use_system_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let look = SystemLook::of(window);
+        self.application
+            .update(cx, |application, cx| application.use_system_look(look, cx));
+    }
+
+    fn apply_appearance(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let appearance = self.application.read(cx).appearance().clone();
+        appearance.apply(window, cx);
+    }
+
+    fn note_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_narrow = window.viewport_size().width < px(NARROW_WINDOW_WIDTH);
+        let placement = placement_of(window);
+        self.application.update(cx, |application, cx| {
+            application.note_window_width(is_narrow, cx);
+            application.note_window_placement(placement, cx);
+        });
+    }
+
+    fn report_visible_panes(&mut self, window: &Window, cx: &Context<Self>) {
+        let application = self.application.read(cx);
+        let visible = VisiblePanes {
+            panes: application.workspace().visible_panes(),
+            is_app_in_front: window.is_window_active(),
+        };
+        if self.reported_panes != visible {
+            application.report_visible_panes(visible.clone());
+            self.reported_panes = visible;
+        }
+    }
+
+    fn press_shortcut(&self, keystroke: &Keystroke, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        match self.command_for(keystroke, cx) {
+            Some(PressedCommand::LeaveThePane) => {
+                self.tab_bar
+                    .update(cx, |tab_bar, cx| tab_bar.focus_shown_tab(window, cx));
+                cx.stop_propagation();
+            }
+            Some(PressedCommand::Shortcut(action))
+                if !belongs_to_text_field(action, window, cx) =>
+            {
+                self.application
+                    .update(cx, |application, cx| run_shortcut(application, action, cx));
+                cx.stop_propagation();
+            }
+            Some(PressedCommand::Shortcut(_)) | None => {}
+        }
+    }
+
+    fn command_for(&self, keystroke: &Keystroke, cx: &App) -> Option<PressedCommand> {
+        let application = self.application.read(cx);
+        let platform = application.platform();
+        if application.question().is_some() {
+            return None;
+        }
+        let pressed = key_combination(keystroke, platform);
+        if pressed.is_some_and(|keys| leaves_the_pane(keys, platform)) {
+            return Some(PressedCommand::LeaveThePane);
+        }
+        pressed_action(keystroke, application.shortcuts(), platform).map(PressedCommand::Shortcut)
+    }
+
+    fn drag_tab_bar_edge(&self, event: &DragMoveEvent<DraggedTabBarEdge>, cx: &mut Context<Self>) {
+        let width = event.event.position.x - event.bounds.left();
+        self.tab_bar
+            .update(cx, |tab_bar, cx| tab_bar.resize_to(f64::from(width), cx));
+    }
+}
+
+fn listen_to_keys(window: &Window, cx: &mut Context<MainWindow>) -> Subscription {
+    let this_window = window.window_handle();
+    let main_window = cx.weak_entity();
+    cx.intercept_keystrokes(move |event, window, cx| {
+        let is_in_this_window = window.window_handle() == this_window;
+        let Some(main_window) = main_window.upgrade().filter(|_| is_in_this_window) else {
+            return;
+        };
+        main_window.update(cx, |main_window, cx| {
+            main_window.press_shortcut(&event.keystroke, InWindow { window, cx });
+        });
+    })
+}
+
+fn belongs_to_text_field(action: ShortcutAction, window: &mut Window, cx: &mut App) -> bool {
+    let is_text_action = matches!(action, ShortcutAction::Copy | ShortcutAction::Paste);
+    is_text_action && window.has_focused_input(cx)
+}
+
+impl Render for MainWindow {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colours = *self.application.read(cx).appearance().colours();
+        let is_app_in_front = window.is_window_active();
+        let menu = self.menu.as_ref().map(OpenMenu::drawn);
+        div()
+            .id("main-window")
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .text_size(px(TEXT_SIZE))
+            .line_height(relative(LINE_HEIGHT))
+            .text_color(colours.ink)
+            .child(title_bar(&self.application, is_app_in_front, cx))
+            .child(
+                div()
+                    .id("window-content")
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .on_drag_move(cx.listener(|main_window, event, _, cx| {
+                        main_window.drag_tab_bar_edge(event, cx);
+                    }))
+                    .child(self.tab_bar.clone())
+                    .child(self.split_view.clone()),
+            )
+            .children(feedback_pill(&self.application, cx))
+            .children(menu)
+    }
+}

@@ -1,0 +1,172 @@
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+
+use omegaterm_engine::contract::activity::PaneActivity;
+use omegaterm_engine::contract::agents::{AgentReport, AgentStatus, Percentage, Progress};
+use omegaterm_engine::contract::colours::ColourPalette;
+use omegaterm_engine::contract::events::PaneEvent;
+use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
+use omegaterm_engine::contract::snapshot::PaneSnapshot;
+use omegaterm_engine::workspace::closing::PaneWork;
+
+const HOME_SIGN: &str = "~";
+const PART_SEPARATOR: &str = " · ";
+
+#[derive(Clone, Debug)]
+pub struct PaneState {
+    pub shell: ShellId,
+    pub folder: PathBuf,
+    pub branch: Option<String>,
+    pub activity: PaneActivity,
+    pub agent: Option<AgentReport>,
+    pub start_problem: Option<String>,
+    program_title: Option<String>,
+    progress: Option<Progress>,
+    sent_palette: Option<Arc<ColourPalette>>,
+    screen: Option<Arc<PaneSnapshot>>,
+}
+
+impl PaneState {
+    pub fn starting(launch: &PaneLaunch) -> Self {
+        Self {
+            shell: launch.shell.clone(),
+            folder: launch.folder.clone(),
+            branch: None,
+            activity: PaneActivity::default(),
+            agent: None,
+            start_problem: None,
+            program_title: None,
+            progress: None,
+            sent_palette: None,
+            screen: None,
+        }
+    }
+
+    pub fn receive(&mut self, event: &PaneEvent) {
+        match event {
+            PaneEvent::TitleChanged(title) => {
+                self.program_title = Some(title.clone()).filter(|title| !title.is_empty());
+            }
+            PaneEvent::FolderChanged(folder) => self.folder.clone_from(folder),
+            PaneEvent::BranchChanged(branch) => self.branch.clone_from(branch),
+            PaneEvent::ActivityChanged(activity) => self.activity = activity.clone(),
+            PaneEvent::ProgressChanged(progress) => self.progress.clone_from(progress),
+            PaneEvent::AgentChanged(agent) => self.agent.clone_from(agent),
+            PaneEvent::ScreenChanged(screen) => self.screen = Some(Arc::clone(screen)),
+            PaneEvent::CommandFinished(_)
+            | PaneEvent::BellRang
+            | PaneEvent::SelectionCopied(_)
+            | PaneEvent::LinkFound(_)
+            | PaneEvent::Closed => {}
+        }
+    }
+
+    pub fn events_for_a_new_view(&self) -> Vec<PaneEvent> {
+        let screen = self.screen.clone().map(PaneEvent::ScreenChanged);
+        let activity = PaneEvent::ActivityChanged(self.activity.clone());
+        [activity].into_iter().chain(screen).collect()
+    }
+
+    pub fn has_new_colours(&mut self, palette: &Arc<ColourPalette>) -> bool {
+        let sent_before = self.sent_palette.replace(Arc::clone(palette));
+        sent_before.as_ref() != Some(palette)
+    }
+
+    pub const fn work(&self, pane: PaneId) -> PaneWork<'_> {
+        PaneWork {
+            pane,
+            activity: &self.activity,
+            agent: self.agent.as_ref(),
+        }
+    }
+
+    pub fn status(&self) -> AgentStatus {
+        if let Some(agent) = &self.agent {
+            return agent.status;
+        }
+        if self.activity.is_running() {
+            return AgentStatus::Working;
+        }
+        AgentStatus::Idle
+    }
+
+    pub fn title(&self) -> String {
+        self.agent
+            .as_ref()
+            .map(|agent| agent.agent.name.clone())
+            .or_else(|| self.running_program())
+            .unwrap_or_else(|| self.shell.label())
+    }
+
+    pub fn running_program(&self) -> Option<String> {
+        let PaneActivity::Running(command) = &self.activity else {
+            return None;
+        };
+        command
+            .text
+            .as_deref()
+            .and_then(first_line_with_text)
+            .map(String::from)
+            .or_else(|| self.program_title.clone())
+    }
+
+    pub fn percentage(&self) -> Option<Percentage> {
+        if self.status() != AgentStatus::Working {
+            return None;
+        }
+        if let Some(agent) = &self.agent {
+            return agent.percentage;
+        }
+        self.progress
+            .as_ref()
+            .and_then(|progress| progress.percentage)
+    }
+
+    pub fn status_since(&self) -> Option<Instant> {
+        if self.status() == AgentStatus::Idle {
+            return None;
+        }
+        if let Some(agent) = &self.agent {
+            return Some(agent.status_since);
+        }
+        self.command_started()
+    }
+
+    fn command_started(&self) -> Option<Instant> {
+        match &self.activity {
+            PaneActivity::Running(command) => Some(command.started),
+            PaneActivity::Starting | PaneActivity::WaitingForCommand | PaneActivity::Ended(_) => {
+                None
+            }
+        }
+    }
+
+    pub fn place(&self, home: &Path) -> String {
+        let folder = short_folder(&self.folder, home);
+        [Some(folder), self.branch.clone()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(PART_SEPARATOR)
+    }
+
+    pub const fn has_no_command_line(&self) -> bool {
+        matches!(self.shell.command_line(), CommandLineKind::Plain)
+    }
+}
+
+fn first_line_with_text(text: &str) -> Option<&str> {
+    text.lines().map(str::trim).find(|line| !line.is_empty())
+}
+
+pub fn short_folder(folder: &Path, home: &Path) -> String {
+    let Ok(below_home) = folder.strip_prefix(home) else {
+        return folder.display().to_string();
+    };
+    if below_home.as_os_str().is_empty() {
+        return HOME_SIGN.into();
+    }
+    Path::new(HOME_SIGN).join(below_home).display().to_string()
+}

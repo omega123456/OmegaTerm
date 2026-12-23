@@ -1,0 +1,95 @@
+use gpui::{Div, ParentElement as _, SharedString, Styled as _, div, px};
+use gpui_component::menu::PopupMenuItem;
+use omegaterm_engine::contract::layout::TabIcon;
+use omegaterm_engine::contract::remembered_state::SettingsPage;
+use omegaterm_engine::contract::shells::{CommandLineKind, ShellId};
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
+
+use crate::application::events::ApplicationEvent;
+use crate::application::state::Application;
+use crate::icons::{ControlIcon, control_icon, tab_icon};
+
+use super::menu_parts::{ItemText, MenuParts, item_line, quiet_note};
+
+const ICON_SIZE: f32 = 16.0;
+const GAP: f32 = 12.0;
+
+pub fn items(parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
+    let shells = parts.state.shells().installed();
+    let shell_items = shells.iter().map(|shell| shell_item(&shell.id, parts));
+    let new_things = [
+        PopupMenuItem::separator(),
+        parts.item(
+            parts.with_keys("New Claude Code agent", ShortcutAction::NewAgent),
+            Application::open_agent_tab,
+        ),
+        parts.item(ItemText::plain("New group"), Application::add_group),
+        PopupMenuItem::separator(),
+        parts.item(ItemText::plain("Change the default shell"), |_, cx| {
+            cx.emit(ApplicationEvent::SettingsWanted(Some(
+                SettingsPage::General,
+            )));
+        }),
+    ];
+    shell_items.chain(new_things).collect()
+}
+
+fn shell_item(shell: &ShellId, parts: &MenuParts<'_>) -> PopupMenuItem {
+    let colours = parts.colours();
+    let is_default = parts.state.shells().usable() == *shell;
+    let text = ItemText {
+        label: shell.label().into(),
+        note: note_about(shell),
+    };
+    let label = spoken_name(&text, is_default);
+    let application = parts.application.clone();
+    let shell = shell.clone();
+    PopupMenuItem::element(move |_, _| {
+        div()
+            .flex()
+            .w_full()
+            .items_center()
+            .gap(px(GAP))
+            .child(
+                tab_icon(TabIcon::Prompt)
+                    .flex_none()
+                    .size(px(ICON_SIZE))
+                    .text_color(colours.quiet),
+            )
+            .child(item_line(&text, &colours))
+            .children(is_default.then(|| default_mark(&colours)))
+    })
+    .accessibility_label(label)
+    .on_click(move |_, _, cx| {
+        application.update(cx, |application, cx| application.open_tab(&shell, cx));
+    })
+}
+
+fn default_mark(colours: &crate::appearance::WindowColours) -> Div {
+    quiet_note("Default".into(), colours)
+        .flex()
+        .items_center()
+        .gap(px(GAP))
+        .child(
+            control_icon(ControlIcon::Check)
+                .size(px(ICON_SIZE))
+                .text_color(colours.quiet),
+        )
+}
+
+fn note_about(shell: &ShellId) -> Option<SharedString> {
+    match shell.command_line() {
+        CommandLineKind::HiddenFish => None,
+        CommandLineKind::OwnFish => Some("Your own fish setup".into()),
+        CommandLineKind::Plain => Some("No command line".into()),
+    }
+}
+
+fn spoken_name(text: &ItemText, is_default: bool) -> String {
+    let default_mark = is_default.then(|| "Default".into());
+    [Some(text.label.clone()), text.note.clone(), default_mark]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<SharedString>>()
+        .join(", ")
+}

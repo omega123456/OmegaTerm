@@ -3,6 +3,7 @@ use std::sync::Arc;
 use super::colours::ColourPalette;
 use super::identifiers::PaneId;
 use super::input::{KeyPress, KeyboardLayout, MouseInput, Paste};
+use super::layout::Layout;
 use super::notices::NoticeRequest;
 use super::remembered_state::RememberRequest;
 use super::settings::SettingsRequest;
@@ -22,6 +23,7 @@ pub enum Request {
     Settings(SettingsRequest),
     Notices(NoticeRequest),
     Remember(RememberRequest),
+    SaveLayout(Layout),
 }
 
 #[derive(Clone, Debug, PartialEq)]

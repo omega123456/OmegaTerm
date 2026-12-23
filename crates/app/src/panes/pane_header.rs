@@ -1,0 +1,145 @@
+use gpui::{
+    AnyElement, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, Pixels, Stateful, StatefulInteractiveElement as _, Styled as _, div, px,
+};
+use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
+
+use crate::actions::{PaneShortcut, run_in_pane};
+use crate::appearance::WindowColours;
+use crate::application::events::{ApplicationEvent, MenuKind, WantedMenu};
+use crate::icons::ControlIcon;
+use crate::tab_bar::dragging::{DraggedPane, preview_named};
+use crate::window::controls::{SMALL_TEXT_SIZE, SMALL_TOOL_SIZE, ToolLook, tool_button};
+use crate::window::marks::{Mark, agent_mark};
+
+use super::pane_note::{pane_note, small_label};
+use super::shown_tab::Drawing;
+
+pub const HEADER_HEIGHT: f32 = 32.0;
+const NARROWEST_WITH_BUTTONS: Pixels = px(280.0);
+const GAP: f32 = 6.0;
+const LEFT_PADDING: f32 = 8.0;
+const RIGHT_PADDING: f32 = 4.0;
+const MARK_SIZE: f32 = 14.0;
+const AGENT_MARK_SIZE: f32 = 20.0;
+
+struct HeaderTool {
+    name: &'static str,
+    icon: ControlIcon,
+    action: ShortcutAction,
+}
+
+const HEADER_TOOLS: [HeaderTool; 3] = [
+    HeaderTool {
+        name: "Split right",
+        icon: ControlIcon::SplitRight,
+        action: ShortcutAction::SplitRight,
+    },
+    HeaderTool {
+        name: "Split down",
+        icon: ControlIcon::SplitDown,
+        action: ShortcutAction::SplitDown,
+    },
+    HeaderTool {
+        name: "Zoom",
+        icon: ControlIcon::Zoom,
+        action: ShortcutAction::Zoom,
+    },
+];
+
+impl Drawing<'_, '_> {
+    pub fn header(&self, pane: PaneId) -> Option<AnyElement> {
+        let application = self.view.application.read(self.cx);
+        let state = application.pane(pane)?;
+        let colours = self.colours();
+        let mark = Mark::of(state, application.arc_turn());
+        let agent = state
+            .agent
+            .as_ref()
+            .map(|report| agent_mark(&report.agent, AGENT_MARK_SIZE, &colours));
+        let zoomed = self
+            .shown
+            .is_zoomed(pane)
+            .then(|| small_label("Zoomed", &colours));
+        let title = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .font_weight(FontWeight::MEDIUM)
+            .child(state.title());
+        let frame = header_frame(pane, &colours)
+            .on_drag(DraggedPane(pane), preview_named(state.title(), colours))
+            .child(mark.drawn(&colours).size(px(MARK_SIZE)))
+            .children(agent)
+            .child(title)
+            .children(pane_note(state, &colours))
+            .children(zoomed)
+            .children(self.header_tools(pane));
+        Some(frame.child(self.more_button(pane)).into_any_element())
+    }
+
+    fn header_tools(&self, pane: PaneId) -> Vec<Stateful<Div>> {
+        if self.shown.width_of(pane) <= NARROWEST_WITH_BUTTONS {
+            return Vec::new();
+        }
+        HEADER_TOOLS
+            .iter()
+            .map(|tool| self.header_tool(tool, pane))
+            .collect()
+    }
+
+    fn header_tool(&self, tool: &HeaderTool, pane: PaneId) -> Stateful<Div> {
+        let application = &self.view.application;
+        let action = tool.action;
+        let look = ToolLook {
+            id: ElementId::NamedInteger(action.name().into(), pane.number()),
+            icon: tool.icon,
+            label: application.read(self.cx).label_with_keys(tool.name, action),
+        };
+        let application = application.clone();
+        let wanted = PaneShortcut { pane, action };
+        tool_button(look, &self.colours())
+            .size(px(SMALL_TOOL_SIZE))
+            .on_click(move |_, _, cx| {
+                application.update(cx, |application, cx| run_in_pane(application, wanted, cx));
+            })
+    }
+
+    fn more_button(&self, pane: PaneId) -> Stateful<Div> {
+        let look = ToolLook {
+            id: ElementId::NamedInteger("pane-more".into(), pane.number()),
+            icon: ControlIcon::More,
+            label: "More for this pane".into(),
+        };
+        let application = self.view.application.clone();
+        tool_button(look, &self.colours())
+            .size(px(SMALL_TOOL_SIZE))
+            .on_click(move |event, _, cx| {
+                let wanted = WantedMenu {
+                    kind: MenuKind::Pane(pane),
+                    position: event.position(),
+                };
+                application.update(cx, |_, cx| cx.emit(ApplicationEvent::MenuWanted(wanted)));
+            })
+    }
+}
+
+fn header_frame(pane: PaneId, colours: &WindowColours) -> Stateful<Div> {
+    div()
+        .id(ElementId::NamedInteger("pane-header".into(), pane.number()))
+        .debug_selector(move || format!("pane-header-{}", pane.number()))
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(GAP))
+        .h(px(HEADER_HEIGHT))
+        .pl(px(LEFT_PADDING))
+        .pr(px(RIGHT_PADDING))
+        .border_b_1()
+        .border_color(colours.line)
+        .bg(colours.see_through.tab_bar)
+        .text_size(px(SMALL_TEXT_SIZE))
+        .text_color(colours.ink)
+        .cursor_grab()
+}

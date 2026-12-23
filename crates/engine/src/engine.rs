@@ -1,3 +1,5 @@
+mod saved_files;
+
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,7 +24,11 @@ use crate::contract::settings::Settings;
 use crate::contract::shells::{PaneLaunch, Platform};
 use crate::contract::snapshot::PaneSize;
 use crate::folders::{BundledFolders, PersonalFolders};
+use crate::settings::themes::palette_with_changes;
 use crate::shells::catalogue::PlacesToLook;
+
+use saved_files::SavedFiles;
+pub use saved_files::SavedState;
 
 const WAITING_OUTPUTS: usize = 4;
 const LONGEST_WAIT_FOR_FACTS: Duration = Duration::from_millis(200);
@@ -34,10 +40,21 @@ pub struct EngineSetup {
     pub send_event: EventReceiver,
 }
 
+pub struct EnginePlaces {
+    pub folders: PersonalFolders,
+    pub bundled: BundledFolders,
+}
+
+pub struct OpenedEngine {
+    pub engine: Engine,
+    pub saved: SavedState,
+}
+
 pub struct Engine {
     places: SessionPlaces,
     send_event: EventReceiver,
-    state: Mutex<EngineState>,
+    state: Arc<Mutex<EngineState>>,
+    saved_files: Option<SavedFiles>,
 }
 
 struct EngineState {
@@ -54,6 +71,11 @@ struct OpenPane {
 impl EngineState {
     fn options(&self) -> SessionOptions {
         SessionOptions::new(&self.settings, self.keyboard_layout.clone())
+    }
+
+    fn use_settings(&mut self, settings: Settings) {
+        self.settings = settings;
+        self.tell_all(&PaneInput::UseOptions(self.options()));
     }
 
     fn tell_all(&self, input: &PaneInput) {
@@ -92,11 +114,38 @@ impl Engine {
                 home,
             },
             send_event: setup.send_event,
-            state: Mutex::new(EngineState {
+            state: Arc::new(Mutex::new(EngineState {
                 settings: setup.settings,
                 keyboard_layout: None,
                 panes: HashMap::new(),
-            }),
+            })),
+            saved_files: None,
+        })
+    }
+
+    pub fn open(places: EnginePlaces, send_event: EventReceiver) -> io::Result<OpenedEngine> {
+        let folders = places.folders.clone();
+        let mut engine = Self::start(EngineSetup {
+            folders: places.folders,
+            bundled: places.bundled,
+            settings: Settings::default(),
+            send_event,
+        })?;
+        let opened = SavedFiles::open(&folders, engine.receiver_that_applies_settings())?;
+        engine.use_settings(Settings::clone(&opened.state.settings));
+        engine.saved_files = Some(opened.files);
+        Ok(OpenedEngine {
+            engine,
+            saved: opened.state,
+        })
+    }
+
+    fn receiver_that_applies_settings(&self) -> EventReceiver {
+        let state = Arc::clone(&self.state);
+        let send_event = Arc::clone(&self.send_event);
+        Arc::new(move |event| {
+            apply_settings_from(&event, &state);
+            send_event(event);
         })
     }
 
@@ -109,19 +158,26 @@ impl Engine {
             Request::UseKeyboardLayout(layout) => self.use_keyboard_layout(layout),
             Request::FindShells => self.find_shells(),
             Request::ImportHistory => self.import_history(),
-            Request::ReportVisiblePanes(_)
-            | Request::Settings(_)
-            | Request::Notices(_)
-            | Request::Remember(_) => {
+            Request::Settings(request) => {
+                self.with_saved_files(|files| files.change_settings(request));
+            }
+            Request::Remember(request) => self.with_saved_files(|files| files.remember(request)),
+            Request::SaveLayout(layout) => self.with_saved_files(|files| files.save_layout(layout)),
+            Request::ReportVisiblePanes(_) | Request::Notices(_) => {
                 log::debug!("a request has no receiver in the engine yet");
             }
         }
     }
 
     pub fn use_settings(&self, settings: Settings) {
-        let mut state = self.state();
-        state.settings = settings;
-        state.tell_all(&PaneInput::UseOptions(state.options()));
+        self.state().use_settings(settings);
+    }
+
+    fn with_saved_files(&self, use_files: impl FnOnce(&SavedFiles)) {
+        self.saved_files.as_ref().map_or_else(
+            || log::warn!("this engine was started without saved files"),
+            use_files,
+        );
     }
 
     pub fn pane_facts(&self) -> Vec<PaneFacts> {
@@ -132,7 +188,7 @@ impl Engine {
     }
 
     fn state(&self) -> MutexGuard<'_, EngineState> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.state)
     }
 
     fn tell(&self, pane: PaneId, input: PaneInput) {
@@ -157,7 +213,10 @@ impl Engine {
             launch,
             size,
             options: state.options(),
-            palette: Arc::new(ColourPalette::default().with_changes(&state.settings.colors)),
+            palette: Arc::new(palette_with_changes(
+                state.settings.look.theme,
+                [&state.settings.colors],
+            )),
             places: self.places.clone(),
             links: SessionLinks {
                 send_event: Arc::clone(&self.send_event),
@@ -219,6 +278,16 @@ impl Drop for Engine {
     fn drop(&mut self) {
         wait_for_end_of(self.take_panes());
     }
+}
+
+fn apply_settings_from(event: &Event, state: &Mutex<EngineState>) {
+    if let Event::SettingsChanged(settings) = event {
+        lock(state).use_settings(Settings::clone(settings));
+    }
+}
+
+fn lock(state: &Mutex<EngineState>) -> MutexGuard<'_, EngineState> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn merge_history_in(panes: &[Sender<PaneInput>]) {

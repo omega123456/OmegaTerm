@@ -1,0 +1,263 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+
+use gpui::{Context, EventEmitter, SharedString};
+use omegaterm_engine::contract::agents::AgentStatus;
+use omegaterm_engine::contract::colours::ColourPalette;
+use omegaterm_engine::contract::identifiers::{PaneId, TabId};
+use omegaterm_engine::contract::layout::TabBarMode;
+use omegaterm_engine::contract::problems::SettingsProblem;
+use omegaterm_engine::contract::remembered_state::RememberedState;
+use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::settings::{Settings, SettingsRequest};
+use omegaterm_engine::contract::shells::{Platform, ShellDescription};
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
+use omegaterm_engine::engine::SavedState;
+use omegaterm_engine::settings::shortcuts::Shortcuts;
+use omegaterm_engine::workspace::state::{NewPaneDefaults, Workspace};
+use omegaterm_engine::workspace::tab_room::TabRoom;
+
+use crate::appearance::{Appearance, SystemLook};
+use crate::window::update_stage::UpdateStage;
+
+use super::arc_turn::{ArcTurn, PassingTime};
+use super::engine_link::EngineLink;
+use super::events::ApplicationEvent;
+use super::feedback::ShownFeedback;
+use super::pane_state::{PaneState, short_folder};
+use super::questions::Question;
+use super::shell_choice::ShellChoice;
+
+pub struct ApplicationSetup {
+    pub engine: Rc<dyn EngineLink>,
+    pub saved: SavedState,
+    pub shells: Vec<ShellDescription>,
+    pub platform: Platform,
+    pub home: PathBuf,
+    pub settings_file: PathBuf,
+}
+
+pub struct Application {
+    pub(super) engine: Option<Rc<dyn EngineLink>>,
+    pub(super) platform: Platform,
+    pub(super) home: PathBuf,
+    pub(super) settings_file: PathBuf,
+    pub(super) workspace: Workspace,
+    pub(super) panes: HashMap<PaneId, PaneState>,
+    pub(super) settings: Arc<Settings>,
+    pub(super) shortcuts: Shortcuts,
+    pub(super) settings_problems: Vec<SettingsProblem>,
+    pub(super) shells: ShellChoice,
+    pub(super) remembered: RememberedState,
+    pub(super) appearance: Appearance,
+    pub(super) system_look: SystemLook,
+    pub(super) question: Option<Question>,
+    pub(super) feedback: Option<ShownFeedback>,
+    pub(super) strip: StripSources,
+    pub(super) is_window_narrow: bool,
+    pub(super) room: Option<TabRoom>,
+    pub(super) is_quitting: bool,
+    pub(super) arc_turn: ArcTurn,
+    pub(super) passing_time: Option<PassingTime>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct StripSources {
+    pub asks_about_notifications: bool,
+    pub update: UpdateStage,
+}
+
+impl EventEmitter<ApplicationEvent> for Application {}
+
+impl Application {
+    pub fn new(setup: ApplicationSetup, cx: &mut Context<Self>) -> Self {
+        let SavedState {
+            settings,
+            settings_problems,
+            layout,
+            remembered,
+        } = setup.saved;
+        let wanted_shell = settings.general.default_shell(setup.platform).clone();
+        let shells = ShellChoice::new(wanted_shell, setup.shells);
+        let restored = Workspace::restore(
+            &layout,
+            NewPaneDefaults {
+                shell: shells.usable(),
+                home: setup.home.clone(),
+            },
+        );
+        let system_look = SystemLook::default();
+        let mut application = Self {
+            engine: Some(setup.engine),
+            platform: setup.platform,
+            home: setup.home,
+            settings_file: setup.settings_file,
+            workspace: restored.workspace.clone(),
+            panes: HashMap::new(),
+            shortcuts: Shortcuts::on(setup.platform, &settings),
+            appearance: Appearance::new(&settings, system_look),
+            settings,
+            settings_problems,
+            shells,
+            remembered,
+            system_look,
+            question: None,
+            feedback: None,
+            strip: StripSources::default(),
+            is_window_narrow: false,
+            room: None,
+            is_quitting: false,
+            arc_turn: ArcTurn::default(),
+            passing_time: None,
+        };
+        application.take_step(restored, cx);
+        application.import_history_once();
+        application
+    }
+
+    fn import_history_once(&self) {
+        if !self.remembered.history_imported {
+            self.request(Request::ImportHistory);
+        }
+    }
+
+    pub(super) fn request(&self, request: Request) {
+        if let Some(engine) = &self.engine {
+            engine.request(request);
+        }
+    }
+
+    pub fn sender_to(&self, pane: PaneId) -> impl Fn(PaneRequest) + 'static {
+        let engine = self.engine.as_ref().map(Rc::downgrade);
+        move |request| {
+            send_while_open(engine.as_ref(), Request::Pane { pane, request });
+        }
+    }
+
+    pub fn change_settings(&self, request: SettingsRequest) {
+        self.request(Request::Settings(request));
+    }
+
+    pub const fn workspace(&self) -> &Workspace {
+        &self.workspace
+    }
+
+    pub const fn settings(&self) -> &Arc<Settings> {
+        &self.settings
+    }
+
+    pub const fn shortcuts(&self) -> &Shortcuts {
+        &self.shortcuts
+    }
+
+    pub const fn platform(&self) -> Platform {
+        self.platform
+    }
+
+    pub const fn home(&self) -> &PathBuf {
+        &self.home
+    }
+
+    pub const fn remembered(&self) -> &RememberedState {
+        &self.remembered
+    }
+
+    pub const fn shells(&self) -> &ShellChoice {
+        &self.shells
+    }
+
+    pub const fn appearance(&self) -> &Appearance {
+        &self.appearance
+    }
+
+    pub const fn strip(&self) -> &StripSources {
+        &self.strip
+    }
+
+    pub fn pane(&self, pane: PaneId) -> Option<&PaneState> {
+        self.panes.get(&pane)
+    }
+
+    pub fn status_of(&self, pane: PaneId) -> Option<AgentStatus> {
+        self.pane(pane).map(PaneState::status)
+    }
+
+    pub fn pane_title(&self, pane: PaneId) -> String {
+        self.pane(pane).map(PaneState::title).unwrap_or_default()
+    }
+
+    pub fn keys_text(&self, action: ShortcutAction) -> Option<String> {
+        self.shortcuts
+            .keys_for(action)
+            .map(|keys| keys.text(self.platform))
+    }
+
+    pub fn label_with_keys(&self, label: &str, action: ShortcutAction) -> SharedString {
+        self.keys_text(action)
+            .map_or_else(|| label.to_owned(), |keys| format!("{label} ({keys})"))
+            .into()
+    }
+
+    pub fn short_folder_of(&self, pane: &PaneState) -> String {
+        short_folder(&pane.folder, &self.home)
+    }
+
+    pub fn settings_problems(&self) -> Vec<SettingsProblem> {
+        self.settings_problems
+            .iter()
+            .cloned()
+            .chain(self.shells.problem())
+            .collect()
+    }
+
+    pub fn has_icon_only_tab_bar(&self) -> bool {
+        match self.workspace.layout().tab_bar.mode {
+            TabBarMode::Icons => true,
+            TabBarMode::Open => false,
+            TabBarMode::Automatic => self.is_window_narrow,
+        }
+    }
+
+    pub fn waiting_agents(&self) -> usize {
+        self.panes
+            .values()
+            .filter(|pane| pane.status() == AgentStatus::NeedsYou)
+            .count()
+    }
+
+    pub const fn arc_turn(&self) -> ArcTurn {
+        self.arc_turn
+    }
+
+    pub fn has_working_program(&self) -> bool {
+        self.panes
+            .values()
+            .any(|pane| pane.status() == AgentStatus::Working)
+    }
+
+    pub fn shows_passing_time(&self) -> bool {
+        self.panes
+            .values()
+            .any(|pane| pane.status_since().is_some())
+    }
+
+    pub fn palette_of_tab(&self, tab: TabId) -> ColourPalette {
+        let changes = self.workspace.colour_changes_from_group_to_tab(tab);
+        self.appearance.palette_with(changes)
+    }
+
+    pub fn palette_of_pane(&self, pane: PaneId) -> ColourPalette {
+        self.workspace.tab_holding(pane).map_or_else(
+            || self.appearance.palette().clone(),
+            |tab| self.palette_of_tab(tab.id),
+        )
+    }
+}
+
+fn send_while_open(engine: Option<&Weak<dyn EngineLink>>, request: Request) {
+    if let Some(engine) = engine.and_then(Weak::upgrade) {
+        engine.request(request);
+    }
+}
