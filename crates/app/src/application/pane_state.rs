@@ -107,12 +107,43 @@ impl PaneState {
 
     pub fn title(&self) -> String {
         self.agent_name()
+            .or_else(|| self.title_on_a_server())
             .or_else(|| self.running_program())
             .unwrap_or_else(|| self.shell.label())
     }
 
+    pub fn spoken_title(&self) -> String {
+        if self.has_server_in_title() {
+            return format!("Server {}", self.title());
+        }
+        self.title()
+    }
+
+    pub const fn has_server_in_title(&self) -> bool {
+        self.server.is_some() && !self.has_agent()
+    }
+
+    fn title_on_a_server(&self) -> Option<String> {
+        let server = self.server.as_ref()?;
+        let Some(program) = self.running_program() else {
+            return Some(server.to_string());
+        };
+        Some(format!("{server}: {program}"))
+    }
+
     pub fn name_for_a_tab(&self) -> String {
-        self.project.clone().unwrap_or_else(|| self.shell.label())
+        let Some(server) = &self.server else {
+            return self.project.clone().unwrap_or_else(|| self.shell.label());
+        };
+        let project = self
+            .project
+            .as_ref()
+            .filter(|project| *project != HOME_MARK);
+        [Some(server.to_string()), project.cloned()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(PART_SEPARATOR)
     }
 
     fn agent_name(&self) -> Option<String> {
@@ -163,16 +194,22 @@ impl PaneState {
     }
 
     pub fn place(&self, home: &Path) -> String {
-        let folder = short_folder(&self.folder, home);
-        [Some(folder), self.branch.clone()]
+        [Some(self.short_folder(home)), self.branch.clone()]
             .into_iter()
             .flatten()
             .collect::<Vec<_>>()
             .join(PART_SEPARATOR)
     }
 
+    pub fn short_folder(&self, home: &Path) -> String {
+        self.shown_folder.as_ref().map_or_else(
+            || short_folder(&self.folder, home),
+            |folder| folder.to_string(),
+        )
+    }
+
     pub const fn has_no_command_line(&self) -> bool {
-        matches!(self.shell.command_line(), CommandLineKind::Plain)
+        matches!(self.command_line, CommandLineKind::Plain)
     }
 }
 

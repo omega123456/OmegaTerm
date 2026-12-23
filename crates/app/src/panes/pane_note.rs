@@ -31,6 +31,7 @@ pub fn pane_note(pane: &PaneState, colours: &WindowColours) -> Option<AnyElement
     pane.has_no_command_line().then(|| {
         small_label(NO_COMMAND_LINE, colours)
             .id("no-command-line")
+            .debug_selector(|| "no-command-line".into())
             .tooltip(|window, cx| Tooltip::new(NO_COMMAND_LINE_EXPLAINED).build(window, cx))
             .into_any_element()
     })

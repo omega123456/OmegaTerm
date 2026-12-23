@@ -143,7 +143,7 @@ impl PaneHost {
         self.application
             .read(cx)
             .pane(pane)
-            .map_or(CommandLineKind::Plain, |state| state.shell.command_line())
+            .map_or(CommandLineKind::Plain, |state| state.command_line)
     }
 
     fn events_so_far(&self, pane: PaneId, cx: &App) -> Vec<PaneEvent> {

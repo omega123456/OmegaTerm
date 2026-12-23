@@ -111,6 +111,7 @@ impl TerminalPane {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
             }
             PaneEvent::LinkFound(link) => self.take_found_link(link, cx),
+            PaneEvent::CommandLineChanged(command_line) => self.command_line = command_line,
             _ => {}
         }
     }

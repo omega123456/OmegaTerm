@@ -31,7 +31,7 @@ use super::engine_link::EngineLink;
 use super::events::ApplicationEvent;
 use super::feedback::ShownFeedback;
 use super::first_start::FirstStartTips;
-use super::pane_state::{PaneState, short_folder};
+use super::pane_state::PaneState;
 use super::questions::Question;
 use super::quitting::Departure;
 use super::shell_choice::ShellChoice;
@@ -238,7 +238,7 @@ impl Application {
     }
 
     pub fn short_folder_of(&self, pane: &PaneState) -> String {
-        short_folder(&pane.folder, &self.home)
+        pane.short_folder(&self.home)
     }
 
     pub const fn next_undo(&self) -> Option<&UndoStep> {
