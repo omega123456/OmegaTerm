@@ -22,6 +22,7 @@ use crate::window::in_window::InWindow;
 use crate::window::marks::{Mark, agent_mark};
 use crate::window::shown_line::shown_line;
 use crate::window::title_line::{TitleLine, TitleLinePlace};
+use crate::window::whole_name::name_told_whole_when_cut;
 
 use super::dragging::{DraggedTab, marked_as_drop_place, preview_named};
 use super::row_line::RowLine;
@@ -159,11 +160,9 @@ impl TabBar {
         let name = self
             .name_field(RenamedItem::Tab(tab), cx)
             .unwrap_or_else(|| {
-                div()
+                name_told_whole_when_cut(row.name.clone())
                     .debug_selector(move || format!("tab-name-{}", tab.number()))
-                    .truncate()
                     .font_weight(FontWeight::MEDIUM)
-                    .child(row.name.clone())
                     .into_any_element()
             });
         div()

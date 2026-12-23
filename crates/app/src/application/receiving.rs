@@ -74,7 +74,9 @@ impl Application {
                 let next = self.workspace.with_pane_folder(pane, folder.clone());
                 self.change_workspace(next, cx);
             }
-            PaneEvent::ProjectChanged(_) => self.change_workspace(self.workspace.clone(), cx),
+            PaneEvent::ProjectChanged(_) | PaneEvent::ServerChanged(_) => {
+                self.change_workspace(self.workspace.clone(), cx);
+            }
             PaneEvent::SelectionCopied(_) => self.show_note(COPIED_NOTE, cx),
             PaneEvent::CommandFinished(finished) => {
                 self.say_result(&CommandResult { pane, finished }, cx);
@@ -89,7 +91,6 @@ impl Application {
             | PaneEvent::BranchChanged(_)
             | PaneEvent::ActivityChanged(_)
             | PaneEvent::ProgressChanged(_)
-            | PaneEvent::ServerChanged(_)
             | PaneEvent::ShownFolderChanged(_)
             | PaneEvent::CommandLineChanged(_) => cx.notify(),
         }

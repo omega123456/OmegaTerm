@@ -30,6 +30,7 @@ pub enum TabPicture {
 pub struct PaneRow {
     pub id: PaneId,
     pub title: String,
+    pub spoken_title: String,
     pub project: Option<String>,
     pub mark: Mark,
     pub time: String,
@@ -135,7 +136,7 @@ impl TabRow {
 
 impl PaneRow {
     pub fn accessible_name(&self) -> String {
-        [Some(self.title.as_str()), self.project.as_deref()]
+        [Some(self.spoken_title.as_str()), self.project.as_deref()]
             .into_iter()
             .flatten()
             .chain([self.mark.status.label()])
@@ -201,6 +202,7 @@ impl RowSource<'_> {
         [pane.title(), pane.place(self.application.home())]
             .into_iter()
             .chain(pane.project.clone())
+            .chain(pane.server.as_ref().map(ToString::to_string))
             .collect()
     }
 
@@ -220,7 +222,7 @@ impl RowSource<'_> {
         TabRow {
             id: tab.id,
             name: tab.name.clone(),
-            picture: picture_of(tab, &panes),
+            picture: self.picture_of(tab, &panes),
             mark: self.mark_of(&panes),
             subtitle: tab_subtitle(&panes, self.application),
             agents_beside: agents_beside(tab, &panes),
@@ -251,6 +253,7 @@ impl RowSource<'_> {
                 Some(PaneRow {
                     id,
                     title: pane.title(),
+                    spoken_title: pane.spoken_title(),
                     project: pane.project.clone(),
                     mark: Mark::of(pane, self.application.arc_turn()),
                     time: time_in_status(pane),
@@ -259,16 +262,27 @@ impl RowSource<'_> {
             })
             .collect()
     }
-}
 
-fn picture_of(tab: &Tab, panes: &[&PaneState]) -> TabPicture {
-    if let Some(icon) = tab.icon {
-        return TabPicture::Icon(icon);
+    fn picture_of(&self, tab: &Tab, panes: &[&PaneState]) -> TabPicture {
+        if let Some(icon) = tab.icon {
+            return TabPicture::Icon(icon);
+        }
+        agents_in(panes).into_iter().next().map_or_else(
+            || TabPicture::Icon(self.usual_icon_of(tab)),
+            TabPicture::Agent,
+        )
     }
-    agents_in(panes)
-        .into_iter()
-        .next()
-        .map_or(TabPicture::Icon(TabIcon::Prompt), TabPicture::Agent)
+
+    fn usual_icon_of(&self, tab: &Tab) -> TabIcon {
+        let is_on_a_server = self
+            .application
+            .pane(tab.focused_pane)
+            .is_some_and(|pane| pane.server.is_some());
+        match is_on_a_server {
+            true => TabIcon::Server,
+            false => TabIcon::Prompt,
+        }
+    }
 }
 
 fn agents_beside(tab: &Tab, panes: &[&PaneState]) -> Vec<Arc<AgentDescription>> {

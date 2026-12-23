@@ -13,6 +13,7 @@ use crate::icons::ControlIcon;
 use crate::panes::pane_note::pane_note;
 
 use super::controls::{ToolLook, tool_button};
+use super::whole_name::name_told_whole_when_cut;
 
 pub const TITLE_BAR_HEIGHT: f32 = 40.0;
 const GAP: f32 = 4.0;
@@ -72,6 +73,7 @@ pub fn title_bar<View: 'static>(
             div()
                 .flex()
                 .flex_1()
+                .w_0()
                 .min_w_0()
                 .items_center()
                 .justify_center()
@@ -101,7 +103,7 @@ fn title(tab: &Tab, application: &Application) -> AnyElement {
         .min_w_0()
         .items_center()
         .gap(sized(NOTE_GAP))
-        .child(div().min_w_0().truncate().child(tab.name.clone()))
+        .child(name_told_whole_when_cut(tab.name.clone()).min_w_0())
         .children(note)
         .into_any_element()
 }

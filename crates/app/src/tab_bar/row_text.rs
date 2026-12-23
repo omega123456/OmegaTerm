@@ -57,5 +57,8 @@ pub fn tab_subtitle(panes: &[&PaneState], application: &Application) -> String {
     if urgent.status() == AgentStatus::Idle {
         return format!("{} panes", panes.len());
     }
+    if urgent.has_server_in_title() {
+        return text;
+    }
     format!("{}: {text}", urgent.title())
 }

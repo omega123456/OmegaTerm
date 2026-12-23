@@ -89,6 +89,10 @@ fn default_mark(colours: &crate::appearance::WindowColours) -> Div {
 }
 
 fn note_about(shell: &ShellId) -> Option<SharedString> {
+    let is_a_linux_system = matches!(shell, ShellId::Wsl(_));
+    if is_a_linux_system {
+        return None;
+    }
     match shell.command_line() {
         CommandLineKind::HiddenFish => None,
         CommandLineKind::OwnFish => Some("Your own fish setup".into()),

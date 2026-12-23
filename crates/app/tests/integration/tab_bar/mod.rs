@@ -5,4 +5,5 @@ mod project_names;
 mod renaming;
 mod row_buttons;
 mod rows;
+mod servers;
 mod tabs;
