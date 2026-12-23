@@ -9,16 +9,19 @@ use omegaterm_engine::contract::colours::ColourPalette;
 use omegaterm_engine::contract::identifiers::{PaneId, TabId};
 use omegaterm_engine::contract::layout::TabBarMode;
 use omegaterm_engine::contract::problems::SettingsProblem;
-use omegaterm_engine::contract::remembered_state::RememberedState;
-use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::remembered_state::{RememberedState, SettingsPage};
+use omegaterm_engine::contract::requests::{PaneRequest, Request, VisiblePanes};
 use omegaterm_engine::contract::settings::{Settings, SettingsRequest};
 use omegaterm_engine::contract::shells::{Platform, ShellDescription};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::engine::SavedState;
+use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::settings::shortcuts::Shortcuts;
 use omegaterm_engine::workspace::state::{NewPaneDefaults, Workspace};
 use omegaterm_engine::workspace::tab_room::TabRoom;
 
+use crate::alerts::notice_list::NoticeList;
+use crate::alerts::permission::NotificationPermission;
 use crate::appearance::{Appearance, SystemLook};
 use crate::window::update_stage::UpdateStage;
 
@@ -30,6 +33,8 @@ use super::first_start::FirstStartTips;
 use super::pane_state::{PaneState, short_folder};
 use super::questions::Question;
 use super::shell_choice::ShellChoice;
+use super::spoken::SpokenText;
+use super::system_link::SystemLink;
 
 pub struct ApplicationSetup {
     pub engine: Rc<dyn EngineLink>,
@@ -37,14 +42,16 @@ pub struct ApplicationSetup {
     pub shells: Vec<ShellDescription>,
     pub platform: Platform,
     pub home: PathBuf,
-    pub settings_file: PathBuf,
+    pub folders: PersonalFolders,
+    pub system: Rc<dyn SystemLink>,
 }
 
 pub struct Application {
     pub(super) engine: Option<Rc<dyn EngineLink>>,
     pub(super) platform: Platform,
     pub(super) home: PathBuf,
-    pub(super) settings_file: PathBuf,
+    pub(super) folders: PersonalFolders,
+    pub(super) system: Rc<dyn SystemLink>,
     pub(super) workspace: Workspace,
     pub(super) panes: HashMap<PaneId, PaneState>,
     pub(super) settings: Arc<Settings>,
@@ -63,6 +70,12 @@ pub struct Application {
     pub(super) arc_turn: ArcTurn,
     pub(super) passing_time: Option<PassingTime>,
     pub(super) first_start_tips: Option<FirstStartTips>,
+    pub(super) settings_page: Option<SettingsPage>,
+    pub(super) visible: VisiblePanes,
+    pub(super) notices: NoticeList,
+    pub(super) is_notice_list_open: bool,
+    pub(super) permission: NotificationPermission,
+    pub(super) spoken: SpokenText,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -95,7 +108,8 @@ impl Application {
             engine: Some(setup.engine),
             platform: setup.platform,
             home: setup.home,
-            settings_file: setup.settings_file,
+            folders: setup.folders,
+            system: setup.system,
             workspace: restored.workspace.clone(),
             panes: HashMap::new(),
             shortcuts: Shortcuts::on(setup.platform, &settings),
@@ -114,6 +128,12 @@ impl Application {
             arc_turn: ArcTurn::default(),
             passing_time: None,
             first_start_tips: None,
+            settings_page: None,
+            visible: VisiblePanes::default(),
+            notices: NoticeList::default(),
+            is_notice_list_open: false,
+            permission: NotificationPermission::default(),
+            spoken: SpokenText::default(),
         };
         application.take_step(restored, cx);
         application.prepare_first_start(cx);
@@ -151,6 +171,14 @@ impl Application {
 
     pub const fn platform(&self) -> Platform {
         self.platform
+    }
+
+    pub fn system(&self) -> Rc<dyn SystemLink> {
+        Rc::clone(&self.system)
+    }
+
+    pub const fn is_window_narrow(&self) -> bool {
+        self.is_window_narrow
     }
 
     pub const fn home(&self) -> &PathBuf {

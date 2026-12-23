@@ -2,6 +2,7 @@ use gpui::Context;
 use omegaterm_engine::contract::identifiers::{PaneId, TabId};
 use omegaterm_engine::contract::input::{Paste, PasteStyle};
 use omegaterm_engine::contract::layout::{TabBarMode, WindowPlacement};
+use omegaterm_engine::contract::notices::NoticeEvent;
 use omegaterm_engine::contract::requests::{PaneRequest, Request, VisiblePanes};
 use omegaterm_engine::contract::settings::{NumberLimits, SettingChange, SettingsRequest};
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
@@ -58,6 +59,7 @@ impl Application {
         self.workspace = step.workspace;
         for pane in step.panes_to_stop {
             self.panes.remove(&pane);
+            self.receive_notice(NoticeEvent::Removed(pane), cx);
             self.request(Request::ClosePane(pane));
         }
         for launch in step.panes_to_start {
@@ -80,7 +82,8 @@ impl Application {
         self.request(Request::Pane { pane, request });
     }
 
-    pub fn report_visible_panes(&self, visible: VisiblePanes) {
+    pub fn report_visible_panes(&mut self, visible: VisiblePanes) {
+        self.visible.clone_from(&visible);
         self.request(Request::ReportVisiblePanes(visible));
     }
 

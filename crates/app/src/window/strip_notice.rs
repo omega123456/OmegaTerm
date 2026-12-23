@@ -81,48 +81,48 @@ fn notification_question(application: &Application) -> Option<StripNotice> {
     })
 }
 
-fn update_notice(stage: &UpdateStage) -> Option<StripNotice> {
+pub fn update_text(stage: &UpdateStage) -> Option<String> {
     match stage {
         UpdateStage::Nothing => None,
-        UpdateStage::Available { version } => Some(StripNotice::about_update(
-            format!("Version {version} is available."),
-            &[("Download", UpdateRequest::Download)],
-        )),
-        UpdateStage::Downloading {
-            version,
-            percentage,
-        } => Some(StripNotice {
-            downloaded: Some(*percentage),
-            ..StripNotice::about_update(
-                format!("Downloading {version}"),
-                &[("Cancel", UpdateRequest::CancelDownload)],
-            )
-        }),
-        UpdateStage::Ready { version } => Some(StripNotice::about_update(
-            format!("{version} installs when you restart."),
-            &[
-                ("Restart", UpdateRequest::Restart),
-                ("Later", UpdateRequest::InstallLater),
-            ],
-        )),
-        UpdateStage::Failed => Some(StripNotice::about_update(
-            UPDATE_FAILED.into(),
-            &[("Try again", UpdateRequest::Download)],
-        )),
+        UpdateStage::Available { version } => Some(format!("Version {version} is available.")),
+        UpdateStage::Downloading { version, .. } => Some(format!("Downloading {version}")),
+        UpdateStage::Ready { version } | UpdateStage::Postponed { version } => {
+            Some(format!("{version} installs when you restart."))
+        }
+        UpdateStage::Failed => Some(UPDATE_FAILED.into()),
     }
 }
 
-impl StripNotice {
-    fn about_update(text: String, buttons: &[(&'static str, UpdateRequest)]) -> Self {
-        let buttons = buttons.iter().map(|(label, request)| StripButton {
+const fn update_choices(stage: &UpdateStage) -> &'static [(&'static str, UpdateRequest)] {
+    match stage {
+        UpdateStage::Nothing | UpdateStage::Postponed { .. } => &[],
+        UpdateStage::Available { .. } => &[("Download", UpdateRequest::Download)],
+        UpdateStage::Downloading { .. } => &[("Cancel", UpdateRequest::CancelDownload)],
+        UpdateStage::Ready { .. } => &[
+            ("Restart", UpdateRequest::Restart),
+            ("Later", UpdateRequest::InstallLater),
+        ],
+        UpdateStage::Failed => &[("Try again", UpdateRequest::Download)],
+    }
+}
+
+pub fn update_notice(stage: &UpdateStage) -> Option<StripNotice> {
+    let is_postponed = matches!(stage, UpdateStage::Postponed { .. });
+    let text = update_text(stage).filter(|_| !is_postponed)?;
+    let downloaded = match stage {
+        UpdateStage::Downloading { percentage, .. } => Some(*percentage),
+        _ => None,
+    };
+    let buttons = update_choices(stage)
+        .iter()
+        .map(|(label, request)| StripButton {
             label,
             answer: StripAnswer::Update(*request),
         });
-        Self {
-            icon: ControlIcon::Download,
-            text,
-            downloaded: None,
-            buttons: buttons.collect(),
-        }
-    }
+    Some(StripNotice {
+        icon: ControlIcon::Download,
+        text,
+        downloaded,
+        buttons: buttons.collect(),
+    })
 }

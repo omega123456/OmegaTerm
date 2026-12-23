@@ -1,0 +1,285 @@
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui::{
+    Animation, AnimationExt as _, AnyElement, App, AsyncApp, Context, Entity,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render,
+    StatefulInteractiveElement as _, Styled as _, Subscription, SystemNotification,
+    SystemNotificationResponse, Task, WeakEntity, Window, div, ease_out_quint, px,
+};
+use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::notices::{Notice, NoticeEvent};
+
+use crate::application::events::ApplicationEvent;
+use crate::application::state::Application;
+use crate::application::system_link::{PermissionAnswer, SystemLink};
+use crate::settings_panel::width_taken_by_settings;
+use crate::window::in_window::InWindow;
+
+use super::notice_list::{headline, place_text};
+use super::notice_row::notice_button;
+use super::sound::Tune;
+
+const MOST_POPUPS: usize = 2;
+const TIME_SHOWN: Duration = Duration::from_secs(7);
+const TIME_TO_ARRIVE: Duration = Duration::from_millis(220);
+const ARRIVING_DISTANCE: f32 = 12.0;
+const WIDTH: f32 = 288.0;
+const EDGE_DISTANCE: f32 = 12.0;
+const GAP: f32 = 8.0;
+const PADDING: f32 = 12.0;
+const CORNER: f32 = 8.0;
+
+pub struct Popups {
+    application: Entity<Application>,
+    system: Rc<dyn SystemLink>,
+    newest_first: Vec<Popup>,
+    _subscriptions: [Subscription; 2],
+}
+
+struct Popup {
+    notice: Notice,
+    _hiding: Option<Task<()>>,
+}
+
+impl Popups {
+    pub fn new(
+        application: &Entity<Application>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let subscriptions = [
+            cx.subscribe_in(application, window, |popups, _, event, window, cx| {
+                popups.receive(event, InWindow { window, cx });
+            }),
+            cx.observe_window_activation(window, |popups, window, cx| {
+                popups.look_up_permission_in_front(window, cx);
+            }),
+        ];
+        let popups = Self {
+            application: application.clone(),
+            system: application.read(cx).system(),
+            newest_first: Vec::new(),
+            _subscriptions: subscriptions,
+        };
+        popups.take_permission(popups.system.look_up_permission(), cx);
+        open_panes_from_notifications(application, window, cx);
+        popups
+    }
+
+    fn look_up_permission_in_front(&self, window: &Window, cx: &Context<Self>) {
+        if window.is_window_active() {
+            self.take_permission(self.system.look_up_permission(), cx);
+        }
+    }
+
+    fn take_permission(&self, answer: PermissionAnswer, cx: &Context<Self>) {
+        let application = self.application.downgrade();
+        cx.spawn(async move |_, cx| pass_on(answer, application, cx).await)
+            .detach();
+    }
+
+    fn receive(&mut self, event: &ApplicationEvent, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        match event {
+            ApplicationEvent::NoticeReceived(event) => {
+                self.receive_notice(event, cx);
+                self.show_unread_count(window, cx);
+            }
+            ApplicationEvent::NotificationsAccepted => {
+                self.take_permission(self.system.ask_for_permission(), cx);
+            }
+            _ => {}
+        }
+    }
+
+    fn receive_notice(&mut self, event: &NoticeEvent, cx: &mut Context<Self>) {
+        match event {
+            NoticeEvent::Created(notice) => self.announce(notice, cx),
+            NoticeEvent::Read(pane) | NoticeEvent::Removed(pane) => self.take_back(*pane, cx),
+            NoticeEvent::AllRead => self.take_all_back(cx),
+        }
+    }
+
+    fn announce(&mut self, notice: &Notice, cx: &mut Context<Self>) {
+        self.application
+            .update(cx, |application, cx| application.say(headline(notice), cx));
+        if !notice.kind.asks_for_attention() {
+            return;
+        }
+        self.play_tune_for(notice, cx);
+        let application = self.application.read(cx);
+        if application.is_in_front() {
+            self.show_popup(notice.clone(), cx);
+            return;
+        }
+        let permission = application.notification_permission();
+        if permission.lets_notifications_through() {
+            self.system
+                .show_notification(notification_about(notice), cx);
+        }
+    }
+
+    fn play_tune_for(&self, notice: &Notice, cx: &App) {
+        let wanted = self.application.read(cx).settings().alerts.sound;
+        if let Some(tune) = Tune::for_notice(notice.kind, wanted) {
+            self.system.play(tune);
+        }
+    }
+
+    fn show_popup(&mut self, notice: Notice, cx: &mut Context<Self>) {
+        let pane = notice.pane;
+        self.newest_first.retain(|popup| popup.notice.pane != pane);
+        let popup = Popup {
+            notice,
+            _hiding: Some(hide_later(pane, cx)),
+        };
+        self.newest_first.insert(0, popup);
+        self.newest_first.truncate(MOST_POPUPS);
+        cx.notify();
+    }
+
+    fn take_back(&mut self, pane: PaneId, cx: &mut Context<Self>) {
+        self.hide(pane, cx);
+        self.system.dismiss_notification(&tag_of(pane), cx);
+    }
+
+    fn take_all_back(&mut self, cx: &mut Context<Self>) {
+        for pane in self.application.read(cx).workspace().all_panes() {
+            self.take_back(pane, cx);
+        }
+    }
+
+    fn hide(&mut self, pane: PaneId, cx: &mut Context<Self>) {
+        self.newest_first.retain(|popup| popup.notice.pane != pane);
+        cx.notify();
+    }
+
+    fn show_unread_count(&self, window: &Window, cx: &App) {
+        let count = self.application.read(cx).notices().unread_count();
+        self.system.show_unread_count(count, window);
+    }
+
+    fn hide_when(&mut self, pane: PaneId, hiding: Option<Task<()>>) {
+        let popup = self
+            .newest_first
+            .iter_mut()
+            .find(|popup| popup.notice.pane == pane);
+        if let Some(popup) = popup {
+            popup._hiding = hiding;
+        }
+    }
+
+    fn drawn(&self, popup: &Popup, cx: &Context<Self>) -> AnyElement {
+        let colours = *self.application.read(cx).appearance().colours();
+        let pane = popup.notice.pane;
+        let button = notice_button("popup", &popup.notice, &colours)
+            .w_full()
+            .p(px(PADDING))
+            .rounded(px(CORNER))
+            .border_1()
+            .border_color(colours.line)
+            .bg(colours.raised)
+            .shadow_lg()
+            .occlude()
+            .on_hover(cx.listener(move |popups, is_pointed_at: &bool, _, cx| {
+                let hiding = (!is_pointed_at).then(|| hide_later(pane, cx));
+                popups.hide_when(pane, hiding);
+            }))
+            .on_click(cx.listener(move |popups, _, _, cx| popups.open(pane, cx)));
+        if cx.reduce_motion() {
+            return button.into_any_element();
+        }
+        let arrival = Animation::new(TIME_TO_ARRIVE).with_easing(ease_out_quint());
+        button
+            .relative()
+            .with_animation(
+                ("popup-arrives", pane.number()),
+                arrival,
+                |button, arrived| {
+                    button
+                        .top(px((1.0 - arrived) * ARRIVING_DISTANCE))
+                        .opacity(arrived)
+                },
+            )
+            .into_any_element()
+    }
+
+    fn open(&mut self, pane: PaneId, cx: &mut Context<Self>) {
+        self.hide(pane, cx);
+        self.application
+            .update(cx, |application, cx| application.open_notice(pane, cx));
+    }
+}
+
+async fn pass_on(
+    answer: PermissionAnswer,
+    application: WeakEntity<Application>,
+    cx: &mut AsyncApp,
+) {
+    let Ok(permission) = answer.await else {
+        return;
+    };
+    let _ = application.update(cx, |application, cx| {
+        application.use_notification_permission(permission, cx);
+    });
+}
+
+fn hide_later(pane: PaneId, cx: &Context<Popups>) -> Task<()> {
+    let time_shown = cx.background_executor().timer(TIME_SHOWN);
+    cx.spawn(async move |popups, cx| {
+        time_shown.await;
+        let _ = popups.update(cx, |popups, cx| popups.hide(pane, cx));
+    })
+}
+
+pub fn tag_of(pane: PaneId) -> String {
+    let this_run = std::process::id();
+    format!("{this_run}-{}", pane.number())
+}
+
+fn notification_about(notice: &Notice) -> SystemNotification {
+    SystemNotification {
+        tag: tag_of(notice.pane).into(),
+        title: headline(notice).into(),
+        body: place_text(notice).into(),
+        actions: Vec::new(),
+    }
+}
+
+fn open_panes_from_notifications(application: &Entity<Application>, window: &Window, cx: &App) {
+    let application = application.downgrade();
+    let this_window = window.window_handle();
+    cx.on_system_notification_response(move |response: SystemNotificationResponse, cx| {
+        let _ = this_window.update(cx, |_, window, cx| {
+            cx.activate(true);
+            window.activate_window();
+        });
+        let _ = application.update(cx, |application, cx| {
+            open_tagged_pane(application, &response.tag, cx);
+        });
+    });
+}
+
+pub fn open_tagged_pane(application: &mut Application, tag: &str, cx: &mut Context<Application>) {
+    let panes = application.workspace().all_panes();
+    if let Some(pane) = panes.into_iter().find(|pane| tag_of(*pane) == tag) {
+        application.open_notice(pane, cx);
+    }
+}
+
+impl Render for Popups {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let taken_by_settings = width_taken_by_settings(self.application.read(cx));
+        let popups = self.newest_first.iter().map(|popup| self.drawn(popup, cx));
+        div()
+            .absolute()
+            .bottom(px(EDGE_DISTANCE))
+            .right(taken_by_settings + px(EDGE_DISTANCE))
+            .flex()
+            .flex_col()
+            .gap(px(GAP))
+            .w(px(WIDTH))
+            .children(popups.collect::<Vec<_>>())
+    }
+}

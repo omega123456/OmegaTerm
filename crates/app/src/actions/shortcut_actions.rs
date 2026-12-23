@@ -53,14 +53,14 @@ pub fn run_shortcut(
         ShortcutAction::RenameTab => application.rename_shown_tab(cx),
         ShortcutAction::Sidebar => application.switch_tab_bar(cx),
         ShortcutAction::NewAgent => application.open_agent_tab(cx),
-        ShortcutAction::NextWaiting => cx.emit(ApplicationEvent::NextWaitingWanted),
-        ShortcutAction::Notifications => cx.emit(ApplicationEvent::NotificationListWanted),
+        ShortcutAction::NextWaiting => application.go_to_next_waiting(cx),
+        ShortcutAction::Notifications => application.switch_notice_list(cx),
         ShortcutAction::Copy => application.send_pane_command(PaneCommand::Copy, cx),
         ShortcutAction::Paste => application.send_pane_command(PaneCommand::Paste, cx),
         ShortcutAction::Find => application.send_pane_command(PaneCommand::Find, cx),
         ShortcutAction::BiggerText => application.change_text_size(TextSizeChange::Bigger),
         ShortcutAction::SmallerText => application.change_text_size(TextSizeChange::Smaller),
-        ShortcutAction::Settings => cx.emit(ApplicationEvent::SettingsWanted(None)),
+        ShortcutAction::Settings => application.switch_settings(cx),
     }
 }
 

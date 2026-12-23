@@ -5,15 +5,19 @@ pub mod engine_link;
 pub mod events;
 pub mod feedback;
 mod first_start;
+mod notices;
 pub mod pane_state;
 pub mod questions;
 mod quitting;
 mod receiving;
+pub mod settings_view;
 pub mod shell_choice;
 pub mod single_copy;
+pub mod spoken;
 pub mod starting;
 pub mod state;
 mod strip_answers;
+pub mod system_link;
 pub mod window_placement;
 
 use anyhow::Context as _;
@@ -27,6 +31,9 @@ use crate::terminal_pane::keys::give_back_keys_that_gpui_kit_takes;
 use crate::window::menus::bind_choice_keys;
 
 use single_copy::{RunningCopy, Start};
+
+const APP_IDENTIFIER: &str = "com.omegaterm.app";
+const APP_NAME: &str = "omegaTerm";
 
 pub fn run() {
     if let Err(problem) = start_first_copy() {
@@ -54,6 +61,7 @@ fn show_app(folders: PersonalFolders, running_copy: RunningCopy) {
     gpui_platform::application()
         .with_assets(BundledAssets)
         .run(move |cx| {
+            cx.set_app_identity(APP_IDENTIFIER, APP_NAME);
             prepare(cx);
             follow_reduced_motion(cx);
             if let Err(problem) = starting::start(folders, running_copy, cx) {

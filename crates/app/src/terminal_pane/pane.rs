@@ -145,8 +145,10 @@ impl TerminalPane {
     }
 
     pub fn pick_colours(&mut self, is_picking: bool, cx: &mut Context<Self>) {
-        self.is_picking_colours = is_picking;
-        cx.notify();
+        if self.is_picking_colours != is_picking {
+            self.is_picking_colours = is_picking;
+            cx.notify();
+        }
     }
 
     pub const fn snapshot(&self) -> &Arc<PaneSnapshot> {

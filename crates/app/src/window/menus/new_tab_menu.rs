@@ -5,7 +5,6 @@ use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::shells::{CommandLineKind, ShellId};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-use crate::application::events::ApplicationEvent;
 use crate::application::state::Application;
 use crate::icons::{ControlIcon, control_icon, tab_icon};
 
@@ -25,11 +24,10 @@ pub fn items(parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
         ),
         parts.item(ItemText::plain("New group"), Application::add_group),
         PopupMenuItem::separator(),
-        parts.item(ItemText::plain("Change the default shell"), |_, cx| {
-            cx.emit(ApplicationEvent::SettingsWanted(Some(
-                SettingsPage::General,
-            )));
-        }),
+        parts.item(
+            ItemText::plain("Change the default shell"),
+            |application, cx| application.open_settings(SettingsPage::General, cx),
+        ),
     ];
     shell_items.chain(new_things).collect()
 }

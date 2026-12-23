@@ -60,6 +60,10 @@ impl PaneState {
         }
     }
 
+    pub const fn has_agent(&self) -> bool {
+        self.agent.is_some()
+    }
+
     pub const fn screen(&self) -> Option<&Arc<PaneSnapshot>> {
         self.screen.as_ref()
     }
@@ -153,7 +157,7 @@ impl PaneState {
     }
 }
 
-fn first_line_with_text(text: &str) -> Option<&str> {
+pub(super) fn first_line_with_text(text: &str) -> Option<&str> {
     text.lines().map(str::trim).find(|line| !line.is_empty())
 }
 

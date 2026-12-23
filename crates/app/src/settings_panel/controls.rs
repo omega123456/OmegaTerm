@@ -1,0 +1,165 @@
+use gpui::{
+    App, ClickEvent, Div, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Role, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px, relative,
+};
+use gpui_component::checkbox::Checkbox;
+
+use crate::appearance::WindowColours;
+use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, text_button};
+use crate::window::revealing::ScrollsIntoView as _;
+
+const HEADING_TOP: f32 = 16.0;
+const SMALL_GAP: f32 = 8.0;
+const CHECKBOX_TOP: f32 = 12.0;
+const WIDE_BUTTON_HEIGHT: f32 = 32.0;
+const SEGMENT_HEIGHT: f32 = 28.0;
+const SEGMENT_GAP: f32 = 2.0;
+const SEGMENT_PADDING: f32 = 4.0;
+const SEGMENTED_CORNER: f32 = 8.0;
+const CORNER: f32 = 6.0;
+const UNDERLINED_SIDE_PADDING: f32 = 8.0;
+const UNDERLINED_PADDING: f32 = 4.0;
+const HINT_LINE_HEIGHT: f32 = 1.35;
+
+pub struct Choice<Value> {
+    pub label: &'static str,
+    pub is_chosen: bool,
+    pub value: Value,
+}
+
+pub struct SegmentedLook<'look> {
+    pub name: &'static str,
+    pub colours: &'look WindowColours,
+}
+
+pub fn heading(text: impl Into<SharedString>) -> Div {
+    div()
+        .mt(px(HEADING_TOP))
+        .mb(px(SMALL_GAP))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(text.into())
+}
+
+pub fn hint(text: impl Into<SharedString>, colours: &WindowColours) -> Div {
+    div()
+        .mb(px(SMALL_GAP))
+        .text_size(px(SMALL_TEXT_SIZE))
+        .line_height(relative(HINT_LINE_HEIGHT))
+        .text_color(colours.quiet)
+        .child(text.into())
+}
+
+pub fn wide_button(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    colours: &WindowColours,
+) -> Stateful<Div> {
+    text_button(id, label, colours)
+        .w_full()
+        .my(px(SMALL_GAP))
+        .min_h(px(WIDE_BUTTON_HEIGHT))
+        .font_weight(FontWeight::NORMAL)
+}
+
+pub fn underlined_button(
+    id: &'static str,
+    label: &'static str,
+    colours: &WindowColours,
+) -> Stateful<Div> {
+    let ink = colours.ink;
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .focusable()
+        .tab_stop(true)
+        .role(Role::Button)
+        .aria_label(label)
+        .px(px(UNDERLINED_SIDE_PADDING))
+        .py(px(UNDERLINED_PADDING))
+        .rounded(px(CORNER))
+        .underline()
+        .text_color(colours.quiet)
+        .hover(move |style| style.text_color(ink))
+        .focus_outline(colours)
+        .scrolls_into_view()
+        .child(label)
+}
+
+pub fn checkbox(id: &'static str, label: &'static str, is_checked: bool) -> Checkbox {
+    Checkbox::new(id)
+        .label(label)
+        .checked(is_checked)
+        .mt(px(CHECKBOX_TOP))
+        .mb(px(CHECKBOX_TOP))
+        .text_size(px(SMALL_TEXT_SIZE))
+        .debug_selector(move || id.into())
+}
+
+pub fn segmented<Value, Handler>(
+    look: &SegmentedLook<'_>,
+    choices: impl IntoIterator<Item = Choice<Value>>,
+    on_choose: impl Fn(Value) -> Handler,
+) -> Stateful<Div>
+where
+    Handler: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+{
+    let segments = choices.into_iter().map(|choice| {
+        let handler = on_choose(choice.value);
+        segment(choice.label, choice.is_chosen, look).on_click(handler)
+    });
+    div()
+        .id(look.name)
+        .role(Role::RadioGroup)
+        .aria_label(look.name)
+        .flex()
+        .gap(px(SEGMENT_GAP))
+        .p(px(SEGMENT_GAP))
+        .mb(px(SMALL_GAP))
+        .rounded(px(SEGMENTED_CORNER))
+        .bg(look.colours.hover)
+        .children(segments.collect::<Vec<_>>())
+}
+
+fn segment(label: &'static str, is_chosen: bool, look: &SegmentedLook<'_>) -> Stateful<Div> {
+    let colours = look.colours;
+    let selector = format!("{}: {label}", look.name);
+    div()
+        .id(label)
+        .debug_selector(move || selector)
+        .focusable()
+        .tab_stop(true)
+        .role(Role::RadioButton)
+        .aria_label(label)
+        .aria_selected(is_chosen)
+        .flex()
+        .flex_1()
+        .items_center()
+        .justify_center()
+        .min_h(px(SEGMENT_HEIGHT))
+        .px(px(SEGMENT_PADDING))
+        .rounded(px(CORNER))
+        .text_size(px(SMALL_TEXT_SIZE))
+        .text_color(colours.quiet)
+        .cursor_pointer()
+        .when(is_chosen, |segment| {
+            segment
+                .bg(colours.raised)
+                .text_color(colours.ink)
+                .font_weight(FontWeight::SEMIBOLD)
+        })
+        .focus_outline(colours)
+        .scrolls_into_view()
+        .child(label)
+}
+
+pub fn labelled_row(label: impl Into<SharedString>, control: impl IntoElement) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(SMALL_GAP))
+        .mb(px(SMALL_GAP))
+        .child(div().flex_1().min_w_0().child(label.into()))
+        .child(control)
+}

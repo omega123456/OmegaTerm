@@ -1,0 +1,360 @@
+mod colour_rows;
+mod colour_scope;
+mod number_slider;
+mod theme_cards;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use gpui::{
+    App, ClickEvent, Context, Entity, IntoElement, ParentElement as _, Render, ScrollAnchor,
+    Subscription, Task, Window, div,
+};
+use gpui_component::Disableable as _;
+use omegaterm_engine::contract::colour_roles::ColourRole;
+use omegaterm_engine::contract::settings::{
+    CursorShape, NumberLimits, SettingChange, SettingsRequest, TabRows,
+};
+use omegaterm_engine::settings::colour_sections::ColourSection;
+
+use crate::appearance::WindowColours;
+use crate::application::events::ApplicationEvent;
+use crate::application::state::Application;
+use crate::window::in_window::InWindow;
+
+use super::controls::{Choice, SegmentedLook, checkbox, heading, hint, segmented};
+use super::fonts::monospace_fonts;
+use super::page_view::PageParts;
+use super::select_row::{SelectContent, SelectItem, SelectRow};
+use colour_rows::{ColourRows, RolePicker};
+use colour_scope::ColourScope;
+use number_slider::{LookNumber, NumberSlider};
+use theme_cards::theme_cards;
+
+const FONT_LABEL: &str = "Font";
+const FOLLOW_SYSTEM_LABEL: &str = "Light by day, dark by night, with the system";
+const PICKING_HINT: &str = "Click any word in the terminal to find its colour here.";
+const LIGATURES_LABEL: &str = "Join symbols such as => and != (ligatures)";
+const BLUR_LABEL: &str = "Blur what's behind the window";
+const SOLID_HINT: &str = "Lower the opacity first. A solid background hides what's behind it.";
+
+pub(super) struct LookPage {
+    application: Entity<Application>,
+    colours_shown: ColoursShown,
+    picked_row: ScrollAnchor,
+    pickers: HashMap<ColourRole, RolePicker>,
+    sliders: Vec<NumberSlider>,
+    fonts: Arc<[String]>,
+    font: SelectRow<String>,
+    _font_search: Task<()>,
+    _subscriptions: [Subscription; 2],
+}
+
+#[derive(Clone, Copy)]
+struct ColoursShown {
+    scope: ColourScope,
+    section: ColourSection,
+    has_all_roles: bool,
+    picked: Option<ColourRole>,
+}
+
+impl ColoursShown {
+    const FIRST: Self = Self {
+        scope: ColourScope::Everywhere,
+        section: ColourSection::Fish,
+        has_all_roles: false,
+        picked: None,
+    };
+
+    fn after_picking(self, role: ColourRole) -> Self {
+        let section = role.section();
+        let is_behind_show_all = !section.common_roles().contains(&role);
+        Self {
+            section,
+            has_all_roles: self.has_all_roles || is_behind_show_all,
+            picked: Some(role),
+            ..self
+        }
+    }
+
+    fn roles(self) -> Vec<ColourRole> {
+        if !self.has_all_roles {
+            return self.section.common_roles().to_vec();
+        }
+        let common = self.section.common_roles();
+        let mut roles = self.section.all_roles();
+        roles.sort_by_key(|role| !common.contains(role));
+        roles
+    }
+}
+
+impl LookPage {
+    pub fn new(parts: &PageParts, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let application = &parts.application;
+        let subscriptions = [
+            cx.observe_in(application, window, |page, _, window, cx| {
+                page.follow_application(InWindow { window, cx });
+            }),
+            cx.subscribe_in(application, window, |page, _, event, window, cx| {
+                page.receive(event, InWindow { window, cx });
+            }),
+        ];
+        let fonts: Arc<[String]> = Arc::default();
+        let font_choice = fonts_to_choose(&fonts, application.read(cx));
+        let mut place = InWindow { window, cx };
+        let font = SelectRow::new(font_choice, &mut place, |page, family, cx| {
+            page.change(SettingChange::FontFamily(family), cx);
+        });
+        let sliders = LookNumber::ALL
+            .map(|number| NumberSlider::new(number, application, &mut place))
+            .into();
+        let mut page = Self {
+            application: application.clone(),
+            colours_shown: ColoursShown::FIRST,
+            picked_row: ScrollAnchor::for_handle(parts.scroll.clone()),
+            pickers: HashMap::new(),
+            sliders,
+            fonts,
+            font,
+            _font_search: look_for_fonts(&mut place),
+            _subscriptions: subscriptions,
+        };
+        page.follow_application(place);
+        page
+    }
+
+    fn follow_application(&mut self, mut place: InWindow<'_, '_, Self>) {
+        let application = self.application.clone();
+        let fonts = fonts_to_choose(&self.fonts, application.read(place.cx));
+        self.font.show(fonts, &mut place);
+        for slider in &mut self.sliders {
+            slider.follow(&application, &mut place);
+        }
+        self.show_current_colours(&mut place);
+        place.cx.notify();
+    }
+
+    fn receive(&mut self, event: &ApplicationEvent, mut place: InWindow<'_, '_, Self>) {
+        let ApplicationEvent::ColourRolePicked(role) = event else {
+            return;
+        };
+        let shown = self.colours_shown.after_picking(*role);
+        self.show_colours(shown, &mut place);
+        self.picked_row.scroll_to(place.window, place.cx);
+        place.window.on_next_frame(|window, _| window.refresh());
+    }
+
+    fn show_colours(&mut self, shown: ColoursShown, place: &mut InWindow<'_, '_, Self>) {
+        self.colours_shown = shown;
+        self.show_current_colours(place);
+        place.cx.notify();
+    }
+
+    fn shows_on_click(
+        &self,
+        shown: ColoursShown,
+        cx: &Context<Self>,
+    ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
+        cx.listener(move |page, _, window, cx| {
+            page.show_colours(shown, &mut InWindow { window, cx });
+        })
+    }
+
+    fn show_current_colours(&mut self, place: &mut InWindow<'_, '_, Self>) {
+        let palette = shown_palette(self.application.read(place.cx));
+        for role in self.colours_shown.roles() {
+            let picker = self
+                .pickers
+                .entry(role)
+                .or_insert_with(|| RolePicker::new(role, place));
+            picker.show(palette.colour(role), place);
+        }
+    }
+
+    fn change(&self, change: SettingChange, cx: &App) {
+        self.application
+            .read(cx)
+            .change_settings(SettingsRequest::Change(change));
+    }
+
+    fn colours(&self, colours: &WindowColours, cx: &Context<Self>) -> gpui::Div {
+        let shown = self.colours_shown;
+        let scope_look = SegmentedLook {
+            name: "Where the colour changes",
+            colours,
+        };
+        let scopes = ColourScope::possible_in(self.application.read(cx));
+        let scopes = scopes.into_iter().map(|scope| Choice {
+            label: scope.label(),
+            is_chosen: scope == shown.scope,
+            value: scope,
+        });
+        let scopes = segmented(&scope_look, scopes, |scope| {
+            self.shows_on_click(ColoursShown { scope, ..shown }, cx)
+        });
+        let section_look = SegmentedLook {
+            name: "Colours of",
+            colours,
+        };
+        let sections = ColourSection::ALL.map(|section| Choice {
+            label: section.label(),
+            is_chosen: section == shown.section,
+            value: section,
+        });
+        let sections = segmented(&section_look, sections, |section| {
+            self.shows_on_click(ColoursShown { section, ..shown }, cx)
+        });
+        let rows = ColourRows {
+            page: self,
+            colours: *colours,
+            cx,
+        };
+        div()
+            .child(heading("Colours"))
+            .child(hint(PICKING_HINT, colours))
+            .child(scopes)
+            .child(sections)
+            .child(rows.drawn())
+    }
+
+    fn slider(&self, wanted: LookNumber, cx: &App) -> Option<gpui::Div> {
+        let look = &self.application.read(cx).settings().look;
+        self.sliders
+            .iter()
+            .find(|slider| slider.number == wanted)
+            .map(|slider| slider.drawn(look, self.application.read(cx).appearance().colours()))
+    }
+
+    fn text_settings(&self, cx: &Context<Self>) -> gpui::Div {
+        let has_ligatures = self.application.read(cx).settings().look.ligatures;
+        div()
+            .child(heading("Text"))
+            .child(self.font.drawn())
+            .child(
+                checkbox("ligatures", LIGATURES_LABEL, has_ligatures).on_click(cx.listener(
+                    |page, is_on: &bool, _, cx| page.change(SettingChange::Ligatures(*is_on), cx),
+                )),
+            )
+            .children(self.slider(LookNumber::FontSize, cx))
+            .children(self.slider(LookNumber::LineHeight, cx))
+            .children(self.slider(LookNumber::PanePadding, cx))
+    }
+
+    fn window_settings(&self, colours: &WindowColours, cx: &Context<Self>) -> gpui::Div {
+        let look = &self.application.read(cx).settings().look;
+        let is_solid = f64::from(look.opacity) >= NumberLimits::OPACITY.maximum;
+        let solid_hint = is_solid.then(|| hint(SOLID_HINT, colours));
+        div()
+            .child(heading("Window"))
+            .children(self.slider(LookNumber::Opacity, cx))
+            .child(
+                checkbox("blur", BLUR_LABEL, look.blur)
+                    .disabled(is_solid)
+                    .on_click(cx.listener(|page, is_on: &bool, _, cx| {
+                        page.change(SettingChange::Blur(*is_on), cx);
+                    })),
+            )
+            .children(solid_hint)
+    }
+
+    fn cursor_settings(&self, colours: &WindowColours, cx: &Context<Self>) -> gpui::Div {
+        let cursor = self.application.read(cx).settings().look.cursor;
+        let look = SegmentedLook {
+            name: "Cursor",
+            colours,
+        };
+        let shapes = [
+            (CursorShape::Bar, "Bar"),
+            (CursorShape::Block, "Block"),
+            (CursorShape::Underline, "Underline"),
+            (CursorShape::Hollow, "Hollow"),
+        ]
+        .map(|(value, label)| Choice {
+            label,
+            is_chosen: value == cursor,
+            value,
+        });
+        let shapes = segmented(&look, shapes, |shape| {
+            cx.listener(move |page, _, _, cx| page.change(SettingChange::Cursor(shape), cx))
+        });
+        div().child(heading("Cursor")).child(shapes)
+    }
+
+    fn tab_row_settings(&self, colours: &WindowColours, cx: &Context<Self>) -> gpui::Div {
+        let tab_rows = self.application.read(cx).settings().look.tab_rows;
+        let look = SegmentedLook {
+            name: "Tab rows",
+            colours,
+        };
+        let heights = [
+            (TabRows::TwoLines, "Two lines"),
+            (TabRows::OneLine, "One line"),
+        ]
+        .map(|(value, label)| Choice {
+            label,
+            is_chosen: value == tab_rows,
+            value,
+        });
+        let heights = segmented(&look, heights, |rows| {
+            cx.listener(move |page, _, _, cx| page.change(SettingChange::TabRows(rows), cx))
+        });
+        div().child(heading("Tab rows")).child(heights)
+    }
+}
+
+fn shown_palette(application: &Application) -> omegaterm_engine::contract::colours::ColourPalette {
+    application.workspace().active_tab().map_or_else(
+        || application.appearance().palette().clone(),
+        |tab| application.palette_of_tab(tab.id),
+    )
+}
+
+fn look_for_fonts(place: &mut InWindow<'_, '_, LookPage>) -> Task<()> {
+    let InWindow { window, cx } = place;
+    let search = monospace_fonts(cx);
+    cx.spawn_in(window, async move |page, cx| {
+        let fonts = search.await;
+        let _ = page.update_in(cx, |page, window, cx| {
+            page.fonts = fonts;
+            page.follow_application(InWindow { window, cx });
+        });
+    })
+}
+
+fn fonts_to_choose(fonts: &[String], application: &Application) -> SelectContent<String> {
+    let chosen = application.settings().look.font_family.clone();
+    let is_missing = !fonts.contains(&chosen);
+    let missing = is_missing.then(|| chosen.clone());
+    let items = fonts.iter().cloned().chain(missing).map(|name| SelectItem {
+        title: name.clone().into(),
+        value: name,
+    });
+    SelectContent {
+        label: FONT_LABEL,
+        items: items.collect(),
+        chosen,
+    }
+}
+
+impl Render for LookPage {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let application = self.application.read(cx);
+        let colours = *application.appearance().colours();
+        let follows_system = application.settings().look.follow_system;
+        div()
+            .child(heading("Theme"))
+            .child(theme_cards(&self.application, &colours, cx))
+            .child(
+                checkbox("follow-system", FOLLOW_SYSTEM_LABEL, follows_system).on_click(
+                    cx.listener(|page, is_on: &bool, _, cx| {
+                        page.change(SettingChange::FollowSystem(*is_on), cx);
+                    }),
+                ),
+            )
+            .child(self.colours(&colours, cx))
+            .child(self.text_settings(cx))
+            .child(self.window_settings(&colours, cx))
+            .child(self.cursor_settings(&colours, cx))
+            .child(self.tab_row_settings(&colours, cx))
+    }
+}

@@ -1,1 +1,74 @@
+use omegaterm_engine::contract::events::Event;
+use omegaterm_engine::contract::problems::SettingsProblem;
+use omegaterm_engine::contract::remembered_state::SettingsPage;
+use omegaterm_engine::contract::settings::{LookSettings, Settings, ThemeName};
 
+use crate::sample_window::sample_window;
+use crate::support::{Screen, assert_matches_accepted};
+
+fn assert_page_matches(name: &str, page: SettingsPage, settings: Settings) {
+    let mut screen = Screen::new();
+    let application = screen.update(|cx| sample_window(settings, cx));
+
+    let screenshot = screen.show_main_window(&application, |cx| {
+        application.update(cx, |application, cx| application.open_settings(page, cx));
+    });
+
+    assert_matches_accepted(name, &screenshot);
+}
+
+#[test]
+fn the_general_page_looks_as_accepted() {
+    let mut screen = Screen::new();
+    let application = screen.update(|cx| sample_window(Settings::default(), cx));
+
+    let screenshot = screen.show_main_window(&application, |cx| {
+        application.update(cx, |application, cx| {
+            application.open_settings(SettingsPage::General, cx);
+            application.receive(
+                Event::SettingsProblemsChanged(vec![SettingsProblem {
+                    line: Some(3),
+                    message: "There is no setting called \"fontsize\". Did you mean \"font_size\"?"
+                        .into(),
+                }]),
+                cx,
+            );
+        });
+    });
+
+    assert_matches_accepted("settings_general", &screenshot);
+}
+
+#[test]
+fn the_look_page_looks_as_accepted() {
+    assert_page_matches("settings_look", SettingsPage::Look, Settings::default());
+}
+
+#[test]
+fn the_look_page_in_a_light_theme_looks_as_accepted() {
+    let look = LookSettings {
+        theme: ThemeName::Paper,
+        opacity: 80,
+        ..LookSettings::default()
+    };
+    let settings = Settings {
+        look,
+        ..Settings::default()
+    };
+    assert_page_matches("settings_look_light", SettingsPage::Look, settings);
+}
+
+#[test]
+fn the_keys_page_looks_as_accepted() {
+    assert_page_matches("settings_keys", SettingsPage::Keys, Settings::default());
+}
+
+#[test]
+fn the_mouse_page_looks_as_accepted() {
+    assert_page_matches("settings_mouse", SettingsPage::Mouse, Settings::default());
+}
+
+#[test]
+fn the_alerts_page_looks_as_accepted() {
+    assert_page_matches("settings_alerts", SettingsPage::Alerts, Settings::default());
+}

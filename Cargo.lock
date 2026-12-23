@@ -4717,6 +4717,7 @@ dependencies = [
  "objc2-user-notifications",
  "omegaterm-engine",
  "proptest",
+ "raw-window-handle",
  "regex",
  "rust-embed",
  "semver",

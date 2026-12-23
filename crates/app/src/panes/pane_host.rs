@@ -68,6 +68,16 @@ impl PaneHost {
             self.show_current_look(pane, &mut place);
         }
         self.show_first_start_tips(place.cx);
+        self.pick_colours_when_wanted(place.cx);
+    }
+
+    fn pick_colours_when_wanted(&mut self, cx: &mut Context<Self>) {
+        let is_picking = self.application.read(cx).is_picking_colours();
+        for hosted in self.panes.values() {
+            hosted
+                .view
+                .update(cx, |view, cx| view.pick_colours(is_picking, cx));
+        }
     }
 
     fn show_current_look(&mut self, pane: PaneId, place: &mut InWindow<'_, '_, Self>) {
@@ -202,7 +212,7 @@ impl PaneHost {
                     let kind = MenuKind::Pane(pane);
                     cx.emit(ApplicationEvent::MenuWanted(WantedMenu { kind, position }));
                 }
-                PaneMessage::ColourRoleChosen(_) => {}
+                PaneMessage::ColourRoleChosen(role) => application.pick_colour_role(role, cx),
             });
     }
 }

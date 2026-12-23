@@ -64,7 +64,7 @@ fn a_settings_problem_opens_the_file(cx: &mut TestAppContext) {
     window.click("Open the file");
 
     let settings_file = home().join(".omegaterm/settings.toml");
-    assert_eq!(window.cx.opened_path(), Some(settings_file));
+    assert_eq!(window.system.edited_files(), [settings_file]);
 }
 
 #[gpui::test]
@@ -89,9 +89,9 @@ fn the_icon_only_tab_bar_shows_only_the_icon_of_a_notice(cx: &mut TestAppContext
         application.switch_tab_bar(cx);
     });
 
-    assert!(window.accessible("Status", UPDATE).is_none());
+    assert!(!window.is_on_screen("notice-strip"));
     assert!(window.accessible("Button", UPDATE).is_some());
 
     window.change(Application::switch_tab_bar);
-    assert!(window.accessible("Status", UPDATE).is_some());
+    assert!(window.is_on_screen("notice-strip"));
 }

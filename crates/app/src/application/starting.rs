@@ -18,6 +18,7 @@ use omegaterm_engine::engine::{Engine, EnginePlaces, OpenedEngine};
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use omegaterm_engine::shells::catalogue::PlacesToLook;
 
+use crate::alerts::this_computer::ThisComputer;
 use crate::main_window;
 
 use super::app_menu;
@@ -68,7 +69,8 @@ pub fn open_application(places: EnginePlaces, cx: &mut App) -> anyhow::Result<En
             .parent()
             .map(Path::to_path_buf)
             .unwrap_or_default(),
-        settings_file: folders.settings_file(),
+        folders,
+        system: Rc::new(ThisComputer::default()),
     };
     let application = cx.new(|cx| Application::new(setup, cx));
     pass_events_on(events, &application, cx);

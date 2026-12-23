@@ -16,6 +16,7 @@ use crate::appearance::{Appearance, SystemLook};
 use super::events::{ApplicationEvent, ReceivedPaneEvent};
 use super::first_start::CopiedHistory;
 use super::questions::ClosingTarget;
+use super::spoken::CommandResult;
 use super::state::Application;
 
 const COPIED_NOTE: &str = "Copied";
@@ -42,7 +43,7 @@ impl Application {
                 self.request(Request::Remember(RememberRequest::HistoryImported));
                 self.prepare_first_start_tips(CopiedHistory { entries }, cx);
             }
-            Event::Notice(notice) => cx.emit(ApplicationEvent::NoticeReceived(notice)),
+            Event::Notice(notice) => self.receive_notice(notice, cx),
             Event::SettingsChanged(settings) => self.use_settings(settings, cx),
             Event::RememberedStateChanged(remembered) => {
                 self.remembered = remembered;
@@ -69,14 +70,19 @@ impl Application {
                 self.change_workspace(next, cx);
             }
             PaneEvent::SelectionCopied(_) => self.show_note(COPIED_NOTE, cx),
+            PaneEvent::CommandFinished(finished) => {
+                self.say_result(&CommandResult { pane, finished }, cx);
+            }
+            PaneEvent::AgentChanged(_) => {
+                self.offer_notifications_when_an_agent_runs(cx);
+                cx.notify();
+            }
             PaneEvent::Closed => self.close_ended_pane(pane, cx),
             PaneEvent::ScreenChanged(_) | PaneEvent::LinkFound(_) | PaneEvent::BellRang => {}
             PaneEvent::TitleChanged(_)
             | PaneEvent::BranchChanged(_)
             | PaneEvent::ActivityChanged(_)
-            | PaneEvent::CommandFinished(_)
-            | PaneEvent::ProgressChanged(_)
-            | PaneEvent::AgentChanged(_) => cx.notify(),
+            | PaneEvent::ProgressChanged(_) => cx.notify(),
         }
         cx.emit(ApplicationEvent::PaneChanged(ReceivedPaneEvent {
             pane,

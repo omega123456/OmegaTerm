@@ -77,6 +77,7 @@ fn whole_strip(
         .map(|downloaded| progress_bar(downloaded, &notice.text, colours));
     div()
         .id("notice-strip")
+        .debug_selector(|| "notice-strip".into())
         .role(Role::Status)
         .aria_label(notice.text.clone())
         .flex()

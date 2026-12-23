@@ -14,11 +14,15 @@ pub enum UpdateStage {
     Ready {
         version: String,
     },
+    Postponed {
+        version: String,
+    },
     Failed,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum UpdateRequest {
+    Check,
     Download,
     CancelDownload,
     Restart,

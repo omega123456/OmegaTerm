@@ -1,1 +1,274 @@
+mod alerts_page;
+pub mod controls;
+pub mod fonts;
+mod general_page;
+mod keys_page;
+mod look_page;
+mod mouse_page;
+mod page_view;
+mod select_row;
 
+use std::time::Duration;
+
+use gpui::{
+    Animation, AnimationExt as _, AnyElement, App, Context, Div, Entity, FocusHandle, Focusable,
+    FontWeight, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, ParentElement as _,
+    Pixels, Render, Role, ScrollHandle, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window, div, ease_out_quint, prelude::FluentBuilder as _, px, relative,
+};
+use gpui_component::scroll::ScrollableElement as _;
+use omegaterm_engine::contract::remembered_state::SettingsPage;
+use omegaterm_engine::contract::settings::SettingsRequest;
+
+use crate::appearance::WindowColours;
+use crate::application::state::Application;
+use crate::icons::ControlIcon;
+use crate::window::controls::{ToolLook, tool_button};
+use crate::window::in_window::InWindow;
+use crate::window::revealing::RevealFocusedControl;
+
+use controls::{Choice, SegmentedLook, segmented, underlined_button};
+use page_view::{PageParts, PageView};
+
+pub const PANEL_WIDTH: f32 = 320.0;
+const SHARE_OF_A_NARROW_WINDOW: f32 = 0.62;
+const TIME_TO_SLIDE_IN: Duration = Duration::from_millis(180);
+const HEADER_HEIGHT: f32 = 40.0;
+const PADDING: f32 = 12.0;
+const PAGES_TOP: f32 = 8.0;
+const BODY_BOTTOM: f32 = 16.0;
+const GAP: f32 = 4.0;
+
+pub fn width_taken_by_settings(application: &Application) -> Pixels {
+    let takes_room = application.settings_page().is_some() && !application.is_window_narrow();
+    if takes_room {
+        return px(PANEL_WIDTH);
+    }
+    px(0.0)
+}
+
+const fn label_of(page: SettingsPage) -> &'static str {
+    match page {
+        SettingsPage::General => "General",
+        SettingsPage::Look => "Look",
+        SettingsPage::Keys => "Keys",
+        SettingsPage::Mouse => "Mouse",
+        SettingsPage::Alerts => "Alerts",
+    }
+}
+
+pub struct SettingsPanel {
+    application: Entity<Application>,
+    shown: PageView,
+    scroll: ScrollHandle,
+    focus: FocusHandle,
+    _application_changed: Subscription,
+}
+
+impl Focusable for SettingsPanel {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl SettingsPanel {
+    pub fn new(
+        application: &Entity<Application>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let scroll = ScrollHandle::new();
+        let page = application.read(cx).settings_page().unwrap_or_default();
+        let parts = PageParts {
+            application: application.clone(),
+            scroll: scroll.clone(),
+        };
+        Self {
+            application: application.clone(),
+            shown: PageView::new(page, &parts, &mut InWindow { window, cx }),
+            scroll,
+            focus: cx.focus_handle(),
+            _application_changed: cx.observe_in(application, window, |panel, _, window, cx| {
+                panel.follow_application(window, cx);
+            }),
+        }
+    }
+
+    fn follow_application(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted = self.application.read(cx).settings_page();
+        if let Some(page) = wanted.filter(|page| *page != self.shown.page) {
+            let parts = PageParts {
+                application: self.application.clone(),
+                scroll: self.scroll.clone(),
+            };
+            self.scroll.set_offset(gpui::Point::default());
+            self.shown = PageView::new(page, &parts, &mut InWindow { window, cx });
+        }
+        cx.notify();
+    }
+
+    pub fn is_recording_keys(&self, cx: &App) -> bool {
+        self.shown
+            .keys_page
+            .as_ref()
+            .is_some_and(|page| page.read(cx).is_recording())
+    }
+
+    pub fn record_keys(&self, keystroke: &Keystroke, cx: &mut App) {
+        if let Some(page) = &self.shown.keys_page {
+            page.update(cx, |page, cx| page.record(keystroke, cx));
+        }
+    }
+
+    fn leave_on_escape(&self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        if event.keystroke.key == "escape" {
+            cx.stop_propagation();
+            self.application
+                .update(cx, |application, cx| application.give_keyboard_to_pane(cx));
+        }
+    }
+
+    fn open_page(&self, page: SettingsPage, cx: &mut Context<Self>) {
+        self.application
+            .update(cx, |application, cx| application.open_settings(page, cx));
+    }
+
+    fn header(&self, colours: &WindowColours) -> Div {
+        let close = ToolLook {
+            id: "close-settings".into(),
+            icon: ControlIcon::Close,
+            label: "Close settings".into(),
+        };
+        let undoing = self.application.clone();
+        let closing = self.application.clone();
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(GAP))
+            .h(px(HEADER_HEIGHT))
+            .px(px(PADDING))
+            .border_b_1()
+            .border_color(colours.line)
+            .child(
+                div()
+                    .flex_1()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Settings"),
+            )
+            .child(
+                underlined_button("undo-settings", "Undo", colours).on_click(move |_, _, cx| {
+                    undoing.read(cx).change_settings(SettingsRequest::Undo);
+                }),
+            )
+            .child(tool_button(close, colours).on_click(move |_, _, cx| {
+                closing.update(cx, Application::close_settings);
+            }))
+    }
+
+    fn page_choice(&self, colours: &WindowColours, cx: &Context<Self>) -> Div {
+        let choices = SettingsPage::ALL.iter().map(|page| Choice {
+            label: label_of(*page),
+            is_chosen: *page == self.shown.page,
+            value: *page,
+        });
+        let look = SegmentedLook {
+            name: "Settings page",
+            colours,
+        };
+        let pages = segmented(&look, choices, |page| {
+            cx.listener(move |panel, _, _, cx| panel.open_page(page, cx))
+        });
+        div()
+            .flex_none()
+            .px(px(PADDING))
+            .pt(px(PAGES_TOP))
+            .child(pages)
+    }
+
+    fn body(&self) -> AnyElement {
+        let scroll = self.scroll.clone();
+        div()
+            .on_action(move |request: &RevealFocusedControl, window, _| {
+                request.scroll(&scroll, window);
+            })
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .child(
+                div()
+                    .id("settings-body")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .px(px(PADDING))
+                    .pb(px(BODY_BOTTOM))
+                    .child(self.shown.view.clone()),
+            )
+            .vertical_scrollbar(&self.scroll)
+            .into_any_element()
+    }
+}
+
+impl Render for SettingsPanel {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let application = self.application.read(cx);
+        let colours = *application.appearance().colours();
+        let is_narrow = application.is_window_narrow();
+        let background = match is_narrow {
+            true => colours.tab_bar,
+            false => colours.see_through.tab_bar,
+        };
+        let content = div()
+            .debug_selector(|| "settings-panel".into())
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .bg(background)
+            .border_color(colours.line)
+            .when(is_narrow, |content| content.border_t_1())
+            .when(!is_narrow, |content| content.border_l_1())
+            .child(self.header(&colours))
+            .child(self.page_choice(&colours, cx))
+            .child(self.body());
+        let frame = div()
+            .id("settings")
+            .role(Role::Complementary)
+            .aria_label("Settings")
+            .track_focus(&self.focus)
+            .overflow_hidden()
+            .occlude()
+            .on_key_down(cx.listener(|panel, event, _, cx| panel.leave_on_escape(event, cx)))
+            .when(!is_narrow, |frame| {
+                frame.flex_none().h_full().w(px(PANEL_WIDTH))
+            })
+            .when(is_narrow, |frame| {
+                frame
+                    .absolute()
+                    .bottom_0()
+                    .left_0()
+                    .right_0()
+                    .h(relative(SHARE_OF_A_NARROW_WINDOW))
+            });
+        if cx.reduce_motion() {
+            return frame.child(content).into_any_element();
+        }
+        frame
+            .child(sliding_in(content, is_narrow))
+            .into_any_element()
+    }
+}
+
+fn sliding_in(content: Div, is_narrow: bool) -> AnyElement {
+    let arrival = Animation::new(TIME_TO_SLIDE_IN).with_easing(ease_out_quint());
+    content
+        .with_animation("settings-arrive", arrival, move |content, arrived| {
+            let distance = px((1.0 - arrived) * PANEL_WIDTH);
+            if is_narrow {
+                return content.top(distance);
+            }
+            content.left(distance)
+        })
+        .into_any_element()
+}
