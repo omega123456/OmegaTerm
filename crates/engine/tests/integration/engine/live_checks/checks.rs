@@ -369,6 +369,29 @@ pub fn keeps_text_when_resized_to_60_columns_and_back(commands: &Commands) {
     }
 }
 
+pub fn keeps_keys_typed_while_resized(commands: &Commands) {
+    let Some(tester) = start(commands) else {
+        return;
+    };
+    let usual_size = tester.snapshot().size;
+    for (round, columns) in (0..ROUNDS).zip([60, usual_size.columns].into_iter().cycle()) {
+        let typed = format!("echo round-{round}-end");
+        tester.ask(PaneRequest::Resize(PaneSize {
+            columns,
+            ..usual_size
+        }));
+        tester.type_text(&typed);
+        tester.wait_for_typed(&typed);
+        tester.wait_until("the command has its colour", |tester| {
+            tester.has_command_line_colour("echo", "fish_color_command")
+        });
+        tester.press_control('u');
+        tester.wait_until("the line is empty", |tester| {
+            !tester.command_line().contains("round")
+        });
+    }
+}
+
 fn has_every_row_once(tester: &PaneTester) -> bool {
     let output = tester.output();
     let count = |row: usize| {

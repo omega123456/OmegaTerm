@@ -7,7 +7,7 @@ use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::contract::snapshot::{CellColour, PaneSnapshot, SnapshotRow};
 use tempfile::TempDir;
 
-use crate::support::window_tester::WindowTester;
+use crate::support::window_tester::{Awaited, WindowTester};
 
 use super::live_app::full_path;
 use super::live_window::{close, open_window_in, wait_for_the_command_line};
@@ -38,6 +38,31 @@ fn command_line_ends_with(window: &mut WindowTester<'_>, text: &str) -> bool {
         let rows = screen.command_line.iter().flat_map(|line| &line.rows);
         rows.map(|row| text_of(row)).any(|row| row.ends_with(text))
     })
+}
+
+fn described_command_line(window: &mut WindowTester<'_>) -> String {
+    let pane = window.focused_pane();
+    let activity = window.change(|application, _| {
+        let state = application.pane(pane).unwrap();
+        format!("{:?}", state.activity)
+    });
+    let command_line = read_screen(window, |screen| {
+        let line = screen.command_line.as_ref();
+        line.map(|line| line.rows.iter().map(|row| described_row(row)).collect())
+    });
+    let rows: Vec<String> = command_line.unwrap_or_else(|| vec!["no command line".into()]);
+    format!("activity: {activity}\n{}", rows.join("\n"))
+}
+
+fn described_row(row: &SnapshotRow) -> String {
+    let words = row
+        .cells
+        .chunk_by(|cell, next| cell.style.foreground == next.style.foreground);
+    let described = words.map(|cells| {
+        let text: String = cells.iter().map(|cell| cell.character).collect();
+        format!("{text:?} in {:?}", cells[0].style.foreground)
+    });
+    described.collect::<Vec<_>>().join(", ")
 }
 
 #[gpui::test]
@@ -116,7 +141,11 @@ fn a_changed_colour_recolours_the_command_while_it_is_typed(cx: &mut TestAppCont
         let pane = window.focused_pane();
         window.change(|application, _| application.palette_of_pane(pane).colour(role)) == NEW_COLOUR
     });
-    window.wait_until("the command is drawn in its colour", |window| {
+    let awaited = Awaited {
+        what: "the command is drawn in its colour",
+        describe: described_command_line,
+    };
+    window.wait_for(&awaited, |window| {
         read_screen(window, |screen| {
             let rows = screen.command_line.iter().flat_map(|line| &line.rows);
             let mut cells = rows.flat_map(|row| &row.cells);
