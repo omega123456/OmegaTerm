@@ -121,3 +121,23 @@ fn losing_the_window_focus_is_told_once(cx: &mut TestAppContext) {
     let lost = PaneRequest::ChangeFocus { is_focused: false };
     assert_eq!(focus_changes(&tester), [lost]);
 }
+
+#[gpui::test]
+fn the_zoom_multiplies_the_text_size_and_the_padding(cx: &mut TestAppContext) {
+    let mut tester = PaneTester::open(cx);
+    let mut zoomed = Settings::default();
+    zoomed.look.app_zoom = 200;
+    let mut enlarged = Settings::default();
+    enlarged.look.font_size *= 2.0;
+    enlarged.look.pane_padding *= 2;
+    tester.use_settings(&enlarged);
+    let requests = tester.take_requests();
+    let size_when_enlarged = requests.last().cloned();
+    tester.use_settings(&Settings::default());
+    tester.take_requests();
+
+    tester.use_settings(&zoomed);
+
+    assert!(matches!(size_when_enlarged, Some(PaneRequest::Resize(_))));
+    assert_eq!(tester.take_requests().last().cloned(), size_when_enlarged);
+}

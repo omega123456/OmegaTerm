@@ -9,6 +9,7 @@ use gpui::{
     VisualTestContext, point, px, size,
 };
 use gpui_component::Root;
+use omegaterm_app::app_zoom::AppZoom;
 use omegaterm_app::application;
 use omegaterm_app::terminal_pane::cell_metrics::CellMetrics;
 use omegaterm_app::terminal_pane::messages::{PaneLook, PaneMessage, PaneSetup};
@@ -127,7 +128,7 @@ impl PaneTester {
         let metrics = self
             .cx
             .update(|window, _cx| CellMetrics::measure(&look, window));
-        let padding = px(f32::from(look.pane_padding));
+        let padding = AppZoom::of(&look).enlarge(px(f32::from(look.pane_padding)));
         let middle = |cells: u16| f32::from(cells) + HALF;
         point(
             padding + metrics.width * middle(column),

@@ -6,7 +6,8 @@ mod tab_menu;
 
 use gpui::{
     AnyElement, App, Context, DismissEvent, Entity, Focusable as _, IntoElement as _,
-    ParentElement as _, Pixels, Point, Subscription, Window, anchored, deferred, div, px,
+    ParentElement as _, Pixels, Point, Size, Subscription, Window, anchored, deferred, div, px,
+    size,
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 
@@ -46,10 +47,13 @@ impl OpenMenu {
         );
         let widest = widest_menu(wanted.kind, place.window);
         let narrowest = usual_menu_width(place.window);
+        let room = room_for_menus(place.window);
         let menu = PopupMenu::build(place.window, place.cx, |menu, _, _| {
             let menu = menu
                 .min_w(narrowest)
                 .max_w(widest)
+                .max_h(room.height)
+                .scrollable(true)
                 .accessibility_label(name_of(wanted.kind));
             items.into_iter().fold(menu, PopupMenu::item)
         });
@@ -108,15 +112,16 @@ fn widest_menu(kind: MenuKind, window: &Window) -> Pixels {
 }
 
 fn widest_shell_menu(window: &Window) -> Pixels {
-    drawn_length(WIDEST_SHELL_MENU, window).min(room_for_menus(window))
+    drawn_length(WIDEST_SHELL_MENU, window).min(room_for_menus(window).width)
 }
 
 fn usual_menu_width(window: &Window) -> Pixels {
-    drawn_length(MENU_WIDTH, window).min(room_for_menus(window))
+    drawn_length(MENU_WIDTH, window).min(room_for_menus(window).width)
 }
 
-fn room_for_menus(window: &Window) -> Pixels {
-    window.viewport_size().width - px(MENU_MARGIN * BOTH_SIDES)
+fn room_for_menus(window: &Window) -> Size<Pixels> {
+    let margins = px(MENU_MARGIN * BOTH_SIDES);
+    window.viewport_size() - size(margins, margins)
 }
 
 const fn name_of(kind: MenuKind) -> &'static str {
