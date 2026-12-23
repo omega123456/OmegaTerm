@@ -9,7 +9,9 @@ use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use crate::application::events::{ApplicationEvent, MenuKind};
 use crate::application::state::Application;
 use crate::icons::ControlIcon;
-use crate::window::controls::{ToolLook, ToolName, chevron, tool_button, tool_frame};
+use crate::window::controls::{
+    ToolLook, ToolName, chevron, focus_outline, tool_button, tool_frame,
+};
 
 use super::{CORNER, NARROW_LIST_PADDING, TabBar};
 
@@ -46,6 +48,9 @@ impl TabBar {
             .rounded(px(CORNER))
             .border_1()
             .border_color(colours.line)
+            .when(self.is_filter_focused, |field| {
+                field.shadow(focus_outline(&colours))
+            })
             .child(
                 Input::new(&self.filter)
                     .aria_label("Filter tabs")

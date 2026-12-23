@@ -64,6 +64,7 @@ pub fn title_bar<View: 'static>(
         .min_w_0()
         .items_center()
         .gap(px(GAP))
+        .pr(px(SIDE_PADDING))
         .opacity(opacity)
         .child(tool(&SIDEBAR, application, cx))
         .child(
@@ -83,7 +84,6 @@ pub fn title_bar<View: 'static>(
         .child(tool(&SETTINGS, application, cx));
     TitleBar::new()
         .h(px(TITLE_BAR_HEIGHT))
-        .pr(px(SIDE_PADDING))
         .bg(colours.see_through.tab_bar)
         .border_color(colours.line)
         .child(content)

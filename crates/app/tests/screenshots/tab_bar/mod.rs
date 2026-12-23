@@ -1,3 +1,4 @@
+use gpui::Keystroke;
 use omegaterm_app::application::events::ApplicationEvent;
 use omegaterm_app::application::events::RenamedItem;
 use omegaterm_app::application::state::Application;
@@ -44,4 +45,25 @@ fn one_line_rows_a_settings_problem_and_renaming_look_as_accepted() {
     });
 
     assert_matches_accepted("tab_bar_one_line", &screenshot);
+}
+
+#[test]
+fn the_row_with_the_keyboard_has_an_outline() {
+    let mut screen = Screen::new();
+    let application = screen.update(|cx| sample_window(Settings::default(), cx));
+
+    let screenshot = screen.show_main_window(&application, |cx| {
+        let window = cx.windows()[0];
+        for keys in ["cmd-f6", "up"] {
+            let keystroke = Keystroke::parse(keys).unwrap();
+            window
+                .update(cx, |_, window, cx| window.dispatch_keystroke(keystroke, cx))
+                .unwrap();
+            window
+                .update(cx, |_, window, cx| window.draw(cx).clear(cx))
+                .unwrap();
+        }
+    });
+
+    assert_matches_accepted("tab_bar_keyboard", &screenshot);
 }

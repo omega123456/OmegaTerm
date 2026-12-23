@@ -19,15 +19,19 @@ const FOCUS_OUTLINE_WIDTH: f32 = 2.0;
 const TEXT_BUTTON_HEIGHT: f32 = 28.0;
 const TEXT_BUTTON_PADDING: f32 = 10.0;
 
+pub fn focus_outline(colours: &WindowColours) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: colours.accent,
+        offset: point(px(0.0), px(0.0)),
+        blur_radius: px(0.0),
+        spread_radius: px(FOCUS_OUTLINE_WIDTH),
+        inset: true,
+    }]
+}
+
 pub trait FocusOutline: StatefulInteractiveElement + Styled + Sized {
     fn focus_outline(self, colours: &WindowColours) -> Self {
-        let outline = vec![BoxShadow {
-            color: colours.accent,
-            offset: point(px(0.0), px(0.0)),
-            blur_radius: px(0.0),
-            spread_radius: px(FOCUS_OUTLINE_WIDTH),
-            inset: true,
-        }];
+        let outline = focus_outline(colours);
         self.focus_visible(|style| style.shadow(outline))
     }
 }

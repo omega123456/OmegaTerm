@@ -65,3 +65,15 @@ fn a_menu_opens_from_its_button_and_the_question_is_answered_by_keyboard(cx: &mu
     assert_ne!(window.focused_pane(), pane);
     assert!(window.has_keyboard_on("Terminal"));
 }
+
+#[gpui::test]
+fn escape_returns_from_the_tab_bar_to_the_pane(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+
+    for label in ["Terminal, Idle", "Filter tabs"] {
+        window.press("cmd-f6");
+        window.go_to_with_tab_key(label);
+        window.press("escape");
+        assert!(window.has_keyboard_on("Terminal"), "from {label}");
+    }
+}

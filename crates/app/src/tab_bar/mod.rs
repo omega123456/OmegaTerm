@@ -9,10 +9,10 @@ mod tools;
 use std::collections::HashMap;
 
 use gpui::{
-    AnyElement, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Pixels, Point, Render, Role,
-    ScrollHandle, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    prelude::FluentBuilder as _, px,
+    AnyElement, AppContext as _, Context, Entity, FocusHandle, Focusable as _,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Pixels,
+    Point, Render, Role, ScrollHandle, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window, div, prelude::FluentBuilder as _, px,
 };
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::scroll::ScrollableElement as _;
@@ -48,6 +48,7 @@ const DOUBLE_CLICK: usize = 2;
 pub struct TabBar {
     application: Entity<Application>,
     filter: Entity<InputState>,
+    is_filter_focused: bool,
     renaming: Option<Renaming>,
     row_focus: HashMap<RowId, FocusHandle>,
     shown_rows: Vec<RowId>,
@@ -68,13 +69,14 @@ impl TabBar {
                 tab_bar.receive(event, InWindow { window, cx });
             }),
             cx.subscribe(&filter, |_, _, event, cx| match event {
-                InputEvent::Change => cx.notify(),
-                InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
+                InputEvent::Change | InputEvent::Focus | InputEvent::Blur => cx.notify(),
+                InputEvent::PressEnter { .. } => {}
             }),
         ];
         Self {
             application,
             filter,
+            is_filter_focused: false,
             renaming: None,
             row_focus: HashMap::new(),
             shown_rows: Vec::new(),
@@ -163,6 +165,12 @@ impl TabBar {
         self.row_focus
             .get(&row)
             .is_some_and(|handle| handle.is_focused(window))
+    }
+
+    fn leave_on_escape(&self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        if event.keystroke.key == "escape" {
+            self.update_application(cx, |application, cx| application.give_keyboard_to_pane(cx));
+        }
     }
 
     fn move_between_rows(&self, event: &KeyDownEvent, place: InWindow<'_, '_, Self>) {
@@ -349,7 +357,8 @@ fn waiting_text(count: usize) -> String {
 }
 
 impl Render for TabBar {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.is_filter_focused = self.filter.focus_handle(cx).is_focused(window);
         let colours = self.colours(cx);
         let layout = self.application.read(cx).workspace().layout().tab_bar;
         let is_icon_only = self.is_icon_only(cx);
@@ -371,6 +380,7 @@ impl Render for TabBar {
             .bg(colours.see_through.tab_bar)
             .border_r_1()
             .border_color(colours.line)
+            .on_key_down(cx.listener(|tab_bar, event, _, cx| tab_bar.leave_on_escape(event, cx)))
             .child(self.tools(cx))
             .child(self.list(cx))
             .children(strip)
