@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::{MAIN_SEPARATOR, Path};
 
-use omegaterm_engine::command_line::completions::files::{FilePlaces, batch_files_in, complete, exe_files_in};
+use omegaterm_engine::command_line::completions::files::{
+    FilePlaces, batch_files_in, complete, exe_files_in,
+};
 use omegaterm_engine::command_line::completions::git::GitCompletions;
 use omegaterm_engine::command_line::completions::menu::{CompletionMenu, MenuMove, OpenedMenu};
 use omegaterm_engine::command_line::completions::{FoundCompletions, TypedText, plain_completion};

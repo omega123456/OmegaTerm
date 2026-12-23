@@ -14,6 +14,7 @@ use super::commands::{ALIAS, ALIAS_ANSWER, Commands, FAKED_MESSAGE_FILE};
 use crate::engine::pane_tester::{PaneTester, Plan};
 
 const LONGEST_TIME_TO_STOP: Duration = Duration::from_millis(1000);
+const SEVERAL_LINES_ANSWER: [&str; 2] = ["line 1", "line 2"];
 const ROUNDS: usize = 20;
 const FIRST_MARK: u32 = 100_000;
 const LONG_LINE_LENGTH: usize = 3000;
@@ -23,6 +24,7 @@ const NOT_FOUND: ExitStatus = ExitStatus(127);
 pub fn start(commands: &Commands) -> Option<PaneTester> {
     show_warnings();
     let shell = (commands.shell)();
+    let started = Instant::now();
     let tester = PaneTester::start(Plan {
         prepare_home: commands.prepare_home,
         ..Plan::for_shell(shell.clone())
@@ -35,7 +37,12 @@ pub fn start(commands: &Commands) -> Option<PaneTester> {
         println!("left out: {} is not installed", shell.label());
         return None;
     }
+    show_time("the first command line came", started);
     Some(tester)
+}
+
+fn show_time(happening: &str, since: Instant) {
+    println!("remark: {happening} after {:.0?}", since.elapsed());
 }
 
 fn show_warnings() {
@@ -121,7 +128,17 @@ pub fn keeps_quotes_and_comments(commands: &Commands) {
 }
 
 pub fn runs_several_lines(commands: &Commands) {
-    expect_answer(commands, commands.several_lines, "line 1\nline 2\n");
+    let Some(tester) = start(commands) else {
+        return;
+    };
+    let finished = tester.run(commands.several_lines);
+    let output = tester.output();
+    let printed_lines: Vec<&str> = output
+        .lines()
+        .filter(|row| SEVERAL_LINES_ANSWER.contains(row))
+        .collect();
+    assert_eq!(printed_lines, SEVERAL_LINES_ANSWER, "{output}");
+    assert_eq!(finished.exit_status, ExitStatus::SUCCESS);
 }
 
 pub fn runs_a_here_document(commands: &Commands) {
@@ -251,14 +268,20 @@ impl Interruption<'_> {
         let Some(tester) = start(self.commands) else {
             return;
         };
+        let entered = Instant::now();
         tester.enter(self.command);
         tester.wait_until("the command runs", |tester| tester.activity().is_running());
+        show_time("the command began", entered);
         thread::sleep(self.pressed_after);
         let pressed = Instant::now();
         tester.press_control('c');
+        tester.wait_until("the command has stopped", |tester| {
+            !tester.finished_commands().is_empty()
+        });
+        show_time("the command stopped", pressed);
         tester.wait_for_command_line();
         let time_to_stop = pressed.elapsed();
-        println!("remark: stopped {time_to_stop:?} after Ctrl+C");
+        show_time("the command line was back", pressed);
         assert!(time_to_stop < LONGEST_TIME_TO_STOP);
     }
 }
@@ -353,6 +376,9 @@ pub fn leaves_no_program_behind(commands: &Commands) {
     let mark = FIRST_MARK + std::process::id();
     tester.enter(&(commands.two_programs)(mark));
     tester.wait_until("both programs run", |_| programs_with(mark) == 2);
+    let known_programs = tester.facts().processes.known_programs;
+    assert_eq!(known_programs.is_some(), cfg!(windows));
+    assert!(known_programs.is_none_or(|programs| programs.len() > 2));
     tester.engine.request(Request::ClosePane(tester.pane));
     tester.wait_until("both programs are gone", |_| programs_with(mark) == 0);
 }
