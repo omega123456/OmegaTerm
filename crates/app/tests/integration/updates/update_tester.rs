@@ -22,7 +22,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(8);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(5);
 pub const RUNNING_VERSION: Version = Version::new(0, 3, 0);
 pub const NEW_VERSION: &str = "0.4.0";
-pub const PACKAGE: &[u8] = b"the new version of the app";
+const PACKAGE_BYTES: usize = 200_000;
+pub const PACKAGE: &[u8] = &[b'n'; PACKAGE_BYTES];
 
 pub struct UpdateTester<'test> {
     pub window: WindowTester<'test>,
@@ -111,7 +112,11 @@ impl<'test> UpdateTester<'test> {
     pub fn wait_until(&mut self, what: &str, is_true: impl Fn(&mut Self) -> bool) {
         let give_up = Instant::now() + LONGEST_WAIT;
         while !is_true(self) {
-            assert!(Instant::now() < give_up, "waited in vain until {what}");
+            let stage = self.stage();
+            assert!(
+                Instant::now() < give_up,
+                "waited in vain until {what}, stayed at {stage:?}"
+            );
             std::thread::sleep(TIME_BETWEEN_LOOKS);
             self.window.cx.run_until_parked();
         }
