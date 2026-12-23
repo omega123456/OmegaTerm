@@ -4,6 +4,8 @@ use gpui::{
 };
 use gpui_component::tooltip::Tooltip;
 
+use super::text_width::LetterLook;
+
 const NAME_TEXT_SIZE: Rems = rems(0.875);
 
 pub struct NamePlace {
@@ -37,10 +39,9 @@ impl NamePlace {
 }
 
 pub fn natural_width(name: &str, window: &Window) -> Pixels {
-    let size = NAME_TEXT_SIZE.to_pixels(window.rem_size());
-    let run = window.text_style().to_run(name.len());
-    window
-        .text_system()
-        .layout_line(name, size, &[run], None)
-        .width
+    let letters = LetterLook {
+        size: NAME_TEXT_SIZE,
+        weight: window.text_style().font_weight,
+    };
+    letters.width_of(name, window)
 }

@@ -11,6 +11,7 @@ use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::{agent_event, branch_event, project_event};
 use crate::support::window_tester::WindowTester;
 
+const ROOM_FOR_EVERYTHING_AT_THE_LARGEST_ZOOM: f32 = 3200.0;
 const HALF_A_PIXEL: Pixels = px(0.5);
 const SHORT_PROJECT: &str = "shop";
 const LONG_PROJECT: &str = "a-project-with-a-name-that-never-ends-because-somebody-liked-words";
@@ -71,6 +72,12 @@ impl<'test> TitleLineTester<'test> {
     }
 
     fn shows(&mut self, line: &str, part: &str) -> bool {
+        let is_drawn = self
+            .window
+            .is_on_screen(&format!("{line}-{part}-{}", self.pane));
+        if !is_drawn {
+            return false;
+        }
         let title = self.part(&format!("{line}-title"));
         let part = self.part(&format!("{line}-{part}"));
         part.top() < title.bottom()
@@ -138,7 +145,7 @@ fn the_project_gives_way_before_the_title_in_a_narrow_tab_bar(cx: &mut TestAppCo
 #[gpui::test]
 fn rows_and_headers_fit_at_every_zoom_step_and_row_height(cx: &mut TestAppContext) {
     let mut tester = TitleLineTester::open(cx);
-    tester.use_window_width(2400.0);
+    tester.use_window_width(ROOM_FOR_EVERYTHING_AT_THE_LARGEST_ZOOM);
     let looks = LookSettings::APP_ZOOM_STEPS
         .into_iter()
         .flat_map(|app_zoom| {

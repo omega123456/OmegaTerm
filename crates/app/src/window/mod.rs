@@ -14,6 +14,7 @@ pub mod shown_line;
 pub mod staying;
 pub mod strip_notice;
 pub mod system_buttons;
+pub mod text_width;
 pub mod title_bar;
 pub mod title_line;
 pub mod update_stage;

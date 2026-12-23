@@ -1,7 +1,7 @@
 use gpui::{
     AnyElement, Context, Div, DragMoveEvent, ElementId, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Pixels, Role, Size, StatefulInteractiveElement as _, Styled as _, div,
-    prelude::FluentBuilder as _, relative,
+    ParentElement as _, Pixels, Role, Size, StatefulInteractiveElement as _, Styled as _, Window,
+    div, prelude::FluentBuilder as _, relative,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::{Split, SplitDirection, SplitTree, Tab};
@@ -13,6 +13,7 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::tab_bar::dragging::DraggedPane;
+use crate::window::in_window::InWindow;
 
 use super::divider::{DraggedDivider, PlacedDivider};
 use super::dropping::{drop_area, move_under_pointer};
@@ -32,6 +33,7 @@ pub struct ShownTab {
 pub struct Drawing<'drawing, 'app> {
     pub view: &'drawing SplitView,
     pub shown: &'drawing ShownTab,
+    pub window: &'drawing Window,
     pub cx: &'drawing mut Context<'app, SplitView>,
 }
 
@@ -61,11 +63,12 @@ impl ShownTab {
         })
     }
 
-    pub fn drawn_in(&self, view: &SplitView, cx: &mut Context<SplitView>) -> AnyElement {
+    pub fn drawn_in(&self, view: &SplitView, place: InWindow<'_, '_, SplitView>) -> AnyElement {
         let mut drawing = Drawing {
             view,
             shown: self,
-            cx,
+            window: place.window,
+            cx: place.cx,
         };
         if let Some(zoomed) = self.tab.zoomed_pane {
             return drawing.pane(zoomed);

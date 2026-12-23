@@ -1,15 +1,19 @@
-use gpui::{Div, FontWeight, InteractiveElement as _, ParentElement as _, Styled as _, div};
+use gpui::{
+    Div, FontWeight, InteractiveElement as _, ParentElement as _, Pixels, Styled as _, Window, div,
+};
 use omegaterm_engine::contract::identifiers::PaneId;
 
-use crate::app_zoom::sized;
+use crate::app_zoom::{drawn_length, sized};
 use crate::appearance::WindowColours;
 
 use super::controls::SMALL_TEXT_SIZE;
+use super::text_width::LetterLook;
 
 const LINE_HEIGHT: f32 = 20.0;
 const GAP: f32 = 6.0;
 const LEAST_ROOM_FOR_A_PROJECT: f32 = 32.0;
 const LEAST_ROOM_FOR_A_BRANCH: f32 = 44.0;
+const MOST_ROOM_KEPT_FOR_A_PROJECT: f32 = 160.0;
 const BRANCH_START: &str = " · ";
 
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +40,21 @@ impl TitleLinePlace {
 }
 
 impl TitleLine {
+    pub fn without_branch(self) -> Self {
+        Self {
+            branch: None,
+            ..self
+        }
+    }
+
+    pub fn width_with_project(&self, window: &Window) -> Option<Pixels> {
+        let project = self.project.as_ref()?;
+        let title = LetterLook::small(FontWeight::SEMIBOLD).width_of(&self.title, window);
+        let whole_project = LetterLook::small(FontWeight::NORMAL).width_of(project, window);
+        let project = whole_project.min(drawn_length(MOST_ROOM_KEPT_FOR_A_PROJECT, window));
+        Some(title + drawn_length(GAP, window) + project)
+    }
+
     pub fn drawn(self, colours: &WindowColours) -> Div {
         let details = self
             .project

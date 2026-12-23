@@ -1,6 +1,7 @@
 pub mod divider;
 pub mod dropping;
 pub mod focus_mark;
+pub mod header_room;
 pub mod pane_header;
 pub mod pane_host;
 pub mod pane_note;

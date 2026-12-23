@@ -22,8 +22,19 @@ fn listen_to_notches(platform: Platform, window: &mut Window) {
             return;
         }
         if let Some(distance) = distance_of_mac_notches(event, platform, line_height) {
-            send_again_with(distance, event, window, cx);
+            cx.stop_propagation();
+            let moving_exactly = ScrollEvent {
+                delta: ScrollDelta::Pixels(distance),
+                ..event.clone()
+            };
+            send_again(moving_exactly, window, cx);
         }
+    });
+}
+
+fn send_again(event: ScrollEvent, window: &Window, cx: &mut App) {
+    window.defer(cx, move |window, cx| {
+        window.dispatch_event(PlatformInput::Scroll(event), cx);
     });
 }
 
@@ -38,15 +49,4 @@ pub fn distance_of_mac_notches(
         }
         _ => None,
     }
-}
-
-fn send_again_with(distance: Point<Pixels>, event: &ScrollEvent, window: &Window, cx: &mut App) {
-    cx.stop_propagation();
-    let event = ScrollEvent {
-        delta: ScrollDelta::Pixels(distance),
-        ..event.clone()
-    };
-    window.defer(cx, move |window, cx| {
-        window.dispatch_event(PlatformInput::Scroll(event), cx);
-    });
 }
