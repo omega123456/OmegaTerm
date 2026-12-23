@@ -7,7 +7,7 @@ use gpui_component::tooltip::Tooltip;
 
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
-use crate::window::click_look::{ClickLook, ReactsToClicks as _};
+use crate::window::click_look::{ClickLook, ReactsToClicks as _, edge_inside};
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, text_button};
 use crate::window::revealing::ScrollsIntoView as _;
 
@@ -170,6 +170,7 @@ fn segment(label: &'static str, is_chosen: bool, look: &SegmentedLook<'_>) -> St
         .when(is_chosen, |segment| {
             segment
                 .bg(colours.raised)
+                .shadow(vec![edge_inside(colours.floating.edge)])
                 .text_color(colours.ink)
                 .font_weight(FontWeight::SEMIBOLD)
         })

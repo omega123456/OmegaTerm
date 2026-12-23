@@ -60,6 +60,13 @@ impl ClickLook {
         }
     }
 
+    pub fn row_filled_by_the_kit(colours: &WindowColours) -> Self {
+        Self {
+            pointed_at: StyleRefinement::default().shadow(vec![edge_inside(colours.controls.edge)]),
+            pressed: pressed_in(colours),
+        }
+    }
+
     pub fn floating_row(colours: &WindowColours) -> Self {
         Self {
             pointed_at: StyleRefinement::default()
@@ -117,7 +124,7 @@ fn with_edge_around(colour: Hsla) -> StyleRefinement {
         .shadow(vec![edge])
 }
 
-fn edge_inside(colour: Hsla) -> BoxShadow {
+pub fn edge_inside(colour: Hsla) -> BoxShadow {
     BoxShadow {
         color: colour,
         offset: point(px(0.0), px(0.0)),

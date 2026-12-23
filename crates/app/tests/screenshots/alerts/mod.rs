@@ -19,7 +19,7 @@ fn hidden_panes(application: &Application) -> Vec<PaneId> {
         .collect()
 }
 
-fn receive_notices(application: &gpui::Entity<Application>, cx: &mut App) {
+pub fn receive_notices(application: &gpui::Entity<Application>, cx: &mut App) {
     application.update(cx, |application, cx| {
         application.report_visible_panes(VisiblePanes {
             panes: application.workspace().visible_panes(),

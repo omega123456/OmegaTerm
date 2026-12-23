@@ -6,6 +6,7 @@ use gpui::{
     UniformListScrollHandle, div, px, uniform_list,
 };
 use omegaterm_engine::contract::colour_roles::ColourRole;
+use omegaterm_engine::contract::colours::ColourPalette;
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::snapshot::{Completion, CompletionList, PaneSnapshot};
 
@@ -197,11 +198,7 @@ impl TerminalPane {
             pane.send(PaneRequest::ChooseCompletion(position));
         });
         let number = u64::try_from(position).unwrap_or(u64::MAX);
-        let row_look = ClickLook::row(&WindowColours::new(&self.look.palette, SOLID));
-        let look = ClickLook {
-            pressed: row_look.pressed.bg(colour(CHOSEN_COLOURS.background)),
-            ..row_look
-        };
+        let look = look_of_row(&self.look.palette);
         let row = div()
             .id(ElementId::NamedInteger("completion".into(), number))
             .debug_selector(move || format!("completion-{number}"))
@@ -223,6 +220,16 @@ impl TerminalPane {
             .child(description)
             .children(bar);
         Some(row.into_any_element())
+    }
+}
+
+fn look_of_row(palette: &ColourPalette) -> ClickLook {
+    let look = ClickLook::row(&WindowColours::new(palette, SOLID));
+    ClickLook {
+        pressed: look
+            .pressed
+            .bg(role_colour(palette, CHOSEN_COLOURS.background)),
+        ..look
     }
 }
 

@@ -15,7 +15,7 @@ use gpui_component::{ElementExt as _, Sizable as _};
 use crate::app_zoom::{drawn_length, sized};
 use crate::appearance::WindowColours;
 use crate::window::click_look::{ClickLook, ReactsToClicks as _};
-use crate::window::controls::row_that_shows_clicks;
+use crate::window::controls::layer_that_shows_clicks;
 use crate::window::in_window::InWindow;
 use crate::window::whole_name::{NamePlace, natural_width};
 
@@ -60,14 +60,12 @@ impl<Value: Clone + PartialEq + 'static> SearchableListItem for SelectItem<Value
 }
 
 fn choice_in_list(title: SharedString, name: AnyElement, cx: &App) -> Div {
+    let look = ClickLook::button_without_border(cx.global::<WindowColours>());
     div()
         .relative()
         .w_full()
         .min_w_0()
-        .child(row_that_shows_clicks(
-            format!("choice: {title}"),
-            cx.global::<WindowColours>(),
-        ))
+        .child(layer_that_shows_clicks(format!("choice: {title}"), look))
         .child(name)
 }
 

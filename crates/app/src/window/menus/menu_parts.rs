@@ -12,7 +12,7 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::window::click_look::{ClickLook, ReactsToClicks as _};
-use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, row_that_shows_clicks};
+use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, layer_that_shows_clicks};
 
 const SPACE_BESIDE_A_LINE: Rems = rems(0.5);
 const CHOICE_CONTEXT: &str = "MenuChoice";
@@ -159,7 +159,8 @@ pub fn clickable_line(
     line: impl IntoElement,
     colours: &WindowColours,
 ) -> Div {
-    let whole_row = row_that_shows_clicks(format!("menu item: {label}"), colours)
+    let look = ClickLook::row_filled_by_the_kit(colours);
+    let whole_row = layer_that_shows_clicks(format!("menu item: {label}"), look)
         .left(-SPACE_BESIDE_A_LINE)
         .right(-SPACE_BESIDE_A_LINE);
     div()

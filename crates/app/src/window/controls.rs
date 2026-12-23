@@ -228,10 +228,7 @@ fn resting_checkbox(name: CheckboxName, is_checked: bool) -> Checkbox {
         .rounded(sized(CORNER))
 }
 
-pub fn row_that_shows_clicks(
-    name: impl Into<SharedString>,
-    colours: &WindowColours,
-) -> Stateful<Div> {
+pub fn layer_that_shows_clicks(name: impl Into<SharedString>, look: ClickLook) -> Stateful<Div> {
     let name = name.into();
     let selector = name.to_string();
     div()
@@ -240,5 +237,5 @@ pub fn row_that_shows_clicks(
         .absolute()
         .inset_0()
         .rounded(sized(CORNER))
-        .reacts_to_clicks(ClickLook::row(colours))
+        .reacts_to_clicks(look)
 }
