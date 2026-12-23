@@ -2,7 +2,7 @@ use std::env::consts::{ARCH, OS};
 use std::fmt::{self, Display};
 use std::time::Duration;
 
-use crate::{Measurement, is_off_screen};
+use crate::{Measurement, is_off_screen, wanted_app_zoom};
 
 const MILLISECONDS_PER_SECOND: f64 = 1000.0;
 const MOST_PERCENTAGE: usize = 95;
@@ -72,6 +72,8 @@ pub fn heading(measurement: &Measurement) -> anyhow::Result<String> {
         let size = window.viewport_size();
         let scale = window.scale_factor();
         let place = place_of_window();
-        format!("omegaTerm on {OS} {ARCH}, {place}, window {size:?} at scale {scale}\n")
+        let zoom = wanted_app_zoom();
+        let rem = window.rem_size();
+        format!("omegaTerm on {OS} {ARCH}, {place}, window {size:?} at scale {scale}, zoom {zoom}% with a rem of {rem}\n")
     })
 }
