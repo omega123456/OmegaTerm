@@ -26,3 +26,43 @@ export function appPackageNames(version) {
     },
   }
 }
+
+export const FEED_FILE_NAME = 'latest.json'
+export const SIGNATURE_EXTENSION = '.sig'
+export const RELEASES_ADDRESS = 'https://github.com/omega123456/OmegaTerm/releases'
+
+const FEED_PLATFORMS = {
+  mac: { name: 'macos-aarch64', format: 'app' },
+  windows: { name: 'windows-x86_64', format: 'nsis' },
+}
+
+export function sourceArchiveName(version) {
+  return `${PRODUCT}_${version}_sources.tar`
+}
+
+export function licenceArchiveName(version) {
+  return `${PRODUCT}_${version}_licences.zip`
+}
+
+export function updateFeed(version, signatureOf) {
+  const names = appPackageNames(version)
+  const platforms = Object.entries(FEED_PLATFORMS).map(([system, { name, format }]) => {
+    const { updatePackage } = names[system]
+    const url = `${RELEASES_ADDRESS}/download/v${version}/${updatePackage}`
+    return [name, { url, signature: signatureOf(updatePackage), format }]
+  })
+  return { version, platforms: Object.fromEntries(platforms) }
+}
+
+export function releaseFileNames(version) {
+  const { mac, windows } = appPackageNames(version)
+  const updatePackages = [mac.updatePackage, windows.updatePackage]
+  return [
+    mac.installer,
+    ...updatePackages,
+    ...updatePackages.map((name) => name + SIGNATURE_EXTENSION),
+    FEED_FILE_NAME,
+    licenceArchiveName(version),
+    sourceArchiveName(version),
+  ]
+}
