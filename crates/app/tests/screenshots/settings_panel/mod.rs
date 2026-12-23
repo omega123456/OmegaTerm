@@ -3,6 +3,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use omegaterm_app::settings_panel::fonts::monospace_fonts;
+use omegaterm_app::window::update_stage::UpdateStage;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
@@ -30,6 +31,7 @@ fn the_general_page_looks_as_accepted() {
     let screenshot = screen.show_main_window(&application, |cx| {
         application.update(cx, |application, cx| {
             application.open_settings(SettingsPage::General, cx);
+            application.show_update(UpdateStage::UpToDate, cx);
             application.receive(
                 Event::SettingsProblemsChanged(vec![SettingsProblem {
                     line: Some(3),

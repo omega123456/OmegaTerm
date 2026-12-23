@@ -70,8 +70,10 @@ windows = { workspace = true, features = [
 gpui = { workspace = true, features = ["test-support"] }
 gpui-component = { workspace = true, features = ["test-support"] }
 gpui_platform = { workspace = true, features = ["test-support"] }
+base64.workspace = true
 image.workspace = true
 insta.workspace = true
+minisign.workspace = true
 proptest.workspace = true
 
 [target.'cfg(target_os = "macos")'.dev-dependencies]

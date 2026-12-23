@@ -374,6 +374,20 @@ fn signatures_made_by_cargo_packager_are_accepted() {
 }
 
 #[test]
+fn a_good_signature_tells_which_file_was_signed() {
+    let key = SigningKey::from_packager_text(PACKAGER_KEY).unwrap();
+    let mut signed = SignedFile {
+        contents: PACKAGER_BUNDLE.to_vec(),
+        signature: PACKAGER_SIGNATURE.into(),
+    };
+
+    assert_eq!(key.check(&signed).unwrap().0, "agent-rules.json");
+
+    signed.contents.push(b' ');
+    assert!(key.check(&signed).is_err());
+}
+
+#[test]
 fn the_project_publishes_with_a_readable_key() {
     assert!(Publisher::project().is_ok());
 }

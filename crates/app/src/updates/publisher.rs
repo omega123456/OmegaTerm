@@ -21,6 +21,8 @@ pub enum UpdateError {
     },
     #[error("the version number cannot be read: {0}")]
     UnreadableVersion(#[from] semver::Error),
+    #[error("the work on the update ended early")]
+    Interrupted,
     #[error("the update could not be saved: {0}")]
     NotSaved(#[from] std::io::Error),
 }

@@ -4700,6 +4700,7 @@ name = "omegaterm-app"
 version = "0.0.1"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "block2 0.6.2",
  "cargo-packager-updater",
  "futures",
@@ -4711,6 +4712,7 @@ dependencies = [
  "image",
  "insta",
  "log",
+ "minisign",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",

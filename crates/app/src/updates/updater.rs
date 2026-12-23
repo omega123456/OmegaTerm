@@ -1,9 +1,11 @@
 use std::cell::Cell;
+use std::thread;
 use std::time::{Duration, SystemTime};
 
 use cargo_packager_updater::Update;
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures::channel::oneshot::{Receiver, channel};
 use gpui::{App, AppContext as _, AsyncApp, Context, Entity, Task, WeakEntity};
 use omegaterm_engine::agents::rule_updates::SignedFile;
 use omegaterm_engine::contract::agents::Percentage;
@@ -131,12 +133,10 @@ impl Updater {
         }
         let publisher = self.publisher.clone();
         let version = self.version.clone();
-        let looking = cx
-            .background_executor()
-            .spawn(async move { publisher.find_newer_than(&version) });
+        let looking = on_own_thread(move || publisher.find_newer_than(&version));
         self.work = Some(cx.spawn(async move |updater, cx| {
             let answer = CheckAnswer {
-                found: looking.await,
+                found: looking.await.unwrap_or(Err(UpdateError::Interrupted)),
                 reason,
             };
             let _ = updater.update(cx, |updater, cx| updater.receive(answer, cx));
@@ -144,16 +144,18 @@ impl Updater {
     }
 
     fn can_check(&self, reason: CheckReason, cx: &Context<Self>) -> bool {
+        let is_asked_for = reason != CheckReason::Schedule;
         match self.stage(cx) {
             UpdateStage::Downloading { .. }
             | UpdateStage::Ready { .. }
             | UpdateStage::Postponed { .. } => false,
-            UpdateStage::Failed => reason != CheckReason::Schedule,
-            _ => true,
+            UpdateStage::Failed => is_asked_for,
+            _ => is_asked_for || self.work.is_none(),
         }
     }
 
     fn receive(&mut self, answer: CheckAnswer, cx: &mut Context<Self>) {
+        self.work = None;
         match answer.found {
             Ok(found) => {
                 self.remember_check();
@@ -209,12 +211,10 @@ impl Updater {
             publisher: self.publisher.clone(),
             saved: self.saved.clone(),
         };
-        let downloading = cx
-            .background_executor()
-            .spawn(async move { download.run(ProgressReport::to(report)) });
+        let downloading = on_own_thread(move || download.run(report));
         self.work = Some(cx.spawn(async move |updater, cx| {
             progress.follow(&updater, cx).await;
-            let downloaded = downloading.await;
+            let downloaded = downloading.await.unwrap_or(Err(UpdateError::Interrupted));
             let _ = updater.update(cx, |updater, cx| updater.finish_download(downloaded, cx));
         }));
     }
@@ -224,6 +224,7 @@ impl Updater {
         downloaded: Result<UpdateDescription, UpdateError>,
         cx: &mut Context<Self>,
     ) {
+        self.work = None;
         match downloaded.and_then(|description| self.keep(&description)) {
             Ok(version) => self.show(UpdateStage::Ready { version }, cx),
             Err(problem) => {
@@ -269,6 +270,16 @@ impl Updater {
     }
 }
 
+fn on_own_thread<Answer: Send + 'static>(
+    work: impl FnOnce() -> Answer + Send + 'static,
+) -> Receiver<Answer> {
+    let (sender, answer) = channel();
+    thread::spawn(move || {
+        let _ = sender.send(work());
+    });
+    answer
+}
+
 fn check_after(wait: Duration, cx: &Context<Updater>) -> Task<()> {
     let timer = cx.background_executor().timer(wait);
     cx.spawn(
@@ -310,12 +321,16 @@ struct Download {
 }
 
 impl Download {
-    fn run(self, report: ProgressReport) -> Result<UpdateDescription, UpdateError> {
+    fn run(self, reports: UnboundedSender<Percentage>) -> Result<UpdateDescription, UpdateError> {
+        let report = ProgressReport::to(reports.clone());
         let version = Version::parse(&self.update.version)?;
         let contents = self.update.download_extended(
             move |received, whole_size| report.add(received, whole_size),
             || {},
         )?;
+        if reports.is_closed() {
+            return Err(UpdateError::Interrupted);
+        }
         let signed = SignedFile {
             contents,
             signature: self.update.signature,

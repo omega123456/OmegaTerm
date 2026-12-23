@@ -83,6 +83,16 @@ fn the_page_shows_the_state_of_an_update(cx: &mut TestAppContext) {
 
     for (stage, text) in [
         (
+            UpdateStage::Nothing,
+            "It hasn't looked for a new version yet.",
+        ),
+        (UpdateStage::Checking, "Looking for a new version\u{2026}"),
+        (UpdateStage::UpToDate, "You have the newest version."),
+        (
+            UpdateStage::NotReached,
+            "GitHub can't be reached to look for a new version.",
+        ),
+        (
             UpdateStage::Available { version: version() },
             "Version 0.4.0 is available.",
         ),
