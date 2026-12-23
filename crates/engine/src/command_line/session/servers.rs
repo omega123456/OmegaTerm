@@ -20,6 +20,11 @@ use crate::terminal::styled_text::StyledText;
 
 const ANNOUNCEMENT: &str = "there";
 const THIS_COMPUTER: &str = "this computer";
+const LEAVE_FULL_SCREEN: &str = "\x1b[?1049l";
+const USUAL_KEYS_AND_MOUSE: &str =
+    "\x1b[?1l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1004l\x1b[?1006l";
+const VISIBLE_CURSOR: &str = "\x1b[?25h";
+const USUAL_COLOURS: &str = "\x1b[0m";
 
 #[derive(Clone, Debug)]
 pub struct Connection {
@@ -213,9 +218,8 @@ impl PaneSession {
         }
         self.forget_levels(left);
         let is_back_unexpectedly = ended.was_lost() && was_ready;
-        let place = self.name_of_shell();
         AfterConnection {
-            line: is_back_unexpectedly.then(|| coloured_line(&format!("Back on {place}."))),
+            line: is_back_unexpectedly.then(|| self.line_after_a_lost_connection()),
             ..AfterConnection::without_a_line(ended)
         }
     }
@@ -229,6 +233,14 @@ impl PaneSession {
             self.show_output(format!("{line}\r\n").as_bytes());
         }
         self.shell.write(answer);
+    }
+
+    fn line_after_a_lost_connection(&self) -> String {
+        let line = coloured_line(&format!("Back on {}.", self.name_of_shell()));
+        if !self.shell.emulator.has_alternate_screen() {
+            return line;
+        }
+        format!("{LEAVE_FULL_SCREEN}{USUAL_KEYS_AND_MOUSE}{VISIBLE_CURSOR}{USUAL_COLOURS}{line}")
     }
 
     fn name_of_shell(&self) -> String {
@@ -304,11 +316,13 @@ impl PaneSession {
     }
 
     fn forget_levels(&mut self, levels: Vec<ShellLevel>) {
+        for secret in levels.iter().flat_map(ShellLevel::accepted_secrets) {
+            self.shell.stop_accepting(&secret);
+        }
         for level in levels {
-            for secret in level.accepted_secrets() {
-                self.shell.stop_accepting(&secret);
-            }
-            let _ = fs::remove_dir_all(&level.identity.messages);
+            let folder = level.identity.messages.clone();
+            drop(level);
+            let _ = fs::remove_dir_all(folder);
         }
     }
 

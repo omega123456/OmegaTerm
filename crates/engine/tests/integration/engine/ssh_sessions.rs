@@ -18,7 +18,7 @@ use super::remote_shells::{
 };
 use super::ssh_stand_in::{
     ROUTER, Server, add_router, add_server, connections, cut_connection, install, latest_server,
-    name_the_account, private_folders_on, server_home, suspend_ssh, wait_for_server,
+    name_the_account, private_folders_on, server_home, suspend_ssh, wait_for_server, write_program,
 };
 use super::stand_in::{self, RecordedOutput, StandIn};
 
@@ -64,6 +64,7 @@ from_every_shell! {
     after_exit_everything_belongs_to_this_computer_again,
     a_command_after_ssh_runs_on_this_computer,
     a_lost_connection_is_shown,
+    a_connection_lost_in_a_full_screen_program_leaves_a_usable_terminal,
     text_for_a_lost_server_never_runs_on_this_computer,
     text_typed_right_after_the_login_arrives_once,
     a_router_becomes_a_plain_terminal_and_is_remembered,
@@ -74,6 +75,7 @@ from_every_shell! {
     no_script_is_sent_when_the_setting_is_off,
     a_suspended_connection_leaves_a_command_line_and_returns,
     control_c_at_the_password_leaves_nothing_behind,
+    text_typed_while_ssh_ends_goes_to_the_shell_here,
     aliases_and_variables_lead_to_the_server,
     a_function_of_the_person_stays,
     strict_shell_options_do_no_harm,
@@ -315,6 +317,26 @@ fn a_lost_connection_is_shown(shell: &str) {
     });
 }
 
+fn a_connection_lost_in_a_full_screen_program_leaves_a_usable_terminal(shell: &str) {
+    let tester = waiting_in(shell);
+    connected_to(&tester, "web1");
+    let mouse_before = tester.snapshot().modes.mouse;
+    tester.enter("printf '\\033[?1049h\\033[?1000h\\033[31mfull screen'; cat");
+    tester.wait_for_output("full screen");
+    assert!(tester.snapshot().modes.has_alternate_screen);
+    assert_ne!(tester.snapshot().modes.mouse, mouse_before);
+    cut_connection(&tester, "web1");
+    wait_for_server(&tester, None);
+    tester.run("near-alias");
+    let output = tester.output();
+    assert!(output.contains("\nBack on this computer.\n"), "{output}");
+    assert!(output.contains("\nfrom here\n"), "{output}");
+    assert!(!output.contains("\nfull screen"), "{output}");
+    assert!(tester.has_output_colour("Back on this computer.", "foreground"));
+    assert!(!tester.snapshot().modes.has_alternate_screen);
+    assert_eq!(tester.snapshot().modes.mouse, mouse_before);
+}
+
 fn text_for_a_lost_server_never_runs_on_this_computer(shell: &str) {
     let tester = Local {
         patience: Some(LONG_PATIENCE),
@@ -523,6 +545,31 @@ fn a_suspended_connection_leaves_a_command_line_and_returns(shell: &str) {
     tester.run("echo here again");
     assert!(tester.output().contains("\nhere again\n"));
     connected_to(&tester, "web2");
+}
+
+const SLOW_STTY: &str = r#"#!/bin/sh
+if [ "$*" = -echo ] && [ -e "$HOME/is-slow" ]; then
+    : >"$HOME/is-waiting"
+    sleep 0.2
+fi
+exec /bin/stty "$@"
+"#;
+
+fn text_typed_while_ssh_ends_goes_to_the_shell_here(shell: &str) {
+    let tester = waiting_in(shell);
+    write_program(&tester.home.join("programs/stty"), SLOW_STTY);
+    connected_to(&tester, "web1");
+    fs::write(tester.home.join("is-slow"), "").unwrap();
+    tester.enter("exit 3");
+    tester.wait_until("the end of ssh is being reported", |tester| {
+        tester.home.join("is-waiting").exists()
+    });
+    tester.enter("near-alias");
+    tester.wait_for_output("\nfrom here\n");
+    wait_for_server(&tester, None);
+    let output = tester.output();
+    assert_eq!(output.matches("\nfrom here\n").count(), 1, "{output}");
+    assert!(!output.contains("omegaterm-"), "{output}");
 }
 
 fn control_c_at_the_password_leaves_nothing_behind(shell: &str) {

@@ -215,7 +215,7 @@ impl<'server> Server<'server> {
     }
 }
 
-fn write_program(path: &Path, script: &str) {
+pub fn write_program(path: &Path, script: &str) {
     fs::write(path, script).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(RUNNABLE)).unwrap();
 }
