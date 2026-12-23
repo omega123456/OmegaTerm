@@ -2,10 +2,12 @@ use std::env;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use cargo_packager_updater::{Config, Update, UpdateFormat};
+use cargo_packager_updater::{Config, Update, UpdateFormat, WindowsConfig};
 
 use super::publisher::{UpdateError, UpdatePublisher};
 use super::saved_update::DownloadedUpdate;
+
+const WITHOUT_NEW_SHORTCUTS: &str = "/NS";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Installation {
@@ -31,7 +33,7 @@ impl Installation {
         publisher: &UpdatePublisher,
     ) -> Result<(), UpdateError> {
         let installing = Update {
-            config: Config::default(),
+            config: installer_configuration(),
             body: None,
             current_version: String::new(),
             version: update.version.to_string(),
@@ -49,6 +51,16 @@ impl Installation {
 
     pub fn open_again(&self) -> io::Result<()> {
         open_place(&self.place)
+    }
+}
+
+fn installer_configuration() -> Config {
+    Config {
+        windows: Some(WindowsConfig {
+            installer_args: Some(vec![WITHOUT_NEW_SHORTCUTS.into()]),
+            install_mode: None,
+        }),
+        ..Config::default()
     }
 }
 
