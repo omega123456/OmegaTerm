@@ -1,68 +1,48 @@
-use gpui::{Context, Pixels, ScrollDelta, ScrollEvent, TouchPhase, px};
-use omegaterm_engine::contract::input::{Modifiers, MouseAction, MouseInput};
+use gpui::{Context, ScrollEvent};
+use omegaterm_engine::contract::input::{Modifiers, WheelDirection, WheelTurn};
 use omegaterm_engine::contract::requests::{PaneRequest, ScrollMove};
+use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::snapshot::GridPoint;
 
 use super::keys;
 use super::pane::TerminalPane;
-
-const LINES_PER_PROGRAM_STEP: usize = 3;
-
-#[derive(Default)]
-pub struct Wheel {
-    distance: Pixels,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct WheelSteps {
-    count: usize,
-    goes_up: bool,
-}
-
-impl Wheel {
-    fn turn(&mut self, event: &ScrollEvent, line_height: Pixels) {
-        if event.touch_phase == TouchPhase::Started {
-            self.distance = px(0.0);
-        }
-        self.distance += match event.delta {
-            ScrollDelta::Pixels(delta) => delta.y,
-            ScrollDelta::Lines(delta) => line_height * delta.y,
-        };
-    }
-
-    fn take_steps(&mut self, step: Pixels) -> WheelSteps {
-        let count = usize::from(px(self.distance.abs() / step));
-        let goes_up = self.distance > px(0.0);
-        self.distance %= step;
-        WheelSteps { count, goes_up }
-    }
-}
+use super::wheel::{WheelSteps, WheelSurroundings, WheelTarget};
 
 impl TerminalPane {
     pub(super) fn turn_wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
-        let line_height = self.drawing.grid.as_ref().map(|grid| grid.metrics.height);
-        let place = self.place_at(event.position);
-        let (Some(line_height), Some(point)) = (line_height, place) else {
+        let Some(grid) = &self.drawing.grid else {
             return;
         };
         cx.stop_propagation();
-        self.wheel.turn(event, line_height);
+        let point = grid.place_at(event.position);
         let modifiers = keys::modifiers(event.modifiers);
+        let surroundings = WheelSurroundings {
+            target: self.wheel_target(point, modifiers),
+            platform: Platform::current(),
+            line_height: grid.metrics.height,
+            visible_rows: grid.size.rows,
+        };
+        let Some(steps) = self.wheel.turn(event, surroundings) else {
+            return;
+        };
         if self.program_takes_wheel(point, modifiers) {
-            let steps = self.wheel.take_steps(line_height * LINES_PER_PROGRAM_STEP);
-            let turn = MouseInput {
-                action: wheel_action(steps),
+            self.send(PaneRequest::TurnWheel(WheelTurn {
+                direction: steps.direction,
+                steps: steps.count,
                 point,
                 modifiers,
-            };
-            (0..steps.count).for_each(|_| self.send(PaneRequest::UseMouse(turn)));
+            }));
             return;
         }
-        let steps = self.wheel.take_steps(line_height);
-        if steps.count > 0 {
-            self.send(PaneRequest::Scroll(lines(steps)));
-            self.show_scrollbar_for_a_moment(cx);
+        self.send(PaneRequest::Scroll(scroll_move(steps)));
+        self.show_scrollbar_for_a_moment(cx);
+    }
+
+    fn wheel_target(&self, place: GridPoint, modifiers: Modifiers) -> WheelTarget {
+        if self.goes_to_program(place, modifiers) {
+            return WheelTarget::ProgramWithMouse;
         }
+        WheelTarget::Lines
     }
 
     fn program_takes_wheel(&self, place: GridPoint, modifiers: Modifiers) -> bool {
@@ -71,16 +51,9 @@ impl TerminalPane {
     }
 }
 
-const fn wheel_action(steps: WheelSteps) -> MouseAction {
-    if steps.goes_up {
-        return MouseAction::ScrollUp;
+const fn scroll_move(steps: WheelSteps) -> ScrollMove {
+    match steps.direction {
+        WheelDirection::Up => ScrollMove::LinesUp(steps.count),
+        WheelDirection::Down => ScrollMove::LinesDown(steps.count),
     }
-    MouseAction::ScrollDown
-}
-
-const fn lines(steps: WheelSteps) -> ScrollMove {
-    if steps.goes_up {
-        return ScrollMove::LinesUp(steps.count);
-    }
-    ScrollMove::LinesDown(steps.count)
 }

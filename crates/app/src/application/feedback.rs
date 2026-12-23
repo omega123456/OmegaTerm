@@ -3,6 +3,8 @@ use std::time::Duration;
 use gpui::{Context, Task};
 use omegaterm_engine::workspace::reopening::ClosedPart;
 
+use crate::window::staying::{ReasonsToStay, TouchOfMessage};
+
 use super::state::Application;
 
 const TIME_FOR_A_NOTE: Duration = Duration::from_millis(1800);
@@ -16,7 +18,8 @@ pub enum Feedback {
 
 pub struct ShownFeedback {
     pub feedback: Feedback,
-    _hiding: Task<()>,
+    reasons_to_stay: ReasonsToStay,
+    _hiding: Option<Task<()>>,
 }
 
 impl Feedback {
@@ -39,6 +42,17 @@ impl Feedback {
     }
 }
 
+impl ShownFeedback {
+    fn new(feedback: Feedback, reasons_to_stay: ReasonsToStay, cx: &Context<Application>) -> Self {
+        let hiding = (!reasons_to_stay.must_stay()).then(|| hide_after(feedback.time_shown(), cx));
+        Self {
+            feedback,
+            reasons_to_stay,
+            _hiding: hiding,
+        }
+    }
+}
+
 impl Application {
     pub fn feedback(&self) -> Option<&Feedback> {
         self.feedback.as_ref().map(|shown| &shown.feedback)
@@ -49,20 +63,33 @@ impl Application {
     }
 
     pub(super) fn show_feedback(&mut self, feedback: Feedback, cx: &mut Context<Self>) {
-        let time_shown = cx.background_executor().timer(feedback.time_shown());
-        let hiding = cx.spawn(async move |application, cx| {
-            time_shown.await;
-            let _ = application.update(cx, Self::hide_feedback);
-        });
-        self.feedback = Some(ShownFeedback {
-            feedback,
-            _hiding: hiding,
-        });
+        let reasons_to_stay = self
+            .feedback
+            .as_ref()
+            .map(|shown| shown.reasons_to_stay)
+            .unwrap_or_default();
+        self.feedback = Some(ShownFeedback::new(feedback, reasons_to_stay, cx));
         cx.notify();
+    }
+
+    pub fn note_touched_feedback(&mut self, touch: TouchOfMessage, cx: &Context<Self>) {
+        let Some(shown) = self.feedback.take() else {
+            return;
+        };
+        let reasons_to_stay = shown.reasons_to_stay.after(touch);
+        self.feedback = Some(ShownFeedback::new(shown.feedback, reasons_to_stay, cx));
     }
 
     pub(super) fn hide_feedback(&mut self, cx: &mut Context<Self>) {
         self.feedback = None;
         cx.notify();
     }
+}
+
+fn hide_after(time_shown: Duration, cx: &Context<Application>) -> Task<()> {
+    let time_is_up = cx.background_executor().timer(time_shown);
+    cx.spawn(async move |application, cx| {
+        time_is_up.await;
+        let _ = application.update(cx, Application::hide_feedback);
+    })
 }

@@ -1,3 +1,4 @@
+pub mod clickable;
 pub mod pointer_style;
 pub mod sample_application;
 pub mod sample_events;

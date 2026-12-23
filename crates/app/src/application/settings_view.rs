@@ -25,9 +25,38 @@ const FIRST_INPUT_FILE: &str =
 # abbr --add gs git status
 ";
 
+pub enum PanelChange {
+    Setting(SettingChange),
+    Colour(ScopedColourChange),
+}
+
 pub struct ScopedColourChange {
     pub change: ColourChange,
     pub before: Option<OwnColours>,
+    pub undo: ColourUndo,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ColourUndo {
+    TogetherWithDragging,
+    InOneStep,
+}
+
+impl ColourUndo {
+    fn change_everywhere(self, change: ColourChange) -> SettingsRequest {
+        let change = SettingChange::Colour(change);
+        match self {
+            Self::TogetherWithDragging => SettingsRequest::Change(change),
+            Self::InOneStep => SettingsRequest::ChangeInOneStep(vec![change]),
+        }
+    }
+
+    const fn remember(self, before: OwnColours) -> SettingsRequest {
+        match self {
+            Self::TogetherWithDragging => SettingsRequest::RememberOwnColours(before),
+            Self::InOneStep => SettingsRequest::RememberOwnColoursInOneStep(before),
+        }
+    }
 }
 
 impl Application {
@@ -100,13 +129,24 @@ impl Application {
         theme_in_use(&self.settings, self.system_look)
     }
 
+    pub fn make_change(&mut self, change: PanelChange, cx: &mut Context<Self>) {
+        match change {
+            PanelChange::Setting(change) => self.change_settings(SettingsRequest::Change(change)),
+            PanelChange::Colour(change) => self.change_colour(change, cx),
+        }
+    }
+
     pub fn change_colour(&mut self, wanted: ScopedColourChange, cx: &mut Context<Self>) {
-        let ScopedColourChange { change, before } = wanted;
+        let ScopedColourChange {
+            change,
+            before,
+            undo,
+        } = wanted;
         let Some(before) = before else {
-            self.change_settings(SettingsRequest::Change(SettingChange::Colour(change)));
+            self.change_settings(undo.change_everywhere(change));
             return;
         };
-        self.change_settings(SettingsRequest::RememberOwnColours(before.clone()));
+        self.change_settings(undo.remember(before.clone()));
         let changed = with_colour(before, change);
         self.change_workspace(self.workspace.with_own_colours(changed), cx);
     }

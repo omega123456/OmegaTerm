@@ -113,7 +113,7 @@ fn an_idle_agent_always_asks_and_offers_no_way_to_stop_asking(cx: &mut TestAppCo
 
     window.press_shortcut(ShortcutAction::CloseTab);
 
-    let question = "Close \"Terminal\" and stop 1 agent?";
+    let question = "Close \"~\" and stop 1 agent?";
     let skip = "Don't ask again for commands. Agents always ask.";
     assert!(window.accessible("AlertDialog", question).is_some());
     assert!(window.accessible("CheckBox", skip).is_none());

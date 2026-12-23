@@ -103,6 +103,7 @@ fn a_notice_names_the_agent_and_its_place_and_time_but_never_the_screen() {
     let mut stage = claude_at_work(IN_ANOTHER_TAB);
     let place = PanePlace {
         tab_name: "Parser".into(),
+        project: Some("omegaTerm".into()),
         branch: Some("main".into()),
     };
     stage.facts.place = place.clone();

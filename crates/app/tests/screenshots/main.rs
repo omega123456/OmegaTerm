@@ -4,6 +4,7 @@ mod alerts;
 mod icons;
 mod main_window;
 mod panes;
+mod project_names;
 #[path = "../integration/support/sample_events.rs"]
 mod sample_events;
 mod sample_window;

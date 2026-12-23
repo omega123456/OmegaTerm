@@ -1,12 +1,16 @@
 use std::fs;
 use std::path::Path;
 
-use omegaterm_engine::git_branch::branch_of;
+use omegaterm_engine::git_branch::WorkingCopy;
 use tempfile::TempDir;
 
 fn write_head(repository: &Path, head: &str) {
     fs::create_dir_all(repository).unwrap();
     fs::write(repository.join("HEAD"), head).unwrap();
+}
+
+fn branch_of(folder: &Path) -> Option<String> {
+    WorkingCopy::around(folder).unwrap().branch
 }
 
 #[test]
@@ -47,7 +51,28 @@ fn an_extra_working_folder_has_its_own_branch() {
 }
 
 #[test]
-fn a_folder_outside_every_repository_has_no_branch() {
+fn a_folder_outside_every_repository_has_no_working_copy() {
     let files = TempDir::new().unwrap();
-    assert_eq!(branch_of(files.path()), None);
+    assert_eq!(WorkingCopy::around(files.path()), None);
+}
+
+#[test]
+fn a_working_copy_is_the_folder_that_holds_the_repository() {
+    let files = TempDir::new().unwrap();
+    let project = files.path().join("omegaTerm");
+    let inner = project.join("crates/app");
+    fs::create_dir_all(&inner).unwrap();
+    write_head(&project.join(".git"), "ref: refs/heads/main\n");
+
+    assert_eq!(WorkingCopy::around(&inner).unwrap().folder, project);
+}
+
+#[test]
+fn a_folder_called_git_without_a_head_is_no_repository() {
+    let files = TempDir::new().unwrap();
+    let project = files.path().join("project");
+    fs::create_dir_all(project.join(".git")).unwrap();
+    write_head(&files.path().join(".git"), "ref: refs/heads/main\n");
+
+    assert_eq!(WorkingCopy::around(&project).unwrap().folder, files.path());
 }

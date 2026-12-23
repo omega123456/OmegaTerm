@@ -11,7 +11,9 @@ use super::pane::TerminalPane;
 const TRACK_WIDTH: Pixels = px(12.0);
 const THUMB_WIDTH: Pixels = px(6.0);
 const SHORTEST_THUMB: Pixels = px(24.0);
-const THUMB_OPACITY: f32 = 0.26;
+const RESTING_THUMB_OPACITY: f32 = 0.26;
+const POINTED_AT_THUMB_OPACITY: f32 = 0.5;
+const HELD_THUMB_OPACITY: f32 = 0.7;
 const HALF: f32 = 0.5;
 const TIME_SHOWN_AFTER_SCROLLING: Duration = Duration::from_millis(1200);
 
@@ -26,6 +28,24 @@ pub struct Scrollbar {
     track: Bounds<Pixels>,
     thumb: Bounds<Pixels>,
     lines_out_of_sight: usize,
+    thumb_look: ThumbLook,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ThumbLook {
+    Resting,
+    PointedAt,
+    Held,
+}
+
+impl ThumbLook {
+    const fn opacity(self) -> f32 {
+        match self {
+            Self::Resting => RESTING_THUMB_OPACITY,
+            Self::PointedAt => POINTED_AT_THUMB_OPACITY,
+            Self::Held => HELD_THUMB_OPACITY,
+        }
+    }
 }
 
 impl Scrollbar {
@@ -53,6 +73,7 @@ impl Scrollbar {
             track,
             thumb: Bounds::new(point(left, top), size(thumb_width, length)),
             lines_out_of_sight,
+            thumb_look: ThumbLook::Resting,
         })
     }
 
@@ -83,7 +104,7 @@ impl Scrollbar {
     }
 
     pub fn paint(&self, text_colour: Hsla, window: &mut Window) {
-        let thumb = fill(self.thumb, text_colour.opacity(THUMB_OPACITY));
+        let thumb = fill(self.thumb, text_colour.opacity(self.thumb_look.opacity()));
         window.paint_quad(thumb.corner_radii(self.thumb.size.width * HALF));
     }
 }
@@ -98,6 +119,24 @@ impl TerminalPane {
         let is_shown =
             is_scrolling || self.scrollbar.is_pointed_at || self.pointer.is_moving_scrollbar();
         self.scrollbar().filter(|_| is_shown)
+    }
+
+    pub(super) fn drawn_scrollbar(&self) -> Option<Scrollbar> {
+        let scrollbar = self.shown_scrollbar()?;
+        Some(Scrollbar {
+            thumb_look: self.thumb_look(),
+            ..scrollbar
+        })
+    }
+
+    fn thumb_look(&self) -> ThumbLook {
+        if self.pointer.is_moving_scrollbar() {
+            return ThumbLook::Held;
+        }
+        if self.is_on_scrollbar() {
+            return ThumbLook::PointedAt;
+        }
+        ThumbLook::Resting
     }
 
     fn scrollbar(&self) -> Option<Scrollbar> {

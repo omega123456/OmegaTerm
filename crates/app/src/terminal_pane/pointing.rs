@@ -157,9 +157,12 @@ impl TerminalPane {
 
     pub(super) fn move_pointer(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
         let style_before = self.pointer_style();
+        let was_on_scrollbar = self.is_on_scrollbar();
         self.pointer.position = Some(event.position);
         self.follow_pointer(event, cx);
-        if self.pointer_style() != style_before {
+        let looks_different = self.pointer_style() != style_before;
+        let entered_or_left_scrollbar = self.is_on_scrollbar() != was_on_scrollbar;
+        if looks_different || entered_or_left_scrollbar {
             cx.notify();
         }
     }
@@ -305,7 +308,7 @@ impl TerminalPane {
         CursorStyle::IBeam
     }
 
-    fn is_on_scrollbar(&self) -> bool {
+    pub(super) fn is_on_scrollbar(&self) -> bool {
         self.shown_scrollbar()
             .is_some_and(|scrollbar| self.pointer.position.is_some_and(|at| scrollbar.covers(at)))
     }

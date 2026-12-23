@@ -25,6 +25,8 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::{ApplicationEvent, MenuKind, WantedMenu};
 use crate::application::state::Application;
+use crate::settings_panel::controls::{UnderlinedName, underlined_button};
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::controls::FocusOutline as _;
 use crate::window::in_window::InWindow;
 use crate::window::marks::Mark;
@@ -257,6 +259,7 @@ impl TabBar {
         Some(
             div()
                 .id("waiting-agents")
+                .debug_selector(|| "waiting-agents".into())
                 .focusable()
                 .tab_stop(true)
                 .role(Role::Button)
@@ -273,6 +276,10 @@ impl TabBar {
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .when(is_icon_only, |bar| bar.justify_center().px_0())
                 .focus_outline(&colours)
+                .reacts_to_clicks(ClickLook::row_with_edge(
+                    colours.statuses.needs_you,
+                    &colours,
+                ))
                 .on_click(cx.listener(|tab_bar, _, _, cx| {
                     tab_bar.update_application(cx, Application::go_to_next_waiting);
                 }))
@@ -288,26 +295,22 @@ impl TabBar {
 
     fn nothing_matches(&self, cx: &mut Context<Self>) -> AnyElement {
         let colours = self.colours(cx);
+        let clear = UnderlinedName {
+            id: "clear-filter",
+            label: "Clear",
+        };
         div()
             .flex()
+            .items_center()
             .gap(sized(NARROW_LIST_PADDING))
             .p(sized(EMPTY_TEXT_PADDING))
             .text_color(colours.quiet)
             .child("No tabs match.")
-            .child(
-                div()
-                    .id("clear-filter")
-                    .focusable()
-                    .tab_stop(true)
-                    .role(Role::Button)
-                    .aria_label("Clear")
-                    .underline()
-                    .focus_outline(&colours)
-                    .on_click(cx.listener(|tab_bar, _, window, cx| {
-                        tab_bar.clear_filter(window, cx);
-                    }))
-                    .child("Clear"),
-            )
+            .child(underlined_button(clear, &colours).on_click(cx.listener(
+                |tab_bar, _, window, cx| {
+                    tab_bar.clear_filter(window, cx);
+                },
+            )))
             .into_any_element()
     }
 
@@ -334,6 +337,7 @@ impl TabBar {
             .h_full()
             .cursor_col_resize()
             .hover(|style| style.bg(colours.drop_area))
+            .active(|style| style.bg(colours.accent))
             .focus_outline(&colours)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_drag(DraggedTabBarEdge, |_, _, _, cx| cx.new(|_| NothingToShow))

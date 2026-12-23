@@ -57,7 +57,7 @@ fn the_menu_of_a_pane_moves_it_to_its_own_tab(cx: &mut TestAppContext) {
     window.click(&format!("pane-more-{pane}"));
     window.choose_in_menu("Move to its own tab");
 
-    assert_eq!(window.tab_names(), ["Terminal", "Claude Code"]);
+    assert_eq!(window.tab_names(), ["~", "~"]);
     assert_eq!(window.focused_pane(), pane);
 }
 

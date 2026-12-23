@@ -79,6 +79,20 @@ pub struct MouseInput {
     pub modifiers: Modifiers,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WheelDirection {
+    Up,
+    Down,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WheelTurn {
+    pub direction: WheelDirection,
+    pub steps: usize,
+    pub point: GridPoint,
+    pub modifiers: Modifiers,
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum PasteStyle {
     #[default]

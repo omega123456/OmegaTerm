@@ -3,6 +3,8 @@ use omegaterm_engine::contract::settings::LookSettings;
 
 use crate::app_zoom::AppZoom;
 
+use super::whole_pixels::{letter_start, on_device_pixels};
+
 const WIDTH_CHARACTER: char = '0';
 const WIDTH_WITHOUT_FONT: f32 = 0.6;
 const STROKE_SHARE_OF_FONT_SIZE: f32 = 0.08;
@@ -27,13 +29,13 @@ impl CellMetrics {
         let font = text_system.resolve_font(&terminal_font(look));
         let ascent = text_system.ascent(font, font_size);
         let descent = text_system.descent(font, font_size).abs();
-        let width = text_system
+        let letter_width = text_system
             .advance(font, font_size, WIDTH_CHARACTER)
             .map_or(font_size * WIDTH_WITHOUT_FONT, |advance| advance.width);
         let baseline = (height - ascent - descent) * HALF + ascent;
         let middle_of_letters = text_system.x_height(font, font_size) * HALF;
         Self {
-            width,
+            width: letter_start(letter_width, scale_factor),
             height,
             font_size,
             stroke: light_stroke(font_size, scale_factor),
@@ -53,10 +55,6 @@ fn light_stroke(font_size: Pixels, scale_factor: f32) -> Pixels {
 
 fn line_height(look: &LookSettings) -> f32 {
     Pixels::from(look.line_height).as_f32()
-}
-
-pub fn on_device_pixels(length: Pixels, scale_factor: f32) -> Pixels {
-    px((length.as_f32() * scale_factor).round() / scale_factor)
 }
 
 pub fn terminal_font(look: &LookSettings) -> Font {

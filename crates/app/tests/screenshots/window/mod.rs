@@ -1,3 +1,5 @@
+mod clicking;
+
 use gpui::{point, px};
 use omegaterm_app::application::events::{ApplicationEvent, MenuKind, WantedMenu};
 use omegaterm_app::application::state::Application;

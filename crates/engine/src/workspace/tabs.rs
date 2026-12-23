@@ -1,13 +1,11 @@
 use crate::contract::colours::ColourChanges;
 use crate::contract::identifiers::{GroupId, TabId};
-use crate::contract::layout::{LayoutPane, SplitTree, Tab, TabIcon};
+use crate::contract::layout::{LayoutPane, NameOrigin, SplitTree, Tab, TabIcon};
 use crate::contract::shells::{PaneLaunch, ShellId};
 
 use super::state::{Workspace, WorkspaceStep, launches_of};
 
 const AGENT_COMMAND: &str = "claude";
-const AGENT_TAB_NAME: &str = "New agent";
-const FIRST_TAB_NAME: &str = "Terminal";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Step {
@@ -36,7 +34,7 @@ impl Step {
 impl Workspace {
     pub fn open_tab(&self, shell: &ShellId, group: Option<GroupId>) -> WorkspaceStep {
         let pane = self.new_panes.fresh_pane(shell, &self.new_panes.home);
-        self.add_tab(Tab::with_one_pane(&shell.label(), group, pane))
+        self.add_tab(Tab::with_one_pane(group, pane))
     }
 
     pub fn open_agent_tab(&self) -> WorkspaceStep {
@@ -44,11 +42,7 @@ impl Workspace {
             .focused_pane()
             .map_or(&self.new_panes.home, |pane| &pane.folder);
         let pane = self.new_panes.fresh_pane(self.default_shell(), folder);
-        let mut step = self.add_tab(Tab::with_one_pane(
-            AGENT_TAB_NAME,
-            self.active_group(),
-            pane,
-        ));
+        let mut step = self.add_tab(Tab::with_one_pane(self.active_group(), pane));
         for launch in &mut step.panes_to_start {
             launch.first_command = Some(AGENT_COMMAND.into());
         }
@@ -62,7 +56,7 @@ impl Workspace {
         let original = &self.layout.tabs[position];
         let copy = Tab {
             id: TabId::unique(),
-            name: format!("{} copy", original.name),
+            name: original.name_for_a_copy(),
             ..original.with_fresh_panes(&self.new_panes)
         };
         self.insert_tab(position + 1, copy)
@@ -95,10 +89,6 @@ impl Workspace {
         neighbour
             .or(first_after_wrapping)
             .map_or_else(|| self.clone(), |tab| self.with_shown_tab(tab.id))
-    }
-
-    pub fn with_renamed_tab(&self, tab: TabId, name: &str) -> Self {
-        self.with_tab_change(tab, |tab| replace_name(&mut tab.name, name))
     }
 
     pub fn with_tab_icon(&self, tab: TabId, icon: Option<TabIcon>) -> Self {
@@ -195,22 +185,16 @@ impl Workspace {
     fn open_first_tab(&self) -> WorkspaceStep {
         let home = &self.new_panes.home;
         let pane = self.new_panes.fresh_pane(self.default_shell(), home);
-        self.add_tab(Tab::with_one_pane(FIRST_TAB_NAME, None, pane))
-    }
-}
-
-pub(super) fn replace_name(name: &mut String, new_name: &str) {
-    let new_name = new_name.trim();
-    if !new_name.is_empty() {
-        *name = new_name.into();
+        self.add_tab(Tab::with_one_pane(None, pane))
     }
 }
 
 impl Tab {
-    pub(super) fn with_one_pane(name: &str, group: Option<GroupId>, pane: LayoutPane) -> Self {
+    pub(super) fn with_one_pane(group: Option<GroupId>, pane: LayoutPane) -> Self {
         Self {
             id: TabId::unique(),
-            name: name.into(),
+            name: pane.shell.label(),
+            name_origin: Some(NameOrigin::Automatic),
             icon: None,
             group,
             lists_panes: false,

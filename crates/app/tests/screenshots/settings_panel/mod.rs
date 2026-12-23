@@ -5,16 +5,21 @@ use std::time::Duration;
 
 use omegaterm_app::settings_panel::fonts::{has_letters_and_digits, monospace_fonts};
 use omegaterm_app::window::update_stage::UpdateStage;
+use omegaterm_engine::contract::colour_roles::ColourRole;
+use omegaterm_engine::contract::colours::{Colour, ColourChanges};
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
-use omegaterm_engine::contract::settings::{LookSettings, Settings, ThemeName};
+use omegaterm_engine::contract::settings::{
+    CursorShape, LookSettings, MouseSettings, RightClick, Settings, ThemeName, UndoStep,
+};
 
 use crate::sample_window::sample_window;
 use crate::support::{Screen, assert_matches_accepted, press_in_window};
 
 const FONTS_OF_PICTURES: [&str; 4] = ["Wingdings", "Wingdings 2", "Wingdings 3", "Webdings"];
 const CONTROLS_UP_TO_THE_SAVED_LINES: usize = 11;
+const CONTROLS_UP_TO_THE_COMMAND_COLOUR: usize = 24;
 const PART_OF_THE_ARRIVAL: Duration = Duration::from_millis(25);
 
 fn assert_page_matches(name: &str, page: SettingsPage, settings: Settings) {
@@ -92,6 +97,143 @@ fn the_row_of_the_saved_lines_is_whole_at_200_percent() {
 #[test]
 fn the_look_page_looks_as_accepted() {
     assert_page_matches("settings_look", SettingsPage::Look, Settings::default());
+}
+
+fn changed_look() -> Settings {
+    Settings {
+        look: LookSettings {
+            font_family: "Menlo".into(),
+            font_size: 14.5,
+            opacity: 80,
+            blur: false,
+            cursor: CursorShape::Block,
+            app_zoom: 90,
+            ..LookSettings::default()
+        },
+        colors: ColourChanges::from([(ColourRole::FishColorCommand, Colour::from_hex(0xc0caf5))]),
+        ..Settings::default()
+    }
+}
+
+#[test]
+fn a_changed_look_page_shows_the_defaults_and_the_ways_back() {
+    assert_page_matches("settings_look_changed", SettingsPage::Look, changed_look());
+}
+
+struct ChangedPage {
+    page: SettingsPage,
+    settings: Settings,
+    controls_up_to_the_reset: usize,
+}
+
+fn assert_page_reset_question_matches(name: &str, changed: ChangedPage) {
+    let ChangedPage {
+        page,
+        settings,
+        controls_up_to_the_reset,
+    } = changed;
+    let mut screen = Screen::new();
+    let application = screen.update(|cx| sample_window(settings, cx));
+
+    let screenshot = screen.show_main_window(&application, |cx| {
+        application.update(cx, |application, cx| {
+            application.open_settings(page, cx);
+            let before = Arc::new(Settings::default());
+            application.receive(Event::NextUndoChanged(Some(UndoStep::Settings(before))), cx);
+        });
+        cx.windows()[0]
+            .update(cx, |_, window, _| window.activate_window())
+            .unwrap();
+        for _ in 0..controls_up_to_the_reset {
+            press_in_window("tab", cx);
+        }
+        press_in_window("enter", cx);
+    });
+
+    assert_matches_accepted(name, &screenshot);
+}
+
+#[test]
+fn resetting_the_look_page_asks_first() {
+    assert_page_reset_question_matches(
+        "settings_look_reset_question",
+        ChangedPage {
+            page: SettingsPage::Look,
+            settings: changed_look(),
+            controls_up_to_the_reset: 64,
+        },
+    );
+}
+
+#[test]
+fn resetting_the_mouse_page_asks_first() {
+    let mouse = MouseSettings {
+        copy_on_select: false,
+        right_click: RightClick::Menu,
+        ..MouseSettings::default()
+    };
+    let settings = Settings {
+        mouse,
+        ..Settings::default()
+    };
+    assert_page_reset_question_matches(
+        "settings_mouse_reset_question",
+        ChangedPage {
+            page: SettingsPage::Mouse,
+            settings,
+            controls_up_to_the_reset: 15,
+        },
+    );
+}
+
+fn assert_open_picker_matches(name: &str, keys: &'static str) {
+    let command = ColourRole::FishColorCommand;
+    let look = LookSettings {
+        theme: ThemeName::Nord,
+        ..LookSettings::default()
+    };
+    let settings = Settings {
+        look,
+        ..Settings::default()
+    };
+    let changed = Settings {
+        colors: ColourChanges::from([(command, Colour::from_hex(0x22d3ee))]),
+        ..settings.clone()
+    };
+    let mut screen = Screen::new();
+    let application = screen.update(|cx| sample_window(settings, cx));
+
+    let screenshot = screen.show_main_window(&application, |cx| {
+        application.update(cx, |application, cx| {
+            application.open_settings(SettingsPage::Look, cx);
+        });
+        cx.windows()[0]
+            .update(cx, |_, window, _| window.activate_window())
+            .unwrap();
+        for _ in 0..CONTROLS_UP_TO_THE_COMMAND_COLOUR {
+            press_in_window("tab", cx);
+        }
+        press_in_window("enter", cx);
+        application.update(cx, |application, cx| {
+            application.receive(Event::SettingsChanged(Arc::new(changed)), cx);
+        });
+        press_in_window(keys, cx);
+    });
+
+    assert_matches_accepted(name, &screenshot);
+}
+
+#[test]
+fn the_open_colour_picker_shows_the_colour_in_use_and_the_one_before() {
+    assert_open_picker_matches("settings_colour_picker", "tab");
+}
+
+#[test]
+fn a_refused_hex_value_is_explained_beside_the_sliders() {
+    assert_open_picker_matches(
+        "settings_colour_sliders",
+        "tab tab tab enter shift-tab shift-tab shift-tab cmd-a b l u e enter",
+    );
 }
 
 #[test]

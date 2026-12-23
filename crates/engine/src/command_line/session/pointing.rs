@@ -8,7 +8,8 @@ use super::PaneSession;
 use super::stages::Stage;
 use crate::contract::events::PaneEvent;
 use crate::contract::input::{
-    Key, KeyAction, KeyPress, Modifiers, MouseAction, MouseInput, NamedKey,
+    Key, KeyAction, KeyPress, Modifiers, MouseAction, MouseInput, NamedKey, WheelDirection,
+    WheelTurn,
 };
 use crate::contract::requests::{ScrollMove, SearchRequest, SelectionRequest, SelectionUnit};
 use crate::contract::snapshot::{GridPoint, Link, MouseReporting, TextArea};
@@ -48,36 +49,54 @@ impl PaneSession {
     }
 
     pub(super) fn use_mouse(&mut self, input: MouseInput) {
-        let modes = self.shell.emulator.modes();
-        let is_for_program = input.point.area == TextArea::Output && !self.is_at_command_line();
-        if let Some(bytes) = mouse::encode(input, modes).filter(|_| is_for_program) {
-            self.shell.write(bytes);
+        if let Some(report) = self.mouse_report(input) {
+            self.shell.write(report);
             return;
         }
-        match input.action {
-            MouseAction::ScrollUp => self.turn_wheel(NamedKey::Up),
-            MouseAction::ScrollDown => self.turn_wheel(NamedKey::Down),
-            _ => {}
+        if let Some(direction) = wheel_direction(input.action) {
+            self.move_by_wheel(direction, LINES_PER_WHEEL_STEP);
         }
+    }
+
+    pub(super) fn turn_wheel(&mut self, turn: WheelTurn) {
+        let one_step = MouseInput {
+            action: wheel_action(turn.direction),
+            point: turn.point,
+            modifiers: turn.modifiers,
+        };
+        if let Some(report) = self.mouse_report(one_step) {
+            self.shell.write(report.repeat(turn.steps));
+            return;
+        }
+        self.move_by_wheel(turn.direction, turn.steps);
+    }
+
+    fn mouse_report(&self, input: MouseInput) -> Option<Vec<u8>> {
+        let is_for_program = input.point.area == TextArea::Output && !self.is_at_command_line();
+        mouse::encode(input, self.shell.emulator.modes()).filter(|_| is_for_program)
     }
 
     fn is_at_command_line(&self) -> bool {
         self.fish.is_some() && !self.stage.is_running()
     }
 
-    fn turn_wheel(&mut self, direction: NamedKey) {
-        let emulator = &self.shell.emulator;
-        let has_no_mouse = emulator.program_modes().mouse == MouseReporting::Off;
-        let scrolls_with_keys = emulator.has_alternate_screen()
-            && emulator.modes().contains(TermMode::ALTERNATE_SCROLL);
-        if has_no_mouse && scrolls_with_keys {
-            (0..LINES_PER_WHEEL_STEP).for_each(|_| self.press_key(plain_press(direction)));
+    fn move_by_wheel(&mut self, direction: WheelDirection, lines: usize) {
+        if self.program_scrolls_with_arrow_keys() {
+            self.press_in_program(&plain_press(arrow_key(direction)), lines);
             return;
         }
         self.scroll(match direction {
-            NamedKey::Up => ScrollMove::LinesUp(LINES_PER_WHEEL_STEP),
-            _ => ScrollMove::LinesDown(LINES_PER_WHEEL_STEP),
+            WheelDirection::Up => ScrollMove::LinesUp(lines),
+            WheelDirection::Down => ScrollMove::LinesDown(lines),
         });
+    }
+
+    fn program_scrolls_with_arrow_keys(&self) -> bool {
+        let emulator = &self.shell.emulator;
+        let has_no_mouse = emulator.program_modes().mouse == MouseReporting::Off;
+        let wants_arrow_keys = emulator.modes().contains(TermMode::ALTERNATE_SCROLL);
+        let is_full_screen = emulator.has_alternate_screen() && !self.is_at_command_line();
+        has_no_mouse && wants_arrow_keys && is_full_screen
     }
 
     pub(super) fn search(&mut self, request: SearchRequest) {
@@ -226,6 +245,28 @@ impl PaneSession {
     fn known_folder(&self) -> Option<std::path::PathBuf> {
         let has_ended = matches!(self.stage, Stage::Ended(_));
         (!self.is_wsl() && !has_ended).then(|| self.facts.folder.clone())
+    }
+}
+
+const fn wheel_direction(action: MouseAction) -> Option<WheelDirection> {
+    match action {
+        MouseAction::ScrollUp => Some(WheelDirection::Up),
+        MouseAction::ScrollDown => Some(WheelDirection::Down),
+        _ => None,
+    }
+}
+
+const fn wheel_action(direction: WheelDirection) -> MouseAction {
+    match direction {
+        WheelDirection::Up => MouseAction::ScrollUp,
+        WheelDirection::Down => MouseAction::ScrollDown,
+    }
+}
+
+const fn arrow_key(direction: WheelDirection) -> NamedKey {
+    match direction {
+        WheelDirection::Up => NamedKey::Up,
+        WheelDirection::Down => NamedKey::Down,
     }
 }
 

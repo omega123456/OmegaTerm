@@ -8,10 +8,25 @@ const BRANCH_START: &str = "ref: refs/heads/";
 const REFERENCE_START: &str = "ref: ";
 const SHORT_COMMIT_LENGTH: usize = 7;
 
-pub fn branch_of(folder: &Path) -> Option<String> {
-    let repository = folder.ancestors().find_map(repository_in)?;
-    let head = fs::read_to_string(repository.join(HEAD_FILE)).ok()?;
-    branch_in_head(head.trim())
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WorkingCopy {
+    pub folder: PathBuf,
+    pub branch: Option<String>,
+}
+
+impl WorkingCopy {
+    pub fn around(folder: &Path) -> Option<Self> {
+        folder.ancestors().find_map(Self::at)
+    }
+
+    fn at(folder: &Path) -> Option<Self> {
+        let repository = repository_in(folder)?;
+        let head = fs::read_to_string(repository.join(HEAD_FILE)).ok()?;
+        Some(Self {
+            folder: folder.into(),
+            branch: branch_in_head(head.trim()),
+        })
+    }
 }
 
 fn repository_in(folder: &Path) -> Option<PathBuf> {

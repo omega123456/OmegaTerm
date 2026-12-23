@@ -5,6 +5,7 @@ mod engine;
 mod folders;
 mod git_branch;
 mod logging;
+mod project;
 mod read_only_file;
 mod settings;
 mod shells;

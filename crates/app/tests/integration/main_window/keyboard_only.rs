@@ -27,8 +27,8 @@ fn every_button_can_be_reached_and_pressed_without_a_mouse(cx: &mut TestAppConte
     window.split_to_the_right();
     window.press("cmd-f6");
     for label in [
-        "More for Terminal",
-        "Show panes of Terminal",
+        "More for ~",
+        "Show panes of ~",
         "Resize the tab bar",
         "Resize panes",
         "Zoom (Cmd+Shift+Enter)",
@@ -53,10 +53,10 @@ fn a_menu_opens_from_its_button_and_the_question_is_answered_by_keyboard(cx: &mu
     let pane = window.focused_pane();
     window.receive(agent_event(pane, AgentStatus::Done));
     window.press("cmd-f6");
-    window.go_to_with_tab_key("More for Terminal");
+    window.go_to_with_tab_key("More for ~");
     window.press("enter");
     window.choose_in_menu("Close tab");
-    let question = "Close \"Terminal\" and stop 1 agent?";
+    let question = "Close \"~\" and stop 1 agent?";
     assert!(window.accessible("AlertDialog", question).is_some());
 
     window.go_to_with_tab_key("Close and stop");
@@ -70,7 +70,7 @@ fn a_menu_opens_from_its_button_and_the_question_is_answered_by_keyboard(cx: &mu
 fn escape_returns_from_the_tab_bar_to_the_pane(cx: &mut TestAppContext) {
     let mut window = WindowTester::open(SampleSetup::default(), cx);
 
-    for label in ["Terminal, Idle", "Filter tabs"] {
+    for label in ["~, Idle", "Filter tabs"] {
         window.press("cmd-f6");
         window.go_to_with_tab_key(label);
         window.press("escape");

@@ -1,6 +1,6 @@
 use gpui::{
     AnyElement, App, Div, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, div,
+    ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, div,
 };
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::settings::{SettingsRequest, ThemeName};
@@ -10,6 +10,7 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::terminal_pane::cell_colours::role_colour;
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE};
 use crate::window::revealing::ScrollsIntoView as _;
 
@@ -68,7 +69,7 @@ impl ThemeCard {
         };
         let application = application.clone();
         div()
-            .id(theme.name())
+            .id(SharedString::from(format!("theme-{theme}")))
             .debug_selector(move || format!("theme-{theme}"))
             .focusable()
             .tab_stop(true)
@@ -83,7 +84,7 @@ impl ThemeCard {
             .text_color(role_colour(&palette, ColourRole::Foreground))
             .text_size(sized(SMALL_TEXT_SIZE))
             .font_weight(FontWeight::MEDIUM)
-            .cursor_pointer()
+            .reacts_to_clicks(ClickLook::picture(colours))
             .focus_outline(colours)
             .on_click(move |_, _, cx| {
                 application

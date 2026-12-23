@@ -1,7 +1,7 @@
 use gpui::{
     AnyElement, Context, Div, DragMoveEvent, ElementId, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Pixels, Role, Size, StatefulInteractiveElement as _, Styled as _, div,
-    prelude::FluentBuilder as _, relative,
+    ParentElement as _, Pixels, Role, Size, StatefulInteractiveElement as _, Styled as _, Window,
+    div, prelude::FluentBuilder as _, relative,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::{Split, SplitDirection, SplitTree, Tab};
@@ -13,23 +13,27 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::tab_bar::dragging::DraggedPane;
+use crate::window::in_window::InWindow;
 
 use super::divider::{DraggedDivider, PlacedDivider};
 use super::dropping::{drop_area, move_under_pointer};
+use super::focus_mark::FocusMark;
 use super::split_view::SplitView;
 
-const FOCUS_OUTLINE_WIDTH: f32 = 2.0;
 const PROBLEM_PADDING: f32 = 16.0;
+const ACTIVE_PANE_DESCRIPTION: &str = "Active pane";
 
 pub struct ShownTab {
     tab: Tab,
     colours: WindowColours,
     space: Size<Pixels>,
+    focus_mark: FocusMark,
 }
 
 pub struct Drawing<'drawing, 'app> {
     pub view: &'drawing SplitView,
     pub shown: &'drawing ShownTab,
+    pub window: &'drawing Window,
     pub cx: &'drawing mut Context<'app, SplitView>,
 }
 
@@ -44,21 +48,27 @@ struct PlacedSplit<'tab> {
 }
 
 impl ShownTab {
-    pub fn new(application: &Application, space: Size<Pixels>) -> Option<Self> {
+    pub fn new(
+        application: &Application,
+        space: Size<Pixels>,
+        focus_mark: FocusMark,
+    ) -> Option<Self> {
         let tab = application.workspace().active_tab()?;
         let palette = application.palette_of_tab(tab.id);
         Some(Self {
             tab: tab.clone(),
             colours: application.appearance().colours_for(&palette),
             space,
+            focus_mark,
         })
     }
 
-    pub fn drawn_in(&self, view: &SplitView, cx: &mut Context<SplitView>) -> AnyElement {
+    pub fn drawn_in(&self, view: &SplitView, place: InWindow<'_, '_, SplitView>) -> AnyElement {
         let mut drawing = Drawing {
             view,
             shown: self,
-            cx,
+            window: place.window,
+            cx: place.cx,
         };
         if let Some(zoomed) = self.tab.zoomed_pane {
             return drawing.pane(zoomed);
@@ -71,6 +81,11 @@ impl ShownTab {
 
     pub fn is_zoomed(&self, pane: PaneId) -> bool {
         self.tab.zoomed_pane == Some(pane)
+    }
+
+    pub fn focus_mark(&self, pane: PaneId) -> Option<FocusMark> {
+        let is_marked = self.tab.splits.has_several_panes() && self.tab.focused_pane == pane;
+        is_marked.then_some(self.focus_mark)
     }
 
     pub fn width_of(&self, pane: PaneId) -> Pixels {
@@ -143,7 +158,7 @@ impl Drawing<'_, '_> {
 
     fn pane(&mut self, pane: PaneId) -> AnyElement {
         let has_several = self.shown.tab.splits.has_several_panes();
-        let is_marked = has_several && self.shown.tab.focused_pane == pane;
+        let is_marked = self.shown.focus_mark(pane).is_some();
         let colours = self.colours();
         let header = has_several.then(|| self.header(pane)).flatten();
         let drop_edge = self.view.drop_edge(pane, self.cx);
@@ -153,6 +168,9 @@ impl Drawing<'_, '_> {
             .debug_selector(move || format!("pane-{}", pane.number()))
             .role(Role::Region)
             .aria_label(name)
+            .when(is_marked, |frame| {
+                frame.aria_description(ACTIVE_PANE_DESCRIPTION)
+            })
             .relative()
             .flex()
             .flex_col()
@@ -172,7 +190,6 @@ impl Drawing<'_, '_> {
             .children(header)
             .child(self.body(pane))
             .children(drop_edge.map(|edge| drop_area(edge, &colours)))
-            .when(is_marked, |frame| frame.child(focus_outline(&colours)))
             .into_any_element()
     }
 
@@ -204,12 +221,4 @@ fn first_side(share: f64) -> Div {
         .flex_shrink(1.0)
         .min_w_0()
         .min_h_0()
-}
-
-fn focus_outline(colours: &WindowColours) -> Div {
-    div()
-        .absolute()
-        .inset_0()
-        .border(sized(FOCUS_OUTLINE_WIDTH))
-        .border_color(colours.accent)
 }

@@ -3,18 +3,18 @@ use gpui::{
     div,
 };
 use gpui_component::slider::{Slider, SliderEvent, SliderState};
-use omegaterm_engine::contract::settings::{LookSettings, NumberLimits, SettingChange};
+use omegaterm_engine::contract::settings::{
+    LookSettings, NumberLimits, SettingChange, SettingName,
+};
 
-use crate::app_zoom::sized;
-use crate::appearance::WindowColours;
 use crate::application::state::Application;
-use crate::settings_panel::controls::labelled_row;
+use crate::settings_panel::controls::framed_slider;
+use crate::settings_panel::resetting::{Resetting, SettingTitle};
 use crate::window::in_window::InWindow;
 
 use super::LookPage;
 
 const HUNDREDTHS: f64 = 100.0;
-const SLIDER_HEIGHT: f32 = 24.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum LookNumber {
@@ -38,6 +38,15 @@ impl LookNumber {
             Self::LineHeight => "Line height",
             Self::PanePadding => "Space around text",
             Self::Opacity => "Background opacity",
+        }
+    }
+
+    const fn setting(self) -> SettingName {
+        match self {
+            Self::FontSize => SettingName::FontSize,
+            Self::LineHeight => SettingName::LineHeight,
+            Self::PanePadding => SettingName::PanePadding,
+            Self::Opacity => SettingName::Opacity,
         }
     }
 
@@ -140,18 +149,16 @@ impl NumberSlider {
             .update(*cx, |state, cx| state.set_value(value, window, cx));
     }
 
-    pub fn drawn(&self, look: &LookSettings, colours: &WindowColours) -> Div {
+    pub fn drawn(&self, resetting: &Resetting<'_>) -> Div {
         let label = self.number.label();
+        let look = &resetting.application.read(resetting.cx).settings().look;
         let value = self.number.value_in(look);
         let text = format!("{value}{}", self.number.unit());
-        let shown = div().flex_none().text_color(colours.quiet).child(text);
-        div().child(labelled_row(label, shown).mb_0()).child(
-            div()
-                .flex()
-                .items_center()
-                .h(sized(SLIDER_HEIGHT))
-                .child(Slider::new(&self.state).accessibility_label(label).w_full()),
-        )
+        let title = SettingTitle::label(self.number.setting(), label).with_value(text);
+        let slider = Slider::new(&self.state).accessibility_label(label).w_full();
+        div()
+            .child(resetting.title(title).mb_0())
+            .child(framed_slider(label, slider, resetting.colours()))
     }
 }
 

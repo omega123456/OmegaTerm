@@ -14,11 +14,14 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::{MenuKind, RenamedItem};
 use crate::icons::tab_icon;
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::controls::{
     FocusOutline as _, KeepsPressFromRow as _, SMALL_TEXT_SIZE, ToolName, chevron, tool_frame,
 };
 use crate::window::in_window::InWindow;
 use crate::window::marks::{Mark, agent_mark};
+use crate::window::shown_line::shown_line;
+use crate::window::title_line::{TitleLine, TitleLinePlace};
 
 use super::dragging::{DraggedTab, marked_as_drop_place, preview_named};
 use super::row_line::RowLine;
@@ -38,12 +41,11 @@ const AGENT_BESIDE_SIZE: f32 = 20.0;
 const MARK_GAP: f32 = 6.0;
 const SMALL_MARK_SIZE: f32 = 12.0;
 const MARK_SIZE: f32 = 14.0;
-const SHOWN_LINE_WIDTH: f32 = 2.0;
-const SHOWN_LINE_INSET: f32 = 6.0;
 const UNFOLD_WIDTH: f32 = 36.0;
 const GAP_BETWEEN_MARKS: f32 = 4.0;
 const NARROWEST_WITH_AGENTS_BESIDE: f64 = 220.0;
 const BADGE_OFFSET: f32 = -5.0;
+const BADGE_PADDING: f32 = 2.0;
 
 impl TabBar {
     pub(super) fn tab(&mut self, row: &TabRow, cx: &mut Context<Self>) -> AnyElement {
@@ -68,7 +70,7 @@ impl TabBar {
         let line = self
             .row_line(&frame, cx)
             .when(row.is_shown, |line| {
-                line.bg(colours.raised).child(shown_line(&colours))
+                line.bg(colours.raised).child(shown_line(colours.accent))
             })
             .on_drag(DraggedTab(id), preview_named(row.name.clone(), colours))
             .drag_over::<DraggedTab>(move |style, _, _, _| marked_as_drop_place(style, &colours))
@@ -103,7 +105,7 @@ impl TabBar {
         let shows_buttons = self.shows_row_buttons(RenamedItem::Tab(id), cx);
         let has_unfold_button = shows_buttons && row.has_several_panes();
         div()
-            .id(ElementId::NamedInteger("tab-main".into(), id.number()))
+            .id(ElementId::NamedInteger("tab".into(), id.number()))
             .track_focus(&focus)
             .role(Role::Tab)
             .aria_label(row.accessible_name())
@@ -120,6 +122,7 @@ impl TabBar {
             .rounded(sized(CORNER))
             .when(is_icon_only, |main| main.justify_center().px_0())
             .focus_outline(&colours)
+            .shows_pressing(ClickLook::row(&colours))
             .on_click(cx.listener(move |tab_bar, event: &ClickEvent, window, cx| {
                 match event.click_count() {
                     DOUBLE_CLICK => tab_bar.rename_tab(id, InWindow { window, cx }),
@@ -213,12 +216,18 @@ impl TabBar {
         let id = row.id;
         let focus = self.focus_of(RowId::Pane(id), cx);
         let open_menu = self.opens_menu(MenuKind::Pane(id));
-        let name = format!("{}, {}", row.title, row.mark.status.label());
+        let title = TitleLine {
+            pane: id,
+            place: TitleLinePlace::TabBar,
+            title: row.title.clone(),
+            project: row.project.clone(),
+            branch: None,
+        };
         div()
             .id(ElementId::NamedInteger("pane-row".into(), id.number()))
             .track_focus(&focus)
             .role(Role::Button)
-            .aria_label(name)
+            .aria_label(row.accessible_name())
             .aria_selected(row.is_focused)
             .debug_selector(move || format!("pane-row-{}", id.number()))
             .flex()
@@ -231,7 +240,7 @@ impl TabBar {
             .when(row.is_focused, |line| {
                 line.font_weight(FontWeight::SEMIBOLD)
             })
-            .hover(|style| style.bg(colours.hover))
+            .reacts_to_clicks(ClickLook::row(&colours))
             .focus_outline(&colours)
             .on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
                 open_menu(event.position, cx);
@@ -240,21 +249,13 @@ impl TabBar {
                 tab_bar.update_application(cx, |application, cx| application.focus_pane(id, cx));
             }))
             .child(row.mark.drawn(&colours).size(sized(SMALL_MARK_SIZE)))
-            .child(div().flex_1().min_w_0().truncate().child(row.title.clone()))
-            .child(small_text(&row.time, &colours))
+            .child(title.drawn(&colours))
+            .child(
+                small_text(&row.time, &colours)
+                    .debug_selector(move || format!("row-time-{}", id.number())),
+            )
             .into_any_element()
     }
-}
-
-fn shown_line(colours: &WindowColours) -> Div {
-    div()
-        .absolute()
-        .left_0()
-        .top(sized(SHOWN_LINE_INSET))
-        .bottom(sized(SHOWN_LINE_INSET))
-        .w(sized(SHOWN_LINE_WIDTH))
-        .rounded_full()
-        .bg(colours.accent)
 }
 
 fn small_text(text: &str, colours: &WindowColours) -> Div {
@@ -290,7 +291,7 @@ fn badge(mark: Mark, colours: &WindowColours) -> Div {
         .absolute()
         .bottom(sized(BADGE_OFFSET))
         .right(sized(BADGE_OFFSET))
-        .p(sized(SHOWN_LINE_WIDTH))
+        .p(sized(BADGE_PADDING))
         .rounded_full()
         .bg(colours.tab_bar)
         .child(mark.drawn(colours).size(sized(MARK_SIZE)))

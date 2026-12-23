@@ -4,6 +4,7 @@ use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::input::{
     KeyAction, KeyPress, Modifiers, MouseAction, MouseInput, NamedKey, Paste, PasteStyle,
+    WheelDirection, WheelTurn,
 };
 use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::requests::PaneRequest;
@@ -159,6 +160,42 @@ fn programs_get_focus_wheel_and_marked_pastes() {
     tester.wait_until("three steps down have arrived", |tester| {
         tester.output().matches(r"\x1b[B").count() == 3
     });
+}
+
+fn wheel_turned_down_by(steps: usize) -> PaneRequest {
+    PaneRequest::TurnWheel(WheelTurn {
+        direction: WheelDirection::Down,
+        steps,
+        point: GridPoint {
+            area: TextArea::Output,
+            visible_row: 0,
+            column: 0,
+        },
+        modifiers: Modifiers::default(),
+    })
+}
+
+#[test]
+fn a_full_screen_program_gets_an_arrow_key_for_each_step_in_one_go() {
+    let tester = stand_in::start_program(ShellId::GitBash, SHOW_KEYS);
+    tester.wait_for_output("ready");
+
+    tester.ask(wheel_turned_down_by(5));
+
+    let in_one_read = format!("b'{}'", r"\x1b[B".repeat(5));
+    tester.wait_for_output(&in_one_read);
+}
+
+#[test]
+fn a_program_with_a_mouse_gets_a_report_for_each_step_in_one_go() {
+    let wants_mouse = SHOW_KEYS.replace("?1007h", "?1000h\\x1b[?1006h");
+    let tester = stand_in::start_program(ShellId::GitBash, &wants_mouse);
+    tester.wait_for_output("ready");
+
+    tester.ask(wheel_turned_down_by(4));
+
+    let in_one_read = format!("b'{}'", r"\x1b[<65;1;1M".repeat(4));
+    tester.wait_for_output(&in_one_read);
 }
 
 #[test]

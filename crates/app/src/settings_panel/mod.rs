@@ -5,9 +5,14 @@ mod general_page;
 mod keys_page;
 mod look_page;
 mod mouse_page;
+mod page_reset;
 mod page_view;
+mod resetting;
 mod saved_lines_field;
 mod select_row;
+mod setting_texts;
+mod typed_field;
+mod undo_text;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
@@ -16,6 +21,7 @@ use gpui::{
     div, prelude::FluentBuilder as _, px, relative,
 };
 use gpui_component::scroll::ScrollableElement as _;
+use gpui_component::tooltip::Tooltip;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::settings::SettingsRequest;
 
@@ -27,8 +33,11 @@ use crate::window::controls::{ToolLook, tool_button};
 use crate::window::in_window::InWindow;
 use crate::window::revealing::RevealFocusedControl;
 
-use controls::{Choice, SegmentedLook, segmented, underlined_button};
+use controls::{
+    SegmentedLook, UnderlinedName, choices_of, segmented, switched_off_button, underlined_button,
+};
 use page_view::{PageParts, PageView};
+use undo_text::undo_text;
 
 const PANEL_WIDTH: Pixels = px(320.0);
 const SHARE_OF_A_NARROW_WINDOW: f32 = 0.62;
@@ -37,6 +46,7 @@ const PADDING: f32 = 12.0;
 const PAGES_TOP: f32 = 8.0;
 const BODY_BOTTOM: f32 = 16.0;
 const GAP: f32 = 4.0;
+const NOTHING_TO_UNDO: &str = "Nothing to undo";
 
 pub fn width_lost_to_settings(application: &Application) -> Pixels {
     let is_beside_the_panes =
@@ -142,13 +152,30 @@ impl SettingsPanel {
             .update(cx, |application, cx| application.open_settings(page, cx));
     }
 
-    fn header(&self, colours: &WindowColours) -> Div {
+    fn undo_button(&self, colours: &WindowColours, cx: &App) -> AnyElement {
+        let name = UnderlinedName {
+            id: "undo-settings",
+            label: "Undo",
+        };
+        let Some(text) = undo_text(self.application.read(cx)) else {
+            return switched_off_button(name, NOTHING_TO_UNDO, colours).into_any_element();
+        };
+        let application = self.application.clone();
+        underlined_button(name, colours)
+            .aria_label(text.clone())
+            .tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
+            .on_click(move |_, _, cx| {
+                application.read(cx).change_settings(SettingsRequest::Undo);
+            })
+            .into_any_element()
+    }
+
+    fn header(&self, colours: &WindowColours, cx: &App) -> Div {
         let close = ToolLook {
             id: "close-settings".into(),
             icon: ControlIcon::Close,
             label: "Close settings".into(),
         };
-        let undoing = self.application.clone();
         let closing = self.application.clone();
         div()
             .flex()
@@ -165,22 +192,14 @@ impl SettingsPanel {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Settings"),
             )
-            .child(
-                underlined_button("undo-settings", "Undo", colours).on_click(move |_, _, cx| {
-                    undoing.read(cx).change_settings(SettingsRequest::Undo);
-                }),
-            )
+            .child(self.undo_button(colours, cx))
             .child(tool_button(close, colours).on_click(move |_, _, cx| {
                 closing.update(cx, Application::close_settings);
             }))
     }
 
     fn page_choice(&self, colours: &WindowColours, cx: &Context<Self>) -> Div {
-        let choices = SettingsPage::ALL.iter().map(|page| Choice {
-            label: label_of(*page),
-            is_chosen: *page == self.shown.page,
-            value: *page,
-        });
+        let choices = choices_of(SettingsPage::ALL, self.shown.page, label_of);
         let look = SegmentedLook {
             name: "Settings page",
             colours,
@@ -212,7 +231,8 @@ impl SettingsPanel {
                     .track_scroll(&self.scroll)
                     .px(sized(PADDING))
                     .pb(sized(BODY_BOTTOM))
-                    .child(self.shown.view.clone()),
+                    .child(self.shown.view.clone())
+                    .child(self.shown.reset.clone()),
             )
             .vertical_scrollbar(&self.scroll)
             .into_any_element()
@@ -246,7 +266,7 @@ impl Render for SettingsPanel {
                     .border_t_1()
             })
             .when(!is_narrow, |content| content.w(whole_width).border_l_1())
-            .child(self.header(&colours))
+            .child(self.header(&colours, cx))
             .child(self.page_choice(&colours, cx))
             .child(self.body());
         div()

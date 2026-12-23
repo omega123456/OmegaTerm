@@ -1,7 +1,4 @@
-use gpui::{
-    Div, InteractiveElement as _, ParentElement as _, Stateful, Styled as _,
-    prelude::FluentBuilder as _,
-};
+use gpui::{Div, ParentElement as _, Stateful, Styled as _, prelude::FluentBuilder as _};
 use gpui_component::menu::PopupMenuItem;
 use omegaterm_engine::contract::identifiers::TabId;
 use omegaterm_engine::contract::layout::{Tab, TabIcon};
@@ -76,7 +73,6 @@ fn icon_choices(tab: TabId, chosen: Option<TabIcon>, choices: &ChoiceParts) -> V
                     application.change_workspace(next, cx);
                 })
                 .rounded(sized(CORNER))
-                .hover(move |style| style.bg(colours.hover))
                 .when(is_chosen, |choice| choice.bg(colours.hover))
                 .child(
                     tab_icon(icon)

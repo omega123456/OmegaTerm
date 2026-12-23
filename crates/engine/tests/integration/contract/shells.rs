@@ -57,6 +57,7 @@ fn every_shell_is_described_as_in_the_new_tab_menu() {
     for shell in expected_shells() {
         assert_eq!(shell.id.to_string(), shell.name);
         assert_eq!(shell.id.label(), shell.label);
+        assert!(ShellId::is_label(shell.label));
         assert_eq!(shell.id.platform(), shell.platform);
         assert_eq!(shell.id.command_line(), shell.command_line);
         assert_eq!(ShellId::try_from(shell.name.to_string()), Ok(shell.id));

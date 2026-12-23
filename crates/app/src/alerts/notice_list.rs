@@ -110,6 +110,7 @@ pub fn headline(notice: &Notice) -> String {
 pub fn place_text(notice: &Notice) -> String {
     [
         Some(notice.place.tab_name.clone()),
+        notice.place.project.clone(),
         notice.place.branch.clone(),
     ]
     .into_iter()

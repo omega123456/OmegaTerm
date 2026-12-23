@@ -11,6 +11,8 @@ use crate::window::marks::Mark;
 
 use super::row_text::{tab_subtitle, time_in_status};
 
+const SPOKEN_SEPARATOR: &str = ", ";
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum RowId {
     Group(GroupId),
@@ -28,6 +30,7 @@ pub enum TabPicture {
 pub struct PaneRow {
     pub id: PaneId,
     pub title: String,
+    pub project: Option<String>,
     pub mark: Mark,
     pub time: String,
     pub is_focused: bool,
@@ -130,6 +133,17 @@ impl TabRow {
     }
 }
 
+impl PaneRow {
+    pub fn accessible_name(&self) -> String {
+        [Some(self.title.as_str()), self.project.as_deref()]
+            .into_iter()
+            .flatten()
+            .chain([self.mark.status.label()])
+            .collect::<Vec<_>>()
+            .join(SPOKEN_SEPARATOR)
+    }
+}
+
 impl RowSource<'_> {
     const fn is_filtering(&self) -> bool {
         !self.wanted_text.is_empty()
@@ -176,11 +190,18 @@ impl RowSource<'_> {
         let pane_texts = self
             .panes_of(tab)
             .into_iter()
-            .flat_map(|pane| [pane.title(), pane.place(self.application.home())]);
+            .flat_map(|pane| self.texts_of(pane));
         [tab.name.clone()]
             .into_iter()
             .chain(pane_texts)
             .any(|text| text.to_lowercase().contains(&self.wanted_text))
+    }
+
+    fn texts_of(&self, pane: &PaneState) -> Vec<String> {
+        [pane.title(), pane.place(self.application.home())]
+            .into_iter()
+            .chain(pane.project.clone())
+            .collect()
     }
 
     fn panes_of(&self, tab: &Tab) -> Vec<&PaneState> {
@@ -230,6 +251,7 @@ impl RowSource<'_> {
                 Some(PaneRow {
                     id,
                     title: pane.title(),
+                    project: pane.project.clone(),
                     mark: Mark::of(pane, self.application.arc_turn()),
                     time: time_in_status(pane),
                     is_focused: self.is_shown(tab) && tab.focused_pane == id,

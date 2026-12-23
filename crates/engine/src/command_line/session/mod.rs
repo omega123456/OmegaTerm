@@ -4,6 +4,7 @@ mod events;
 mod facts;
 mod fish_side;
 mod pointing;
+mod project_reading;
 mod shell_side;
 mod stages;
 mod typing;
@@ -21,6 +22,7 @@ use self::drawing::PaneView;
 use self::events::PaneEvents;
 use self::facts::KnownFacts;
 use self::fish_side::FishRestarts;
+use self::project_reading::ProjectReader;
 use self::shell_side::ShellSide;
 use self::stages::Stage;
 use self::typing::{CommandBeginning, HeldInput};
@@ -129,6 +131,7 @@ pub struct PaneSession {
     stage: Stage,
     view: PaneView,
     facts: KnownFacts,
+    projects: ProjectReader,
     completing: CompletionState,
     windows_names: WindowsNamesState,
     held_input: Vec<HeldInput>,
@@ -144,6 +147,7 @@ impl PaneSession {
         let messages = folders.create_pane_messages(pane)?;
         let secret = new_secret().map_err(io::Error::other)?;
         let events = PaneEvents::new(pane, Arc::clone(&setup.links.send_event));
+        let projects = ProjectReader::start(setup.places.home.clone())?;
         let facts = KnownFacts::in_folder(setup.launch.folder.clone());
         let mut session = Self {
             shell: ShellSide::new(&setup),
@@ -158,10 +162,12 @@ impl PaneSession {
             fish_restarts: FishRestarts::default(),
             stage: Stage::Starting,
             facts,
+            projects,
             held_input: Vec::new(),
             command_beginning: CommandBeginning::now(),
             is_closed: false,
         };
+        session.ask_for_project_at_start();
         if session.has_hidden_fish() {
             session.start_fish();
         }
@@ -183,6 +189,7 @@ impl PaneSession {
     pub fn run(mut self, inputs: &Receiver<PaneInput>, outputs: &Receiver<PaneOutput>) {
         let mut clock = DrawingClock::start();
         let clock_rings = clock.rings();
+        let read_projects = self.projects.answers();
         while !self.is_closed {
             clock.ring_at(self.view.drawing_due());
             let deadline = self
@@ -192,6 +199,7 @@ impl PaneSession {
                 recv(inputs) -> input => self.take_input(input.unwrap_or(PaneInput::Close)),
                 recv(clock_rings) -> _ => clock.note_ring(),
                 recv(deadline) -> _ => {}
+                recv(read_projects) -> read => self.take_read_project(read),
                 recv(outputs) -> output => self.take_output(output),
             }
             self.act_on_time(Instant::now());
@@ -220,6 +228,7 @@ impl PaneSession {
             PaneRequest::TypeText(text) => self.type_text(text),
             PaneRequest::Paste(paste) => self.paste(&paste),
             PaneRequest::UseMouse(input) => self.use_mouse(input),
+            PaneRequest::TurnWheel(turn) => self.turn_wheel(turn),
             PaneRequest::ChangeFocus { is_focused } => self.change_focus(is_focused),
             PaneRequest::Resize(size) => self.resize(size),
             PaneRequest::Scroll(scroll) => self.scroll(scroll),

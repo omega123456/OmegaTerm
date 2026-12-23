@@ -1,7 +1,7 @@
 use gpui::{
-    AnyElement, App, Context, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, div,
-    prelude::FluentBuilder as _, relative,
+    AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, Role, Stateful, StatefulInteractiveElement as _, Styled as _, div,
+    relative,
 };
 use omegaterm_engine::contract::agents::Percentage;
 
@@ -10,8 +10,8 @@ use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::icons::control_icon;
 
-use super::controls::{SMALL_TEXT_SIZE, ToolLook, text_button, tool_button};
-use super::strip_notice::{StripButton, StripNotice};
+use super::controls::{SMALL_TEXT_SIZE, ToolLook, main_button, text_button, tool_button};
+use super::strip_notice::{StripAnswer, StripNotice};
 
 const PADDING: f32 = 12.0;
 const NARROW_PADDING: f32 = 4.0;
@@ -68,10 +68,12 @@ fn whole_strip(
     colours: &WindowColours,
 ) -> AnyElement {
     let buttons = notice.buttons.iter().enumerate().map(|(position, button)| {
-        let is_first = position == 0;
-        strip_button(button, application, colours).when(is_first, |button| {
-            button.bg(colours.accent).text_color(colours.terminal)
-        })
+        let is_main = position == 0;
+        let shape = match is_main {
+            true => main_button(button.label, button.label, colours),
+            false => text_button(button.label, button.label, colours),
+        };
+        answering(button.answer, shape, application)
     });
     let progress = notice
         .downloaded
@@ -102,25 +104,26 @@ fn whole_strip(
                 .flex_col()
                 .min_w_0()
                 .gap(sized(GAP))
-                .child(notice.text.clone())
+                .child(
+                    div()
+                        .debug_selector(|| "strip-text".into())
+                        .child(notice.text.clone()),
+                )
                 .children(progress)
                 .child(div().flex().flex_wrap().gap(sized(GAP)).children(buttons)),
         )
         .into_any_element()
 }
 
-fn strip_button(
-    button: &StripButton,
+fn answering(
+    answer: StripAnswer,
+    button: Stateful<Div>,
     application: &Entity<Application>,
-    colours: &WindowColours,
-) -> gpui::Stateful<gpui::Div> {
-    let answer = button.answer;
+) -> Stateful<Div> {
     let application = application.clone();
-    text_button(button.label, button.label, colours)
-        .font_weight(FontWeight::SEMIBOLD)
-        .on_click(move |_, _, cx: &mut App| {
-            application.update(cx, |application, cx| application.answer_strip(answer, cx));
-        })
+    button.on_click(move |_, _, cx: &mut App| {
+        application.update(cx, |application, cx| application.answer_strip(answer, cx));
+    })
 }
 
 fn progress_bar(downloaded: Percentage, name: &str, colours: &WindowColours) -> AnyElement {

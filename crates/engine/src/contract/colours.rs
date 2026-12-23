@@ -11,6 +11,7 @@ use super::tokyo_night::TOKYO_NIGHT;
 
 const COLOUR_PREFIX: char = '#';
 const HEX_DIGIT_COUNT: usize = 6;
+const SHORT_HEX_DIGIT_COUNT: usize = 3;
 const HEX_BASE: u32 = 16;
 
 pub type ColourChanges = BTreeMap<ColourRole, Colour>;
@@ -32,6 +33,20 @@ impl Colour {
     pub const fn to_hex(self) -> u32 {
         u32::from_be_bytes([0, self.red, self.green, self.blue])
     }
+
+    pub fn from_typed_text(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let digits = text.strip_prefix(COLOUR_PREFIX).unwrap_or(text);
+        let all_digits = with_short_form_doubled(digits);
+        format!("{COLOUR_PREFIX}{all_digits}").parse().ok()
+    }
+}
+
+fn with_short_form_doubled(digits: &str) -> String {
+    if digits.chars().count() != SHORT_HEX_DIGIT_COUNT {
+        return digits.into();
+    }
+    digits.chars().flat_map(|digit| [digit, digit]).collect()
 }
 
 #[derive(Clone, Debug, Eq, Error, PartialEq)]

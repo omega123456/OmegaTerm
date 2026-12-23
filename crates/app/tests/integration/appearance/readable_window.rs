@@ -1,26 +1,18 @@
 use gpui::Hsla;
-use omegaterm_app::appearance::{Appearance, SystemLook, WindowColours, exact_colour};
+use omegaterm_app::appearance::{WindowColours, exact_colour};
+use omegaterm_app::panes::focus_mark::FocusMark;
 use omegaterm_engine::contract::layout::GROUP_COLOURS;
-use omegaterm_engine::contract::settings::{LookSettings, Settings, ThemeName};
+use omegaterm_engine::contract::settings::ThemeName;
 use omegaterm_engine::settings::contrast::{READABLE_RATIO, contrast_ratio};
+
+use super::theme_colours::{colours_of, places_of_buttons};
+
+const LEAST_RATIO_OF_A_FOCUS_MARK: f64 = 3.0;
 
 struct Surface {
     name: &'static str,
     background: Hsla,
     drawn_on_it: Vec<(&'static str, Hsla)>,
-}
-
-fn colours_of(theme: ThemeName) -> WindowColours {
-    let settings = Settings {
-        look: LookSettings {
-            theme,
-            follow_system: false,
-            opacity: 100,
-            ..LookSettings::default()
-        },
-        ..Settings::default()
-    };
-    *Appearance::new(&settings, SystemLook { is_dark: true }).colours()
 }
 
 fn texts(colours: &WindowColours) -> Vec<(&'static str, Hsla)> {
@@ -70,15 +62,11 @@ fn plain_surfaces(colours: &WindowColours) -> [Surface; 4] {
             colours.strip,
             [texts(colours), marks(colours)].concat(),
         ),
-        surface(
-            "terminal",
-            colours.terminal,
-            [texts(colours), marks(colours)].concat(),
-        ),
+        surface("terminal", colours.terminal, everything(colours)),
     ]
 }
 
-fn tinted_surfaces(colours: &WindowColours) -> [Surface; 5] {
+fn tinted_surfaces(colours: &WindowColours) -> [Surface; 7] {
     let waiting_text = ("needs you", colours.statuses.needs_you);
     let typed_text = ("text", colours.ink);
     [
@@ -91,6 +79,16 @@ fn tinted_surfaces(colours: &WindowColours) -> [Surface; 5] {
             "pointed-at menu item",
             colours.raised.blend(colours.hover),
             texts(colours),
+        ),
+        surface(
+            "label in a header",
+            colours.tab_bar.blend(colours.label),
+            vec![typed_text],
+        ),
+        surface(
+            "label in the header of the active pane",
+            colours.raised.blend(colours.label),
+            vec![typed_text],
         ),
         surface(
             "waiting bar",
@@ -110,18 +108,45 @@ fn tinted_surfaces(colours: &WindowColours) -> [Surface; 5] {
     ]
 }
 
-fn filled_surfaces(colours: &WindowColours) -> [Surface; 4] {
-    let label = vec![("label", colours.terminal)];
+fn pointed_at_buttons(colours: &WindowColours) -> Vec<Surface> {
+    places_of_buttons(colours)
+        .into_iter()
+        .map(|place| {
+            let background = place.colour.blend(colours.controls.pointed_at);
+            surface(place.name, background, vec![("label", colours.ink)])
+        })
+        .collect()
+}
+
+fn segments(colours: &WindowColours) -> [Surface; 2] {
+    let labels = vec![("label", colours.quiet)];
     [
-        surface("main button", colours.accent, label.clone()),
-        surface("closing button", colours.statuses.failed, label.clone()),
-        surface("agent mark or pill", colours.ink, label.clone()),
         surface(
-            "button of the pill",
-            colours.ink.blend(colours.pill_button),
-            label,
+            "segmented choice",
+            colours.tab_bar.blend(colours.hover),
+            labels.clone(),
+        ),
+        surface(
+            "segmented choice in a pop-up",
+            colours.raised.blend(colours.hover),
+            labels,
         ),
     ]
+}
+
+fn filled_surfaces(colours: &WindowColours) -> Vec<Surface> {
+    let label = vec![("label", colours.terminal)];
+    [
+        ("main button", colours.controls.main),
+        ("dangerous button", colours.controls.dangerous),
+    ]
+    .into_iter()
+    .flat_map(|(name, fill)| {
+        [fill.resting, fill.pointed_at, fill.pressed]
+            .map(|colour| surface(name, colour, vec![("label", fill.label)]))
+    })
+    .chain([surface("agent mark", colours.ink, label)])
+    .collect()
 }
 
 fn hard_to_read(theme: ThemeName) -> Vec<String> {
@@ -129,20 +154,22 @@ fn hard_to_read(theme: ThemeName) -> Vec<String> {
     let surfaces = plain_surfaces(&colours)
         .into_iter()
         .chain(tinted_surfaces(&colours))
+        .chain(pointed_at_buttons(&colours))
+        .chain(segments(&colours))
         .chain(filled_surfaces(&colours));
     surfaces
-        .flat_map(|surface| hard_to_read_on(&surface))
+        .flat_map(|surface| fainter_than(READABLE_RATIO, &surface))
         .map(|problem| format!("{theme}: {problem}"))
         .collect()
 }
 
-fn hard_to_read_on(surface: &Surface) -> Vec<String> {
+fn fainter_than(least_ratio: f64, surface: &Surface) -> Vec<String> {
     let background = exact_colour(surface.background);
     surface
         .drawn_on_it
         .iter()
         .map(|(name, colour)| (name, contrast_ratio(exact_colour(*colour), background)))
-        .filter(|(_, ratio)| *ratio < READABLE_RATIO)
+        .filter(|(_, ratio)| *ratio < least_ratio)
         .map(|(name, ratio)| format!("{name} on {} has {ratio:.2}", surface.name))
         .collect()
 }
@@ -152,6 +179,34 @@ fn everything_the_window_draws_is_readable_on_every_surface_in_every_theme() {
     let problems: Vec<String> = ThemeName::ALL
         .iter()
         .flat_map(|theme| hard_to_read(*theme))
+        .collect();
+
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
+fn faint_focus_marks(theme: ThemeName) -> Vec<String> {
+    let colours = colours_of(theme);
+    let marks = [FocusMark::WindowInFront, FocusMark::WindowInBackground];
+    let drawn_marks = marks
+        .map(|mark| ("focus mark", mark.colour(&colours)))
+        .to_vec();
+    let neighbours = [
+        surface("lifted header", colours.raised, drawn_marks.clone()),
+        surface("tab bar", colours.tab_bar, drawn_marks.clone()),
+        surface("divider", colours.see_through.divider, drawn_marks),
+    ];
+    neighbours
+        .iter()
+        .flat_map(|neighbour| fainter_than(LEAST_RATIO_OF_A_FOCUS_MARK, neighbour))
+        .map(|problem| format!("{theme}: {problem}"))
+        .collect()
+}
+
+#[test]
+fn the_mark_of_the_active_pane_stands_out_from_everything_beside_it_in_every_theme() {
+    let problems: Vec<String> = ThemeName::ALL
+        .iter()
+        .flat_map(|theme| faint_focus_marks(*theme))
         .collect();
 
     assert!(problems.is_empty(), "{problems:#?}");

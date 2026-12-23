@@ -8,7 +8,7 @@ use super::layout::OwnColours;
 use super::notices::NoticeEvent;
 use super::problems::{Problem, SettingsProblem};
 use super::remembered_state::RememberedState;
-use super::settings::Settings;
+use super::settings::{Settings, UndoStep};
 use super::shells::ShellDescription;
 use super::snapshot::{Link, PaneSnapshot};
 
@@ -25,6 +25,7 @@ pub enum Event {
     RememberedStateChanged(RememberedState),
     SettingsProblemsChanged(Vec<SettingsProblem>),
     OwnColoursRestored(OwnColours),
+    NextUndoChanged(Option<UndoStep>),
     ProblemFound(Problem),
 }
 
@@ -34,6 +35,7 @@ pub enum PaneEvent {
     TitleChanged(String),
     FolderChanged(PathBuf),
     BranchChanged(Option<String>),
+    ProjectChanged(Option<String>),
     ActivityChanged(PaneActivity),
     CommandFinished(FinishedCommand),
     ProgressChanged(Option<Progress>),

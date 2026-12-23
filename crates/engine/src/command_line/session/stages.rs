@@ -354,7 +354,7 @@ impl PaneSession {
         let facts = PromptFacts {
             folder: self.facts.folder.clone(),
             home: self.setup.places.home.clone(),
-            branch: self.facts.branch.clone(),
+            branch: self.facts.place.branch.clone(),
             last_status: self.facts.last_status,
             shell_prompt: self.shown_shell_prompt(),
         };

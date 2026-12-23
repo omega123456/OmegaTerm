@@ -3,7 +3,8 @@ use crate::contract::identifiers::{GroupId, TabId};
 use crate::contract::layout::{GROUP_COLOURS, Group, Tab};
 
 use super::state::{Workspace, WorkspaceStep};
-use super::tabs::{Step, replace_name};
+use super::tab_names::copied_name;
+use super::tabs::Step;
 
 const NEW_GROUP_NAME: &str = "New group";
 
@@ -30,7 +31,11 @@ impl Workspace {
     }
 
     pub fn with_renamed_group(&self, group: GroupId, name: &str) -> Self {
-        self.with_group_change(group, |group| replace_name(&mut group.name, name))
+        let name = name.trim();
+        if name.is_empty() {
+            return self.clone();
+        }
+        self.with_group_change(group, |group| group.name = name.into())
     }
 
     pub fn with_group_colour(&self, group: GroupId, colour: Colour) -> Self {
@@ -79,7 +84,7 @@ impl Workspace {
         let original = &self.layout.groups[position];
         let copy = Group {
             id: GroupId::unique(),
-            name: format!("{} copy", original.name),
+            name: copied_name(&original.name),
             ..original.clone()
         };
         let copied_tabs: Vec<Tab> = self

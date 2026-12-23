@@ -1,4 +1,8 @@
+#[cfg(target_os = "macos")]
+mod letter_weight;
 mod readable_window;
+mod theme_colours;
+mod visible_clicks;
 
 use std::sync::Arc;
 
@@ -86,6 +90,20 @@ fn blur_needs_a_see_through_window() {
         background_with(80, false),
         WindowBackgroundAppearance::Transparent
     );
+}
+
+#[test]
+fn the_lifted_header_is_as_see_through_as_the_other_headers() {
+    for opacity in [60, 80, 100] {
+        let look = LookSettings {
+            opacity,
+            ..LookSettings::default()
+        };
+        let appearance = Appearance::new(&settings_with(look), DARK);
+        let surfaces = appearance.colours().see_through;
+
+        assert_eq!(surfaces.raised.a.to_bits(), surfaces.tab_bar.a.to_bits());
+    }
 }
 
 #[gpui::test]

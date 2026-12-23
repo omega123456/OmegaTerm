@@ -7,6 +7,7 @@ use gpui::{
 use crate::app_zoom::sized;
 use crate::application::events::MenuKind;
 use crate::icons::ControlIcon;
+use crate::window::click_look::ClickLook;
 use crate::window::controls::{KeepsPressFromRow as _, TOOL_SIZE, ToolLook, tool_button};
 
 use super::rows::RowId;
@@ -27,7 +28,7 @@ impl RowId {
     fn line_id(self) -> ElementId {
         match self {
             Self::Group(group) => ElementId::NamedInteger("group-head".into(), group.number()),
-            Self::Tab(tab) => ElementId::NamedInteger("tab".into(), tab.number()),
+            Self::Tab(tab) => ElementId::NamedInteger("tab-line".into(), tab.number()),
             Self::Pane(pane) => ElementId::NamedInteger("pane-line".into(), pane.number()),
         }
     }
@@ -51,7 +52,6 @@ impl RowId {
 
 impl TabBar {
     pub(super) fn row_line(&self, line: &RowLine, cx: &Context<Self>) -> Stateful<Div> {
-        let hover = self.colours(cx).hover;
         let have_dots_the_keyboard = self.row_with_focused_dots == Some(line.row);
         let needs_room_all_the_time = line.has_something_at_the_end || have_dots_the_keyboard;
         let keeps_room = line.shows_buttons && needs_room_all_the_time;
@@ -59,6 +59,8 @@ impl TabBar {
             true => sized(ROOM_FOR_DOTS),
             false => sized(0.0),
         };
+        let look = ClickLook::row(&self.colours(cx));
+        let pointed_at = look.pointed_at.pr(room_when_pointed_at);
         let open_menu = self.opens_menu(line.row.menu());
         div()
             .id(line.row.line_id())
@@ -68,7 +70,7 @@ impl TabBar {
             .items_center()
             .rounded(sized(CORNER))
             .when(keeps_room, |line| line.pr(sized(ROOM_FOR_DOTS)))
-            .hover(|style| style.bg(hover).pr(room_when_pointed_at))
+            .hover(|_| pointed_at)
             .on_mouse_down(MouseButton::Right, move |event: &MouseDownEvent, _, cx| {
                 open_menu(event.position, cx);
             })

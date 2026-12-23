@@ -1,0 +1,145 @@
+use omegaterm_engine::contract::settings::{
+    AlertSound, ColourChange, CursorShape, OptionKey, RightClick, SettingChange, SettingName,
+    ShortcutChange, ShortcutKeys, TabRows, UpdateChecks,
+};
+
+const DIGITS_IN_A_GROUP: usize = 3;
+const GROUP_SEPARATOR: &str = ",";
+
+pub(super) const fn name_of(setting: SettingName) -> &'static str {
+    match setting {
+        SettingName::Theme => "theme",
+        SettingName::FollowSystem => "following the system",
+        SettingName::FontFamily => "font",
+        SettingName::FontSize => "font size",
+        SettingName::LineHeight => "line height",
+        SettingName::Ligatures => "ligatures",
+        SettingName::Blur => "blur",
+        SettingName::Cursor => "cursor",
+        SettingName::Opacity => "background opacity",
+        SettingName::PanePadding => "space around text",
+        SettingName::TabRows => "tab rows",
+        SettingName::AppZoom => "zoom",
+        SettingName::DefaultShell => "shell",
+        SettingName::ShellPrompt => "the shell's own prompt",
+        SettingName::AskBeforeStopping => "asking before stopping",
+        SettingName::UpdateChecks => "checking for updates",
+        SettingName::ScrollbackLines => "saved lines",
+        SettingName::OptionKey => "Option key",
+        SettingName::DailyAgentRules => "daily agent rules",
+        SettingName::CopyOnSelect => "copying selected text",
+        SettingName::RightClick => "right-click",
+        SettingName::CtrlCCopies => "copying with Ctrl+C",
+        SettingName::WarnBeforePasting => "warning before pasting",
+        SettingName::Sound => "sound",
+    }
+}
+
+pub(super) fn value_text(change: &SettingChange) -> String {
+    match change {
+        SettingChange::FollowSystem(is_on)
+        | SettingChange::Ligatures(is_on)
+        | SettingChange::Blur(is_on)
+        | SettingChange::ShellPrompt(is_on)
+        | SettingChange::AskBeforeStopping(is_on)
+        | SettingChange::DailyAgentRules(is_on)
+        | SettingChange::CopyOnSelect(is_on)
+        | SettingChange::CtrlCCopies(is_on)
+        | SettingChange::WarnBeforePasting(is_on) => on_or_off(*is_on).into(),
+        SettingChange::FontSize(number) | SettingChange::LineHeight(number) => number.to_string(),
+        SettingChange::PanePadding(padding) => padding.to_string(),
+        SettingChange::Opacity(percent) => format!("{percent}%"),
+        SettingChange::AppZoom(percent) => format!("{percent}%"),
+        SettingChange::ScrollbackLines(lines) => with_separators(*lines),
+        SettingChange::Theme(theme) => theme.to_string(),
+        SettingChange::FontFamily(family) => family.clone(),
+        SettingChange::Cursor(shape) => cursor_text(*shape).into(),
+        SettingChange::TabRows(rows) => tab_rows_text(*rows).into(),
+        SettingChange::DefaultShell(shell) => shell.label(),
+        SettingChange::UpdateChecks(checks) => update_checks_text(*checks).into(),
+        SettingChange::OptionKey(option_key) => option_key_text(*option_key).into(),
+        SettingChange::RightClick(action) => right_click_text(*action).into(),
+        SettingChange::Sound(sound) => sound_text(*sound).into(),
+        SettingChange::Shortcut(change) => shortcut_text(*change),
+        SettingChange::Colour(change) => colour_text(*change),
+    }
+}
+
+const fn on_or_off(is_on: bool) -> &'static str {
+    match is_on {
+        true => "on",
+        false => "off",
+    }
+}
+
+pub(super) const fn cursor_text(shape: CursorShape) -> &'static str {
+    match shape {
+        CursorShape::Bar => "Bar",
+        CursorShape::Block => "Block",
+        CursorShape::Underline => "Underline",
+        CursorShape::Hollow => "Hollow",
+    }
+}
+
+pub(super) const fn tab_rows_text(rows: TabRows) -> &'static str {
+    match rows {
+        TabRows::TwoLines => "Two lines",
+        TabRows::OneLine => "One line",
+    }
+}
+
+pub(super) const fn update_checks_text(checks: UpdateChecks) -> &'static str {
+    match checks {
+        UpdateChecks::Off => "Off",
+        UpdateChecks::Hourly => "Every hour",
+        UpdateChecks::FiveHours => "Every 5 hours",
+        UpdateChecks::Daily => "Every day",
+        UpdateChecks::Weekly => "Every week",
+    }
+}
+
+pub(super) const fn right_click_text(action: RightClick) -> &'static str {
+    match action {
+        RightClick::Paste => "Pastes",
+        RightClick::Menu => "Opens a menu",
+    }
+}
+
+pub(super) const fn sound_text(sound: AlertSound) -> &'static str {
+    match sound {
+        AlertSound::Off => "Off",
+        AlertSound::NeedsYou => "Needs you",
+        AlertSound::All => "All alerts",
+    }
+}
+
+const fn option_key_text(option_key: OptionKey) -> &'static str {
+    match option_key {
+        OptionKey::Automatic => "Automatic",
+        OptionKey::Alt => "Alt",
+        OptionKey::Characters => "Characters",
+    }
+}
+
+fn shortcut_text(change: ShortcutChange) -> String {
+    match change.keys {
+        ShortcutKeys::Default => change.action.default_keys_text(change.platform).into(),
+        ShortcutKeys::Removed => "None".into(),
+        ShortcutKeys::Changed(keys) => keys.text(change.platform),
+    }
+}
+
+fn colour_text(change: ColourChange) -> String {
+    change
+        .colour
+        .map_or_else(|| "the theme's colour".into(), |colour| colour.to_string())
+}
+
+pub(super) fn with_separators(number: usize) -> String {
+    let digits = number.to_string();
+    let groups = digits.as_bytes().rchunks(DIGITS_IN_A_GROUP).rev();
+    groups
+        .map(String::from_utf8_lossy)
+        .collect::<Vec<_>>()
+        .join(GROUP_SEPARATOR)
+}

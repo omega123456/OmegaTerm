@@ -12,20 +12,19 @@ use omegaterm_engine::contract::settings::{
 use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::{KeyCombination, ShortcutAction};
 use omegaterm_engine::settings::shortcut_details::ShortcutGroup;
-use omegaterm_engine::settings::shortcuts::KeysVerdict;
+use omegaterm_engine::settings::shortcuts::{KeysVerdict, Shortcuts};
 
 use crate::actions::{RecordedKeys, recorded_keys};
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
-use crate::icons::ControlIcon;
-use crate::window::controls::{
-    FocusOutline as _, SMALL_TEXT_SIZE, ToolLook, text_button, tool_button,
-};
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
+use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, text_button};
 
 use crate::window::revealing::ScrollsIntoView as _;
 
-use super::controls::{heading, hint, wide_button};
+use super::controls::{heading, hint, question_frame};
+use super::resetting::{ResetLook, go_to_control_before, reset_button, space_for_reset};
 
 const SEARCH_LABEL: &str = "Find an action or keys";
 const RECORDING_HINT: &str = "Esc cancels. Backspace removes the shortcut.";
@@ -33,7 +32,6 @@ const UNKNOWN_KEY: &str = "This key can't be part of a shortcut. Choose another 
 const ROW_HEIGHT: f32 = 32.0;
 const KEYS_HEIGHT: f32 = 28.0;
 const SEARCH_HEIGHT: f32 = 32.0;
-const SPACE_FOR_RESTORE: f32 = 28.0;
 const GAP: f32 = 4.0;
 const PADDING: f32 = 8.0;
 const CORNER: f32 = 6.0;
@@ -42,6 +40,7 @@ pub(super) struct KeysPage {
     application: Entity<Application>,
     search: Entity<InputState>,
     editing: Option<Editing>,
+    known_shortcuts: Shortcuts,
     _subscriptions: [Subscription; 2],
 }
 
@@ -112,15 +111,25 @@ impl KeysPage {
     ) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH_LABEL));
         let subscriptions = [
-            cx.observe(application, |_, _, cx| cx.notify()),
+            cx.observe(application, |page, _, cx| page.follow_application(cx)),
             cx.subscribe(&search, |_, _, _: &InputEvent, cx| cx.notify()),
         ];
         Self {
             application: application.clone(),
             search,
             editing: None,
+            known_shortcuts: application.read(cx).shortcuts().clone(),
             _subscriptions: subscriptions,
         }
+    }
+
+    fn follow_application(&mut self, cx: &mut Context<Self>) {
+        let shortcuts = self.application.read(cx).shortcuts();
+        if *shortcuts != self.known_shortcuts {
+            self.known_shortcuts = shortcuts.clone();
+            self.editing = None;
+        }
+        cx.notify();
     }
 
     pub fn is_recording(&self) -> bool {
@@ -284,12 +293,7 @@ impl Drawing<'_, '_> {
             .min_h(sized(ROW_HEIGHT))
             .child(div().flex_1().min_w_0().child(action.label()))
             .child(self.keys_button(action))
-            .child(
-                div()
-                    .flex_none()
-                    .w(sized(SPACE_FOR_RESTORE))
-                    .children(self.restore_button(action)),
-            );
+            .child(space_for_reset(self.reset_button_of(action)));
         div().child(line).children(message).into_any_element()
     }
 
@@ -301,7 +305,10 @@ impl Drawing<'_, '_> {
             true => "Press new keys".into(),
             false => keys.unwrap_or_else(|| "None".into()),
         };
-        let accent = colours.accent;
+        let look = match is_listening {
+            true => ClickLook::filled_button(&colours.controls.main),
+            false => ClickLook::button(colours),
+        };
         div()
             .id(SharedString::from(format!("keys-{action}")))
             .debug_selector(move || format!("keys-{action}"))
@@ -320,8 +327,7 @@ impl Drawing<'_, '_> {
             .bg(colours.raised)
             .text_size(sized(SMALL_TEXT_SIZE))
             .font_weight(gpui::FontWeight::SEMIBOLD)
-            .cursor_pointer()
-            .hover(move |style| style.border_color(accent))
+            .reacts_to_clicks(look)
             .when(is_listening, |button| {
                 button.bg(colours.accent).text_color(colours.terminal)
             })
@@ -335,25 +341,26 @@ impl Drawing<'_, '_> {
             .into_any_element()
     }
 
-    fn restore_button(&self, action: ShortcutAction) -> Option<AnyElement> {
+    fn reset_button_of(&self, action: ShortcutAction) -> Option<AnyElement> {
         let application = self.page.application.read(self.cx);
         if !application.shortcuts().is_changed(action) {
             return None;
         }
         let default_keys = action.default_keys_text(application.platform());
-        let look = ToolLook {
-            id: SharedString::from(format!("restore-{action}")).into(),
-            icon: ControlIcon::Close,
-            label: format!("Restore {} to {default_keys}", action.label()).into(),
+        let look = ResetLook {
+            id: format!("reset-{action}"),
+            label: format!("Reset {} to {default_keys}", action.label()),
         };
         let default = NewKeys {
             action,
             keys: ShortcutKeys::Default,
         };
-        let button = tool_button(look, &self.colours).on_click(
-            self.cx
-                .listener(move |page, _, _, cx| page.finish_with(default, cx)),
-        );
+        let button = reset_button(look, &self.colours).on_click(self.cx.listener(
+            move |page, event, window, cx| {
+                page.finish_with(default, cx);
+                go_to_control_before(event, window, cx);
+            },
+        ));
         Some(button.into_any_element())
     }
 
@@ -387,27 +394,11 @@ impl Drawing<'_, '_> {
         );
         let refuse = text_button("keep-keys", "Keep as it was", colours)
             .on_click(self.cx.listener(|page, _, _, cx| page.stop_editing(cx)));
-        question_frame(reason, colours)
+        question_frame("keys-question", reason.to_owned(), colours)
+            .child(reason.to_owned())
             .child(div().flex().gap(sized(PADDING)).child(accept).child(refuse))
             .into_any_element()
     }
-}
-
-fn question_frame(reason: &str, colours: &WindowColours) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id("keys-question")
-        .role(Role::Alert)
-        .aria_label(reason.to_owned())
-        .flex()
-        .flex_col()
-        .gap(sized(PADDING))
-        .mb(sized(PADDING))
-        .p(sized(PADDING))
-        .rounded(sized(CORNER))
-        .border_1()
-        .border_color(colours.statuses.needs_you)
-        .text_size(sized(SMALL_TEXT_SIZE))
-        .child(reason.to_owned())
 }
 
 fn needed_for_typing(action: ShortcutAction, keys: &str, platform: Platform) -> Editing {
@@ -421,7 +412,7 @@ fn needed_for_typing(action: ShortcutAction, keys: &str, platform: Platform) -> 
     Editing::refusing(action, format!("{explanation} Add {modifiers}."))
 }
 
-const fn name_of(platform: Platform) -> &'static str {
+pub(super) const fn name_of_system(platform: Platform) -> &'static str {
     match platform {
         Platform::Mac => "Mac",
         Platform::Windows => "Windows",
@@ -433,7 +424,7 @@ impl Render for KeysPage {
         let application = self.application.read(cx);
         let colours = *application.appearance().colours();
         let platform = application.platform();
-        let system = name_of(platform);
+        let system = name_of_system(platform);
         let introduction = format!(
             "Click any keys, then press the new ones. These are for {system}; each system keeps its own set."
         );
@@ -450,17 +441,6 @@ impl Render for KeysPage {
                     .px(sized(PADDING))
                     .small(),
             );
-        let restore_all = wide_button(
-            "restore-all-shortcuts",
-            format!("Restore all for {system}"),
-            &colours,
-        )
-        .on_click(cx.listener(move |page, _, _, cx| {
-            page.application
-                .read(cx)
-                .change_settings(SettingsRequest::RestoreShortcuts(platform));
-            page.stop_editing(cx);
-        }));
         let drawing = Drawing {
             page: self,
             colours,
@@ -471,6 +451,5 @@ impl Render for KeysPage {
             .child(hint(introduction, &colours).mt(sized(PADDING)))
             .child(search)
             .children(groups)
-            .child(restore_all)
     }
 }

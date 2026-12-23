@@ -77,7 +77,7 @@ fn the_page_shows_the_state_of_an_update(cx: &mut TestAppContext) {
     let version = || "0.4.0".to_owned();
     let version_text = format!("omegaTerm {}.", env!("CARGO_PKG_VERSION"));
 
-    window.click("update-button");
+    window.use_control("Check now", "enter");
     let check = ApplicationEvent::UpdateWanted(UpdateRequest::Check);
     assert!(window.events().contains(&check));
 

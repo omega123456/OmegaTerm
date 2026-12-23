@@ -1,11 +1,15 @@
 mod alerts_page;
 mod arrival;
+mod colour_values;
 mod colours;
+mod defaults;
 mod dropdowns;
 mod general_page;
 mod keys_page;
 mod look_page;
 mod mouse_page;
+mod page_reset;
 mod panel;
 mod panel_tester;
 mod saved_lines;
+mod undo;

@@ -8,12 +8,14 @@ use omegaterm_engine::contract::colours::ColourPalette;
 
 use super::cell_colours::role_colour;
 use crate::app_zoom::sized;
+use crate::appearance::WindowColours;
+use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 
 const BUTTON_SIDE: Rems = sized(24.0);
 const ICON_SIDE: Rems = sized(14.0);
 const CORNER: Rems = sized(4.0);
 const FOCUS_OUTLINE: Rems = sized(2.0);
-const POINTED_AT_OPACITY: f32 = 0.07;
+const SOLID: f32 = 1.0;
 
 type ClickListener = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
@@ -26,14 +28,14 @@ pub struct ButtonText {
 #[derive(Clone, Copy, Debug)]
 pub struct ButtonColours {
     icon: Hsla,
-    focus: Hsla,
+    window: WindowColours,
 }
 
 impl ButtonColours {
     pub fn new(icon: ColourRole, palette: &ColourPalette) -> Self {
         Self {
             icon: role_colour(palette, icon),
-            focus: role_colour(palette, ColourRole::Accent),
+            window: WindowColours::new(palette, SOLID),
         }
     }
 }
@@ -68,9 +70,11 @@ impl ToolButton {
 impl RenderOnce for ToolButton {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let ButtonText { name, hint } = self.text;
-        let ButtonColours { icon, focus } = self.colours;
+        let ButtonColours { icon, window } = self.colours;
+        let selector = name.to_string();
         let button = div()
             .id(ElementId::from(name.clone()))
+            .debug_selector(move || selector)
             .role(Role::Button)
             .aria_label(name)
             .tab_index(0)
@@ -80,9 +84,8 @@ impl RenderOnce for ToolButton {
             .justify_center()
             .size(BUTTON_SIDE)
             .rounded(CORNER)
-            .cursor_pointer()
-            .hover(|style| style.bg(icon.opacity(POINTED_AT_OPACITY)))
-            .focus_visible(|style| style.border(FOCUS_OUTLINE).border_color(focus))
+            .reacts_to_clicks(ClickLook::button_without_border(&window))
+            .focus_visible(|style| style.border(FOCUS_OUTLINE).border_color(window.accent))
             .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
             .child(self.icon.size(ICON_SIDE).text_color(icon));
         match self.listener {

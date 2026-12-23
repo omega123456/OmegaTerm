@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 
 use crate::contract::activity::ExitStatus;
 use crate::contract::colour_roles::ColourRole;
+use crate::project::{HOME_MARK, readable};
 use crate::terminal::styled_text::StyledText;
 
-const HOME_MARK: &str = "~";
 const FAILURE_MARK: &str = "✘";
 const PROMPT_MARKS_OF_BASH: [char; 2] = ['\x01', '\x02'];
 
@@ -40,20 +40,12 @@ impl PromptFacts {
 
     fn short_folder(&self) -> String {
         let Ok(inside_home) = self.folder.strip_prefix(&self.home) else {
-            return readable(&self.folder);
+            return readable(self.folder.as_os_str());
         };
         let is_home = inside_home.as_os_str().is_empty();
         if is_home {
             return HOME_MARK.into();
         }
-        readable(&Path::new(HOME_MARK).join(inside_home))
+        readable(Path::new(HOME_MARK).join(inside_home).as_os_str())
     }
-}
-
-fn readable(folder: &Path) -> String {
-    folder
-        .to_string_lossy()
-        .chars()
-        .filter(|character| !character.is_control())
-        .collect()
 }
