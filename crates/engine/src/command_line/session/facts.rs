@@ -58,6 +58,7 @@ pub struct KnownFacts {
     pub progress: Option<Progress>,
     pub last_output: Option<Instant>,
     pub last_interrupt_key: Option<Instant>,
+    pub last_control_c: Option<Instant>,
     pub last_leaving_key: Option<Instant>,
     pub reports_commands: bool,
     pub program_check: Option<ProgramCheck>,
@@ -104,6 +105,7 @@ impl PaneSession {
                 last_output: self.facts.last_output,
             },
             last_interrupt_key: self.facts.last_interrupt_key,
+            last_control_c: self.facts.last_control_c,
             visibility: PaneVisibility::default(),
         }
     }

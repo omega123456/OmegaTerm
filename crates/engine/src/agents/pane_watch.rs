@@ -12,6 +12,7 @@ use crate::contract::agents::{
 };
 
 const TIME_TO_REACT_TO_INTERRUPTION: Duration = Duration::from_secs(2);
+const TIME_TO_END_AFTER_CONTROL_C: Duration = Duration::from_secs(5);
 const PASSES_BEFORE_LEAVING: u8 = 2;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -24,6 +25,7 @@ enum Presence {
 enum ProgramEnding {
     Succeeded,
     Failed,
+    StoppedByPerson,
     Unknown,
 }
 
@@ -33,6 +35,21 @@ impl ProgramEnding {
             Some(ExitStatus::SUCCESS) => Self::Succeeded,
             Some(_) => Self::Failed,
             None => Self::Unknown,
+        }
+    }
+
+    const fn after_control_c(self) -> Self {
+        match self {
+            Self::Failed => Self::StoppedByPerson,
+            _ => self,
+        }
+    }
+
+    const fn status_to_keep(self) -> Option<AgentStatus> {
+        match self {
+            Self::Succeeded => None,
+            Self::Failed => Some(AgentStatus::Failed),
+            Self::StoppedByPerson | Self::Unknown => Some(AgentStatus::Stopped),
         }
     }
 }
@@ -147,17 +164,18 @@ impl PaneWatch {
         if has_next_command {
             return None;
         }
-        match self.ending(facts) {
-            ProgramEnding::Succeeded => None,
-            ProgramEnding::Failed => Some(self.after_ending(AgentStatus::Failed, now)),
-            ProgramEnding::Unknown => Some(self.after_ending(AgentStatus::Stopped, now)),
-        }
+        let status = self.ending(facts, now).status_to_keep()?;
+        Some(self.after_ending(status, now))
     }
 
-    fn ending(&self, facts: &PaneFacts) -> ProgramEnding {
+    fn ending(&self, facts: &PaneFacts, now: Instant) -> ProgramEnding {
         let status_from_shell = facts.command.last_exit_status;
         let exit_status = status_from_shell.or_else(|| self.program.exit_status());
-        ProgramEnding::with_status(exit_status)
+        let ending = ProgramEnding::with_status(exit_status);
+        if was_control_c_just_pressed(facts, now) {
+            return ending.after_control_c();
+        }
+        ending
     }
 
     fn is_command_still_running(&self, facts: &PaneFacts) -> bool {
@@ -289,6 +307,12 @@ pub(super) fn has_something_running(facts: &PaneFacts) -> bool {
     let has_foreground_program =
         processes.foreground_group.is_some() && processes.foreground_group != processes.shell;
     facts.command.running_since.is_some() || has_foreground_program
+}
+
+fn was_control_c_just_pressed(facts: &PaneFacts, now: Instant) -> bool {
+    facts.last_control_c.is_some_and(|pressed| {
+        now.saturating_duration_since(pressed) <= TIME_TO_END_AFTER_CONTROL_C
+    })
 }
 
 fn work_ending(facts: &PaneFacts, now: Instant) -> WorkEnding {

@@ -278,6 +278,32 @@ fn progress_gives_a_percentage_while_the_agent_runs() {
 }
 
 #[test]
+fn an_agent_that_the_person_ends_with_control_c_has_stopped() {
+    let mut stage = claude_at_work();
+    stage.press_control_c();
+    stage.wait(LOOK_TIME);
+    stage.look_from(IN_ANOTHER_TAB);
+    stage.end_command(ERROR);
+
+    assert_eq!(stage.status(), Some(AgentStatus::Stopped));
+    assert!(stage.notices.is_empty());
+}
+
+#[test]
+fn an_error_long_after_control_c_or_after_escape_is_a_failure() {
+    let mut stage = claude_at_work();
+    stage.press_control_c();
+    stage.wait(FIVE_SECONDS + LOOK_TIME);
+    stage.end_command(ERROR);
+    assert_eq!(stage.status(), Some(AgentStatus::Failed));
+
+    let mut stage = claude_at_work();
+    stage.press_interrupt_key();
+    stage.end_command(ERROR);
+    assert_eq!(stage.status(), Some(AgentStatus::Failed));
+}
+
+#[test]
 fn an_agent_that_ends_without_a_known_status_shows_that_it_stopped() {
     let mut stage = claude_at_work();
     stage.look_from(IN_ANOTHER_TAB);

@@ -187,6 +187,11 @@ impl Stage {
         self.facts.last_interrupt_key = Some(self.now);
     }
 
+    pub fn press_control_c(&mut self) {
+        self.press_interrupt_key();
+        self.facts.last_control_c = Some(self.now);
+    }
+
     pub fn look_from(&mut self, visibility: PaneVisibility) {
         self.facts.visibility = visibility;
         self.update();

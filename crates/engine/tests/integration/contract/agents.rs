@@ -61,5 +61,6 @@ fn a_new_pane_starts_without_any_facts() {
     assert_eq!(facts.command.last_exit_status, None);
     assert_eq!(facts.screen.last_output, None);
     assert_eq!(facts.last_interrupt_key, None);
+    assert_eq!(facts.last_control_c, None);
     assert_eq!(facts.processes.shell, None);
 }

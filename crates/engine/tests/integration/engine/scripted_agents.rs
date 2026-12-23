@@ -7,6 +7,7 @@ use omegaterm_engine::agents::rule_updates::Publisher;
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::{PaneId, TabId};
+use omegaterm_engine::contract::input::Modifiers;
 use omegaterm_engine::contract::layout::{Layout, LayoutPane, SplitTree, Tab};
 use omegaterm_engine::contract::notices::{NoticeEvent, NoticeKind, NoticeRequest};
 use omegaterm_engine::contract::requests::{PaneRequest, Request, VisiblePanes};
@@ -16,6 +17,7 @@ use omegaterm_engine::engine::{Engine, EnginePlaces};
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
+use super::pane_tester::character_with;
 use crate::agents::rule_updates::publisher_of;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(8);
@@ -104,6 +106,17 @@ impl AgentTester {
             request: PaneRequest::TypeText("yes\r".into()),
         });
     }
+
+    fn press_control_c(&self) {
+        let modifiers = Modifiers {
+            control: true,
+            ..Modifiers::default()
+        };
+        self.engine.request(Request::Pane {
+            pane: self.pane,
+            request: PaneRequest::PressKey(character_with('c', modifiers, None)),
+        });
+    }
 }
 
 const fn status_in(event: &Event) -> Option<AgentStatus> {
@@ -171,6 +184,17 @@ fn an_agent_that_ends_with_an_error_has_failed() {
     agent.answer_the_question();
 
     agent.wait_for_status(AgentStatus::Failed);
+}
+
+#[test]
+fn an_agent_that_ends_after_control_c_has_stopped() {
+    let agent = AgentTester::start_pretend_claude();
+    agent.show_pane();
+    agent.wait_for_status(AgentStatus::NeedsYou);
+
+    agent.press_control_c();
+
+    agent.wait_for_status(AgentStatus::Stopped);
 }
 
 #[test]
