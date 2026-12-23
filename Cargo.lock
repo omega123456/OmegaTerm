@@ -4697,7 +4697,7 @@ dependencies = [
 
 [[package]]
 name = "omegaterm-app"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4736,7 +4736,7 @@ dependencies = [
 
 [[package]]
 name = "omegaterm-engine"
-version = "0.0.1"
+version = "1.0.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.22.1",
