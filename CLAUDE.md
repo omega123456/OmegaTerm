@@ -9,6 +9,7 @@ omegaTerm is a light, fast, native terminal for macOS and Windows. A hidden fish
 - `crates/engine` (`omegaterm-engine`) runs shells and holds terminals, settings, layout and agent logic. It never depends on GPUI. `pnpm check:engine-dependencies` enforces this.
 - `crates/app` (`omegaterm-app`) draws the window with GPUI and GPUI Kit, and turns input into engine requests. It depends on the engine, never the other way round.
 - `crates/engine/src/contract/` defines everything the two packages say to each other: requests, events, snapshots, settings and layout data.
+- The installed app keeps everything in `~/.omegaterm`. A program started from the repository uses `~/.omegaterm-dev`, and never the other folder.
 - `shell/`, `agents/`, `assets/` and `packaging/` hold scripts, agent rules, fonts and icons, and the bundled programs.
 
 ## Critical rules
@@ -76,7 +77,7 @@ The GitHub build only compiles the release app on both systems, which keeps the 
 
 | Command | Purpose |
 |---|---|
-| `pnpm dev` | Run the app |
+| `pnpm dev` | Run the app, with its own folder `~/.omegaterm-dev` |
 | `pnpm runtime:fetch` | Download the bundled programs into `runtime/` |
 | `pnpm runtime:check` | Check that the bundled fish runs on its own |
 | `pnpm check` | Formatting, lints, the `else` rule, engine dependencies and licences |

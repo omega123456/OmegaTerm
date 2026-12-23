@@ -58,6 +58,7 @@ named_choices! {
         Mocha => "Mocha",
         Gruvbox => "Gruvbox",
         Nord => "Nord",
+        Graphite => "Graphite",
         Paper => "Paper",
         HighContrast => "High contrast",
     }

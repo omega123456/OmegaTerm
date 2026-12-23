@@ -1,6 +1,6 @@
 use gpui::{Bounds, Pixels, Point, point};
 
-use super::cell_metrics::on_device_pixels;
+use super::whole_pixels::on_device_pixels;
 
 const FIRST_CHARACTER: char = '\u{2500}';
 const LEFT_RIGHT_UP_DOWN: [&str; 128] = [

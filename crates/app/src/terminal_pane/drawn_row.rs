@@ -11,6 +11,7 @@ use omegaterm_engine::contract::snapshot::{
 use super::box_characters;
 use super::cell_colours::cell_colour;
 use super::cell_metrics::CellMetrics;
+use super::whole_pixels::letters_in_their_cells;
 
 const FAINT_OPACITY: f32 = 0.6;
 const LAST_EVENLY_SPACED_CHARACTER: char = '\u{52f}';
@@ -205,7 +206,7 @@ impl RowDrawing<'_> {
         );
         self.drawn.texts.push(PlacedText {
             column: open.column,
-            line,
+            line: letters_in_their_cells(line, metrics.width),
         });
     }
 

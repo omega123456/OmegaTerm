@@ -5,5 +5,6 @@ mod first_start;
 mod link_opening;
 mod live;
 mod opening;
+mod own_folders;
 mod single_copy;
 mod time;

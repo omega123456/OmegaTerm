@@ -15,12 +15,11 @@ fn the_window_with_split_panes_looks_as_accepted() {
     assert_matches_accepted("main_window", &screenshot);
 }
 
-#[test]
-fn the_window_in_the_light_theme_looks_as_accepted() {
+fn assert_theme_matches(name: &str, theme: ThemeName) {
     let mut screen = Screen::new();
     let settings = Settings {
         look: LookSettings {
-            theme: ThemeName::LIGHT_SYSTEM,
+            theme,
             ..LookSettings::default()
         },
         ..Settings::default()
@@ -29,5 +28,15 @@ fn the_window_in_the_light_theme_looks_as_accepted() {
 
     let screenshot = screen.show_main_window(&application, |_| {});
 
-    assert_matches_accepted("main_window_light", &screenshot);
+    assert_matches_accepted(name, &screenshot);
+}
+
+#[test]
+fn the_window_in_the_light_theme_looks_as_accepted() {
+    assert_theme_matches("main_window_light", ThemeName::LIGHT_SYSTEM);
+}
+
+#[test]
+fn the_window_in_the_graphite_theme_looks_as_accepted() {
+    assert_theme_matches("main_window_graphite", ThemeName::Graphite);
 }

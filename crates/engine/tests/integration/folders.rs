@@ -1,8 +1,9 @@
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
+use omegaterm_engine::folders::{AppCopy, BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
 fn create_file(file: &Path) {
@@ -72,10 +73,45 @@ fn nobody_else_can_open_the_personal_folder() {
 }
 
 #[test]
-fn the_current_person_has_a_home_folder() {
-    let folders = PersonalFolders::of_current_person().unwrap();
+fn a_program_from_the_repository_never_uses_the_folder_of_the_installed_app() {
+    let this_test = env::current_exe().unwrap();
+    assert_eq!(AppCopy::of_program(&this_test), AppCopy::Development);
 
-    assert!(folders.root().ends_with(".omegaterm"));
+    let folders = PersonalFolders::for_program(&this_test, Path::new("home"));
+
+    assert_eq!(folders.root(), Path::new("home").join(".omegaterm-dev"));
+}
+
+#[test]
+fn a_mac_app_packaged_in_the_repository_uses_the_folder_of_the_installed_app() {
+    let repository = TempDir::new().unwrap();
+    create_file(&repository.path().join("packaging/runtime/manifest.toml"));
+    let program = repository
+        .path()
+        .join("target/packages/omegaTerm.app/Contents/MacOS/omegaterm");
+
+    assert_eq!(AppCopy::of_program(&program), AppCopy::Installed);
+}
+
+#[test]
+fn a_windows_app_is_installed_when_its_programs_are_beside_it() {
+    let repository = TempDir::new().unwrap();
+    create_file(&repository.path().join("packaging/runtime/manifest.toml"));
+    let installation = repository.path().join("installed");
+    fs::create_dir_all(installation.join("runtime")).unwrap();
+
+    let copy = AppCopy::of_program(&installation.join("omegaterm.exe"));
+
+    assert_eq!(copy, AppCopy::Installed);
+}
+
+#[test]
+fn an_installed_app_whose_programs_were_lost_keeps_its_folder() {
+    let installation = TempDir::new().unwrap();
+
+    let copy = AppCopy::of_program(&installation.path().join("omegaterm.exe"));
+
+    assert_eq!(copy, AppCopy::Installed);
 }
 
 #[test]

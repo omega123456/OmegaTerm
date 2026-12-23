@@ -29,9 +29,11 @@ fn listed_exceptions(theme: ThemeName) -> BTreeSet<ColourRole> {
     let more: &[&[ColourRole]] = match theme {
         ThemeName::Gruvbox => &[&HARD_TO_READ_IN_GRUVBOX_AND_NORD],
         ThemeName::Nord => &[&HARD_TO_READ_IN_GRUVBOX_AND_NORD, &HARD_TO_READ_IN_NORD],
-        ThemeName::TokyoNight | ThemeName::Mocha | ThemeName::Paper | ThemeName::HighContrast => {
-            &[]
-        }
+        ThemeName::TokyoNight
+        | ThemeName::Mocha
+        | ThemeName::Graphite
+        | ThemeName::Paper
+        | ThemeName::HighContrast => &[],
     };
     HARD_TO_READ_EVERYWHERE
         .into_iter()

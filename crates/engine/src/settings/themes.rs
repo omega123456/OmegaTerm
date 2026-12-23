@@ -60,6 +60,19 @@ const NORD: BaseColours = BaseColours {
     cyan: Colour::from_hex(0x88c0d0),
 };
 
+const GRAPHITE: BaseColours = BaseColours {
+    background: Colour::from_hex(0x1c1e20),
+    foreground: Colour::from_hex(0xeceef0),
+    grey: Colour::from_hex(0xa3a8ae),
+    selection: Colour::from_hex(0x3b4149),
+    red: Colour::from_hex(0xff7b7b),
+    green: Colour::from_hex(0x93d68d),
+    yellow: Colour::from_hex(0xecc66f),
+    blue: Colour::from_hex(0x7db8f7),
+    magenta: Colour::from_hex(0xd5a3f0),
+    cyan: Colour::from_hex(0x79d4d8),
+};
+
 const PAPER: BaseColours = BaseColours {
     background: Colour::from_hex(0xfbfaf6),
     foreground: Colour::from_hex(0x23262e),
@@ -102,6 +115,7 @@ pub fn theme_palette(theme: ThemeName) -> ColourPalette {
             .palette()
             .with_changes(&readable_gruvbox_interface()),
         ThemeName::Nord => NORD.palette().with_changes(&readable_nord_interface()),
+        ThemeName::Graphite => GRAPHITE.palette(),
         ThemeName::Paper => PAPER.palette(),
         ThemeName::HighContrast => HIGH_CONTRAST.palette(),
     }
