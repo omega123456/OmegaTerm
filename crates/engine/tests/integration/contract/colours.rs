@@ -40,7 +40,7 @@ fn the_default_palette_is_tokyo_night() {
         "#2e3c64"
     );
     assert_eq!(shown(ColourRole::TabBar), "#222430");
-    assert_eq!(shown(ColourRole::QuietText), "#9099c4");
+    assert_eq!(shown(ColourRole::QuietText), "#9ba3ca");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use gpui::{
     Div, InteractiveElement as _, ParentElement as _, Stateful, Styled as _, div,
-    prelude::FluentBuilder as _, px, rgb,
+    prelude::FluentBuilder as _, px,
 };
 use gpui_component::menu::PopupMenuItem;
 use omegaterm_engine::contract::colours::Colour;
@@ -94,7 +94,7 @@ fn colour_choices(group: GroupId, chosen: Colour, choices: &ChoiceParts) -> Vec<
                         .id("swatch")
                         .size(px(SWATCH_SIZE))
                         .rounded_full()
-                        .bg(rgb(colour.to_hex())),
+                        .bg(choices.colours.group_mark(colour)),
                 )
         })
         .collect()
