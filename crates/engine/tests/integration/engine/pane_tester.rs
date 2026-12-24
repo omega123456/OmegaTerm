@@ -430,7 +430,9 @@ impl Seen {
             PaneEvent::ScreenChanged(snapshot) => self.snapshot = Arc::clone(snapshot),
             PaneEvent::ActivityChanged(activity) => {
                 self.activity = activity.clone();
-                self.snapshot = Arc::default();
+                let mut snapshot = (*self.snapshot).clone();
+                snapshot.command_line = None;
+                self.snapshot = Arc::new(snapshot);
             }
             _ => {}
         }

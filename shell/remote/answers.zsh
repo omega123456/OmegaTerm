@@ -53,4 +53,9 @@ omegaterm_bind_question_key() {
     done
 }
 
+omegaterm_remove_folder() {
+    [ -n "$omegaterm_folder" ] && rm -rf "$omegaterm_folder"
+}
+
 omegaterm_bind_question_key
+zshexit_functions+=(omegaterm_remove_folder)

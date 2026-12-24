@@ -56,12 +56,12 @@ omegaterm_silence_bash() {
 
 omegaterm_start_bash() {
     omegaterm_silence_bash
-    OMEGATERM_FOLDER=$folder "$shell" --rcfile "$folder/bashrc" -i
+    OMEGATERM_FOLDER=$folder exec "$shell" --rcfile "$folder/bashrc" -i
 }
 
 omegaterm_start_zsh() {
     [ -z "${ZDOTDIR-}" ] || export OMEGATERM_USER_ZDOTDIR="$ZDOTDIR"
-    OMEGATERM_FOLDER=$folder OMEGATERM_SECRET=$secret ZDOTDIR=$folder "$shell" -l
+    OMEGATERM_FOLDER=$folder OMEGATERM_SECRET=$secret ZDOTDIR=$folder exec "$shell" -l
 }
 
 shell=${shell:-/bin/sh}

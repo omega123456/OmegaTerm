@@ -244,7 +244,8 @@ fn keys_stay_in_the_field_and_shortcuts_still_work(cx: &mut TestAppContext) {
     window
         .cx
         .write_to_clipboard(ClipboardItem::new_string("60000".into()));
-    window.press("cmd-a cmd-v");
+    window.press_editing_shortcut('a');
+    window.press_editing_shortcut('v');
     assert_eq!(shown_number(&mut window), "60000");
     window.press("cmd-t");
 

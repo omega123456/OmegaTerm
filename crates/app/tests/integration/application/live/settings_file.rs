@@ -65,8 +65,7 @@ fn a_typed_number_of_saved_lines_reaches_the_file_and_can_be_undone(cx: &mut Tes
     });
 
     window.go_to_with_tab_key(SAVED_LINES);
-    window.press("cmd-a backspace");
-    window.cx.simulate_input("50000");
+    window.type_instead("50000");
     window.press("enter");
     window.wait_until("the number is in the file", |_| {
         fs::read_to_string(&file).is_ok_and(|text| text.contains("scrollback_lines = 50000"))

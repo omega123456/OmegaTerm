@@ -18,6 +18,7 @@ use omegaterm_engine::contract::input::Key;
 use omegaterm_engine::contract::layout::Tab;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::{SettingChange, SettingsRequest};
+use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::{KeyCombination, ShortcutAction};
 use omegaterm_engine::workspace::state::Workspace;
 use serde_json::Value;
@@ -150,6 +151,21 @@ impl<'test> WindowTester<'test> {
             self.cx.simulate_keystrokes(key);
             self.let_go_of(key);
         }
+        self.cx.run_until_parked();
+    }
+
+    pub fn press_editing_shortcut(&mut self, key: char) {
+        let modifier = match Platform::current() {
+            Platform::Mac => "cmd",
+            Platform::Windows => "ctrl",
+        };
+        self.press(&format!("{modifier}-{key}"));
+    }
+
+    pub fn type_instead(&mut self, text: &str) {
+        self.press_editing_shortcut('a');
+        self.press("backspace");
+        self.cx.simulate_input(text);
         self.cx.run_until_parked();
     }
 
