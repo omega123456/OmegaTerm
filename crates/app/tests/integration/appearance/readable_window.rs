@@ -145,7 +145,14 @@ fn filled_surfaces(colours: &WindowColours) -> Vec<Surface> {
         [fill.resting, fill.pointed_at, fill.pressed]
             .map(|colour| surface(name, colour, vec![("label", fill.label)]))
     })
-    .chain([surface("agent mark", colours.ink, label)])
+    .chain([
+        surface("agent mark", colours.ink, label),
+        surface(
+            "band of a mark",
+            colours.quiet,
+            vec![("place", colours.tab_bar)],
+        ),
+    ])
     .collect()
 }
 

@@ -26,6 +26,7 @@ use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(8);
+const LONGEST_PROMPT_WAIT: Duration = Duration::from_millis(1500);
 const QUIET_TIME: Duration = Duration::from_millis(40);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(1);
 
@@ -241,18 +242,24 @@ impl PaneTester {
     }
 
     pub fn wait_until(&self, what: &str, is_true: impl Fn(&Self) -> bool) {
-        let give_up = Instant::now() + LONGEST_WAIT;
-        while !is_true(self) {
-            assert!(
-                Instant::now() < give_up,
-                "waited in vain until {what}\nproblems: {:?}\nactivity: {:?}\noutput:\n{}\ncommand line:\n{}\n",
-                self.problems(),
-                self.activity(),
-                self.output(),
-                self.command_line()
-            );
+        assert!(
+            self.wait_until_within(LONGEST_WAIT, is_true),
+            "waited in vain until {what}\nproblems: {:?}\nactivity: {:?}\noutput:\n{}\ncommand line:\n{}\n",
+            self.problems(),
+            self.activity(),
+            self.output(),
+            self.command_line()
+        );
+    }
+
+    fn wait_until_within(&self, longest_wait: Duration, is_true: impl Fn(&Self) -> bool) -> bool {
+        let give_up = Instant::now() + longest_wait;
+        let mut condition_met = is_true(self);
+        while !condition_met && Instant::now() < give_up {
             std::thread::sleep(TIME_BETWEEN_LOOKS);
+            condition_met = is_true(self);
         }
+        condition_met
     }
 
     pub fn wait_for_command_line(&self) {
@@ -345,6 +352,25 @@ impl PaneTester {
         self.press_named(NamedKey::Enter);
     }
 
+    #[track_caller]
+    pub fn press_enter_and_wait_for_the_next_prompt(&self) {
+        let lines_before_enter = self.snapshot().output_rows.len();
+        self.press_named(NamedKey::Enter);
+        let prompt_returned = self.wait_until_within(LONGEST_PROMPT_WAIT, |tester| {
+            let snapshot = tester.snapshot();
+            let has_committed_line = snapshot.output_rows.len() > lines_before_enter;
+            let has_editable_prompt = snapshot
+                .command_line
+                .as_ref()
+                .is_some_and(|line| line.cursor.is_some());
+            has_committed_line && has_editable_prompt
+        });
+        assert!(
+            prompt_returned,
+            "Enter did not commit a line and return an editable prompt"
+        );
+    }
+
     pub fn press_tab_until_completed(&self, expected: &str) {
         self.wait_for_command_line();
         self.press_named(NamedKey::Tab);
@@ -404,7 +430,9 @@ impl Seen {
             PaneEvent::ScreenChanged(snapshot) => self.snapshot = Arc::clone(snapshot),
             PaneEvent::ActivityChanged(activity) => {
                 self.activity = activity.clone();
-                self.snapshot = Arc::default();
+                let mut snapshot = (*self.snapshot).clone();
+                snapshot.command_line = None;
+                self.snapshot = Arc::new(snapshot);
             }
             _ => {}
         }

@@ -22,6 +22,7 @@ pub mod starting;
 pub mod state;
 mod strip_answers;
 pub mod system_link;
+pub mod whereabouts;
 pub mod window_placement;
 
 use std::env;

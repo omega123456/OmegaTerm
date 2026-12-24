@@ -1,13 +1,13 @@
 use gpui::{Div, ParentElement as _, SharedString, Styled as _, div};
 use gpui_component::menu::PopupMenuItem;
-use omegaterm_engine::contract::layout::TabIcon;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::shells::{CommandLineKind, ShellId};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::app_zoom::{drawn_length, sized};
 use crate::application::state::Application;
-use crate::icons::{ControlIcon, control_icon, tab_icon};
+use crate::icons::{ControlIcon, control_icon};
+use crate::window::picture::Picture;
 use crate::window::whole_name::NamePlace;
 
 use super::menu_parts::{ItemText, MenuParts, clickable_line, line_with, quiet_note};
@@ -15,7 +15,7 @@ use super::widest_shell_menu;
 
 const ICON_SIZE: f32 = 16.0;
 const GAP: f32 = 12.0;
-const SPACE_BESIDE_A_NAME: f32 = 240.0;
+const SPACE_BESIDE_A_NAME: f32 = 252.0;
 
 pub fn items(parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     let shells = parts.state.shells().installed();
@@ -46,6 +46,7 @@ fn shell_item(shell: &ShellId, parts: &MenuParts<'_>) -> PopupMenuItem {
     let label = SharedString::from(spoken_name(&text, is_default));
     let spoken = label.clone();
     let application = parts.application.clone();
+    let picture = Picture::of_shell(shell);
     let shell = shell.clone();
     PopupMenuItem::element(move |window, _| {
         let place = NamePlace {
@@ -60,12 +61,7 @@ fn shell_item(shell: &ShellId, parts: &MenuParts<'_>) -> PopupMenuItem {
             .min_w_0()
             .items_center()
             .gap(sized(GAP))
-            .child(
-                tab_icon(TabIcon::Prompt)
-                    .flex_none()
-                    .size(sized(ICON_SIZE))
-                    .text_color(colours.quiet),
-            )
+            .child(picture.in_pane_slot(&colours))
             .child(line_with(name, note))
             .children(is_default.then(|| default_mark(&colours)));
         clickable_line(&spoken, line, &colours)

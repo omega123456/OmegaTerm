@@ -28,7 +28,7 @@ const WIDEST_WINDOW: u16 = 1300;
 const USUAL_TIMES: [u64; 8] = [1, 59, 60, 107, 599, 1688, 3600, 10_000];
 const PARTS: [&str; 5] = [
     "header-title",
-    "header-project",
+    "header-quiet",
     "header-branch",
     "split_right",
     "pane-more",
@@ -161,12 +161,12 @@ fn narrower_and_narrower(step: usize) -> impl Iterator<Item = Pixels> {
 fn the_buttons_never_shorten_a_project_drawn_with_real_letters() {
     let mut headers = MeasuredHeaders::with_real_letters();
     let pane = headers.panes[1];
-    let whole_project = headers.place_of("header-project", pane).unwrap().size.width;
+    let whole_project = headers.place_of("header-quiet", pane).unwrap().size.width;
     let mut has_shown_buttons = false;
 
     for width in narrower_and_narrower(3) {
         headers.use_width(width);
-        let project = headers.place_of("header-project", pane).unwrap().size.width;
+        let project = headers.place_of("header-quiet", pane).unwrap().size.width;
         let shows_buttons = headers.place_of("split_right", pane).is_some();
         has_shown_buttons |= shows_buttons;
         assert!(!shows_buttons || project == whole_project, "at {width}");

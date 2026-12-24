@@ -33,12 +33,17 @@ impl ShortcutGroup {
         ShortcutAction::ALL
             .iter()
             .copied()
+            .filter(|action| !action.is_retired())
             .filter(|action| action.group() == self)
             .collect()
     }
 }
 
 impl ShortcutAction {
+    pub const fn is_retired(self) -> bool {
+        matches!(self, Self::DuplicatePane)
+    }
+
     pub fn default_keys(self, platform: Platform) -> Option<KeyCombination> {
         KeyCombination::read(self.default_keys_text(platform), platform)
     }
@@ -122,7 +127,7 @@ impl ShortcutAction {
         match self {
             Self::SplitRight => "Cmd+D",
             Self::SplitDown => "Cmd+Shift+D",
-            Self::DuplicatePane => "Cmd+Option+D",
+            Self::DuplicatePane => "",
             Self::ClosePane => "Cmd+W",
             Self::Zoom => "Cmd+Shift+Enter",
             Self::EqualPanes => "Cmd+Option+0",
@@ -158,7 +163,7 @@ impl ShortcutAction {
         match self {
             Self::SplitRight => "Ctrl+Shift+D",
             Self::SplitDown => "Ctrl+Shift+E",
-            Self::DuplicatePane => "Alt+Shift+D",
+            Self::DuplicatePane => "",
             Self::ClosePane => "Ctrl+Shift+W",
             Self::Zoom => "Ctrl+Shift+Enter",
             Self::EqualPanes => "Alt+Shift+0",

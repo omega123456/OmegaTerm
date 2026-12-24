@@ -1,6 +1,6 @@
 # omegaTerm
 
-A light, fast, native terminal for macOS and Windows. A hidden fish shell draws and edits the command line, and your real shell runs the command. Tabs live on the left, panes split freely, and AI agents show their status on their tabs. A tab takes the name of the project you are working in, unless you name it yourself, and split panes show their project beside their title.
+A light, fast, native terminal for macOS and Windows. A hidden fish shell draws and edits the command line, and your real shell runs the command. Tabs live on the left, panes split freely, and AI agents show their status on their tabs. The picture on a tab spells its shell, such as `zsh`, `PS7` or `cmd`, unless an agent runs there or you picked your own icon. A Linux system in WSL shows its initials under a `WSL` band, and your own icon gets a `WSL` or `SSH` band when the tab isn't running on this computer. Point at the picture to read the full name. A tab takes the name of the project you are working in, unless you name it yourself, and split panes show their project beside their title.
 
 ## Installing it
 
@@ -169,7 +169,7 @@ If [the GitHub CLI](https://cli.github.com) is installed, the checks also show i
 
 ## Changing it
 
-[CLAUDE.md](CLAUDE.md) has the rules for changing the code.
+[CLAUDE.md](CLAUDE.md) has the rules for changing the code. The [architectural decision ledger](docs/adrs/) records why the project uses its current design.
 
 ## Licence
 

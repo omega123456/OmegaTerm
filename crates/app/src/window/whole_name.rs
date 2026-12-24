@@ -95,8 +95,9 @@ fn paint_layer(layer: Option<AnyElement>, window: &mut Window, cx: &mut App) {
     }
 }
 
-fn with_tooltip(place: Stateful<Div>, whole_name: SharedString) -> Stateful<Div> {
-    place.tooltip(move |window, cx| Tooltip::new(whole_name.clone()).build(window, cx))
+pub fn with_tooltip(place: Stateful<Div>, text: impl Into<SharedString>) -> Stateful<Div> {
+    let text = text.into();
+    place.tooltip(move |window, cx| Tooltip::new(text.clone()).build(window, cx))
 }
 
 pub fn natural_width(name: &str, window: &Window) -> Pixels {

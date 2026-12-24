@@ -197,7 +197,7 @@ for mode in default insert
 end
 
 for mode in default insert replace replace_one visual
-    bind -M $mode ctrl-alt-shift-f12 omegaterm_read_message
+    bind -M $mode ctrl-^ omegaterm_read_message
 end
 
 source $omegaterm_folder/colours.fish

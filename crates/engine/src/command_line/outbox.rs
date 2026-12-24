@@ -6,6 +6,7 @@ use super::completions::TypedText;
 use crate::shells::posix_paths::path_for_fish;
 
 const TIME_TO_ANSWER: Duration = Duration::from_secs(1);
+const TIME_TO_ANSWER_SYNC: Duration = Duration::from_millis(50);
 const TIME_BETWEEN_WRITES: Duration = Duration::from_millis(100);
 const MOST_WRITES: usize = 5;
 
@@ -17,6 +18,7 @@ pub enum FishMessage {
     Remember(String),
     ReadNames,
     MergeHistory,
+    Sync,
 }
 
 impl FishMessage {
@@ -30,6 +32,14 @@ impl FishMessage {
             Self::Remember(command) => vec!["remember".into(), command],
             Self::ReadNames => vec!["names".into()],
             Self::MergeHistory => vec!["merge".into()],
+            Self::Sync => vec!["sync".into()],
+        }
+    }
+
+    const fn time_to_answer(&self) -> Duration {
+        match self {
+            Self::Sync => TIME_TO_ANSWER_SYNC,
+            _ => TIME_TO_ANSWER,
         }
     }
 }
@@ -59,10 +69,10 @@ struct Repeat {
 }
 
 impl Repeat {
-    fn of_reading(now: Instant) -> Self {
+    fn of_reading(now: Instant, wait: Duration) -> Self {
         Self {
             step: RepeatedStep::Reading,
-            due: now + TIME_TO_ANSWER,
+            due: now + wait,
         }
     }
 
@@ -121,11 +131,12 @@ impl Outbox {
 
     fn expect_answer_to(&mut self, message: FishMessage, now: Instant) -> OutgoingItem {
         self.last_number += 1;
+        let wait = message.time_to_answer();
         let unanswered = UnansweredMessage {
             number: self.last_number,
             message,
             failed_writes: 0,
-            repeat: Repeat::of_reading(now),
+            repeat: Repeat::of_reading(now, wait),
         };
         let values = unanswered.numbered_values();
         self.unanswered = Some(unanswered);
@@ -163,7 +174,8 @@ impl Outbox {
             .as_mut()
             .filter(|unanswered| unanswered.repeat.due <= now)?;
         let due_step = unanswered.repeat.step;
-        unanswered.repeat = Repeat::of_reading(now);
+        let wait = unanswered.message.time_to_answer();
+        unanswered.repeat = Repeat::of_reading(now, wait);
         Some(match due_step {
             RepeatedStep::Reading => OutgoingItem::ReadMessageAgain,
             RepeatedStep::Writing => OutgoingItem::MessageValues(unanswered.numbered_values()),

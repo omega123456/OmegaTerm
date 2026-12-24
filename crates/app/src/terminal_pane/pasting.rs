@@ -23,14 +23,21 @@ impl TerminalPane {
 
     pub fn paste_from_clipboard(&self, cx: &mut Context<Self>) {
         let copied = cx.read_from_clipboard().and_then(|item| item.text());
-        let Some(text) = copied.filter(|text| !text.is_empty()) else {
-            return;
-        };
+        if let Some(text) = copied {
+            self.paste_text(text, cx);
+        }
+    }
+
+    pub(crate) fn paste_text(&self, text: String, cx: &mut Context<Self>) -> bool {
+        if text.is_empty() {
+            return false;
+        }
         if self.asks_before_pasting(&text) {
             cx.emit(PaneMessage::AsksToPaste { text });
-            return;
+            return true;
         }
         self.paste(text, PasteStyle::KeepLines);
+        true
     }
 
     pub fn paste(&self, text: String, style: PasteStyle) {

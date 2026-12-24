@@ -158,13 +158,17 @@ fn a_slow_notch_moves_the_list_of_a_question_three_lines(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn a_slow_notch_over_a_terminal_moves_its_text_once(cx: &mut TestAppContext) {
+fn a_notch_over_a_terminal_moves_its_text_once(cx: &mut TestAppContext) {
     let mut window = low_window(cx);
     let pane = window.focused_pane();
+    let notch = match Platform::current() {
+        Platform::Mac => SLOW_NOTCH_ON_A_MAC,
+        Platform::Windows => USUAL_NOTCH_ON_WINDOWS,
+    };
 
     scroll_over(
         &format!("pane-{pane}"),
-        ScrollDelta::Lines(point(0.0, SLOW_NOTCH_ON_A_MAC)),
+        ScrollDelta::Lines(point(0.0, notch)),
         &mut window,
     );
 
@@ -172,7 +176,14 @@ fn a_slow_notch_over_a_terminal_moves_its_text_once(cx: &mut TestAppContext) {
         pane,
         request: PaneRequest::Scroll(ScrollMove::LinesUp(3)),
     };
-    assert!(window.has_sent(|request| *request == scrolled));
+    let requests = window.requests.all();
+    assert_eq!(
+        requests
+            .into_iter()
+            .filter(|request| *request == scrolled)
+            .count(),
+        1
+    );
 }
 
 #[gpui::test]

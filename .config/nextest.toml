@@ -9,7 +9,7 @@ shells-elsewhere = { max-threads = 8 }
 
 [[profile.default.overrides]]
 platform = "cfg(windows)"
-filter = "test(engine::)"
+filter = "test(engine::) | test(application::live::)"
 test-group = "windows-shells"
 
 [[profile.default.overrides]]

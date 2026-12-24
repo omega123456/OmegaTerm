@@ -1,6 +1,8 @@
 use gpui::TestAppContext;
+use omegaterm_app::actions::{PaneShortcut, run_in_pane, run_shortcut};
 use omegaterm_engine::contract::layout::{SplitDirection, SplitTree};
-use omegaterm_engine::contract::shells::Platform;
+use omegaterm_engine::contract::requests::Request;
+use omegaterm_engine::contract::shells::{Platform, ShellId};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::support::sample_application::SampleSetup;
@@ -26,7 +28,8 @@ fn use_every_pane_shortcut(platform: Platform, cx: &mut TestAppContext) {
     move_the_keyboard(&mut window);
     move_the_dividers(&mut window);
     zoom_and_back(&mut window);
-    duplicate_and_close(&mut window);
+    window.press_shortcut(ShortcutAction::ClosePane);
+    assert_eq!(window.shown_tab().splits.pane_ids().len(), 2);
 }
 
 fn split_in_both_directions(window: &mut WindowTester<'_>) {
@@ -78,11 +81,41 @@ fn zoom_and_back(window: &mut WindowTester<'_>) {
     assert_eq!(window.shown_tab().zoomed_pane, None);
 }
 
-fn duplicate_and_close(window: &mut WindowTester<'_>) {
-    window.press_shortcut(ShortcutAction::DuplicatePane);
-    assert_eq!(window.shown_tab().splits.pane_ids().len(), 4);
-    window.press_shortcut(ShortcutAction::ClosePane);
+#[gpui::test]
+fn dispatching_the_retired_shortcut_does_not_open_a_pane_or_move_focus(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+    window.split_to_the_right();
+    let before = window.workspace();
+    let requests = window.requests.all();
+    let action = ShortcutAction::DuplicatePane;
+
+    window.change(|application, cx| run_shortcut(application, action, cx));
+    window.change(|application, cx| run_in_pane(application, PaneShortcut { pane, action }, cx));
+
+    assert_eq!(window.workspace(), before);
+    assert_eq!(window.requests.all(), requests);
+}
+
+#[gpui::test]
+fn the_pane_menu_splits_its_own_shell_and_has_no_duplicate(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    window.change(|application, cx| application.open_tab(&ShellId::Fish, cx));
+    let source = window.focused_pane();
+    window.split_to_the_right();
+
+    window.click(&format!("pane-more-{source}"));
+    assert!(window.is_menu_open("Pane"));
+    assert!(window.accessible("MenuItem", "Duplicate").is_none());
+    window.choose_in_menu("Split down");
+
+    let fresh = window.focused_pane();
+    assert_ne!(source, fresh);
     assert_eq!(window.shown_tab().splits.pane_ids().len(), 3);
+    assert!(window.has_sent(|request| match request {
+        Request::OpenPane { launch, .. } if launch.pane == fresh => launch.shell == ShellId::Fish,
+        _ => false,
+    }));
 }
 
 fn outer_direction(window: &WindowTester<'_>) -> SplitDirection {

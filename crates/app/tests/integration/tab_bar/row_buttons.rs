@@ -162,13 +162,17 @@ fn the_buttons_stand_side_by_side_when_one_has_the_keyboard(cx: &mut TestAppCont
 #[gpui::test]
 fn a_name_stays_readable_beside_both_buttons_of_the_narrowest_tab_bar(cx: &mut TestAppContext) {
     let mut window = window_with_a_working_agent(setup_with_rows(TabRows::OneLine), cx);
+    let tab = first_tab(&window);
     window.change(|application, cx| {
         application.change_with(
-            |workspace| workspace.with_tab_bar_width(NARROWEST_TAB_BAR),
+            |workspace| {
+                workspace
+                    .with_tab_bar_width(NARROWEST_TAB_BAR)
+                    .with_renamed_tab(tab.id, "a name that is longer than its room")
+            },
             cx,
         );
     });
-    let tab = first_tab(&window);
 
     RowPlaces::of(&tab, &mut window).assert_side_by_side();
     let name = window.place_of(&format!("tab-name-{}", tab.id));

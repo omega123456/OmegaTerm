@@ -58,12 +58,15 @@ fn the_hex_value_of_a_row_can_be_copied_and_pasted(cx: &mut TestAppContext) {
     let mut window = look_page(cx);
     window.go_to_with_tab_key(FIELD);
 
-    window.press("cmd-a cmd-c");
+    window.press_editing_shortcut('a');
+    window.press_editing_shortcut('c');
     assert_eq!(clipboard(&window), Some(THEME_COLOUR.into()));
 
     let copied_without_hash = ClipboardItem::new_string("c0caf5".into());
     window.cx.write_to_clipboard(copied_without_hash);
-    window.press("cmd-a cmd-v enter");
+    window.press_editing_shortcut('a');
+    window.press_editing_shortcut('v');
+    window.press("enter");
     window.assert_changed(&command_to(Some(SOFT_BLUE)));
     assert_eq!(window.text_in_field(FIELD), "#c0caf5");
 }
@@ -115,7 +118,8 @@ fn the_open_picker_holds_the_colour_in_use_ready_to_copy(cx: &mut TestAppContext
 
     let swatch = window.place_of(RED_SWATCH).center();
     window.move_pointer_to(swatch);
-    window.press("cmd-a cmd-c");
+    window.press_editing_shortcut('a');
+    window.press_editing_shortcut('c');
 
     assert_eq!(clipboard(&window), Some(THEME_COLOUR.into()));
 }

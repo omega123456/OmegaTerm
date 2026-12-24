@@ -12,7 +12,11 @@ use omegaterm_engine::contract::snapshot::PaneSnapshot;
 use omegaterm_engine::project::{HOME_MARK, ProjectFacts};
 use omegaterm_engine::workspace::closing::PaneWork;
 
-const PART_SEPARATOR: &str = " · ";
+use crate::window::shell_letters::letters_of;
+
+use super::whereabouts::Whereabouts;
+
+pub const PART_SEPARATOR: &str = " · ";
 
 #[derive(Clone, Debug)]
 pub struct PaneState {
@@ -29,6 +33,27 @@ pub struct PaneState {
     program_title: Option<String>,
     progress: Option<Progress>,
     screen: Option<Arc<PaneSnapshot>>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PaneTitle {
+    Project(String),
+    Name(String),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaneText {
+    pub title: PaneTitle,
+    pub quiet: Option<String>,
+    pub branch: Option<String>,
+}
+
+impl PaneTitle {
+    pub const fn text(&self) -> &String {
+        match self {
+            Self::Project(text) | Self::Name(text) => text,
+        }
+    }
 }
 
 impl PaneState {
@@ -119,8 +144,75 @@ impl PaneState {
         self.title()
     }
 
+    pub fn spoken_place_beside_title(&self) -> Option<String> {
+        let title_tells_the_place = self.has_server_in_title() || self.is_idle_off_a_server();
+        (!title_tells_the_place).then(|| Whereabouts::of(self).full_name())
+    }
+
     pub const fn has_server_in_title(&self) -> bool {
         self.server.is_some() && !self.has_agent()
+    }
+
+    pub fn text_in_a_row(&self) -> PaneText {
+        if let Some(agent) = self.agent_name() {
+            return PaneText {
+                title: self.project_or(agent),
+                quiet: Some(Whereabouts::of(self).short_name()),
+                branch: None,
+            };
+        }
+        if self.is_idle_off_a_server() {
+            return PaneText {
+                title: self.project_or(self.shell.label()),
+                quiet: None,
+                branch: None,
+            };
+        }
+        PaneText {
+            title: PaneTitle::Name(self.title()),
+            quiet: self.project.clone(),
+            branch: None,
+        }
+    }
+
+    pub fn text_in_a_header(&self) -> PaneText {
+        if self.is_named_by_its_picture() {
+            return PaneText {
+                title: self.project_or(self.shell.label()),
+                quiet: None,
+                branch: self.branch.clone(),
+            };
+        }
+        PaneText {
+            title: PaneTitle::Name(self.title()),
+            quiet: self.quiet_text_in_a_header(),
+            branch: self.branch.clone(),
+        }
+    }
+
+    fn project_or(&self, name: String) -> PaneTitle {
+        self.project
+            .clone()
+            .map_or(PaneTitle::Name(name), PaneTitle::Project)
+    }
+
+    fn quiet_text_in_a_header(&self) -> Option<String> {
+        let place_of_agent = Some(Whereabouts::of(self))
+            .filter(|whereabouts| self.has_agent() && whereabouts.is_elsewhere())
+            .map(|whereabouts| whereabouts.short_name());
+        let parts: Vec<String> = place_of_agent
+            .into_iter()
+            .chain(self.project.clone())
+            .collect();
+        (!parts.is_empty()).then(|| parts.join(PART_SEPARATOR))
+    }
+
+    fn is_named_by_its_picture(&self) -> bool {
+        self.is_idle_off_a_server() && letters_of(&self.shell) == self.shell.label()
+    }
+
+    pub fn is_idle_off_a_server(&self) -> bool {
+        self.agent.is_none() && self.server.is_none() && self.running_program().is_none()
     }
 
     fn title_on_a_server(&self) -> Option<String> {

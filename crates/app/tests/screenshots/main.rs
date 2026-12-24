@@ -10,6 +10,7 @@ mod sample_events;
 mod sample_window;
 mod servers;
 mod settings_panel;
+mod shell_marks;
 mod support;
 mod tab_bar;
 mod terminal_pane;

@@ -20,7 +20,6 @@ const NARROW: TabRoom = room(130.0, 40.0);
 #[derive(Clone, Debug)]
 enum Action {
     Split(Index, Edge),
-    DuplicatePane(Index),
     MovePane(Index, Index, Edge),
     MoveToOwnTab(Index),
     ClosePane(Index),
@@ -60,8 +59,7 @@ fn any_path() -> impl Strategy<Value = Vec<Side>> {
 fn pane_action() -> impl Strategy<Value = Action> {
     let index = any::<Index>;
     prop_oneof![
-        4 => (index(), any_edge()).prop_map(|(pane, edge)| Action::Split(pane, edge)),
-        2 => index().prop_map(Action::DuplicatePane),
+        6 => (index(), any_edge()).prop_map(|(pane, edge)| Action::Split(pane, edge)),
         3 => (index(), index(), any_edge())
             .prop_map(|(moved, target, edge)| Action::MovePane(moved, target, edge)),
         1 => index().prop_map(Action::MoveToOwnTab),
@@ -144,12 +142,7 @@ impl Window {
     fn perform(&mut self, action: &Action) {
         let workspace = &self.workspace;
         let step = match action {
-            Action::Split(pane, edge) => {
-                self.accepted(workspace.split_pane(self.placement(pane, *edge)))
-            }
-            Action::DuplicatePane(pane) => {
-                self.accepted(workspace.duplicate_pane(self.pane(pane), self.room))
-            }
+            Action::Split(pane, edge) => self.after_split(self.placement(pane, *edge)),
             Action::MovePane(moved, target, edge) => workspace
                 .with_pane_moved(self.pane(moved), self.placement(target, *edge))
                 .unwrap_or_else(|| workspace.clone())
@@ -194,11 +187,14 @@ impl Window {
         }
     }
 
-    fn accepted(&self, step: Option<WorkspaceStep>) -> WorkspaceStep {
-        let Some(step) = step else {
+    fn after_split(&self, placement: PanePlacement) -> WorkspaceStep {
+        let Some(step) = self.workspace.split_pane(placement) else {
             return self.workspace.clone().into();
         };
-        let started = step.panes_to_start[0].pane;
+        let source = self.workspace.pane(placement.neighbour.pane).unwrap();
+        let launch = &step.panes_to_start[0];
+        assert_eq!(launch.shell, source.shell);
+        let started = launch.pane;
         let splits = &step.workspace.tab_holding(started).unwrap().splits;
         let area = splits.area_of(started).unwrap();
         let columns = area.width * self.room.whole_tab.columns + ROUNDING_ERROR;

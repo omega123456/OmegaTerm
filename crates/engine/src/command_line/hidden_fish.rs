@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use portable_pty::CommandBuilder;
 use thiserror::Error;
@@ -22,7 +22,8 @@ use crate::terminal::emulator::{Emulator, EmulatorSetup, Reaction};
 use crate::terminal::messages::{Message, Scanner, StreamPiece};
 use crate::terminal::pseudo_terminal::{NotStarted, OutputReceiver, PseudoTerminal};
 
-const READ_MESSAGE_KEY: &[u8] = b"\x1b[24;8~";
+const READ_MESSAGE_KEY: &[u8] = b"\x1e";
+const LONGEST_RESIZE_PAUSE: Duration = Duration::from_millis(100);
 const SCRIPT_FILE: &str = "input-box.fish";
 const GENERATED_COMPLETIONS: &str = "fish/generated_completions";
 const EMPTY_FOLDER: &str = "empty";
@@ -82,6 +83,69 @@ struct LinePosition {
     column: usize,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum ResizePause {
+    #[default]
+    Ready,
+    WaitingForPrompt(Instant),
+    WaitingForCursorReply(Instant),
+    WaitingForReplyAck(Instant),
+}
+
+impl ResizePause {
+    fn begin(now: Instant) -> Self {
+        Self::WaitingForPrompt(now + LONGEST_RESIZE_PAUSE)
+    }
+
+    const fn is_waiting(self) -> bool {
+        !matches!(self, Self::Ready)
+    }
+
+    const fn due(self) -> Option<Instant> {
+        match self {
+            Self::Ready => None,
+            Self::WaitingForPrompt(due)
+            | Self::WaitingForCursorReply(due)
+            | Self::WaitingForReplyAck(due) => Some(due),
+        }
+    }
+
+    const fn after_prompt(self) -> Self {
+        match self {
+            Self::WaitingForPrompt(due) if cfg!(windows) => Self::WaitingForCursorReply(due),
+            Self::WaitingForPrompt(_) => Self::Ready,
+            Self::Ready | Self::WaitingForCursorReply(_) | Self::WaitingForReplyAck(_) => self,
+        }
+    }
+
+    const fn after_reply(self) -> Self {
+        match self {
+            Self::WaitingForCursorReply(due) => Self::WaitingForReplyAck(due),
+            Self::Ready | Self::WaitingForPrompt(_) | Self::WaitingForReplyAck(_) => self,
+        }
+    }
+
+    const fn after_output(self) -> Self {
+        match self {
+            Self::WaitingForReplyAck(_) => Self::Ready,
+            Self::Ready | Self::WaitingForPrompt(_) | Self::WaitingForCursorReply(_) => self,
+        }
+    }
+
+    fn after_time(self, now: Instant) -> Self {
+        match self {
+            Self::WaitingForPrompt(due)
+            | Self::WaitingForCursorReply(due)
+            | Self::WaitingForReplyAck(due)
+                if due <= now =>
+            {
+                Self::Ready
+            }
+            _ => self,
+        }
+    }
+}
+
 pub struct HiddenFish {
     terminal: PseudoTerminal,
     scanner: Scanner,
@@ -90,6 +154,8 @@ pub struct HiddenFish {
     outbox: Outbox,
     prompt: PromptState,
     drawn_prompt: DrawnPrompt,
+    size: PaneSize,
+    resize_pause: ResizePause,
     is_started: bool,
     names: NamesForFish,
 }
@@ -132,6 +198,8 @@ impl HiddenFish {
             outbox: Outbox::default(),
             prompt: PromptState::default(),
             drawn_prompt: DrawnPrompt::default(),
+            size: setup.size,
+            resize_pause: ResizePause::default(),
             is_started: false,
             names: NamesForFish::default(),
         })
@@ -159,8 +227,16 @@ impl HiddenFish {
     }
 
     pub fn resize(&mut self, size: PaneSize) {
+        if size == self.size {
+            return;
+        }
+        self.size = size;
         self.terminal.resize(size);
         self.emulator.resize(size);
+        if self.is_started {
+            self.resize_pause = ResizePause::begin(Instant::now());
+            self.outbox.add(Delivery::Message(FishMessage::Sync));
+        }
     }
 
     pub fn split(&mut self, bytes: &[u8]) -> Vec<StreamPiece> {
@@ -179,6 +255,11 @@ impl HiddenFish {
     }
 
     fn show(&mut self, bytes: &[u8]) {
+        let was_waiting = self.resize_pause.is_waiting();
+        self.resize_pause = self.resize_pause.after_output();
+        if was_waiting && !self.resize_pause.is_waiting() {
+            self.send_waiting();
+        }
         let reaction = self.emulator.show(bytes);
         self.follow(&reaction);
     }
@@ -191,6 +272,7 @@ impl HiddenFish {
     fn follow(&mut self, reaction: &Reaction) {
         if !reaction.replies.is_empty() {
             self.terminal.write(reaction.replies.as_bytes());
+            self.resize_pause = self.resize_pause.after_reply();
         }
         let scrolled = i32::try_from(reaction.scrolled_lines).unwrap_or(i32::MAX);
         self.drawn_prompt.move_up(scrolled);
@@ -210,6 +292,8 @@ impl HiddenFish {
             column: cursor.column.0,
         });
         self.prompt = self.prompt.after_drawing();
+        self.resize_pause = self.resize_pause.after_prompt();
+        self.send_waiting();
     }
 
     fn answer(&mut self, message: &Message) -> Option<FishRequest> {
@@ -268,7 +352,7 @@ impl HiddenFish {
     }
 
     fn send_waiting(&mut self) {
-        if !self.is_started {
+        if !self.is_started || self.resize_pause.is_waiting() {
             return;
         }
         while let Some(item) = self.outbox.take_next(Instant::now()) {
@@ -300,10 +384,18 @@ impl HiddenFish {
     }
 
     pub fn repeat_due(&self) -> Option<Instant> {
-        self.outbox.repeat_due()
+        [self.outbox.repeat_due(), self.resize_pause.due()]
+            .into_iter()
+            .flatten()
+            .min()
     }
 
     pub fn repeat_unanswered_message(&mut self, now: Instant) {
+        let was_waiting = self.resize_pause.is_waiting();
+        self.resize_pause = self.resize_pause.after_time(now);
+        if was_waiting && !self.resize_pause.is_waiting() {
+            self.send_waiting();
+        }
         if let Some(item) = self.outbox.take_due_repeat(now) {
             self.send_item(item);
             self.send_waiting();

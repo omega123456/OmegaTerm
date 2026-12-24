@@ -1,5 +1,5 @@
 use gpui::Keystroke;
-use omegaterm_app::actions::{key_called, pressed_action};
+use omegaterm_app::actions::{key_called, pressed_action, tries_control_paste};
 use omegaterm_engine::contract::input::{Key, NamedKey};
 use omegaterm_engine::contract::settings::{Settings, ShortcutChange, ShortcutKeys};
 use omegaterm_engine::contract::shells::Platform;
@@ -34,12 +34,34 @@ fn keystroke(keys: &'static str, text: Option<&str>) -> Keystroke {
 }
 
 #[test]
-fn both_windows_paste_shortcuts_use_the_app_clipboard() {
-    for keys in ["ctrl-v", "ctrl-shift-v"] {
-        let action = action_on(Platform::Windows, &keystroke(keys, None));
-        assert_eq!(action, Some(ShortcutAction::Paste));
+fn control_v_is_separate_from_the_explicit_paste_binding() {
+    for (platform, explicit_paste) in [
+        (Platform::Mac, "cmd-v"),
+        (Platform::Windows, "ctrl-shift-v"),
+    ] {
+        let shortcuts = Shortcuts::on(platform, &Settings::default());
+        let control_v = keystroke("ctrl-v", None);
+        let explicit_paste = keystroke(explicit_paste, None);
+
+        assert_eq!(pressed_action(&control_v, &shortcuts, platform), None);
+        assert!(tries_control_paste(&control_v, &shortcuts));
+        assert_eq!(
+            pressed_action(&explicit_paste, &shortcuts, platform),
+            Some(ShortcutAction::Paste)
+        );
+        assert!(!tries_control_paste(&explicit_paste, &shortcuts));
     }
-    assert_eq!(action_on(Platform::Mac, &keystroke("ctrl-v", None)), None);
+}
+
+#[test]
+fn control_paste_rejects_extra_modifiers() {
+    let shortcuts = Shortcuts::on(Platform::Mac, &Settings::default());
+    for keys in ["v", "ctrl-shift-v", "ctrl-alt-v", "ctrl-cmd-v"] {
+        assert!(!tries_control_paste(&keystroke(keys, None), &shortcuts));
+    }
+    let mut with_function = keystroke("ctrl-v", None);
+    with_function.modifiers.function = true;
+    assert!(!tries_control_paste(&with_function, &shortcuts));
 }
 
 #[test]
@@ -52,13 +74,16 @@ fn assigning_control_v_keeps_control_shift_v_for_paste() {
 }
 
 #[test]
-fn removing_windows_paste_also_releases_control_v() {
-    let platform = Platform::Windows;
-    let mut settings = Settings::default();
-    settings.shortcuts[platform].insert(ShortcutAction::Paste, None);
-    let shortcuts = Shortcuts::on(platform, &settings);
-    let action = pressed_action(&keystroke("ctrl-v", None), &shortcuts, platform);
-    assert_eq!(action, None);
+fn removing_or_changing_paste_releases_control_v() {
+    for platform in [Platform::Mac, Platform::Windows] {
+        let changed = KeyCombination::read("Ctrl+Shift+K", platform).unwrap();
+        for binding in [None, Some(changed)] {
+            let mut settings = Settings::default();
+            settings.shortcuts[platform].insert(ShortcutAction::Paste, binding);
+            let shortcuts = Shortcuts::on(platform, &settings);
+            assert!(!tries_control_paste(&keystroke("ctrl-v", None), &shortcuts));
+        }
+    }
 }
 
 #[test]
@@ -119,10 +144,30 @@ fn alt_with_a_letter_is_a_shortcut_on_windows() {
 }
 
 #[test]
-fn alt_and_shift_with_a_letter_is_a_shortcut_on_windows() {
-    let action = action_on(Platform::Windows, &keystroke("alt-shift-d", Some("D")));
+fn old_duplicate_pane_keys_do_nothing_until_an_active_action_uses_them() {
+    let old_defaults = [
+        (Platform::Mac, "Cmd+Option+D", keystroke("cmd-alt-d", None)),
+        (
+            Platform::Windows,
+            "Alt+Shift+D",
+            keystroke("alt-shift-d", Some("D")),
+        ),
+    ];
+    for (platform, keys_text, pressed) in old_defaults {
+        assert_eq!(action_on(platform, &pressed), None);
+        let keys = KeyCombination::read(keys_text, platform).unwrap();
+        let mut settings = Settings::default();
+        settings.shortcuts[platform].insert(ShortcutAction::DuplicatePane, Some(keys));
+        let shortcuts = Shortcuts::on(platform, &settings);
+        assert_eq!(pressed_action(&pressed, &shortcuts, platform), None);
 
-    assert_eq!(action, Some(ShortcutAction::DuplicatePane));
+        settings.shortcuts[platform].insert(ShortcutAction::SplitRight, Some(keys));
+        let shortcuts = Shortcuts::on(platform, &settings);
+        assert_eq!(
+            pressed_action(&pressed, &shortcuts, platform),
+            Some(ShortcutAction::SplitRight)
+        );
+    }
 }
 
 #[test]

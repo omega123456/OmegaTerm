@@ -10,8 +10,10 @@ use crate::application::arc_turn::ArcTurn;
 use crate::application::pane_state::PaneState;
 use crate::icons::{agent_icon_path, progress_ring, status_mark};
 
-const AGENT_MARK_CORNER: f32 = 6.0;
-const AGENT_MARK_TEXT: f32 = 11.0;
+const LARGEST_AGENT_CORNER: f32 = 6.0;
+const LARGEST_AGENT_TEXT: f32 = 11.0;
+const CORNER_SHARE_OF_AGENT_MARK: f32 = 0.3;
+const TEXT_SHARE_OF_AGENT_MARK: f32 = 0.6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Mark {
@@ -63,16 +65,18 @@ pub fn agent_mark(agent: &AgentDescription, size: f32, colours: &WindowColours) 
         .items_center()
         .justify_center()
         .size(sized(size));
+    let corner = LARGEST_AGENT_CORNER.min(size * CORNER_SHARE_OF_AGENT_MARK);
+    let text_size = LARGEST_AGENT_TEXT.min(size * TEXT_SHARE_OF_AGENT_MARK);
     match agent_icon_path(&agent.id.0) {
         Some(path) if agent.id.0 == "pi" => {
             frame.child(svg().path(path).size_full().text_color(colours.ink))
         }
         Some(path) => frame.child(img(path).size_full()),
         None => frame
-            .rounded(sized(AGENT_MARK_CORNER))
+            .rounded(sized(corner))
             .bg(colours.ink)
             .text_color(colours.terminal)
-            .text_size(sized(AGENT_MARK_TEXT))
+            .text_size(sized(text_size))
             .font_weight(FontWeight::BOLD)
             .child(agent.mark.clone()),
     }

@@ -15,7 +15,6 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     let has_room = |edge| parts.state.has_room_beside(Neighbour { pane, edge });
     let is_too_narrow = !has_room(Edge::Right);
     let is_too_low = !has_room(Edge::Bottom);
-    let has_no_room = is_too_narrow && is_too_low;
     let item = |label, action| shortcut_item(label, PaneShortcut { pane, action }, parts);
     vec![
         item("Copy", ShortcutAction::Copy),
@@ -24,7 +23,6 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
         PopupMenuItem::separator(),
         item("Split right", ShortcutAction::SplitRight).disabled(is_too_narrow),
         item("Split down", ShortcutAction::SplitDown).disabled(is_too_low),
-        item("Duplicate", ShortcutAction::DuplicatePane).disabled(has_no_room),
         item("Zoom", ShortcutAction::Zoom).disabled(is_alone),
         item("Make all panes equal", ShortcutAction::EqualPanes).disabled(is_alone),
         PopupMenuItem::separator(),
