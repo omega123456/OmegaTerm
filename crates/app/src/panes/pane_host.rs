@@ -7,6 +7,7 @@ use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shells::CommandLineKind;
 
+use crate::actions::read_control_paste;
 use crate::application::events::{
     ApplicationEvent, MenuKind, PaneCommand, ReceivedPaneEvent, WantedMenu, WantedPaneCommand,
 };
@@ -188,6 +189,22 @@ impl PaneHost {
             PaneCommand::Paste => view.paste_from_clipboard(cx),
             PaneCommand::Find => view.find(window, cx),
         });
+    }
+
+    pub(crate) fn paste_in_focused_pane(&self, window: &Window, cx: &mut App) -> bool {
+        let Some(view) = self.focused_terminal(window, cx) else {
+            return false;
+        };
+        let Some(text) = read_control_paste(cx) else {
+            return false;
+        };
+        view.update(cx, |view, cx| view.paste_text(text, cx))
+    }
+
+    fn focused_terminal(&self, window: &Window, cx: &App) -> Option<Entity<TerminalPane>> {
+        let pane = self.application.read(cx).workspace().focused_pane()?;
+        let view = self.view(pane.id)?;
+        view.read(cx).has_keyboard(window).then_some(view)
     }
 
     pub fn focus_shown_pane(&self, window: &mut Window, cx: &mut Context<Self>) {
