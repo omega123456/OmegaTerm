@@ -4,6 +4,8 @@ mod colour_rows;
 mod colour_sliders;
 mod colour_swatches;
 mod colour_text;
+mod fish_theme;
+mod fish_theme_outcome;
 mod number_slider;
 mod theme_cards;
 
@@ -37,6 +39,7 @@ use super::typed_field::TypedField;
 use colour_place::{ColourPlace, ColourScope};
 use colour_rows::{ColourRows, OpenPicker};
 use colour_text::{ColourText, colour_text_in_use};
+use fish_theme::FishThemeWork;
 use number_slider::{LookNumber, NumberSlider};
 use theme_cards::theme_cards;
 
@@ -64,6 +67,7 @@ pub(super) struct LookPage {
     picked_row: ScrollAnchor,
     colour_texts: HashMap<ColourRole, Entity<TypedField<ColourText>>>,
     open_picker: Option<OpenPicker>,
+    fish_theme: FishThemeWork,
     sliders: Vec<NumberSlider>,
     fonts: Arc<[String]>,
     font: SelectRow<String>,
@@ -140,6 +144,7 @@ impl LookPage {
             picked_row: ScrollAnchor::for_handle(parts.scroll.clone()),
             colour_texts: HashMap::new(),
             open_picker: None,
+            fish_theme: FishThemeWork::default(),
             sliders,
             fonts,
             font,
@@ -180,6 +185,7 @@ impl LookPage {
 
     fn show_colours(&mut self, shown: ColoursShown, place: &mut InWindow<'_, '_, Self>) {
         self.colours_shown = shown;
+        self.fish_theme.forget_outcome();
         self.show_current_colours(place);
         place.cx.notify();
     }
@@ -255,6 +261,7 @@ impl LookPage {
             .child(scopes)
             .child(sections)
             .child(rows.drawn())
+            .children(self.fish_theme_controls(colours, cx))
     }
 
     const fn resetting<'drawing>(&'drawing self, cx: &'drawing App) -> Resetting<'drawing> {
