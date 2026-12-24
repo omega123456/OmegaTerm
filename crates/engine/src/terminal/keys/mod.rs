@@ -53,10 +53,14 @@ impl KeyEncoding {
 }
 
 fn encode_on_windows(press: &KeyPress, modes: TermMode) -> Option<Vec<u8>> {
-    if typed_text(press).is_none() && windows_events::is_needed_for(press) {
-        return Some(windows_events::encode(press));
+    let has_usual_code = typed_text(press).is_some() || !windows_events::is_needed_for(press);
+    if has_usual_code {
+        return encode_usual(press, modes);
     }
-    encode_usual(press, modes)
+    if modes.intersects(TermMode::KITTY_KEYBOARD_PROTOCOL) {
+        return enhanced::encode(press, modes);
+    }
+    Some(windows_events::encode(press))
 }
 
 fn encode_usual(press: &KeyPress, modes: TermMode) -> Option<Vec<u8>> {

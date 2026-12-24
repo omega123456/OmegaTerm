@@ -47,6 +47,7 @@ pub struct AgentDescription {
     pub id: AgentId,
     pub name: String,
     pub mark: String,
+    pub pastes_images_with_alt_v_on_windows: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -38,9 +38,6 @@ pub(super) fn change_count() -> Option<u64> {
 
 pub(super) fn formats() -> Option<ClipboardFormats> {
     let has_plain_text = offers_format(u32::from(CF_UNICODETEXT.0));
-    if !has_plain_text {
-        return Some(ClipboardFormats::default());
-    }
     let images = [
         CF_BITMAP,
         CF_DIB,

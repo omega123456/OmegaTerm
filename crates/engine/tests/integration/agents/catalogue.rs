@@ -58,6 +58,18 @@ fn every_agent_has_a_name_and_a_mark() {
 }
 
 #[test]
+fn only_claude_code_pastes_images_with_alt_v_on_windows() {
+    let catalogue = built_in_catalogue();
+    let agents: Vec<&str> = catalogue
+        .descriptions()
+        .filter(|agent| agent.pastes_images_with_alt_v_on_windows)
+        .map(|agent| agent.name.as_str())
+        .collect();
+
+    assert_eq!(agents, ["Claude Code"]);
+}
+
+#[test]
 fn an_agent_is_found_by_its_program() {
     assert_agent(&["claude"], Some("claude"));
     assert_agent(

@@ -5,9 +5,11 @@ use std::sync::Arc;
 use gpui::{App, AppContext as _, Context, Entity, Focusable as _, Subscription, Window};
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::contract::shells::CommandLineKind;
+use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers};
+use omegaterm_engine::contract::requests::PaneRequest;
+use omegaterm_engine::contract::shells::{CommandLineKind, Platform};
 
-use crate::actions::read_control_paste;
+use crate::actions::{ControlPaste, read_control_paste};
 use crate::application::events::{
     ApplicationEvent, MenuKind, PaneCommand, ReceivedPaneEvent, WantedMenu, WantedPaneCommand,
 };
@@ -195,10 +197,26 @@ impl PaneHost {
         let Some(view) = self.focused_terminal(window, cx) else {
             return false;
         };
-        let Some(text) = read_control_paste(cx) else {
+        match read_control_paste(cx) {
+            Some(ControlPaste::Text(text)) => view.update(cx, |view, cx| view.paste_text(text, cx)),
+            Some(ControlPaste::Image) => self.paste_image_with_alt_v(cx),
+            None => false,
+        }
+    }
+
+    fn paste_image_with_alt_v(&self, cx: &App) -> bool {
+        let application = self.application.read(cx);
+        let Some(pane) = application.workspace().focused_pane() else {
             return false;
         };
-        view.update(cx, |view, cx| view.paste_text(text, cx))
+        let agent_wants_alt_v = application
+            .pane(pane.id)
+            .is_some_and(PaneState::pastes_images_with_alt_v_on_windows);
+        let needs_alt_v = agent_wants_alt_v && application.platform() == Platform::Windows;
+        if needs_alt_v {
+            application.request_from_pane(pane.id, PaneRequest::PressKey(alt_v()));
+        }
+        needs_alt_v
     }
 
     fn focused_terminal(&self, window: &Window, cx: &App) -> Option<Entity<TerminalPane>> {
@@ -232,5 +250,17 @@ impl PaneHost {
                 PaneMessage::ColourRoleChosen(role) => application.pick_colour_role(role, cx),
                 PaneMessage::LinkChosen(target) => application.open_link(&target, cx),
             });
+    }
+}
+
+fn alt_v() -> KeyPress {
+    KeyPress {
+        key: Key::Character('v'),
+        modifiers: Modifiers {
+            alt: true,
+            ..Modifiers::default()
+        },
+        produced_text: None,
+        action: KeyAction::Press,
     }
 }

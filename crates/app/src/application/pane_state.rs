@@ -102,6 +102,12 @@ impl PaneState {
         self.agent.is_some()
     }
 
+    pub fn pastes_images_with_alt_v_on_windows(&self) -> bool {
+        self.agent
+            .as_ref()
+            .is_some_and(|report| report.agent.pastes_images_with_alt_v_on_windows)
+    }
+
     pub const fn screen(&self) -> Option<&Arc<PaneSnapshot>> {
         self.screen.as_ref()
     }

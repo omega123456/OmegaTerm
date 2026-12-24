@@ -40,6 +40,8 @@ struct CatalogueFileEntry {
     packages: Vec<String>,
     #[serde(default)]
     python_modules: Vec<String>,
+    #[serde(default)]
+    pastes_images_with_alt_v_on_windows: bool,
 }
 
 #[derive(Debug)]
@@ -58,6 +60,7 @@ impl From<CatalogueFileEntry> for CataloguedAgent {
                 id: entry.id,
                 name: entry.name,
                 mark: entry.mark,
+                pastes_images_with_alt_v_on_windows: entry.pastes_images_with_alt_v_on_windows,
             }),
             programs: entry.programs,
             programs_before_version: entry.programs_before_version,

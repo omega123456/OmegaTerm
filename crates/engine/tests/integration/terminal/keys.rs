@@ -274,6 +274,25 @@ fn windows_programs_get_modified_enter_as_a_key_event() {
 }
 
 #[test]
+fn enhanced_windows_programs_can_tell_modified_enter_apart() {
+    let enhanced = KeyEncoding {
+        modes: TermMode::DISAMBIGUATE_ESC_CODES,
+        ..WINDOWS
+    };
+    let expected = [
+        (named(NamedKey::Enter, CONTROL), "\x1b[13;5u"),
+        (named(NamedKey::Enter, SHIFT), "\x1b[13;2u"),
+        (named(NamedKey::Backspace, CONTROL), "\x1b[127;5u"),
+        (named(NamedKey::Enter, NONE), "\r"),
+        (press(Key::Character('c'), CONTROL), "\x03"),
+        (press(Key::Character('v'), ALT), "\x1bv"),
+    ];
+    for (key, text) in expected {
+        assert_eq!(encoded(enhanced, &key), text, "{key:?}");
+    }
+}
+
+#[test]
 fn the_command_line_adds_a_line_with_shift_or_alt() {
     for encoding in [MAC, WINDOWS] {
         for modifiers in [SHIFT, ALT] {

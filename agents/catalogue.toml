@@ -17,6 +17,7 @@ name = "Claude Code"
 mark = "Cl"
 programs = ["claude", "claude-code"]
 packages = ["node_modules/@anthropic-ai/claude-code"]
+pastes_images_with_alt_v_on_windows = true
 
 [[agents]]
 id = "cline"

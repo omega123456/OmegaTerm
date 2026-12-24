@@ -40,6 +40,7 @@ pub fn claude() -> AgentDescription {
         id: AgentId("claude".into()),
         name: "Claude Code".into(),
         mark: "Cl".into(),
+        pastes_images_with_alt_v_on_windows: true,
     }
 }
 
@@ -48,6 +49,7 @@ pub fn codex() -> AgentDescription {
         id: AgentId("codex".into()),
         name: "Codex".into(),
         mark: "Cx".into(),
+        pastes_images_with_alt_v_on_windows: false,
     }
 }
 

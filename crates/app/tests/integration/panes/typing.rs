@@ -3,14 +3,17 @@ use std::cell::Cell;
 use gpui::{ClipboardItem, TestAppContext};
 use omegaterm_app::actions::{ClipboardFormats, ClipboardInspection};
 use omegaterm_app::application::questions::Answer;
+use omegaterm_engine::contract::agents::{AgentDescription, AgentStatus};
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::contract::input::{Key, KeyAction, NamedKey, Paste, PasteStyle};
+use omegaterm_engine::contract::input::{
+    Key, KeyAction, KeyPress, Modifiers, NamedKey, Paste, PasteStyle,
+};
 use omegaterm_engine::contract::requests::{PaneRequest, Request, SearchRequest};
 use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::support::sample_application::SampleSetup;
-use crate::support::sample_events::running_event;
+use crate::support::sample_events::{claude, codex, event_of_agent, running_event};
 use crate::support::window_tester::WindowTester;
 
 fn has_pressed(window: &WindowTester<'_>, key: Key) -> bool {
@@ -362,4 +365,99 @@ fn control_v_confirms_or_cancels_multiline_paste_on_mac(cx: &mut TestAppContext)
 #[gpui::test]
 fn control_v_confirms_or_cancels_multiline_paste_on_windows(cx: &mut TestAppContext) {
     try_control_paste_confirmation(Platform::Windows, cx);
+}
+
+struct AgentOnPlatform {
+    agent: AgentDescription,
+    platform: Platform,
+}
+
+fn keys_after_control_v_with_an_image(
+    running: AgentOnPlatform,
+    cx: &mut TestAppContext,
+) -> Vec<Modifiers> {
+    let mut window = WindowTester::open(
+        SampleSetup {
+            platform: running.platform,
+            ..SampleSetup::default()
+        },
+        cx,
+    );
+    let pane = window.focused_pane();
+    window.receive(event_of_agent(running.agent, pane, AgentStatus::Idle));
+    let image = ClipboardFormats {
+        has_image: true,
+        ..ClipboardFormats::default()
+    };
+    simulate_clipboard(&mut window, Some(image), false);
+    window.press("ctrl-v");
+    assert!(pastes(&window).is_empty());
+    modifiers_of_v_presses(&window)
+}
+
+fn modifiers_of_v_presses(window: &WindowTester<'_>) -> Vec<Modifiers> {
+    window
+        .requests
+        .all()
+        .into_iter()
+        .filter_map(|request| match request {
+            Request::Pane {
+                request:
+                    PaneRequest::PressKey(KeyPress {
+                        key: Key::Character('v'),
+                        action: KeyAction::Press,
+                        modifiers,
+                        ..
+                    }),
+                ..
+            } => Some(modifiers),
+            _ => None,
+        })
+        .collect()
+}
+
+const CONTROL_ONLY: Modifiers = Modifiers {
+    control: true,
+    alt: false,
+    shift: false,
+    command: false,
+};
+const ALT_ONLY: Modifiers = Modifiers {
+    control: false,
+    alt: true,
+    shift: false,
+    command: false,
+};
+
+#[gpui::test]
+fn control_v_with_an_image_presses_alt_v_in_claude_code_on_windows(cx: &mut TestAppContext) {
+    let running = AgentOnPlatform {
+        agent: claude(),
+        platform: Platform::Windows,
+    };
+    assert_eq!(keys_after_control_v_with_an_image(running, cx), [ALT_ONLY]);
+}
+
+#[gpui::test]
+fn control_v_with_an_image_stays_control_v_in_claude_code_on_mac(cx: &mut TestAppContext) {
+    let running = AgentOnPlatform {
+        agent: claude(),
+        platform: Platform::Mac,
+    };
+    assert_eq!(
+        keys_after_control_v_with_an_image(running, cx),
+        [CONTROL_ONLY]
+    );
+}
+
+#[gpui::test]
+fn control_v_with_an_image_stays_control_v_in_other_agents_on_windows(cx: &mut TestAppContext) {
+    let running = AgentOnPlatform {
+        agent: codex(),
+        platform: Platform::Windows,
+    };
+    assert_eq!(
+        keys_after_control_v_with_an_image(running, cx),
+        [CONTROL_ONLY]
+    );
 }

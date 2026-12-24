@@ -20,6 +20,11 @@ impl ClipboardFormats {
     }
 }
 
+pub(crate) enum ControlPaste {
+    Text(String),
+    Image,
+}
+
 pub struct ClipboardInspection {
     pub formats: Box<dyn Fn() -> Option<ClipboardFormats>>,
     pub change_count: Box<dyn Fn() -> Option<u64>>,
@@ -27,17 +32,22 @@ pub struct ClipboardInspection {
 
 impl Global for ClipboardInspection {}
 
-pub(crate) fn read_control_paste(cx: &App) -> Option<String> {
+pub(crate) fn read_control_paste(cx: &App) -> Option<ControlPaste> {
     let inspection = cx.try_global::<ClipboardInspection>();
     let change_count =
         || inspection.map_or_else(native::change_count, |source| (source.change_count)());
     let before = change_count()?;
     let formats = inspection.map_or_else(native::formats, |source| (source.formats)())?;
-    let can_read_text = formats.lets_the_app_paste_text() && change_count() == Some(before);
-    if !can_read_text {
+    let stayed_the_same = || change_count() == Some(before);
+    if !stayed_the_same() {
+        return None;
+    }
+    if formats.has_image {
+        return Some(ControlPaste::Image);
+    }
+    if !formats.lets_the_app_paste_text() {
         return None;
     }
     let text = cx.read_from_clipboard()?.text()?;
-    let stayed_the_same = change_count() == Some(before);
-    stayed_the_same.then_some(text)
+    stayed_the_same().then_some(ControlPaste::Text(text))
 }

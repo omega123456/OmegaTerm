@@ -22,6 +22,7 @@ fn agent(status: AgentStatus) -> AgentReport {
             id: AgentId("claude".into()),
             name: "Claude Code".into(),
             mark: "Cl".into(),
+            pastes_images_with_alt_v_on_windows: true,
         }),
         status,
         status_since: Instant::now(),
