@@ -49,6 +49,11 @@ exec /bin/bash --norc --noprofile -i
 ";
 const CLEAR: &str = r"printf '\033[H\033[2J'";
 const EARLY_TEXT: &str = r"early=echo\ early-one${newline}echo\ early-two$received;";
+const READY_WITHOUT_LINE_FEED: &str = concat!(
+    r#"omegaterm_answer_without_line_feed() { bind '"\C-m": accept-line'; "#,
+    r#"omegaterm_report_at_prompt; omegaterm_tell listening; }; "#,
+    r#"bind -x '"\C-m": omegaterm_answer_without_line_feed'"#,
+);
 
 macro_rules! in_every_shell {
     ($($check:ident),+ $(,)?) => {
@@ -656,6 +661,20 @@ fn a_start_that_fails_opens_a_plain_terminal_once() {
     );
     assert_eq!(real_command_line(&tester), Some(CommandLineKind::Plain));
     assert!(tester.snapshot().command_line.is_none());
+}
+
+#[test]
+fn bash_ready_without_line_feed_finishes_empty_enter() {
+    let tester = waiting_in(BASH);
+    assert_eq!(
+        tester.run(READY_WITHOUT_LINE_FEED).exit_status,
+        ExitStatus::SUCCESS
+    );
+    let commands_before_enter = tester.finished_commands().len();
+
+    tester.press_enter_and_wait_for_the_next_prompt();
+
+    assert_eq!(tester.finished_commands().len(), commands_before_enter);
 }
 
 #[test]

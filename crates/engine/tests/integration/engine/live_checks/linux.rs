@@ -1,6 +1,6 @@
 use std::process::Command;
 
-use omegaterm_engine::contract::activity::PaneActivity;
+use omegaterm_engine::contract::activity::{ExitStatus, PaneActivity};
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::requests::Request;
@@ -46,6 +46,51 @@ live_checks! {
     completes_files_programs_and_git_commands,
     follows_folder_project_and_branch,
     ignores_a_faked_message,
+}
+
+#[test]
+fn returns_an_editable_prompt_after_each_empty_enter() {
+    let Some(tester) = start_with(Plan::for_shell((LINUX.shell)())) else {
+        return;
+    };
+    tester.press_enter_and_wait_for_the_next_prompt();
+    tester.press_enter_and_wait_for_the_next_prompt();
+    assert!(tester.finished_commands().is_empty());
+
+    let finished = tester.run("echo hello");
+    assert_eq!(finished.exit_status, ExitStatus::SUCCESS);
+    assert_eq!(tester.finished_commands().len(), 1);
+    assert_eq!(
+        tester
+            .output()
+            .lines()
+            .filter(|line| *line == "hello")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn returns_an_editable_prompt_after_space_and_enter() {
+    let Some(tester) = start_with(Plan::for_shell((LINUX.shell)())) else {
+        return;
+    };
+    tester.type_text(" ");
+    tester.press_enter_and_wait_for_the_next_prompt();
+    assert!(tester.finished_commands().is_empty());
+}
+
+#[test]
+fn returns_an_editable_prompt_after_the_noop_command() {
+    let Some(tester) = start_with(Plan::for_shell((LINUX.shell)())) else {
+        return;
+    };
+    tester.type_text(":");
+    tester.press_enter_and_wait_for_the_next_prompt();
+    let commands = tester.finished_commands();
+    assert_eq!(commands.len(), 1);
+    assert_eq!(commands[0].text.as_deref(), Some(":"));
+    assert_eq!(commands[0].exit_status, ExitStatus::SUCCESS);
 }
 
 #[test]

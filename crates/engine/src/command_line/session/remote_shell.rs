@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use super::PaneSession;
 use super::levels::{LevelNumber, ShellLevel, ShellLocation};
 use super::shell_side::ready_shell;
-use super::stages::Stage;
+use super::stages::{CommandOrigin, Stage};
 use super::typing::HeldInput;
 use crate::command_line::completions::git::GitCompletions;
 use crate::command_line::completions::remote_files;
@@ -16,7 +16,7 @@ use crate::contract::events::PaneEvent;
 use crate::contract::remote::ShownFolder;
 use crate::contract::shells::CommandLineKind;
 use crate::project::{PlaceElsewhere, ProjectFacts, ReportedWorkingCopy};
-use crate::shells::adapter::CompletionQuestion;
+use crate::shells::adapter::{CompletionQuestion, EchoEnd};
 use crate::shells::names::{NamesInParts, NamesPart};
 use crate::shells::remote::adapter::RemoteShell;
 use crate::shells::remote::linux_folder::linux_folder;
@@ -173,6 +173,17 @@ impl ShellElsewhere {
 }
 
 impl ShellLevel {
+    fn is_empty_wsl_enter_waiting_for_echo(&self) -> bool {
+        let Stage::Submitted(submission) = &self.stage else {
+            return false;
+        };
+        let is_empty_enter =
+            submission.origin == CommandOrigin::Person && submission.command.text.is_empty();
+        let is_wsl_bash = matches!(self.identity.location, ShellLocation::Distribution(_))
+            && self.adapter.echo_end() == EchoEnd::AtFirstLineBreak;
+        is_empty_enter && is_wsl_bash && self.echo.is_hiding()
+    }
+
     pub fn takes_commands(&self) -> bool {
         self.elsewhere
             .as_ref()
@@ -415,6 +426,10 @@ impl PaneSession {
     }
 
     fn shell_elsewhere_is_ready(&mut self, message: &Message) {
+        let level = self.levels.current_mut();
+        if level.is_empty_wsl_enter_waiting_for_echo() {
+            level.echo.entered(Instant::now());
+        }
         self.shell_is_ready(ready_shell(message));
         let level = self.levels.current_mut();
         let is_at_prompt = matches!(level.stage, Stage::Typing);
