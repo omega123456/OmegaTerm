@@ -195,15 +195,14 @@ impl ShellElsewhere {
 }
 
 impl ShellLevel {
-    fn is_empty_wsl_enter_waiting_for_echo(&self) -> bool {
+    fn is_empty_enter_waiting_for_echo(&self) -> bool {
         let Stage::Submitted(submission) = &self.stage else {
             return false;
         };
         let is_empty_enter =
             submission.origin == CommandOrigin::Person && submission.command.text.is_empty();
-        let is_wsl_bash = matches!(self.identity.location, ShellLocation::Distribution(_))
-            && self.adapter.echo_end() == EchoEnd::AtFirstLineBreak;
-        is_empty_enter && is_wsl_bash && self.echo.is_hiding()
+        let waits_for_line_break = self.adapter.echo_end() != EchoEnd::AtEnteredMessage;
+        is_empty_enter && waits_for_line_break && self.echo.is_hiding()
     }
 
     pub fn takes_commands(&self) -> bool {
@@ -474,7 +473,7 @@ impl PaneSession {
 
     fn shell_elsewhere_is_ready(&mut self, message: &Message) {
         let level = self.levels.current_mut();
-        if level.is_empty_wsl_enter_waiting_for_echo() {
+        if level.is_empty_enter_waiting_for_echo() {
             level.echo.entered(Instant::now());
         }
         self.shell_is_ready(ready_shell(message));

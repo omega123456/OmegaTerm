@@ -19,9 +19,7 @@ use super::remote_shells::{
     type_and_press_tab,
 };
 use super::ssh_sessions::{last_status, wait_until_coloured};
-use super::ssh_stand_in::{
-    self, Server, add_server, latest_server, server_home, wait_for_server, write_program,
-};
+use super::ssh_stand_in::{self, Server, add_server, server_home, wait_for_server, write_program};
 use super::stand_in::{self, RecordedOutput, StandIn};
 use super::user_stand_ins::{
     TidyTester, User, add_user, calls, choose, home_of, install, noted_start_folders,
@@ -1171,24 +1169,4 @@ fn a_link_under_the_name_of_a_start_folder_is_never_followed() {
     tester.enter("exit");
     wait_for_the_closed_pane(&tester);
     assert!(kept.join("start").exists());
-}
-
-fn prepare_with_a_server_that_notices_stopped_shells(home: &Path) {
-    prepare_with_servers(home);
-    let server = server_home(home, "web1");
-    fs::write(server.join("login-shell"), BASH).unwrap();
-    symlink(DASH, server.join("bin/sh")).unwrap();
-}
-
-#[test]
-fn a_suspended_shell_on_a_server_goes_on_at_once() {
-    let prepare = prepare_with_a_server_that_notices_stopped_shells;
-    let tester = Mine::prepared_by(ZSH, prepare).waiting();
-    tester.enter("ssh web1");
-    wait_for_prompt(&tester, "web1 ~\n");
-    tester.enter("suspend; echo went on");
-    tester.wait_for_output("\nwent on\n");
-    wait_for_prompt(&tester, "web1 ~\n");
-    assert_eq!(latest_server(&tester).as_deref(), Some("web1"));
-    leave(&tester, "~\n");
 }

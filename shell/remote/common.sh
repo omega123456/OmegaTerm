@@ -1,5 +1,7 @@
 omegaterm_longest_part=4000
 omegaterm_most_files=200
+omegaterm_removes_folder=${OMEGATERM_REMOVES_FOLDER-}
+unset OMEGATERM_REMOVES_FOLDER
 
 omegaterm_give_back_env() {
     unset ENV
@@ -11,6 +13,11 @@ omegaterm_find_env_file() {
     REPLY=
     [ -z "${ENV-}" ] || eval "REPLY=\"$ENV\""
     [ -f "$REPLY" ] || REPLY=/dev/null
+}
+
+omegaterm_remove_folder() {
+    [ -n "${omegaterm_folder-}" ] || return 0
+    command rm -rf "$omegaterm_folder"
 }
 
 omegaterm_encode_word() {

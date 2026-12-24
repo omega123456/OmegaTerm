@@ -55,7 +55,7 @@ What to know:
 - **After a restart**, a pane that was on a server opens as a shell on this computer, in its last folder here.
 - **Agents** on a server or in WSL show no status on their tabs.
 - **The simple sh of Debian, Ubuntu and Alpine** (dash and BusyBox) can do a little less. omegaTerm can't show that shell's own prompt, and your own functions look like unknown commands while you type them. `ssh`, `sudo` and `su` typed there run untouched. If you change `PS1` there, for example with `. /etc/profile`, the command line stops until you open that shell again. BusyBox also keeps some of omegaTerm's own commands in its history file. Where sh is really bash, as on Red Hat, these limits don't apply. On a Mac, sh is an old bash, so only that shell's own prompt can't be shown.
-- **`suspend` after `ssh` to a Mac** freezes the pane if `sh` on that Mac is the old bash 3.2, as Apple ships it. Close the pane and connect again.
+- **`suspend` in the first shell on a server or in WSL** freezes the pane, because no shell is left there that could wake it. Close the pane and connect again. After `sudo` or `su`, `suspend` works as usual.
 
 ### Another user: sudo and su
 

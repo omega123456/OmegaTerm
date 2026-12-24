@@ -56,7 +56,11 @@ exec /bin/bash --norc --noprofile -i
 ";
 const CLEAR: &str = r"printf '\033[H\033[2J'";
 const EARLY_TEXT: &str = r"early=echo\ early-one${newline}echo\ early-two$received;";
-const READY_WITHOUT_LINE_FEED: &str = concat!(
+const NAMES_THE_FATE_OF_THE_START_SCRIPT: &str = concat!(
+    "case $(/bin/ps -ww -o command= -p $PPID) in ",
+    "*omegaterm-begin*) echo kept ;; *) echo replaced ;; esac",
+);
+pub const READY_WITHOUT_LINE_FEED: &str = concat!(
     r#"omegaterm_answer_without_line_feed() { bind '"\C-m": accept-line'; "#,
     r#"omegaterm_report_at_prompt; omegaterm_tell listening; }; "#,
     r#"bind -x '"\C-m": omegaterm_answer_without_line_feed'"#,
@@ -121,6 +125,7 @@ in_every_shell! {
     folder_project_and_branch_follow_the_shell,
     the_shells_own_prompt_is_shown_from_the_start,
     the_shells_own_prompt_can_be_switched_while_the_pane_is_open,
+    the_shell_replaces_the_start_script,
     nothing_is_left_behind_after_exit,
     nothing_is_left_behind_after_the_pane_was_closed,
     printed_messages_change_nothing,
@@ -450,6 +455,13 @@ fn the_shells_own_prompt_can_be_switched_while_the_pane_is_open(login_shell: &st
     tester.run("true");
     tester.run("true");
     assert!(tester.command_line().starts_with('~'));
+}
+
+fn the_shell_replaces_the_start_script(login_shell: &str) {
+    let tester = waiting_in(login_shell);
+    tester.run(NAMES_THE_FATE_OF_THE_START_SCRIPT);
+    let output = tester.output();
+    assert!(output.ends_with("\nreplaced\n"), "{output}");
 }
 
 fn nothing_is_left_behind_after_exit(login_shell: &str) {

@@ -3,7 +3,14 @@ omegaterm_shell=$OMEGATERM_SHELL
 omegaterm_start_kind=${OMEGATERM_START_KIND:-login}
 unset OMEGATERM_FOLDER OMEGATERM_SHELL OMEGATERM_START_KIND
 omegaterm_give_back_env
+omegaterm_status_after_hang_up=129
 
+omegaterm_remove_folder_at_end() {
+    trap omegaterm_remove_folder EXIT
+    trap 'exit $omegaterm_status_after_hang_up' HUP
+}
+
+[ -z "$omegaterm_removes_folder" ] || omegaterm_remove_folder_at_end
 [ "$omegaterm_start_kind" = login ] && [ -f /etc/profile ] && command . /etc/profile
 [ "$omegaterm_start_kind" = login ] && [ -f ~/.profile ] && command . ~/.profile
 omegaterm_find_env_file

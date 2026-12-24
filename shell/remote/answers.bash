@@ -60,5 +60,26 @@ omegaterm_bind_question_key() {
     done
 }
 
+omegaterm_leave() {
+    local status=$?
+    omegaterm_remove_start_file 2>/dev/null
+    omegaterm_remove_folder
+    return $status
+}
+
+omegaterm_chain_exit_trap() {
+    local existing
+    existing=$(trap -p EXIT)
+    if [ -z "$existing" ]; then
+        trap omegaterm_leave EXIT
+        return
+    fi
+    existing=${existing#trap -- \'}
+    existing=${existing%\' EXIT}
+    existing=${existing//\'\\\'\'/\'}
+    trap "omegaterm_leave; $existing" EXIT
+}
+
 omegaterm_prompt='\[$({ omegaterm_report_at_prompt >/dev/tty || :; omegaterm_tell listening; } 2>/dev/null)\]'
 omegaterm_bind_question_key
+[ -z "$omegaterm_removes_folder" ] || omegaterm_chain_exit_trap

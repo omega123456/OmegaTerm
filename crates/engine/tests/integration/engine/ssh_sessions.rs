@@ -13,8 +13,8 @@ use omegaterm_engine::contract::shells::ShellId;
 use super::pane_tester::PaneTester;
 use super::project_names::{latest_branch, wait_for_project, write_repository};
 use super::remote_shells::{
-    DASH, SH, histories_in, newer_bash, offered, real_command_line, reported_folder, shown_folder,
-    type_and_press_tab,
+    DASH, READY_WITHOUT_LINE_FEED, SH, histories_in, newer_bash, offered, real_command_line,
+    reported_folder, shown_folder, type_and_press_tab,
 };
 use super::ssh_stand_in::{
     ROUTER, Server, add_router, add_server, connections, cut_connection, install, latest_server,
@@ -499,6 +499,23 @@ fn ssh_typed_in_dash_runs_untouched(shell: &str) {
     tester.wait_for_command_line();
     assert_eq!(latest_server(&tester).as_deref(), Some("debian"));
     assert_eq!(last_status(&tester), ExitStatus(5));
+}
+
+#[test]
+fn an_empty_enter_brings_the_prompt_back_without_a_line_feed() {
+    let Some(bash) = newer_bash() else {
+        return;
+    };
+    let tester = waiting_in(ZSH);
+    let server = server_home(&tester.home, "web2");
+    fs::write(server.join("login-shell"), bash).unwrap();
+    connected_to(&tester, "web2");
+    tester.run(READY_WITHOUT_LINE_FEED);
+    let commands_before_enter = tester.finished_commands().len();
+    tester.press_enter_and_wait_for_the_next_prompt();
+    assert_eq!(tester.finished_commands().len(), commands_before_enter);
+    tester.run("web2-alias");
+    assert!(tester.output().contains("\nfrom web2\n"));
 }
 
 fn a_second_server_can_be_reached_from_the_first(shell: &str) {

@@ -54,6 +54,13 @@ omegaterm_answer() {
     omegaterm_tell listening
 }
 
+omegaterm_leave() {
+    setopt local_options no_xtrace no_err_exit no_err_return
+    [ "${ZSH_SUBSHELL:-0}" = 0 ] || return 0
+    omegaterm_remove_start_file 2>/dev/null
+    omegaterm_remove_folder
+}
+
 omegaterm_bind_question_key() {
     local keymap
     zle -N omegaterm_answer
@@ -63,3 +70,4 @@ omegaterm_bind_question_key() {
 }
 
 omegaterm_bind_question_key
+[ -z "$omegaterm_removes_folder" ] || zshexit_functions+=(omegaterm_leave)

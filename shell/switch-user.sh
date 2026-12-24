@@ -255,10 +255,15 @@ omegaterm_write_start_file() {
     omegaterm_has_start_folder && command rmdir "$omegaterm_start_folder"
     omegaterm_start_folder=$(command mktemp -d /tmp/omegaterm-start.XXXXXX) || return 1
     omegaterm_fill_start_folder "$1" && return
-    command rm -f "$omegaterm_start_folder/start"
-    command rmdir "$omegaterm_start_folder"
+    omegaterm_remove_start_file
     omegaterm_start_folder=''
     return 1
+}
+
+omegaterm_remove_start_file() {
+    omegaterm_has_start_folder || return 0
+    command rm -f "$omegaterm_start_folder/start"
+    command rmdir "$omegaterm_start_folder"
 }
 
 omegaterm_make_start_file() {

@@ -97,16 +97,26 @@ omegaterm_hide_messages_about_stopped_shells() {
 
 omegaterm_run_and_watch() {
     omegaterm_hide_messages_about_stopped_shells
-    export OMEGATERM_FOLDER="$folder"
     set -m
     "$@" 2>&4 4>&-
     exit_code=$?
     while omegaterm_is_stopped; do
-        [ -z "$is_other_user" ] || kill -STOP $$
+        kill -STOP $$
         fg >/dev/null 2>&1
         exit_code=$?
     done
     omegaterm_leave $exit_code
+}
+
+omegaterm_become_shell() {
+    export OMEGATERM_REMOVES_FOLDER=yes
+    exec "$@"
+}
+
+omegaterm_run_shell() {
+    export OMEGATERM_FOLDER="$folder"
+    [ -n "$is_other_user" ] || omegaterm_become_shell "$@"
+    omegaterm_run_and_watch "$@"
 }
 
 omegaterm_silence_bash() {
@@ -117,14 +127,14 @@ omegaterm_silence_bash() {
 omegaterm_run_sh() {
     [ -z "${ENV+set}" ] || export OMEGATERM_USER_ENV="$ENV"
     export ENV="$folder/$1"
-    omegaterm_run_and_watch "$shell" -i
+    omegaterm_run_shell "$shell" -i
 }
 
 omegaterm_run_bash() {
     omegaterm_silence_bash
     export OMEGATERM_START_KIND="$start_kind"
     case ${shell##*/} in
-        bash) omegaterm_run_and_watch "$shell" --rcfile "$folder/bashrc" -i ;;
+        bash) omegaterm_run_shell "$shell" --rcfile "$folder/bashrc" -i ;;
         *) omegaterm_run_sh bashrc ;;
     esac
 }
@@ -138,8 +148,8 @@ omegaterm_run_zsh() {
     [ -z "${ZDOTDIR-}" ] || export OMEGATERM_USER_ZDOTDIR="$ZDOTDIR"
     export OMEGATERM_SECRET="$secret" ZDOTDIR="$folder"
     case $start_kind in
-        login) omegaterm_run_and_watch "$shell" -l ;;
-        *) omegaterm_run_and_watch "$shell" -i ;;
+        login) omegaterm_run_shell "$shell" -l ;;
+        *) omegaterm_run_shell "$shell" -i ;;
     esac
 }
 
