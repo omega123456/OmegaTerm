@@ -141,7 +141,7 @@ If [the GitHub CLI](https://cli.github.com) is installed, the checks also show i
 
 ## Changing it
 
-[CLAUDE.md](CLAUDE.md) has the rules for changing the code.
+[CLAUDE.md](CLAUDE.md) has the rules for changing the code. The [architectural decision ledger](docs/adrs/) records why the project uses its current design.
 
 ## Licence
 

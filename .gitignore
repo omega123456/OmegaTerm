@@ -1,5 +1,7 @@
 .agent
-.claude
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
 .pi
 design
 spikes
