@@ -620,7 +620,7 @@ fn names_come_in_small_parts_and_only_when_they_changed(login_shell: &str) {
 
 fn a_shell_that_was_stopped_starts_again_with_its_command_line(login_shell: &str) {
     let tester = waiting_in(login_shell);
-    tester.enter("kill -9 $$");
+    tester.enter("kill -HUP $$");
     tester.wait_for_output("Press Enter to start it again.");
     assert_eq!(private_folders(&tester), 0);
     tester.press_named(NamedKey::Enter);

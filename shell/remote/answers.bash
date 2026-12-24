@@ -53,7 +53,7 @@ omegaterm_bind_question_key() {
 
 omegaterm_remove_folder() {
     local status=$?
-    [ -n "$omegaterm_folder" ] && rm -rf "$omegaterm_folder"
+    [ -n "${omegaterm_folder-}" ] && rm -rf "$omegaterm_folder"
     return "$status"
 }
 

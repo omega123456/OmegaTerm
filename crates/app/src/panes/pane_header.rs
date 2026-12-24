@@ -11,15 +11,18 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::{ApplicationEvent, MenuKind, WantedMenu};
 use crate::application::pane_state::PaneState;
+use crate::application::whereabouts::Whereabouts;
 use crate::icons::ControlIcon;
 use crate::tab_bar::dragging::{DraggedPane, preview_named};
 use crate::window::controls::{
     KeepsPressFromRow as _, SMALL_TEXT_SIZE, SMALL_TOOL_SIZE, ToolLook, tool_button,
 };
-use crate::window::marks::{Mark, agent_mark};
+use crate::window::marks::Mark;
+use crate::window::picture::Picture;
 use crate::window::title_line::{TitleLine, TitleLinePlace};
+use crate::window::whole_name::with_tooltip;
 
-use super::header_room::HeaderContent;
+use super::header_room::{HeaderContent, has_room_for_picture};
 use super::pane_note::{pane_note, room_for_note, small_label, width_of_label};
 use super::shown_tab::Drawing;
 
@@ -28,7 +31,6 @@ pub(super) const GAP: f32 = 6.0;
 pub(super) const LEFT_PADDING: f32 = 8.0;
 pub(super) const RIGHT_PADDING: f32 = 4.0;
 pub(super) const MARK_SIZE: f32 = 14.0;
-pub(super) const AGENT_MARK_SIZE: f32 = 20.0;
 const ZOOMED: &str = "Zoomed";
 
 pub(super) struct HeaderTool {
@@ -78,18 +80,16 @@ impl Drawing<'_, '_> {
         let state = application.pane(pane)?;
         let colours = self.colours();
         let mark = Mark::of(state, application.arc_turn());
-        let agent = state
-            .agent
-            .as_ref()
-            .map(|report| agent_mark(&report.agent, AGENT_MARK_SIZE, &colours));
+        let pane_width = self.shown.width_of(pane);
+        let picture = has_room_for_picture(pane_width, self.window)
+            .then(|| header_picture(pane, state, &colours));
         let notes = self.notes(state, self.shown.is_zoomed(pane));
         let whole_title = title_line(pane, state);
         let content = HeaderContent {
             title_line: &whole_title,
-            has_agent: agent.is_some(),
             note_widths: notes.iter().map(|note| note.width).collect(),
         };
-        let shows_tools = content.leaves_room_for_tools(self.shown.width_of(pane), self.window);
+        let shows_tools = content.leaves_room_for_tools(pane_width, self.window);
         let title = match shows_tools {
             true => whole_title,
             false => whole_title.without_branch(),
@@ -108,7 +108,7 @@ impl Drawing<'_, '_> {
             })
             .on_drag(DraggedPane(pane), preview_named(state.title(), colours))
             .child(mark.drawn(&colours).size(sized(MARK_SIZE)))
-            .children(agent)
+            .children(picture)
             .child(title.drawn(&colours).font_weight(title_weight))
             .children(notes.into_iter().map(HeaderNote::drawn))
             .children(tools.into_iter().flatten());
@@ -173,10 +173,19 @@ fn title_line(pane: PaneId, state: &PaneState) -> TitleLine {
     TitleLine {
         pane,
         place: TitleLinePlace::Header,
-        title: state.title(),
-        project: state.project.clone(),
-        branch: state.branch.clone(),
+        text: state.text_in_a_header(),
     }
+}
+
+fn header_picture(pane: PaneId, state: &PaneState, colours: &WindowColours) -> Stateful<Div> {
+    let picture = Picture::of_pane(state)
+        .in_pane_slot(colours)
+        .id(ElementId::NamedInteger(
+            "header-picture".into(),
+            pane.number(),
+        ))
+        .debug_selector(move || format!("header-picture-{}", pane.number()));
+    with_tooltip(picture, Whereabouts::of(state).full_name())
 }
 
 fn header_frame(pane: PaneId, colours: &WindowColours) -> Stateful<Div> {

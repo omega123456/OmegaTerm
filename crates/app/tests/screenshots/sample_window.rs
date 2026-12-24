@@ -85,7 +85,14 @@ pub struct SampleWindow {
     pub shown_panes: SplitTree,
 }
 
-impl SampleWindow {
+pub struct SampleApplication {
+    pub platform: Platform,
+    pub shells: Vec<ShellId>,
+    pub settings: Settings,
+    pub layout: Layout,
+}
+
+impl SampleApplication {
     pub fn open(self, cx: &mut App) -> Entity<Application> {
         let setup = ApplicationSetup {
             version: "0.0.1",
@@ -93,21 +100,31 @@ impl SampleWindow {
             saved: SavedState {
                 settings: Arc::new(self.settings),
                 settings_problems: Vec::new(),
-                layout: sample_layout(self.shown_panes),
+                layout: self.layout,
                 remembered: RememberedState {
                     tips_shown: true,
                     ..RememberedState::default()
                 },
             },
-            shells: [ShellId::Zsh, ShellId::Bash, ShellId::Fish]
-                .map(described)
-                .to_vec(),
-            platform: Platform::Mac,
+            shells: self.shells.into_iter().map(described).collect(),
+            platform: self.platform,
             home: home(),
             folders: PersonalFolders::in_home(&home()),
             system: Rc::new(QuietSystem),
         };
-        let application = cx.new(|cx| Application::new(setup, cx));
+        cx.new(|cx| Application::new(setup, cx))
+    }
+}
+
+impl SampleWindow {
+    pub fn open(self, cx: &mut App) -> Entity<Application> {
+        let application = SampleApplication {
+            platform: Platform::Mac,
+            shells: vec![ShellId::Zsh, ShellId::Bash, ShellId::Fish],
+            settings: self.settings,
+            layout: sample_layout(self.shown_panes),
+        }
+        .open(cx);
         application.update(cx, |application, cx| {
             application.receive_all(sample_events(application), cx);
         });
@@ -142,7 +159,7 @@ fn sample_layout(shown_panes: SplitTree) -> Layout {
     }
 }
 
-fn group(name: &str, colour: usize) -> Group {
+pub fn group(name: &str, colour: usize) -> Group {
     Group {
         id: GroupId::unique(),
         name: name.into(),
@@ -152,7 +169,7 @@ fn group(name: &str, colour: usize) -> Group {
     }
 }
 
-fn tab(name: &str, icon: Option<TabIcon>, splits: SplitTree) -> Tab {
+pub fn tab(name: &str, icon: Option<TabIcon>, splits: SplitTree) -> Tab {
     Tab {
         id: TabId::unique(),
         name: name.into(),
@@ -167,7 +184,7 @@ fn tab(name: &str, icon: Option<TabIcon>, splits: SplitTree) -> Tab {
     }
 }
 
-fn tab_in(group: &Group, tab: Tab) -> Tab {
+pub fn tab_in(group: &Group, tab: Tab) -> Tab {
     Tab {
         group: Some(group.id),
         ..tab
@@ -175,9 +192,13 @@ fn tab_in(group: &Group, tab: Tab) -> Tab {
 }
 
 fn pane() -> SplitTree {
+    pane_with(ShellId::Zsh)
+}
+
+pub fn pane_with(shell: ShellId) -> SplitTree {
     SplitTree::Pane(LayoutPane {
         id: PaneId::unique(),
-        shell: ShellId::Zsh,
+        shell,
         folder: home(),
     })
 }
@@ -252,11 +273,11 @@ fn project_folder() -> PathBuf {
     home().join("code/omegaTerm")
 }
 
-const fn from_pane(pane: PaneId, event: PaneEvent) -> Event {
+pub const fn from_pane(pane: PaneId, event: PaneEvent) -> Event {
     Event::Pane { pane, event }
 }
 
-fn screen_event(pane: PaneId) -> Event {
+pub fn screen_event(pane: PaneId) -> Event {
     let lines = [
         "~/code/omegaTerm main",
         "git status --short",

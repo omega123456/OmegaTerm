@@ -3,11 +3,13 @@ use std::sync::Arc;
 use omegaterm_engine::contract::agents::{AgentDescription, AgentStatus};
 use omegaterm_engine::contract::colours::Colour;
 use omegaterm_engine::contract::identifiers::{GroupId, PaneId, TabId};
-use omegaterm_engine::contract::layout::{Group, Tab, TabIcon};
+use omegaterm_engine::contract::layout::{Group, Tab};
 
-use crate::application::pane_state::PaneState;
+use crate::application::pane_state::{PaneState, PaneText};
 use crate::application::state::Application;
+use crate::application::whereabouts::Whereabouts;
 use crate::window::marks::Mark;
+use crate::window::picture::Picture;
 
 use super::row_text::{tab_subtitle, time_in_status};
 
@@ -21,16 +23,13 @@ pub enum RowId {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum TabPicture {
-    Icon(TabIcon),
-    Agent(Arc<AgentDescription>),
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct PaneRow {
     pub id: PaneId,
-    pub title: String,
+    pub picture: Picture,
+    pub whereabouts: Whereabouts,
+    pub text: PaneText,
     pub spoken_title: String,
+    pub spoken_place: Option<String>,
     pub project: Option<String>,
     pub mark: Mark,
     pub time: String,
@@ -41,7 +40,8 @@ pub struct PaneRow {
 pub struct TabRow {
     pub id: TabId,
     pub name: String,
-    pub picture: TabPicture,
+    pub picture: Picture,
+    pub whereabouts: Whereabouts,
     pub mark: Mark,
     pub subtitle: String,
     pub agents_beside: Vec<Arc<AgentDescription>>,
@@ -130,17 +130,27 @@ impl TabRow {
     }
 
     pub fn accessible_name(&self) -> String {
-        format!("{}, {}", self.name, self.mark.status.label())
+        let status = self.mark.status.label();
+        format!("{}{SPOKEN_SEPARATOR}{status}", self.name_with_place())
+    }
+
+    pub fn name_with_place(&self) -> String {
+        if self.whereabouts.is_told_by(&self.name) {
+            return self.name.clone();
+        }
+        let place = self.whereabouts.full_name();
+        format!("{}{SPOKEN_SEPARATOR}{place}", self.name)
     }
 }
 
 impl PaneRow {
     pub fn accessible_name(&self) -> String {
-        [Some(self.spoken_title.as_str()), self.project.as_deref()]
+        [Some(self.spoken_title.clone()), self.project.clone()]
             .into_iter()
             .flatten()
-            .chain([self.mark.status.label()])
-            .collect::<Vec<_>>()
+            .chain(self.spoken_place.clone())
+            .chain([self.mark.status.label().into()])
+            .collect::<Vec<String>>()
             .join(SPOKEN_SEPARATOR)
     }
 }
@@ -183,7 +193,7 @@ impl RowSource<'_> {
             .tabs_in_group(group)
             .into_iter()
             .filter(|tab| self.matches(tab))
-            .map(|tab| self.tab_row(tab))
+            .filter_map(|tab| self.tab_row(tab))
             .collect()
     }
 
@@ -199,11 +209,16 @@ impl RowSource<'_> {
     }
 
     fn texts_of(&self, pane: &PaneState) -> Vec<String> {
-        [pane.title(), pane.place(self.application.home())]
-            .into_iter()
-            .chain(pane.project.clone())
-            .chain(pane.server.as_ref().map(ToString::to_string))
-            .collect()
+        let server = pane.server.as_ref().map(ToString::to_string);
+        let server_or_shell = server.unwrap_or_else(|| pane.shell.label());
+        [
+            pane.title(),
+            pane.place(self.application.home()),
+            server_or_shell,
+        ]
+        .into_iter()
+        .chain(pane.project.clone())
+        .collect()
     }
 
     fn panes_of(&self, tab: &Tab) -> Vec<&PaneState> {
@@ -214,23 +229,30 @@ impl RowSource<'_> {
             .collect()
     }
 
-    fn tab_row(&self, tab: &Tab) -> TabRow {
+    fn tab_row(&self, tab: &Tab) -> Option<TabRow> {
         let panes = self.panes_of(tab);
+        let pictured = self.pictured_pane(tab, &panes)?;
+        let whereabouts = Whereabouts::of(pictured);
+        let picture = tab.icon.map_or_else(
+            || Picture::of_pane(pictured),
+            |icon| Picture::own_icon(icon, &whereabouts),
+        );
         let pane_rows = Some(tab)
             .filter(|tab| tab.lists_panes && tab.splits.has_several_panes())
             .map(|tab| self.pane_rows(tab));
-        TabRow {
+        Some(TabRow {
             id: tab.id,
             name: tab.name.clone(),
-            picture: self.picture_of(tab, &panes),
             mark: self.mark_of(&panes),
             subtitle: tab_subtitle(&panes, self.application),
-            agents_beside: agents_beside(tab, &panes),
+            agents_beside: agents_beside(&picture, &panes),
+            picture,
+            whereabouts,
             pane_count: tab.splits.pane_ids().len(),
             lists_panes: tab.lists_panes,
             is_shown: self.is_shown(tab),
             panes: pane_rows.unwrap_or_default(),
-        }
+        })
     }
 
     fn mark_of(&self, panes: &[&PaneState]) -> Mark {
@@ -252,8 +274,11 @@ impl RowSource<'_> {
                 let pane = self.application.pane(id)?;
                 Some(PaneRow {
                     id,
-                    title: pane.title(),
+                    picture: Picture::of_pane(pane),
+                    whereabouts: Whereabouts::of(pane),
+                    text: pane.text_in_a_row(),
                     spoken_title: pane.spoken_title(),
+                    spoken_place: pane.spoken_place_beside_title(),
                     project: pane.project.clone(),
                     mark: Mark::of(pane, self.application.arc_turn()),
                     time: time_in_status(pane),
@@ -263,39 +288,29 @@ impl RowSource<'_> {
             .collect()
     }
 
-    fn picture_of(&self, tab: &Tab, panes: &[&PaneState]) -> TabPicture {
-        if let Some(icon) = tab.icon {
-            return TabPicture::Icon(icon);
+    fn pictured_pane<'pane>(
+        &'pane self,
+        tab: &Tab,
+        panes: &[&'pane PaneState],
+    ) -> Option<&'pane PaneState> {
+        let focused = self.application.pane(tab.focused_pane);
+        if tab.icon.is_some() {
+            return focused;
         }
-        agents_in(panes).into_iter().next().map_or_else(
-            || TabPicture::Icon(self.usual_icon_of(tab)),
-            TabPicture::Agent,
-        )
-    }
-
-    fn usual_icon_of(&self, tab: &Tab) -> TabIcon {
-        let is_on_a_server = self
-            .application
-            .pane(tab.focused_pane)
-            .is_some_and(|pane| pane.server.is_some());
-        match is_on_a_server {
-            true => TabIcon::Server,
-            false => TabIcon::Prompt,
-        }
+        let first_with_agent = panes.iter().copied().find(|pane| pane.has_agent());
+        first_with_agent.or(focused)
     }
 }
 
-fn agents_beside(tab: &Tab, panes: &[&PaneState]) -> Vec<Arc<AgentDescription>> {
-    if tab.icon.is_none() {
-        return Vec::new();
+fn agents_beside(picture: &Picture, panes: &[&PaneState]) -> Vec<Arc<AgentDescription>> {
+    let mut beside: Vec<Arc<AgentDescription>> = Vec::new();
+    for report in panes.iter().filter_map(|pane| pane.agent.as_ref()) {
+        let agent = &report.agent;
+        let is_beside = beside.iter().any(|known| known.id == agent.id);
+        let is_shown = is_beside || picture.shows_agent(&agent.id);
+        if !is_shown {
+            beside.push(Arc::clone(agent));
+        }
     }
-    agents_in(panes)
-}
-
-fn agents_in(panes: &[&PaneState]) -> Vec<Arc<AgentDescription>> {
-    panes
-        .iter()
-        .filter_map(|pane| pane.agent.as_ref())
-        .map(|report| Arc::clone(&report.agent))
-        .collect()
+    beside
 }

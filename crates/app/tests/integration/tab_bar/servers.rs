@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use gpui::{Pixels, TestAppContext, px};
 use omegaterm_app::application::state::Application;
-use omegaterm_app::tab_bar::rows::{TabBarRows, TabPicture, TabRow};
+use omegaterm_app::tab_bar::rows::{TabBarRows, TabRow};
+use omegaterm_app::window::picture::{Picture, PictureKind};
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::identifiers::PaneId;
@@ -33,6 +34,13 @@ fn window_on<'test>(server: &str, cx: &'test mut TestAppContext) -> WindowTester
     let pane = window.focused_pane();
     receive_all(&mut window, events_in_a_project_on(server, pane));
     window
+}
+
+const fn server_picture() -> Picture {
+    Picture {
+        kind: PictureKind::Icon(TabIcon::Server),
+        band: None,
+    }
 }
 
 fn leave_the_server(window: &mut WindowTester<'_>, pane: PaneId) {
@@ -78,7 +86,7 @@ fn a_waiting_tab_names_its_server_project_and_folder_there(cx: &mut TestAppConte
 
     assert_eq!(row.name, "web1 · api");
     assert_eq!(row.subtitle, "~/api · main");
-    assert_eq!(row.picture, TabPicture::Icon(TabIcon::Server));
+    assert_eq!(row.picture, server_picture());
     assert_eq!(row.accessible_name(), "web1 · api, Idle");
 }
 
@@ -115,7 +123,7 @@ fn a_login_that_is_not_finished_looks_like_any_command(cx: &mut TestAppContext) 
     let row = only_row(&window);
     assert_eq!(row.name, "~");
     assert_eq!(row.subtitle, "ssh web1 · 1m 47s");
-    assert_eq!(row.picture, TabPicture::Icon(TabIcon::Prompt));
+    assert_eq!(row.picture, Picture::of_shell(&ShellId::Zsh));
 }
 
 #[gpui::test]
@@ -145,15 +153,15 @@ fn a_tab_with_two_servers_and_this_computer_follows_the_focused_pane(cx: &mut Te
 
     let panes = window.shown_tab().splits.pane_ids();
     let expected = [
-        ("web1 · api", TabIcon::Server),
-        ("db.example.com · api", TabIcon::Server),
-        ("omegaTerm", TabIcon::Prompt),
+        ("web1 · api", server_picture()),
+        ("db.example.com · api", server_picture()),
+        ("omegaTerm", Picture::of_shell(&ShellId::Zsh)),
     ];
-    for (pane, (name, icon)) in panes.into_iter().zip(expected) {
+    for (pane, (name, picture)) in panes.into_iter().zip(expected) {
         window.change(|application, cx| application.focus_pane(pane, cx));
         let row = only_row(&window);
         assert_eq!(row.name, name);
-        assert_eq!(row.picture, TabPicture::Icon(icon));
+        assert_eq!(row.picture, picture);
     }
     for text in ["web1", "DB.example"] {
         assert_eq!(rows_found_by(text, &window).len(), 1, "{text}");
@@ -171,7 +179,7 @@ fn after_a_server_everything_shows_this_computer_again(cx: &mut TestAppContext) 
     let row = only_row(&window);
     assert_eq!(row.name, "omegaTerm");
     assert_eq!(row.subtitle, "~ · develop");
-    assert_eq!(row.picture, TabPicture::Icon(TabIcon::Prompt));
+    assert_eq!(row.picture, Picture::of_shell(&ShellId::Zsh));
     assert!(rows_found_by("web1", &window).is_empty());
 }
 
@@ -196,9 +204,10 @@ fn a_typed_name_and_a_chosen_icon_stay_on_a_server(cx: &mut TestAppContext) {
     leave_the_server(&mut window, pane);
     let back = only_row(&window);
 
-    for row in [on_server, back] {
+    for (row, band) in [(on_server, Some("SSH")), (back, None)] {
         assert_eq!(row.name, "Deployment");
-        assert_eq!(row.picture, TabPicture::Icon(TabIcon::Globe));
+        assert_eq!(row.picture.kind, PictureKind::Icon(TabIcon::Globe));
+        assert_eq!(row.picture.band, band);
     }
 }
 
@@ -214,7 +223,7 @@ fn the_picture_of_an_agent_stays_beside_a_pane_on_a_server(cx: &mut TestAppConte
 
     let row = only_row(&window);
     assert_eq!(row.name, "web1 · api");
-    assert!(matches!(row.picture, TabPicture::Agent(_)));
+    assert!(matches!(row.picture.kind, PictureKind::Agent(_)));
 }
 
 #[gpui::test]
@@ -240,7 +249,7 @@ fn a_linux_tab_keeps_its_project_as_its_name(cx: &mut TestAppContext) {
     let row = rows_found_by("", &window)[1].clone();
     assert_eq!(row.name, "api");
     assert_eq!(row.subtitle, "~/api · main");
-    assert_eq!(row.picture, TabPicture::Icon(TabIcon::Prompt));
+    assert_eq!(row.picture, Picture::of_shell(&shell));
     window.receive(running_event(pane, "make"));
     let row = rows_found_by("", &window)[1].clone();
     assert_eq!(row.subtitle, "make · 1m 47s");

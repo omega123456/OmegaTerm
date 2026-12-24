@@ -54,7 +54,9 @@ omegaterm_bind_question_key() {
 }
 
 omegaterm_remove_folder() {
-    [ -n "$omegaterm_folder" ] && rm -rf "$omegaterm_folder"
+    setopt local_options no_xtrace no_err_exit no_err_return
+    [ "${ZSH_SUBSHELL:-0}" = 0 ] || return 0
+    [ -n "${omegaterm_folder-}" ] && rm -rf "$omegaterm_folder"
 }
 
 omegaterm_bind_question_key
