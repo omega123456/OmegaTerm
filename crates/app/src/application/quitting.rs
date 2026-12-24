@@ -32,6 +32,10 @@ impl Application {
         self.leave(Departure::Restart, cx);
     }
 
+    pub(super) const fn is_leaving(&self) -> bool {
+        self.departure.is_some()
+    }
+
     fn leave(&mut self, departure: Departure, cx: &mut Context<Self>) {
         self.departure = Some(departure);
         self.request(Request::StopAllPanes);

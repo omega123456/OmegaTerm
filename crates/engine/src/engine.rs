@@ -272,7 +272,7 @@ impl Engine {
         };
         let pane = plan.pane;
         let thread = thread::spawn(move || {
-            let run = |session: PaneSession| session.run(&waiting_inputs, &waiting_outputs);
+            let run = |session: PaneSession| session.run(&waiting_inputs, waiting_outputs);
             let _ = plan.start().map(run);
         });
         state.panes.insert(pane, OpenPane { inputs, thread });

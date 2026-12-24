@@ -116,6 +116,9 @@ impl Application {
     }
 
     pub fn quit_when_agreed(&mut self, cx: &mut Context<Self>) {
+        if self.is_leaving() {
+            return;
+        }
         let Some(closing) = self.question_before_stopping(&self.workspace.all_panes()) else {
             self.quit_now(cx);
             return;
@@ -132,6 +135,9 @@ impl Application {
     }
 
     pub fn restart_when_agreed(&mut self, cx: &mut Context<Self>) {
+        if self.is_leaving() {
+            return;
+        }
         let Some(closing) = self.question_before_stopping(&self.workspace.all_panes()) else {
             self.restart_now(cx);
             return;

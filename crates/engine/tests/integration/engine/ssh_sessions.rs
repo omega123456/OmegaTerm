@@ -1,16 +1,17 @@
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use omegaterm_engine::command_line::session::{PaneInput, SessionOptions};
 use omegaterm_engine::contract::activity::{ExitStatus, PaneActivity};
-use omegaterm_engine::contract::events::PaneEvent;
+use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::input::NamedKey;
+use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::ShellId;
 
-use super::pane_tester::PaneTester;
+use super::pane_tester::{PaneTester, Plan};
 use super::project_names::{latest_branch, wait_for_project, write_repository};
 use super::remote_shells::{
     DASH, READY_WITHOUT_LINE_FEED, SH, histories_in, newer_bash, offered, real_command_line,
@@ -25,6 +26,7 @@ use super::stand_in::{self, RecordedOutput, StandIn};
 const BASH: &str = "/bin/bash";
 const ZSH: &str = "/bin/zsh";
 const LONG_PATIENCE: Duration = Duration::from_secs(60);
+const LONGEST_STOP: Duration = Duration::from_millis(600);
 
 macro_rules! from_every_shell {
     ($($check:ident),+ $(,)?) => {
@@ -779,4 +781,23 @@ fn a_server_can_be_reached_from_a_distribution() {
     assert_eq!(shown_folder(&tester).as_deref(), Some("~"));
     tester.run("near-alias");
     assert!(tester.output().contains("\nfrom here\n"));
+}
+
+#[test]
+fn stopping_everything_on_a_server_is_quick() {
+    let tester = PaneTester::start(Plan {
+        prepare_home: prepare,
+        ..Plan::for_shell(ShellId::Zsh)
+    });
+    tester.wait_for_command_line();
+    connected_to(&tester, "web1");
+
+    let asked = Instant::now();
+    tester.engine.request(Request::StopAllPanes);
+    tester.wait_until("everything has stopped", |tester| {
+        tester.events().last() == Some(&Event::AllPanesStopped)
+    });
+
+    let time_to_stop = asked.elapsed();
+    assert!(time_to_stop < LONGEST_STOP, "{time_to_stop:?}");
 }

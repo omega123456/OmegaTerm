@@ -139,7 +139,7 @@ pub fn start_in(files: TempDir, stand_in: StandIn<'_>) -> PaneTester {
     };
     thread::spawn(move || {
         let session = PaneSession::start(setup).unwrap();
-        session.run(&waiting_inputs, &waiting_outputs);
+        session.run(&waiting_inputs, waiting_outputs);
     });
     PaneTester {
         home,

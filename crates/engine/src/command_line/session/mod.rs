@@ -171,7 +171,7 @@ impl PaneSession {
         });
     }
 
-    pub fn run(mut self, inputs: &Receiver<PaneInput>, outputs: &Receiver<PaneOutput>) {
+    pub fn run(mut self, inputs: &Receiver<PaneInput>, outputs: Receiver<PaneOutput>) {
         let mut clock = DrawingClock::start();
         let clock_rings = clock.rings();
         let read_projects = self.projects.answers();
@@ -189,6 +189,9 @@ impl PaneSession {
             }
             self.act_on_time(Instant::now());
         }
+        let_programs_write_without_waiting(outputs);
+        self.stop_programs();
+        self.events.closed();
     }
 
     fn take_input(&mut self, input: PaneInput) {
@@ -200,7 +203,7 @@ impl PaneSession {
             PaneInput::ReportFacts(receiver) => {
                 let _ = receiver.send(self.pane_facts());
             }
-            PaneInput::Close => self.close(),
+            PaneInput::Close => self.is_closed = true,
         }
     }
 
@@ -326,11 +329,13 @@ impl PaneSession {
         self.draw_when_due(now);
     }
 
-    fn close(&mut self) {
-        self.end_session(None);
+    fn end_session(&mut self, status: ExitStatus) {
+        self.report_activity();
+        log::info!("a shell ended with status {}", status.0);
+        self.is_closed = true;
     }
 
-    fn end_session(&mut self, status: Option<ExitStatus>) {
+    fn stop_programs(&mut self) {
         self.stop_shell();
         self.levels.stop_fishes();
         let _ = self
@@ -338,11 +343,9 @@ impl PaneSession {
             .places
             .folders
             .remove_pane_messages(self.setup.launch.pane);
-        if let Some(status) = status {
-            self.report_activity();
-            log::info!("a shell ended with status {}", status.0);
-        }
-        self.events.closed();
-        self.is_closed = true;
     }
+}
+
+fn let_programs_write_without_waiting(outputs: Receiver<PaneOutput>) {
+    drop(outputs);
 }

@@ -78,6 +78,26 @@ fn confirming_stops_every_pane_before_the_app_ends(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn closing_again_while_the_app_is_quitting_changes_nothing(cx: &mut TestAppContext) {
+    let mut window = window_with_two_agents_and_a_command(cx);
+    window.change(Application::quit_when_agreed);
+    window.click("Quit and stop");
+
+    window.cx.simulate_close();
+    window.change(Application::restart_when_agreed);
+
+    assert!(window.accessible("AlertDialog", QUIT_QUESTION).is_none());
+    let sent = window.requests.all();
+    let stops = sent
+        .iter()
+        .filter(|request| **request == Request::StopAllPanes);
+    assert_eq!(stops.count(), 1);
+    window.receive(Event::AllPanesStopped);
+    assert!(window.events().contains(&ApplicationEvent::ReadyToQuit));
+    assert!(!window.events().contains(&ApplicationEvent::ReadyToRestart));
+}
+
+#[gpui::test]
 fn the_close_button_of_the_window_asks_too(cx: &mut TestAppContext) {
     let mut window = window_with_two_agents_and_a_command(cx);
 

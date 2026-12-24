@@ -415,7 +415,7 @@ impl PaneSession {
         self.forget_waiting_input();
         self.stop_shell();
         if has_ended_normally {
-            self.end_session(Some(status));
+            self.end_session(status);
             return;
         }
         self.show_last_line(&happening(end));
