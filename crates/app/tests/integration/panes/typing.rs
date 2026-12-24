@@ -1,7 +1,12 @@
+use std::cell::Cell;
+
 use gpui::{ClipboardItem, TestAppContext};
+use omegaterm_app::actions::{ClipboardFormats, ClipboardInspection};
 use omegaterm_app::application::questions::Answer;
-use omegaterm_engine::contract::input::{Key, NamedKey, Paste, PasteStyle};
+use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::input::{Key, KeyAction, NamedKey, Paste, PasteStyle};
 use omegaterm_engine::contract::requests::{PaneRequest, Request, SearchRequest};
+use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::support::sample_application::SampleSetup;
@@ -102,4 +107,259 @@ fn pasting_several_lines_asks_first(cx: &mut TestAppContext) {
 
     window.change(|application, cx| application.answer(Answer::Other, cx));
     assert!(has_pasted(&window, text, PasteStyle::OneLine));
+}
+
+const PLAIN_TEXT: ClipboardFormats = ClipboardFormats {
+    has_plain_text: true,
+    has_image: false,
+    has_files: false,
+};
+
+fn simulate_clipboard(
+    window: &mut WindowTester<'_>,
+    formats: Option<ClipboardFormats>,
+    changes_during_read: bool,
+) {
+    const COUNTER_READS_BEFORE_TEXT: u64 = 2;
+    let number_of_looks = Cell::new(0);
+    window.cx.update(|_, cx| {
+        cx.set_global(ClipboardInspection {
+            formats: Box::new(move || formats),
+            change_count: Box::new(move || {
+                let next_look = number_of_looks.get() + 1;
+                number_of_looks.set(next_look);
+                let after_text_read = next_look > COUNTER_READS_BEFORE_TEXT;
+                Some(u64::from(after_text_read && changes_during_read))
+            }),
+        });
+    });
+}
+
+fn pastes(window: &WindowTester<'_>) -> Vec<Request> {
+    window
+        .requests
+        .all()
+        .into_iter()
+        .filter(|request| {
+            matches!(
+                request,
+                Request::Pane {
+                    request: PaneRequest::Paste(_),
+                    ..
+                }
+            )
+        })
+        .collect()
+}
+
+fn control_v_presses(window: &WindowTester<'_>) -> Vec<PaneId> {
+    window
+        .requests
+        .all()
+        .into_iter()
+        .filter_map(|request| match request {
+            Request::Pane {
+                pane,
+                request: PaneRequest::PressKey(press),
+            } if press.key == Key::Character('v')
+                && press.action == KeyAction::Press
+                && press.modifiers.control =>
+            {
+                Some(pane)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn paste_request(pane: PaneId, text: &str) -> Request {
+    Request::Pane {
+        pane,
+        request: PaneRequest::Paste(Paste {
+            text: text.into(),
+            style: PasteStyle::KeepLines,
+        }),
+    }
+}
+
+fn try_control_paste(platform: Platform, cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(
+        SampleSetup {
+            platform,
+            ..SampleSetup::default()
+        },
+        cx,
+    );
+    window.split_to_the_right();
+    let focused = window.focused_pane();
+    simulate_clipboard(&mut window, Some(PLAIN_TEXT), false);
+    let text = "ordinary text";
+    window
+        .cx
+        .write_to_clipboard(ClipboardItem::new_string(text.into()));
+    window.press("ctrl-v");
+    assert_eq!(pastes(&window), [paste_request(focused, text)]);
+
+    let rich_text_with_plain_fallback = "árvíz 🚀";
+    window
+        .cx
+        .write_to_clipboard(ClipboardItem::new_string_with_metadata(
+            rich_text_with_plain_fallback.into(),
+            "{\\rtf1}".into(),
+        ));
+    window.press("ctrl-v");
+    assert_eq!(
+        pastes(&window),
+        [
+            paste_request(focused, text),
+            paste_request(focused, rich_text_with_plain_fallback)
+        ]
+    );
+    assert!(control_v_presses(&window).is_empty());
+}
+
+#[gpui::test]
+fn control_v_pastes_text_once_in_the_focused_pane_on_mac(cx: &mut TestAppContext) {
+    try_control_paste(Platform::Mac, cx);
+}
+
+#[gpui::test]
+fn control_v_pastes_text_once_in_the_focused_pane_on_windows(cx: &mut TestAppContext) {
+    try_control_paste(Platform::Windows, cx);
+}
+
+struct DeclinedClipboard {
+    formats: Option<ClipboardFormats>,
+    text: Option<&'static str>,
+    changes: bool,
+}
+
+fn declined_clipboards() -> [DeclinedClipboard; 8] {
+    let images = ClipboardFormats {
+        has_image: true,
+        ..ClipboardFormats::default()
+    };
+    let plain_with_image = ClipboardFormats {
+        has_image: true,
+        ..PLAIN_TEXT
+    };
+    let plain_with_files = ClipboardFormats {
+        has_files: true,
+        ..PLAIN_TEXT
+    };
+    [
+        DeclinedClipboard {
+            formats: Some(images),
+            text: None,
+            changes: false,
+        },
+        DeclinedClipboard {
+            formats: Some(plain_with_image),
+            text: Some("image caption"),
+            changes: false,
+        },
+        DeclinedClipboard {
+            formats: Some(plain_with_files),
+            text: Some("file name"),
+            changes: false,
+        },
+        DeclinedClipboard {
+            formats: Some(ClipboardFormats::default()),
+            text: None,
+            changes: false,
+        },
+        DeclinedClipboard {
+            formats: Some(PLAIN_TEXT),
+            text: Some(""),
+            changes: false,
+        },
+        DeclinedClipboard {
+            formats: None,
+            text: Some("unreadable formats"),
+            changes: false,
+        },
+        DeclinedClipboard {
+            formats: Some(PLAIN_TEXT),
+            text: None,
+            changes: false,
+        },
+        DeclinedClipboard {
+            formats: Some(PLAIN_TEXT),
+            text: Some("changed text"),
+            changes: true,
+        },
+    ]
+}
+
+fn try_declined_clipboards(platform: Platform, cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(
+        SampleSetup {
+            platform,
+            ..SampleSetup::default()
+        },
+        cx,
+    );
+    let focused = window.focused_pane();
+    for (sample_index, sample) in declined_clipboards().into_iter().enumerate() {
+        simulate_clipboard(&mut window, sample.formats, sample.changes);
+        let item = sample.text.map_or_else(
+            || ClipboardItem {
+                entries: Vec::new(),
+            },
+            |text| ClipboardItem::new_string(text.into()),
+        );
+        window.cx.write_to_clipboard(item);
+        window.press("ctrl-v");
+        assert_eq!(control_v_presses(&window), vec![focused; sample_index + 1]);
+        assert!(pastes(&window).is_empty());
+    }
+}
+
+#[gpui::test]
+fn declined_control_v_pastes_pass_the_key_once_on_mac(cx: &mut TestAppContext) {
+    try_declined_clipboards(Platform::Mac, cx);
+}
+
+#[gpui::test]
+fn declined_control_v_pastes_pass_the_key_once_on_windows(cx: &mut TestAppContext) {
+    try_declined_clipboards(Platform::Windows, cx);
+}
+
+fn try_control_paste_confirmation(platform: Platform, cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(
+        SampleSetup {
+            platform,
+            ..SampleSetup::default()
+        },
+        cx,
+    );
+    let focused = window.focused_pane();
+    window.receive(running_event(focused, "cat"));
+    simulate_clipboard(&mut window, Some(PLAIN_TEXT), false);
+    let text = "first line\nsecond line";
+    window
+        .cx
+        .write_to_clipboard(ClipboardItem::new_string(text.into()));
+    for answer in [Answer::Cancel, Answer::Confirm { asks_again: true }] {
+        window.press("ctrl-v");
+        assert!(
+            window
+                .accessible("AlertDialog", "Paste 2 lines into cat?")
+                .is_some()
+        );
+        assert!(pastes(&window).is_empty());
+        assert!(control_v_presses(&window).is_empty());
+        window.change(|application, cx| application.answer(answer, cx));
+    }
+    assert_eq!(pastes(&window), [paste_request(focused, text)]);
+}
+
+#[gpui::test]
+fn control_v_confirms_or_cancels_multiline_paste_on_mac(cx: &mut TestAppContext) {
+    try_control_paste_confirmation(Platform::Mac, cx);
+}
+
+#[gpui::test]
+fn control_v_confirms_or_cancels_multiline_paste_on_windows(cx: &mut TestAppContext) {
+    try_control_paste_confirmation(Platform::Windows, cx);
 }

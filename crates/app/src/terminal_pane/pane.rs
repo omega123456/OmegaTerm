@@ -174,7 +174,7 @@ impl TerminalPane {
         cx.notify();
     }
 
-    pub(super) fn has_keyboard(&self, window: &Window) -> bool {
+    pub(crate) fn has_keyboard(&self, window: &Window) -> bool {
         self.focus.is_focused(window) && window.is_window_active()
     }
 

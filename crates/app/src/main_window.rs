@@ -8,7 +8,9 @@ use gpui_component::{Root, TitleBar, WindowExt as _};
 use omegaterm_engine::contract::requests::VisiblePanes;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-use crate::actions::{leaves_the_pane, pressed_action, recorded_keys, run_shortcut};
+use crate::actions::{
+    leaves_the_pane, pressed_action, recorded_keys, run_shortcut, tries_control_paste,
+};
 use crate::alerts::alert_centre::AlertCentre;
 use crate::alerts::bell_list::BellList;
 use crate::app_zoom::sized;
@@ -41,6 +43,7 @@ const LINE_HEIGHT: f32 = 1.375;
 enum PressedCommand {
     LeaveThePane,
     Shortcut(ShortcutAction),
+    ControlPaste,
 }
 
 pub struct MainWindow {
@@ -343,7 +346,17 @@ impl MainWindow {
                     .update(cx, |application, cx| run_shortcut(application, action, cx));
                 cx.stop_propagation();
             }
+            Some(PressedCommand::ControlPaste) => self.try_control_paste(InWindow { window, cx }),
             Some(PressedCommand::Shortcut(_)) | None => {}
+        }
+    }
+
+    fn try_control_paste(&self, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        let host = self.split_view.read(cx).host().clone();
+        let pasted = host.update(cx, |host, cx| host.paste_in_focused_pane(window, cx));
+        if pasted {
+            cx.stop_propagation();
         }
     }
 
@@ -363,7 +376,11 @@ impl MainWindow {
         if pressed.is_some_and(|pressed| leaves_the_pane(pressed.keys, platform)) {
             return Some(PressedCommand::LeaveThePane);
         }
-        pressed_action(keystroke, application.shortcuts(), platform).map(PressedCommand::Shortcut)
+        let shortcuts = application.shortcuts();
+        if let Some(action) = pressed_action(keystroke, shortcuts, platform) {
+            return Some(PressedCommand::Shortcut(action));
+        }
+        tries_control_paste(keystroke, shortcuts).then_some(PressedCommand::ControlPaste)
     }
 
     fn drag_tab_bar_edge(&self, event: &DragMoveEvent<DraggedTabBarEdge>, cx: &mut Context<Self>) {

@@ -7,7 +7,7 @@ use omegaterm_engine::settings::shortcuts::Shortcuts;
 use crate::terminal_pane::keys::modifiers;
 
 const FUNCTION_KEY_PREFIX: char = 'f';
-const WINDOWS_PASTE_KEY: Key = Key::Character('v');
+const CONTROL_PASTE_KEY: &str = "v";
 const KEY_TO_LEAVE_A_PANE: Key = Key::Function(6);
 
 pub struct RecordedKeys {
@@ -41,27 +41,15 @@ pub fn pressed_action(
     shortcuts
         .action_for(pressed.as_reported)
         .or_else(|| shortcuts.action_for(pressed.as_printed))
-        .or_else(|| windows_paste(pressed.as_reported, shortcuts, platform))
 }
 
-fn windows_paste(
-    keys: KeyCombination,
-    shortcuts: &Shortcuts,
-    platform: Platform,
-) -> Option<ShortcutAction> {
-    if platform != Platform::Windows {
-        return None;
-    }
-    let control = Modifiers {
+pub fn tries_control_paste(keystroke: &Keystroke, shortcuts: &Shortcuts) -> bool {
+    let control_only = gpui::Modifiers {
         control: true,
-        ..Modifiers::default()
+        ..gpui::Modifiers::default()
     };
-    let is_control_v = keys == KeyCombination::new(control, WINDOWS_PASTE_KEY);
-    if !is_control_v {
-        return None;
-    }
-    let uses_default_paste = !shortcuts.is_changed(ShortcutAction::Paste);
-    uses_default_paste.then_some(ShortcutAction::Paste)
+    let is_control_v = keystroke.key == CONTROL_PASTE_KEY && keystroke.modifiers == control_only;
+    is_control_v && !shortcuts.is_changed(ShortcutAction::Paste)
 }
 
 pub fn recorded_keys(keystroke: &Keystroke, platform: Platform) -> Option<RecordedKeys> {
