@@ -6,7 +6,7 @@ use portable_pty::CommandBuilder;
 use super::adapter::{CommandPainter, EchoEnd, ShellAdapter, ShellCommand, ShellSetup};
 use super::environment::{give_secret_in_file, shell_command};
 use super::names::quoted_for_posix;
-use super::remote::start::give_ssh_function;
+use super::remote::start::give_functions;
 
 const HOOKS_FILE: &str = "hooks.bash";
 const CLEAR_LINE: char = '\x15';
@@ -44,7 +44,7 @@ impl ShellAdapter for Bash {
         command.arg(self.setup.scripts.join(HOOKS_FILE));
         command.arg("-i");
         give_secret_in_file(&mut command, &self.setup)?;
-        give_ssh_function(&self.setup)?;
+        give_functions(&self.setup)?;
         if command.get_env(SILENCE_VARIABLE).is_none() {
             command.env(SILENCE_VARIABLE, YES);
             command.env(SILENCED_BY_OMEGATERM_VARIABLE, YES);

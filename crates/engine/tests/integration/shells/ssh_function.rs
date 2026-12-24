@@ -67,7 +67,7 @@ fn scripts() -> PathBuf {
         .shell_scripts()
 }
 
-fn answers_of(output: &Output) -> Vec<String> {
+pub fn answers_of(output: &Output) -> Vec<String> {
     let mistakes = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success() && mistakes.is_empty(), "{mistakes}");
     let answers = String::from_utf8_lossy(&output.stdout);
@@ -87,9 +87,11 @@ mod in_posix_shells {
     use std::os::unix::fs::PermissionsExt;
 
     use super::*;
+    use crate::engine::remote_shells::newer_bash;
 
     const RUNNABLE: u32 = 0o700;
     const SSH: &str = r#"#!/bin/sh
+case $2 in 'cat '*) eval "$2"; exit ;; esac
 { for argument; do printf '<%s>' "$argument"; done; echo; } >>"$SSH_LOG"
 [ "$1" = -G ] || exit 0
 case $SSH_REPORT in *fails*) exit 255 ;; esac
@@ -105,6 +107,7 @@ omegaterm_folder=$1
 export SSH_LOG=$1/log SSH_REPORT=
 omegaterm_encode() { REPLY=$1; }
 omegaterm_tell() { [ "${1%%;*}" != connecting ] || told=$1; }
+. "$2/following.sh"
 . "$2/ssh.sh"
 omegaterm_is_at_a_terminal() { :; }
 show() { for argument; do printf '<%s>' "$argument"; done; }
@@ -125,16 +128,44 @@ while IFS= read -r line; do
 done <"$1/cases"
 "#;
 
+    const DESCRIPTORS_OF_THE_PERSON: &str = r#"
+omegaterm_folder=$1
+. "$2/following.sh"
+. "$2/ssh.sh"
+echo 'the text of the file' >"$1/text"
+ssh web1 'cat <&3' 3<"$1/text"
+ssh web1 'cat <&9' 9<"$1/text"
+"#;
+
+    const LOGIN_AND_COMMAND: &str = r#"
+omegaterm_folder=$1
+SSH_LOG=$1/log
+export SSH_LOG
+omegaterm_encode() { REPLY=$1; }
+omegaterm_tell() { :; }
+. "$2/following.sh"
+. "$2/ssh.sh"
+omegaterm_is_at_a_terminal() { :; }
+ssh web1
+tail -n 1 "$SSH_LOG" | cut -c 1-23
+ssh web1 uptime
+tail -n 1 "$SSH_LOG"
+"#;
+
     fn decisions_of(shell: &Path) -> Vec<String> {
+        answers_in(shell, DECISIONS)
+    }
+
+    fn answers_in(shell: &Path, script: &str) -> Vec<String> {
         let folder = TempDir::new().unwrap();
         let file = |name: &str| folder.path().join(name);
         fs::write(file("ssh"), SSH).unwrap();
         fs::set_permissions(file("ssh"), fs::Permissions::from_mode(RUNNABLE)).unwrap();
         fs::write(file("cases"), CASES).unwrap();
         fs::write(file("ssh-start"), "exec sh -c 'ESCAPE NUMBER BELL'\n").unwrap();
-        fs::write(file("decisions"), DECISIONS).unwrap();
+        fs::write(file("script"), script).unwrap();
         let output = Command::new(shell)
-            .arg(file("decisions"))
+            .arg(file("script"))
             .arg(folder.path())
             .arg(scripts())
             .env("PATH", format!("{}:/usr/bin:/bin", folder.path().display()))
@@ -152,10 +183,81 @@ done <"$1/cases"
         expect_every_decision(&decisions_of(Path::new("/bin/zsh")));
     }
 
+    fn login_and_command_with(shell: &str, options: &str) -> Vec<String> {
+        let script = format!("{options}\n{LOGIN_AND_COMMAND}");
+        answers_in(Path::new(shell), &script)
+    }
+
+    fn expect_the_same_logins_with(options: &str) {
+        let answers = login_and_command_with("/bin/zsh", options);
+        let expected = ["<-t><web1><exec sh -c '", "<web1><uptime>"];
+        assert_eq!(answers, expected);
+    }
+
+    #[test]
+    fn zsh_follows_the_same_logins_with_builtins_of_posix() {
+        expect_the_same_logins_with("setopt posix_builtins");
+    }
+
+    #[test]
+    fn zsh_follows_the_same_logins_as_sh() {
+        expect_the_same_logins_with("emulate sh");
+    }
+
+    #[test]
+    fn zsh_follows_the_same_logins_as_ksh() {
+        expect_the_same_logins_with("emulate ksh");
+    }
+
+    #[test]
+    fn zsh_follows_the_same_logins_with_quotes_of_csh() {
+        expect_the_same_logins_with("setopt csh_junkie_quotes");
+    }
+
+    fn expect_plain_logins_with_assignments_anywhere(shell: &str) {
+        let answers = login_and_command_with(shell, "set -k");
+        assert_eq!(answers, ["<web1>", "<web1><uptime>"]);
+    }
+
+    #[test]
+    fn bash_touches_no_login_while_it_takes_assignments_anywhere() {
+        expect_plain_logins_with_assignments_anywhere("/bin/bash");
+    }
+
+    #[test]
+    fn a_newer_bash_touches_no_login_while_it_takes_assignments_anywhere() {
+        if let Some(bash) = newer_bash() {
+            expect_plain_logins_with_assignments_anywhere(&bash);
+        }
+    }
+
     #[test]
     fn a_newer_bash_touches_only_logins() {
-        if let Some(bash) = program_in_path("bash") {
-            expect_every_decision(&decisions_of(&bash));
+        if let Some(bash) = newer_bash() {
+            expect_every_decision(&decisions_of(Path::new(&bash)));
+        }
+    }
+
+    fn expect_every_file_descriptor_of_the_person(shell: &Path) {
+        let answers = answers_in(shell, DESCRIPTORS_OF_THE_PERSON);
+        let expected = ["the text of the file", "the text of the file"];
+        assert_eq!(answers, expected);
+    }
+
+    #[test]
+    fn every_file_descriptor_of_the_person_reaches_ssh_from_bash() {
+        expect_every_file_descriptor_of_the_person(Path::new("/bin/bash"));
+    }
+
+    #[test]
+    fn every_file_descriptor_of_the_person_reaches_ssh_from_zsh() {
+        expect_every_file_descriptor_of_the_person(Path::new("/bin/zsh"));
+    }
+
+    #[test]
+    fn every_file_descriptor_of_the_person_reaches_ssh_from_a_newer_bash() {
+        if let Some(bash) = newer_bash() {
+            expect_every_file_descriptor_of_the_person(Path::new(&bash));
         }
     }
 }

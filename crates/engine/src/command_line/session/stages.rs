@@ -183,14 +183,15 @@ impl PaneSession {
 
     pub(super) fn send_to_shell(&mut self, submission: Submission) {
         let level = self.levels.current_mut();
-        level.echo.command_sent();
-        match level.adapter.submit(&submission.command) {
-            Ok(typed) => self.shell.write(typed),
+        let typed = match level.adapter.submit(&submission.command) {
+            Ok(typed) => typed,
             Err(error) => {
                 log::warn!("a command could not be passed to its shell: {error}");
                 return;
             }
-        }
+        };
+        level.echo.line_sent(&typed);
+        self.shell.write(typed);
         level.stage = Stage::Submitted(submission);
         if let Some(shell) = &mut level.elsewhere {
             shell.expect_confirmation();
@@ -202,6 +203,15 @@ impl PaneSession {
     }
 
     pub(super) fn begin_running(&mut self) {
+        let is_submitted = matches!(self.levels.current().stage, Stage::Submitted(_));
+        if is_submitted {
+            self.count_as_running();
+            self.release_held_input();
+            self.note_change();
+        }
+    }
+
+    fn count_as_running(&mut self) {
         let Stage::Submitted(submission) = &self.levels.current().stage else {
             return;
         };
@@ -221,7 +231,6 @@ impl PaneSession {
         let held_output = self.levels.current_mut().echo.release();
         self.show_output(&held_output);
         self.report_activity();
-        self.release_held_input();
         self.note_change();
     }
 
@@ -256,10 +265,37 @@ impl PaneSession {
             return;
         }
         let text = level.stage.command_text().unwrap_or_default();
-        level.adapter.forget_waiting_lines();
+        if self.sends_next_lines() {
+            return;
+        }
         self.leave_prompt_elsewhere();
         self.cancel_shell_input();
         self.continue_typing(text);
+    }
+
+    pub(super) fn sends_next_lines(&mut self) -> bool {
+        let level = self.levels.current_mut();
+        let Some(lines) = level.adapter.next_lines() else {
+            return false;
+        };
+        level.echo.line_sent(&lines);
+        let is_submitted = matches!(level.stage, Stage::Submitted(_));
+        if let Some(shell) = level.elsewhere.as_mut().filter(|_| is_submitted) {
+            shell.expect_confirmation();
+        }
+        let is_last = !level.adapter.has_waiting_lines();
+        self.shell.write(lines);
+        if is_last {
+            self.release_held_input();
+        }
+        true
+    }
+
+    fn goes_on_after_prompt(&mut self) -> bool {
+        let level = self.levels.current();
+        let waits_until_shell_listens =
+            level.elsewhere.is_some() && level.adapter.has_waiting_lines();
+        waits_until_shell_listens || self.sends_next_lines()
     }
 
     fn cancel_shell_input(&mut self) {
@@ -305,11 +341,13 @@ impl PaneSession {
                 return;
             }
             Stage::Submitted(_) if level.echo.is_hiding() => return,
-            Stage::Submitted(_) => self.begin_running(),
+            Stage::Submitted(_) if level.adapter.reports_running_commands() => {
+                self.begin_running();
+            }
+            Stage::Submitted(_) => self.count_as_running(),
             Stage::Starting | Stage::Running(_) => {}
         }
-        if let Some(lines) = self.levels.current_mut().adapter.next_lines() {
-            self.shell.write(lines);
+        if self.goes_on_after_prompt() {
             return;
         }
         self.finish_command(ready.status);
@@ -400,12 +438,13 @@ impl PaneSession {
         let folder = known.folder.clone();
         let facts = PromptFacts {
             server: level.identity.location.server().map(prompt_server),
+            switched_user: level.identity.switched_user.clone(),
             folder: folder.clone(),
             home: self.home_of_shell(),
             branch: known.place.branch.clone(),
             last_status: known.last_status,
             shell_prompt: self.shown_shell_prompt(),
-            is_elsewhere: level.is_elsewhere(),
+            is_elsewhere: level.is_asked_through_the_terminal(),
         };
         self.view.prompt = facts.text();
         self.levels.current_mut().tell_fish(FishMessage::Prompt {
@@ -414,9 +453,9 @@ impl PaneSession {
         });
     }
 
-    fn home_of_shell(&self) -> PathBuf {
+    pub(super) fn home_of_shell(&self) -> PathBuf {
         let level = self.levels.current();
-        if level.is_elsewhere() {
+        if level.is_asked_through_the_terminal() {
             return level.facts.home.clone();
         }
         self.setup.places.home.clone()

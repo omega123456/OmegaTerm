@@ -26,6 +26,7 @@ shell_mac = "fish"
 shell_windows = "pwsh"
 shell_prompt = true
 ssh_command_line = false
+sudo_command_line = false
 ask_before_stopping = false
 update_checks = "off"
 

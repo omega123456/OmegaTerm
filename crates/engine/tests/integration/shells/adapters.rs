@@ -11,12 +11,14 @@ use omegaterm_engine::shells::adapter::{
     adapter_for,
 };
 use omegaterm_engine::shells::plain::PlainShell;
-use omegaterm_engine::shells::remote::adapter::RemoteShell;
+use omegaterm_engine::shells::remote::adapter::{RemoteShell, adapter_elsewhere};
 use omegaterm_engine::shells::remote::connection::{AfterConnection, EndedConnection};
+use omegaterm_engine::shells::remote::questions::{Marker, MarkerChange, Question};
 use omegaterm_engine::shells::remote::start::LoginShell;
 use tempfile::TempDir;
 
 const SECRET: &str = "s3cret";
+const LONGEST_LINE: usize = 1000;
 
 pub fn setup_for(shell: ShellId, scripts: &Path) -> ShellSetup {
     ShellSetup {
@@ -50,9 +52,12 @@ fn arguments_of(shell: ShellId) -> Vec<String> {
     arguments_from(adapter_for(setup_for(shell, &scripts())))
 }
 
-fn expect_the_function_for_ssh(messages: &Path) {
+fn expect_the_functions_that_follow_the_person(messages: &Path) {
     let read = |name: &str| fs::read_to_string(messages.join(name)).unwrap();
+    assert!(read("following.sh").contains("omegaterm_announce()"));
     assert!(read("ssh.sh").contains("function ssh"));
+    let switch_user = read("switch-user.sh");
+    assert!(switch_user.contains("function sudo") && switch_user.contains("function su "));
     let start = read("ssh-start");
     assert!(start.starts_with("exec sh -c '") && start.ends_with("'\n"));
     assert!(start.contains("NUMBER") && !start.contains(SECRET));
@@ -75,7 +80,7 @@ fn zsh_starts_with_a_folder_that_leads_to_the_persons_own_files() {
     for file in [".zshenv", ".zprofile", ".zshrc", "hooks.zsh"] {
         assert!(start_folder.join(file).is_file(), "{file}");
     }
-    expect_the_function_for_ssh(messages.path());
+    expect_the_functions_that_follow_the_person(messages.path());
     assert_eq!(zsh.submit(&command_of("ls")).unwrap(), b"\x1b[92781~");
     assert_eq!(zsh.change_folder(Path::new("/a'b")), r"cd -- '/a'\''b'");
 }
@@ -91,7 +96,7 @@ fn bash_finds_its_secret_in_a_file_and_not_among_its_variables() {
         command.get_env("OMEGATERM_FOLDER"),
         Some(messages.path().as_os_str())
     );
-    expect_the_function_for_ssh(messages.path());
+    expect_the_functions_that_follow_the_person(messages.path());
     let secret = fs::read_to_string(messages.path().join("secret")).unwrap();
     assert_eq!(secret, "s3cret\n");
     let hooks = command.get_argv()[2].to_string_lossy();
@@ -229,6 +234,104 @@ fn a_shell_elsewhere_is_asked_for_files_by_typing() {
         "cd -- '/home/me'"
     );
     assert!(zsh.launch().is_err());
+}
+
+fn dash_elsewhere() -> Box<dyn ShellAdapter> {
+    adapter_elsewhere(LoginShell::Sh, "/home/me".into())
+}
+
+fn all_lines(shell: &mut Box<dyn ShellAdapter>, command: &str) -> Vec<String> {
+    let mut lines = vec![shell.submit(&command_of(command)).unwrap()];
+    while shell.has_waiting_lines() {
+        lines.extend(shell.next_lines());
+    }
+    let lines = lines.into_iter();
+    lines.map(|line| String::from_utf8(line).unwrap()).collect()
+}
+
+#[test]
+fn a_simple_shell_gets_one_line_after_another() {
+    let mut dash = dash_elsewhere();
+    let lines = all_lines(&mut dash, "cat <<END\n~.\n\nEND");
+    assert_eq!(
+        lines,
+        ["\x15cat <<END\r", "\x15~.\r", "\x15\r", "\x15END\r"]
+    );
+    assert_eq!(dash.next_lines(), None);
+    assert_eq!(all_lines(&mut dash, ""), ["\x15\r"]);
+
+    dash.submit(&command_of("one\ntwo")).unwrap();
+    dash.forget_waiting_lines();
+    assert!(!dash.has_waiting_lines());
+    assert_eq!(dash.next_lines(), None);
+}
+
+#[test]
+fn a_command_that_can_not_be_typed_into_a_simple_shell_goes_in_parts() {
+    let begin = r"{ omegaterm_answer \";
+    let end = r#" && :; } 2>/dev/null; eval "$omegaterm_command""#;
+    let mut dash = dash_elsewhere();
+    for (command, encoded) in [("a\tb", r"ra\0011b"), ("é", r"r\0303\0251")] {
+        let part = format!("'{encoded}'\\");
+        let expected = [begin, &part, end].map(|line| format!("\x15{line}\r"));
+        assert_eq!(all_lines(&mut dash, command), expected);
+    }
+    let lines = all_lines(&mut dash, &"long word ".repeat(300));
+    assert!(lines.len() > 5);
+    assert!(lines.iter().all(|line| line.len() < LONGEST_LINE));
+}
+
+#[test]
+fn a_simple_shell_is_asked_with_a_command_that_keeps_the_status() {
+    let mut dash = dash_elsewhere();
+    let question = CompletionQuestion {
+        number: 3,
+        text: "cat ~/a\\ b",
+        cursor: 10,
+    };
+    let typed = dash.ask_for_completions(question).unwrap();
+    let expected = r"{ omegaterm_answer 'f3\0040/home/me/a\0040b' && :; } 2>/dev/null";
+    assert_eq!(typed, format!("\x15{expected}\r").into_bytes());
+    let change = MarkerChange {
+        number: 4,
+        marker: Marker {
+            name: "plain-ssh",
+            is_on: true,
+        },
+    };
+    let typed = dash.ask(&Question::SwitchMarker(change)).unwrap();
+    let expected = r"{ omegaterm_answer 'm4\0040on\0040plain-ssh' && :; } 2>/dev/null";
+    assert_eq!(typed, format!("\x15{expected}\r").into_bytes());
+}
+
+#[test]
+fn a_question_that_is_too_long_for_a_simple_shell_is_not_asked() {
+    let text = format!("cat {}", "folder/".repeat(200));
+    let question = CompletionQuestion {
+        number: 3,
+        text: &text,
+        cursor: text.len(),
+    };
+    assert_eq!(dash_elsewhere().ask_for_completions(question), None);
+}
+
+#[test]
+fn a_simple_shell_behaves_like_other_shells_elsewhere() {
+    let mut dash = dash_elsewhere();
+    assert!(dash.launch().is_err());
+    assert_eq!(dash.painter(), CommandPainter::Engine);
+    assert_eq!(dash.completions(), CompletionSource::Elsewhere);
+    assert_eq!(dash.change_folder(Path::new("/a b")), "cd -- '/a b'");
+    assert!(!dash.reports_running_commands());
+    assert!(adapter_elsewhere(LoginShell::Bash, "/home/me".into()).reports_running_commands());
+}
+
+#[test]
+fn a_shell_of_this_computer_is_not_asked_by_typing() {
+    let zsh = adapter_for(setup_for(ShellId::Zsh, &scripts()));
+    let question = Question::RunCommand("ls".into());
+    assert_eq!(zsh.ask(&question), None);
+    assert!(!zsh.has_waiting_lines());
 }
 
 #[test]

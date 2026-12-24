@@ -24,7 +24,11 @@ impl PromptServer {
         if self.has_usual_user() {
             return self.name.to_string();
         }
-        format!("{}@{}", readable(OsStr::new(&self.user)), self.name)
+        self.with_user(&self.user)
+    }
+
+    fn with_user(&self, user: &str) -> String {
+        format!("{}@{}", readable(OsStr::new(user)), self.name)
     }
 
     fn has_usual_user(&self) -> bool {
@@ -36,6 +40,7 @@ impl PromptServer {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PromptFacts {
     pub server: Option<PromptServer>,
+    pub switched_user: Option<String>,
     pub folder: PathBuf,
     pub home: PathBuf,
     pub branch: Option<String>,
@@ -54,8 +59,8 @@ impl PromptFacts {
 
     fn own_prompt(&self) -> String {
         let mut prompt = StyledText::default();
-        if let Some(server) = &self.server {
-            prompt.add_coloured(&server.text(), ColourRole::FishColorHost);
+        if let Some(place) = self.user_and_server() {
+            prompt.add_coloured(&place, ColourRole::FishColorHost);
             prompt.add_coloured(" ", ColourRole::Foreground);
         }
         prompt.add_coloured(&self.short_folder(), ColourRole::FishColorCwd);
@@ -67,6 +72,15 @@ impl PromptFacts {
             prompt.add_coloured(&mark, ColourRole::FishColorStatus);
         }
         format!("{}\n", prompt.finish())
+    }
+
+    fn user_and_server(&self) -> Option<String> {
+        let server = self.server.as_ref();
+        let Some(user) = &self.switched_user else {
+            return server.map(PromptServer::text);
+        };
+        let shown_user = readable(OsStr::new(user));
+        Some(server.map_or(shown_user, |server| server.with_user(user)))
     }
 
     fn short_folder(&self) -> String {

@@ -123,7 +123,7 @@ impl PaneSession {
             level.facts.folder.clone_from(&folder);
             is_saved.then(|| self.events.folder_changed(folder));
         }
-        if level.is_elsewhere() {
+        if level.is_asked_through_the_terminal() {
             level.know_place_elsewhere();
             self.report_place();
             return;

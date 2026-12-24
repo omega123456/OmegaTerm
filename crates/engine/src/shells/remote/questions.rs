@@ -1,10 +1,10 @@
-use std::fmt::Write;
-
 use super::connection::AfterConnection;
 use crate::terminal::messages::Message;
 
 const SHELL_PROMPT_MARKER: &str = "shell-prompt";
 const PLAIN_SSH_MARKER: &str = "plain-ssh";
+const PLAIN_SUDO_MARKER: &str = "plain-sudo";
+const NUMBER_OF_MARKERS: usize = 3;
 const CONNECT_AGAIN: &str = "omegaterm-again\r";
 const NOTHING_MORE: &str = "omegaterm-done\r";
 const QUESTION_KEY: char = '\x0e';
@@ -15,10 +15,13 @@ const CHARACTERS_TYPED_AS_THEY_ARE: &[u8] = b"_./-";
 pub struct ShellChoices {
     pub shows_shell_prompt: bool,
     pub runs_ssh_plainly: bool,
+    pub runs_sudo_plainly: bool,
 }
 
+pub type Markers = [Marker; NUMBER_OF_MARKERS];
+
 impl ShellChoices {
-    pub const fn markers(self) -> [Marker; 2] {
+    pub const fn markers(self) -> Markers {
         [
             Marker {
                 name: SHELL_PROMPT_MARKER,
@@ -27,6 +30,10 @@ impl ShellChoices {
             Marker {
                 name: PLAIN_SSH_MARKER,
                 is_on: self.runs_ssh_plainly,
+            },
+            Marker {
+                name: PLAIN_SUDO_MARKER,
+                is_on: self.runs_sudo_plainly,
             },
         ]
     }
@@ -63,8 +70,13 @@ impl MarkerChange {
 impl Question {
     pub fn typed(&self) -> Vec<u8> {
         let kind = self.kind();
-        let text = encoded(&self.text());
+        let text = encoded(&self.text(), percent_code);
         format!("{QUESTION_KEY}{kind}{text}{QUESTION_END}").into_bytes()
+    }
+
+    pub fn in_octal(&self) -> String {
+        let text = encoded(&self.text(), octal_code);
+        format!("{}{text}", self.kind())
     }
 
     const fn kind(&self) -> char {
@@ -94,16 +106,24 @@ impl Question {
     }
 }
 
-fn encoded(text: &str) -> String {
+fn encoded(text: &str, code_of: fn(u8) -> String) -> String {
     text.bytes().fold(String::new(), |mut encoded, byte| {
         let is_plain = byte.is_ascii_alphanumeric() || CHARACTERS_TYPED_AS_THEY_ARE.contains(&byte);
         if is_plain {
             encoded.push(char::from(byte));
             return encoded;
         }
-        let _ = write!(encoded, "%{byte:02X}");
+        encoded.push_str(&code_of(byte));
         encoded
     })
+}
+
+fn percent_code(byte: u8) -> String {
+    format!("%{byte:02X}")
+}
+
+pub fn octal_code(byte: u8) -> String {
+    format!("\\0{byte:03o}")
 }
 
 pub fn answer_after_connection(after: &AfterConnection) -> Vec<u8> {

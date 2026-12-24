@@ -5,15 +5,68 @@ use crate::shells::adapter::EchoEnd;
 const TIME_FOR_AN_UNFINISHED_MESSAGE: Duration = Duration::from_millis(100);
 const LINE_BREAK: u8 = b'\n';
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct TypedLine {
+    visible: Vec<u8>,
+}
+
+impl TypedLine {
+    pub fn new(typed: &[u8]) -> Self {
+        Self {
+            visible: visible_in(typed),
+        }
+    }
+
+    pub fn end_of_echo(&self, output: &[u8]) -> Option<usize> {
+        self.end_of_echo_from(output, 0)
+    }
+
+    fn end_of_echo_from(&self, output: &[u8], start: usize) -> Option<usize> {
+        let is_whole = |end: &usize| visible_in(&output[..*end]).ends_with(&self.visible);
+        let line_breaks = output.iter().enumerate().skip(start);
+        line_breaks
+            .filter(|(_, byte)| **byte == LINE_BREAK)
+            .map(|(line_break, _)| line_break + 1)
+            .find(is_whole)
+    }
+}
+
+fn visible_in(bytes: &[u8]) -> Vec<u8> {
+    let visible = bytes.iter().filter(|byte| byte.is_ascii_graphic());
+    visible.copied().collect()
+}
+
 #[derive(Debug, Default)]
 enum EchoState {
     #[default]
     Passing,
-    Hiding(Vec<u8>),
+    Hiding(HiddenEcho),
     Holding(HeldOutput),
     Discarding {
         since: Instant,
     },
+}
+
+#[derive(Debug)]
+struct HiddenEcho {
+    typed: TypedLine,
+    earlier_output: Vec<u8>,
+    echo: Vec<u8>,
+    searched_length: usize,
+}
+
+impl HiddenEcho {
+    fn end_in_new_echo(&mut self) -> Option<usize> {
+        let end = self
+            .typed
+            .end_of_echo_from(&self.echo, self.searched_length);
+        self.searched_length = self.echo.len();
+        end
+    }
+
+    fn output_from(&self, position: usize) -> Vec<u8> {
+        [&self.earlier_output, &self.echo[position..]].concat()
+    }
 }
 
 #[derive(Debug)]
@@ -36,11 +89,21 @@ impl EchoFilter {
         }
     }
 
-    pub fn command_sent(&mut self) {
-        self.state = match self.end {
-            EchoEnd::NeverHidden => EchoState::Passing,
-            EchoEnd::AtEnteredMessage | EchoEnd::AtFirstLineBreak => EchoState::Hiding(Vec::new()),
-        };
+    pub fn line_sent(&mut self, typed: &[u8]) {
+        if self.end == EchoEnd::NeverHidden {
+            self.state = EchoState::Passing;
+            return;
+        }
+        self.state = EchoState::Hiding(HiddenEcho {
+            typed: self.echoed_line(typed).unwrap_or_default(),
+            earlier_output: self.release(),
+            echo: Vec::new(),
+            searched_length: 0,
+        });
+    }
+
+    pub fn echoed_line(&self, typed: &[u8]) -> Option<TypedLine> {
+        (self.end == EchoEnd::AfterTypedLine).then(|| TypedLine::new(typed))
     }
 
     pub fn discard_until_released(&mut self, now: Instant) {
@@ -63,20 +126,31 @@ impl EchoFilter {
                 Vec::new()
             }
             EchoState::Hiding(hidden) => {
-                hidden.extend(&bytes);
-                self.look_for_line_break(&bytes, now);
+                hidden.echo.extend(bytes);
+                self.look_for_end_of_echo(now);
                 Vec::new()
             }
         }
     }
 
-    fn look_for_line_break(&mut self, bytes: &[u8], now: Instant) {
-        if self.end != EchoEnd::AtFirstLineBreak {
+    pub fn pass_without_holding(&mut self, bytes: Vec<u8>, now: Instant) -> Vec<u8> {
+        let mut passed = self.pass(bytes, now);
+        if matches!(self.state, EchoState::Holding(_)) {
+            passed.extend(self.release());
+        }
+        passed
+    }
+
+    fn look_for_end_of_echo(&mut self, now: Instant) {
+        let EchoState::Hiding(hidden) = &mut self.state else {
+            return;
+        };
+        if self.end == EchoEnd::AtEnteredMessage {
             return;
         }
-        if let Some(position) = bytes.iter().position(|byte| *byte == LINE_BREAK) {
+        if let Some(position) = hidden.end_in_new_echo() {
             self.state = EchoState::Holding(HeldOutput {
-                bytes: bytes[position + 1..].to_vec(),
+                bytes: hidden.output_from(position),
                 since: now,
             });
         }
@@ -92,9 +166,9 @@ impl EchoFilter {
     }
 
     pub fn stop_hiding(&mut self, now: Instant) {
-        if let EchoState::Hiding(hidden) = &mut self.state {
+        if let EchoState::Hiding(hidden) = &self.state {
             self.state = EchoState::Holding(HeldOutput {
-                bytes: std::mem::take(hidden),
+                bytes: hidden.output_from(0),
                 since: now,
             });
         }
@@ -111,6 +185,7 @@ impl EchoFilter {
     pub fn release(&mut self) -> Vec<u8> {
         match std::mem::take(&mut self.state) {
             EchoState::Holding(held) => held.bytes,
+            EchoState::Hiding(hidden) => hidden.earlier_output,
             _ => Vec::new(),
         }
     }

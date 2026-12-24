@@ -110,6 +110,10 @@ impl ShellAdapter for Cmd {
         self.waiting_commands.pop_front()
     }
 
+    fn has_waiting_lines(&self) -> bool {
+        !self.waiting_commands.is_empty()
+    }
+
     fn forget_waiting_lines(&mut self) {
         self.waiting_commands.clear();
     }

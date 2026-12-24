@@ -1,9 +1,16 @@
 omegaterm_longest_part=4000
 omegaterm_most_files=200
 
-omegaterm_decode() {
-    REPLY=$(printf '%bx' "${1//\%/\\x}")
-    REPLY=${REPLY%x}
+omegaterm_give_back_env() {
+    unset ENV
+    [ -z "${OMEGATERM_USER_ENV+set}" ] || export ENV="$OMEGATERM_USER_ENV"
+    unset OMEGATERM_USER_ENV
+}
+
+omegaterm_find_env_file() {
+    REPLY=
+    [ -z "${ENV-}" ] || eval "REPLY=\"$ENV\""
+    [ -f "$REPLY" ] || REPLY=/dev/null
 }
 
 omegaterm_encode_word() {
@@ -38,10 +45,10 @@ omegaterm_end_list() {
 }
 
 omegaterm_report_commands() {
-    local name known
-    local list=$omegaterm_folder/known-commands
-    known=$(<"$list")
-    [ "$known" != "$1" ] || return 0
+    local name
+    local list="$omegaterm_folder/known-commands"
+    omegaterm_read_file "$list"
+    [ "$REPLY" != "$1" ] || return 0
     printf '%s\n' "$1" >|"$list"
     omegaterm_begin_list commands
     while IFS= read -r name; do
@@ -67,7 +74,7 @@ omegaterm_has_new_programs() {
 
 omegaterm_knows_programs() {
     local folder known_path=
-    local list=$omegaterm_folder/known-programs rest=$PATH:
+    local list="$omegaterm_folder/known-programs" rest="$PATH:"
     IFS= read -r known_path <"$list"
     [ "$known_path" = "$PATH" ] || return 1
     while [ -n "$rest" ]; do
@@ -79,7 +86,7 @@ omegaterm_knows_programs() {
 }
 
 omegaterm_is_same_as_earlier_folder() {
-    local folder earlier=$2
+    local folder earlier="$2"
     while [ -n "$earlier" ]; do
         folder=${earlier%%:*}
         earlier=${earlier#*:}
@@ -94,7 +101,7 @@ omegaterm_add_windows_programs() {
         file=${file##*/}
         case $file in
             *.[eE][xX][eE]) omegaterm_add_name "$file" ;;
-            *.*) ;;
+            '*' | *.*) ;;
             *) omegaterm_add_name "$file" ;;
         esac
     done
@@ -108,7 +115,7 @@ omegaterm_add_programs() {
 }
 
 omegaterm_report_programs() {
-    local folder earlier= rest=$PATH:
+    local folder earlier= rest="$PATH:"
     omegaterm_knows_programs && return
     printf '%s\n' "$PATH" >|"$omegaterm_folder/known-programs"
     omegaterm_begin_list programs
@@ -127,11 +134,16 @@ omegaterm_report_programs() {
     omegaterm_end_list
 }
 
+omegaterm_exists() {
+    [ -e "$1" ] || [ -L "$1" ]
+}
+
 omegaterm_tell_files() {
     local file name count=0
     omegaterm_words=
     for file in "$2"*; do
         [ $count -lt $omegaterm_most_files ] || break
+        omegaterm_exists "$file" || continue
         name=${file##*/}
         [ -d "$file" ] && name=$name/
         omegaterm_encode_word "$name"
@@ -142,8 +154,8 @@ omegaterm_tell_files() {
 }
 
 omegaterm_switch_marker() {
-    local rest=${1#* }
-    local marker=$omegaterm_folder/${rest#* }
+    local rest="${1#* }"
+    local marker="$omegaterm_folder/${rest#* }"
     case ${rest%% *} in
         on) (umask 077 && : >|"$marker") ;;
         off) rm -f "$marker" ;;
@@ -191,7 +203,7 @@ omegaterm_report_place() {
     case $omegaterm_head in
         'ref: refs/heads/'*) branch=${omegaterm_head#ref: refs/heads/} ;;
         'ref: '*) branch=${omegaterm_head#ref: } ;;
-        *) branch=${omegaterm_head:0:7} ;;
+        *) branch=${omegaterm_head%"${omegaterm_head#???????}"} ;;
     esac
     omegaterm_encode_word "$omegaterm_repository"
     repository=$REPLY

@@ -9,6 +9,7 @@ use super::typing::HeldInput;
 use crate::command_line::completions::git::GitCompletions;
 use crate::command_line::completions::remote_files;
 use crate::command_line::completions::{FoundCompletions, TypedText};
+use crate::command_line::echo::TypedLine;
 use crate::command_line::history_names;
 use crate::command_line::prompt::short_folder_elsewhere;
 use crate::contract::activity::ExitStatus;
@@ -18,9 +19,11 @@ use crate::contract::shells::CommandLineKind;
 use crate::project::{PlaceElsewhere, ProjectFacts, ReportedWorkingCopy};
 use crate::shells::adapter::CompletionQuestion;
 use crate::shells::names::{NamesInParts, NamesPart};
-use crate::shells::remote::adapter::RemoteShell;
+use crate::shells::remote::adapter::adapter_elsewhere;
 use crate::shells::remote::linux_folder::linux_folder;
-use crate::shells::remote::questions::{Marker, MarkerChange, Question, ShellAnswer, ShellChoices};
+use crate::shells::remote::questions::{
+    Marker, MarkerChange, Markers, Question, ShellAnswer, ShellChoices,
+};
 use crate::shells::remote::start::{Announcement, Hooks, LoginShell};
 use crate::terminal::messages::Message;
 
@@ -35,9 +38,16 @@ enum Arrival {
 }
 
 #[derive(Debug)]
+struct NextQuestion {
+    completions: Option<u64>,
+    typed: Vec<u8>,
+}
+
+#[derive(Debug)]
 struct OpenQuestion {
     number: u64,
     completions: Option<u64>,
+    echoed_line: Option<TypedLine>,
     is_answered: bool,
     held_output: Vec<u8>,
     given_up: Instant,
@@ -45,6 +55,14 @@ struct OpenQuestion {
 
 impl OpenQuestion {
     fn output_of_others(self) -> Vec<u8> {
+        let Some(echoed_line) = &self.echoed_line else {
+            return self.output_without_line_break();
+        };
+        let end_of_echo = echoed_line.end_of_echo(&self.held_output);
+        self.held_output[end_of_echo.unwrap_or_default()..].to_vec()
+    }
+
+    fn output_without_line_break(self) -> Vec<u8> {
         let line_break = self
             .held_output
             .iter()
@@ -83,7 +101,7 @@ pub struct ShellElsewhere {
     attention: Attention,
     names: NamesInParts,
     working_copy: ReportedWorkingCopy,
-    markers: [Marker; 2],
+    markers: Markers,
     wanted_completions: Option<u64>,
     last_question: u64,
 }
@@ -137,16 +155,20 @@ impl ShellElsewhere {
         Some(wanted)
     }
 
-    fn open_question(&mut self, completions: Option<u64>) -> u64 {
+    const fn next_question_number(&mut self) -> u64 {
         self.last_question += 1;
+        self.last_question
+    }
+
+    fn wait_for_answer(&mut self, completions: Option<u64>, echoed_line: Option<TypedLine>) {
         self.attention = Attention::Asked(OpenQuestion {
             number: self.last_question,
             completions,
+            echoed_line,
             is_answered: false,
             held_output: Vec::new(),
             given_up: Instant::now() + self.patience,
         });
-        self.last_question
     }
 
     fn note_answer(&mut self, number: u64) -> Option<u64> {
@@ -185,10 +207,15 @@ impl ShellLevel {
 
     pub fn history_elsewhere(&self) -> Option<String> {
         match &self.identity.location {
-            ShellLocation::ThisComputer => None,
+            ShellLocation::ThisComputer => self.history_of_other_user_here(),
             ShellLocation::Distribution(name) => Some(history_names::of_distribution(name)),
             ShellLocation::Server(server) => Some(history_names::of_server(server)),
         }
+    }
+
+    fn history_of_other_user_here(&self) -> Option<String> {
+        let is_other_user = self.identity.switched_user.is_some();
+        is_other_user.then(|| history_names::OF_THIS_COMPUTER.into())
     }
 
     pub fn hold_while_asking(&mut self, bytes: Vec<u8>) -> Vec<u8> {
@@ -249,20 +276,40 @@ impl ShellLevel {
     }
 
     fn next_question(&mut self, choices: ShellChoices) -> Option<Vec<u8>> {
+        let question = self
+            .question_about_setting(choices)
+            .or_else(|| self.question_about_completions())?;
+        let echoed_line = self.echo.echoed_line(&question.typed);
+        self.elsewhere
+            .as_mut()?
+            .wait_for_answer(question.completions, echoed_line);
+        Some(question.typed)
+    }
+
+    fn question_about_setting(&mut self, choices: ShellChoices) -> Option<NextQuestion> {
         let shell = self.elsewhere.as_mut()?;
-        if let Some(marker) = shell.note_changed_marker(choices) {
-            let change = MarkerChange {
-                number: shell.open_question(None),
-                marker,
-            };
-            return Some(Question::SwitchMarker(change).typed());
-        }
+        let change = MarkerChange {
+            marker: shell.note_changed_marker(choices)?,
+            number: shell.next_question_number(),
+        };
+        Some(NextQuestion {
+            completions: None,
+            typed: self.adapter.ask(&Question::SwitchMarker(change))?,
+        })
+    }
+
+    fn question_about_completions(&mut self) -> Option<NextQuestion> {
+        let shell = self.elsewhere.as_mut()?;
         let completions = shell.wanted_completions.take()?;
-        let typed = self.completing.typed_for(completions)?;
-        self.adapter.ask_for_completions(CompletionQuestion {
-            number: shell.open_question(Some(completions)),
-            text: &typed.text,
-            cursor: typed.cursor,
+        let text = self.completing.typed_for(completions)?;
+        let question = CompletionQuestion {
+            number: shell.next_question_number(),
+            text: &text.text,
+            cursor: text.cursor,
+        };
+        Some(NextQuestion {
+            completions: Some(completions),
+            typed: self.adapter.ask_for_completions(question)?,
         })
     }
 
@@ -332,8 +379,8 @@ impl PaneSession {
         level.identity.secret = announcement.secret;
         level.facts.home.clone_from(&announcement.home);
         let login_shell = announcement.login_shell;
-        level.use_adapter(Box::new(RemoteShell::new(login_shell, announcement.home)));
-        if login_shell == LoginShell::Other {
+        level.use_adapter(adapter_elsewhere(login_shell, announcement.home));
+        if !login_shell.has_hooks() {
             self.become_plain();
         }
         if let Err(error) = self.type_hooks(login_shell) {
@@ -364,9 +411,9 @@ impl PaneSession {
     fn hooks_have_arrived(&mut self, message: &Message) {
         let early_text = message.values().concat();
         let level = self.levels.current_mut();
-        let is_on_server = level.identity.number != LevelNumber::FIRST;
-        if level.has_become_plain && is_on_server {
-            self.go_on_with_plain_ssh(&early_text);
+        let is_further_shell = level.identity.number != LevelNumber::FIRST;
+        if level.has_become_plain && is_further_shell {
+            self.go_on_with_plain_shell(&early_text);
             return;
         }
         if level.has_become_plain {
@@ -424,6 +471,9 @@ impl PaneSession {
     }
 
     fn shell_listens(&mut self) {
+        if self.goes_on_at_prompt() {
+            return;
+        }
         let level = self.levels.current_mut();
         let is_at_prompt = matches!(level.stage, Stage::Typing) && !level.echo.is_discarding();
         let is_free = |shell: &&mut ShellElsewhere| is_at_prompt && !shell.is_waiting_for_answer();
@@ -433,6 +483,12 @@ impl PaneSession {
         let held_output = shell.turn_to(Attention::Listening);
         self.show_output(&held_output);
         self.go_on_asking();
+    }
+
+    fn goes_on_at_prompt(&mut self) -> bool {
+        let level = self.levels.current();
+        let is_between_lines = level.stage.is_running() && !level.echo.is_hiding();
+        is_between_lines && self.sends_next_lines()
     }
 
     pub(super) fn go_on_asking(&mut self) {

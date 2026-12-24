@@ -14,7 +14,7 @@ const SERVERS: &str = "servers";
 const CONNECTIONS: &str = "connections";
 const LOGIN_SHELL: &str = "login-shell";
 const PASSWORD: &str = "password";
-const START_FILES: [&str; 2] = [".bash_profile", ".zshrc"];
+const START_FILES: [&str; 3] = [".bash_profile", ".zshrc", ".profile"];
 pub const ROUTER: &str = "router";
 
 const SSH: &str = r#"#!/bin/sh

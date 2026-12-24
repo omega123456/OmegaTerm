@@ -13,7 +13,7 @@ use omegaterm_engine::contract::shells::ShellId;
 use super::pane_tester::PaneTester;
 use super::project_names::{latest_branch, wait_for_project, write_repository};
 use super::remote_shells::{
-    histories_in, newer_bash, offered, real_command_line, reported_folder, shown_folder,
+    DASH, SH, histories_in, newer_bash, offered, real_command_line, reported_folder, shown_folder,
     type_and_press_tab,
 };
 use super::ssh_stand_in::{
@@ -69,6 +69,8 @@ from_every_shell! {
     text_typed_right_after_the_login_arrives_once,
     a_router_becomes_a_plain_terminal_and_is_remembered,
     another_login_shell_makes_a_plain_terminal,
+    sh_as_the_login_shell_brings_the_command_line,
+    ssh_typed_in_dash_runs_untouched,
     a_second_server_can_be_reached_from_the_first,
     a_connection_from_server_to_server_can_be_lost,
     a_server_can_not_speak_for_this_computer,
@@ -139,7 +141,10 @@ fn prepare(home: &Path) {
         ..Server::with_shell("secure", BASH)
     };
     let ksh = Server::with_shell("old-server", "/bin/ksh");
-    for server in [web1, Server::with_shell("web2", BASH), secure, ksh] {
+    let mac = Server::with_shell("mac", SH);
+    let debian = Server::with_shell("debian", DASH);
+    let web2 = Server::with_shell("web2", BASH);
+    for server in [web1, web2, secure, ksh, mac, debian] {
         add_server(home, &server);
     }
     add_router(home);
@@ -167,7 +172,7 @@ fn leave_server(tester: &PaneTester, back_on: Option<&str>) {
     wait_for_server(tester, back_on);
 }
 
-fn last_status(tester: &PaneTester) -> ExitStatus {
+pub fn last_status(tester: &PaneTester) -> ExitStatus {
     tester.finished_commands().pop().unwrap().exit_status
 }
 
@@ -195,7 +200,7 @@ fn a_login_with_a_password_brings_the_command_line(shell: &str) {
     );
 }
 
-fn wait_until_coloured(tester: &PaneTester, name: &str, role: &str) {
+pub fn wait_until_coloured(tester: &PaneTester, name: &str, role: &str) {
     tester.press_control('u');
     tester.ask_text(name);
     tester.wait_until(&format!("{name} has the colour {role}"), |tester| {
@@ -397,6 +402,46 @@ fn a_router_becomes_a_plain_terminal_and_is_remembered(shell: &str) {
     tester.wait_for_command_line();
 }
 
+#[test]
+fn a_server_without_room_for_a_private_folder_is_reached_plainly() {
+    let tester = waiting_in(ZSH);
+    let programs = server_home(&tester.home, "web1").join("bin");
+    write_program(&programs.join("mktemp"), "#!/bin/sh\nexit 1\n");
+    tester.enter("ssh web1");
+    tester.wait_until("the server is reached without the script", |tester| {
+        connections(tester) == ["web1 with the script", "web1 plainly"]
+    });
+    tester.wait_for_output("web1 can't run omegaTerm's command line.");
+    tester.enter("exit 5");
+    tester.wait_for_command_line();
+    assert_eq!(last_status(&tester), ExitStatus(5));
+}
+
+fn prepare_with_quotes_of_csh(home: &Path) {
+    prepare(home);
+    let start_file = home.join(".zshrc");
+    let usual = fs::read_to_string(&start_file).unwrap();
+    fs::write(start_file, format!("setopt csh_junkie_quotes\n{usual}")).unwrap();
+}
+
+#[test]
+fn zsh_with_quotes_of_csh_connects_again_after_a_refused_script() {
+    let tester = stand_in::start(StandIn {
+        prepare_home: prepare_with_quotes_of_csh,
+        ..StandIn::of(ShellId::Zsh, "#!/bin/sh\nexec /bin/zsh \"$@\"\n")
+    });
+    tester.wait_for_command_line();
+    tester.enter("ssh router");
+    tester.wait_for_output("router>");
+    assert_eq!(
+        connections(&tester),
+        ["router with the script", "router plainly"]
+    );
+    tester.enter("exit");
+    tester.wait_for_command_line();
+    assert_eq!(last_status(&tester), ExitStatus::SUCCESS);
+}
+
 fn another_login_shell_makes_a_plain_terminal(shell: &str) {
     let tester = waiting_in(shell);
     begin_ssh_to(&tester, "old-server");
@@ -412,6 +457,48 @@ fn another_login_shell_makes_a_plain_terminal(shell: &str) {
     assert_eq!(connections(&tester), ["old-server with the script"]);
     tester.run("near-alias");
     assert!(tester.output().contains("\nfrom here\n"));
+}
+
+fn expect_a_command_line_on(tester: &PaneTester, server: &str) {
+    connected_to(tester, server);
+    assert!(tester.command_line().starts_with(&format!("{server} ~\n")));
+    let finished = tester.run(&format!("{server}-alias; (exit 7)"));
+    assert_eq!(finished.exit_status, ExitStatus(7));
+    assert!(tester.output().contains(&format!("\nfrom {server}\n")));
+    type_and_press_tab(tester, "cat some");
+    tester.wait_until("the files of the server are offered", |tester| {
+        offered(tester) == [r"some\ file", r"some\ folder/"]
+    });
+    tester.press_control('u');
+    tester.enter("exit 3");
+    wait_for_server(tester, None);
+    assert_eq!(last_status(tester), ExitStatus(3));
+    assert_eq!(private_folders_on(tester, server), 0);
+}
+
+fn sh_as_the_login_shell_brings_the_command_line(shell: &str) {
+    let tester = waiting_in(shell);
+    for server in ["mac", "debian"] {
+        expect_a_command_line_on(&tester, server);
+    }
+    tester.run("near-alias");
+    let output = tester.output();
+    assert!(output.contains("\nfrom here\n"), "{output}");
+    assert!(!output.contains("omegaterm"), "{output}");
+}
+
+fn ssh_typed_in_dash_runs_untouched(shell: &str) {
+    let tester = waiting_in(shell);
+    connected_to(&tester, "debian");
+    tester.enter("ssh web2");
+    tester.wait_until("the second server is reached plainly", |tester| {
+        connections(tester).last().unwrap() == "web2 plainly"
+    });
+    tester.enter("exit 5");
+    tester.wait_for_output("Connection to web2 closed.");
+    tester.wait_for_command_line();
+    assert_eq!(latest_server(&tester).as_deref(), Some("debian"));
+    assert_eq!(last_status(&tester), ExitStatus(5));
 }
 
 fn a_second_server_can_be_reached_from_the_first(shell: &str) {

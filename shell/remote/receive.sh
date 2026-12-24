@@ -1,6 +1,10 @@
 unset IFS
 set +f
 
+start_kind=${2:-login}
+status_after_hang_up=129
+status_after_termination=143
+
 omegaterm_report() {
     printf '\033]9278;%s;%s\007' "$secret" "$1"
 }
@@ -16,13 +20,44 @@ omegaterm_store_files() {
     exit 1
 }
 
+omegaterm_is_own_folder() {
+    [ ! -L "$1" ] && [ -d "$1" ] && [ -O "$1" ]
+}
+
+omegaterm_remove_start_file() {
+    IFS= read -r start_folder <"$folder/start-folder" || return
+    case ${start_folder#/tmp/omegaterm-start.} in
+        "$start_folder" | */*) return ;;
+    esac
+    omegaterm_is_own_folder "$start_folder" || return
+    rm -f "$start_folder/start"
+    rmdir "$start_folder"
+}
+
+omegaterm_remove_folders() {
+    omegaterm_remove_start_file
+    rm -rf "$folder"
+}
+
+omegaterm_clean_up() {
+    trap - EXIT
+    exec 2>/dev/null
+    omegaterm_remove_folders </dev/null >/dev/null &
+    wait $!
+}
+
+omegaterm_leave() {
+    omegaterm_clean_up
+    exit "$1"
+}
+
 omegaterm_make_folder() {
     usual_mask=$(umask)
     umask 077
-    folder=$(mktemp -d "${TMPDIR:-/tmp}/omegaterm.XXXXXX") || exit 1
-    trap 'rm -rf "$folder"' EXIT
-    trap 'exit 129' HUP
-    trap 'exit 143' TERM
+    folder=$(mktemp -d "$temporary_folder/omegaterm.XXXXXX") || exit 1
+    trap omegaterm_clean_up EXIT
+    trap 'omegaterm_leave $status_after_hang_up' HUP
+    trap 'omegaterm_leave $status_after_termination' TERM
     trap : INT QUIT
     omegaterm_store_files
     printf '%s\n' "$secret" >"$folder/secret"
@@ -39,7 +74,7 @@ omegaterm_go_to_folder() {
 }
 
 omegaterm_show_welcome_text() {
-    [ -e "$HOME/.hushlogin" ] || cat /run/motd.dynamic /etc/motd
+    [ -n "$is_other_user" ] || [ -e "$HOME/.hushlogin" ] || cat /run/motd.dynamic /etc/motd
 }
 
 omegaterm_begin_session() {
@@ -49,38 +84,83 @@ omegaterm_begin_session() {
     omegaterm_show_welcome_text 2>/dev/null
 }
 
+omegaterm_is_stopped() {
+    jobs >"$folder/stopped"
+    [ -s "$folder/stopped" ]
+}
+
+omegaterm_hide_messages_about_stopped_shells() {
+    exec 4>&2
+    # bash finds its terminal through the error output, and stays silent about stopped shells.
+    [ -n "${BASH_VERSION-}" ] || exec 2>/dev/null
+}
+
+omegaterm_run_and_watch() {
+    omegaterm_hide_messages_about_stopped_shells
+    export OMEGATERM_FOLDER="$folder"
+    set -m
+    "$@" 2>&4 4>&-
+    exit_code=$?
+    while omegaterm_is_stopped; do
+        [ -z "$is_other_user" ] || kill -STOP $$
+        fg >/dev/null 2>&1
+        exit_code=$?
+    done
+    omegaterm_leave $exit_code
+}
+
 omegaterm_silence_bash() {
     [ -z "${BASH_SILENCE_DEPRECATION_WARNING+set}" ] || return 0
     export BASH_SILENCE_DEPRECATION_WARNING=1 OMEGATERM_SILENCES_BASH=1
 }
 
-omegaterm_start_bash() {
-    omegaterm_silence_bash
-    OMEGATERM_FOLDER=$folder "$shell" --rcfile "$folder/bashrc" -i
+omegaterm_run_sh() {
+    [ -z "${ENV+set}" ] || export OMEGATERM_USER_ENV="$ENV"
+    export ENV="$folder/$1"
+    omegaterm_run_and_watch "$shell" -i
 }
 
-omegaterm_start_zsh() {
+omegaterm_run_bash() {
+    omegaterm_silence_bash
+    export OMEGATERM_START_KIND="$start_kind"
+    case ${shell##*/} in
+        bash) omegaterm_run_and_watch "$shell" --rcfile "$folder/bashrc" -i ;;
+        *) omegaterm_run_sh bashrc ;;
+    esac
+}
+
+omegaterm_run_simple_sh() {
+    export OMEGATERM_SHELL="$shell" OMEGATERM_START_KIND="$start_kind"
+    omegaterm_run_sh shrc
+}
+
+omegaterm_run_zsh() {
     [ -z "${ZDOTDIR-}" ] || export OMEGATERM_USER_ZDOTDIR="$ZDOTDIR"
-    OMEGATERM_FOLDER=$folder OMEGATERM_SECRET=$secret ZDOTDIR=$folder "$shell" -l
+    export OMEGATERM_SECRET="$secret" ZDOTDIR="$folder"
+    case $start_kind in
+        login) omegaterm_run_and_watch "$shell" -l ;;
+        *) omegaterm_run_and_watch "$shell" -i ;;
+    esac
+}
+
+omegaterm_become_shell_without_hooks() {
+    receive omegaterm-end
+    omegaterm_begin_session
+    case $start_kind in
+        login) exec "$shell" -l ;;
+        *) exec "$shell" ;;
+    esac
 }
 
 shell=${shell:-/bin/sh}
-export SHELL="$shell"
+[ -n "$is_other_user" ] || export SHELL="$shell"
 case $kind in
-    other)
-        receive omegaterm-end
-        omegaterm_begin_session
-        exec "$shell" -l
-        ;;
-    zsh)
-        omegaterm_make_folder
-        omegaterm_begin_session
-        omegaterm_start_zsh
-        ;;
-    *)
-        omegaterm_make_folder
-        omegaterm_begin_session
-        omegaterm_start_bash
-        ;;
+    other*) omegaterm_become_shell_without_hooks ;;
 esac
-exit
+omegaterm_make_folder
+omegaterm_begin_session
+case $kind in
+    zsh) omegaterm_run_zsh ;;
+    sh) omegaterm_run_simple_sh ;;
+    *) omegaterm_run_bash ;;
+esac

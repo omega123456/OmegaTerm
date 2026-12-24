@@ -1,6 +1,6 @@
 omegaterm_ssh_options_with_value=BbcDEeFIiJLlmOopPQRSWw
 omegaterm_plain_destinations=' '
-omegaterm_longest_wait_after_ssh=3
+omegaterm_lowest_status_of_a_refused_ssh=1
 
 omegaterm_read_ssh_option() {
     local letter='' rest=${1#-}
@@ -111,97 +111,45 @@ omegaterm_remember_plain_destination() {
     omegaterm_plain_destinations="$omegaterm_plain_destinations$REPLY "
 }
 
-omegaterm_make_ssh_command() {
-    local escape bell
-    escape=$(printf '\033')
-    bell=$(printf '\007')
-    omegaterm_ssh_number=$(command od -An -v -N16 -tx1 /dev/urandom | command tr -dc 0-9a-f)
-    [ ${#omegaterm_ssh_number} -eq 32 ] || return 1
-    IFS= read -r omegaterm_ssh_command <"$omegaterm_folder/ssh-start" || return 1
-    omegaterm_ssh_command=${omegaterm_ssh_command/ESCAPE/$escape}
-    omegaterm_ssh_command=${omegaterm_ssh_command/BELL/$bell}
-    omegaterm_ssh_command=${omegaterm_ssh_command/NUMBER/$omegaterm_ssh_number}
-}
-
 omegaterm_announce_ssh() {
-    local value message="connecting;$omegaterm_ssh_number"
     omegaterm_read_shown_name "$omegaterm_destination"
-    for value in "$REPLY" "$omegaterm_ssh_host" "$omegaterm_ssh_port" "$omegaterm_ssh_user"; do
-        omegaterm_encode "$value"
-        message="$message;$REPLY"
-    done
-    omegaterm_tell "$message"
-}
-
-omegaterm_is_at_a_terminal() {
-    [ -t 0 ] && [ -t 1 ]
+    omegaterm_announce connecting \
+        "$REPLY" "$omegaterm_ssh_host" "$omegaterm_ssh_port" "$omegaterm_ssh_user"
 }
 
 omegaterm_begin_ssh() {
     omegaterm_is_at_a_terminal || return 1
     [ ! -e "$omegaterm_folder/plain-ssh" ] || return 1
+    omegaterm_takes_assignments_from_arguments && return 1
     omegaterm_is_ssh_login "$@" || return 1
     omegaterm_is_plain_destination && return 1
-    omegaterm_make_ssh_command || return 1
+    omegaterm_make_number || return 1
+    omegaterm_make_start "$omegaterm_number" || return 1
+    omegaterm_ssh_command=$REPLY
     omegaterm_announce_ssh
-}
-
-omegaterm_read_answer_after_ssh() {
-    local line='' early='' answer=''
-    while [ -z "$answer" ] && IFS= read -r -t $omegaterm_longest_wait_after_ssh line; do
-        case $line in
-            *omegaterm-again) answer=again ;;
-            *omegaterm-done) answer=done ;;
-            *) early=$early$line$1 ;;
-        esac
-    done
-    [ -z "$answer" ] || early=$early${line%omegaterm-$answer}
-    if [ -n "$early" ]; then
-        omegaterm_encode "$early"
-        omegaterm_tell "typed;$REPLY"
-    fi
-    [ "$answer" = again ]
-}
-
-omegaterm_must_connect_again() (
-    line_break='
-'
-    trap '' INT
-    earlier_mode=$(command stty -g)
-    command stty -echo
-    omegaterm_tell "disconnected;$omegaterm_ssh_number;$omegaterm_ssh_status"
-    omegaterm_read_answer_after_ssh "$line_break"
-    answer=$?
-    command stty "$earlier_mode"
-    exit $answer
-)
-
-omegaterm_finish_ssh() {
-    if [ $omegaterm_ssh_status -ge 1 ] && [ $omegaterm_ssh_status -le 128 ]; then
-        omegaterm_must_connect_again
-        return
-    fi
-    omegaterm_tell "disconnected;$omegaterm_ssh_number;$omegaterm_ssh_status"
-    return 1
 }
 
 omegaterm_run_ssh() {
     [ -z "${ZSH_VERSION-}" ] || emulate -L zsh
     local REPLY='' omegaterm_ssh_letters='' omegaterm_destination='' omegaterm_has_command=''
     local omegaterm_ssh_host='' omegaterm_ssh_port='' omegaterm_ssh_user='' omegaterm_opens_login=''
-    local omegaterm_ssh_number='' omegaterm_ssh_command='' omegaterm_ssh_status=0
+    local omegaterm_number='' omegaterm_ssh_command='' omegaterm_status=0
     if ! omegaterm_begin_ssh "$@"; then
-        command ssh "$@" 2>&3 3>&-
+        command ssh "$@" 2>&9 9>&-
         return
     fi
-    /usr/bin/env ssh -t "$@" "$omegaterm_ssh_command" 2>&3 3>&- || omegaterm_ssh_status=$?
-    omegaterm_finish_ssh || return $omegaterm_ssh_status
+    /usr/bin/env ssh -t "$@" "$omegaterm_ssh_command" 2>&9 9>&- || omegaterm_status=$?
+    omegaterm_must_start_again $omegaterm_lowest_status_of_a_refused_ssh || return $omegaterm_status
     omegaterm_remember_plain_destination
-    command ssh "$@" 2>&3 3>&-
+    command ssh "$@" 2>&9 9>&-
 }
 
 if ! declare -f ssh >/dev/null; then
     function ssh {
-        { omegaterm_run_ssh "$@"; } 3>&2 2>/dev/null
+        if { omegaterm_is_descriptor_9_taken; } 2>/dev/null; then
+            command ssh "$@"
+            return
+        fi
+        { omegaterm_run_ssh "$@"; } 9>&2 2>/dev/null
     }
 fi

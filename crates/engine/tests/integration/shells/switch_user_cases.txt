@@ -1,0 +1,114 @@
+sudo -s                              |                 | root  | sudo -s exec START no-login /my/shell
+sudo -i                              |                 | root  | sudo -i exec START login own
+sudo --shell                         |                 | root  | sudo --shell exec START no-login /my/shell
+sudo --login                         |                 | root  | sudo --login exec START login own
+sudo -u bob -s                       |                 | bob   | sudo -u bob -s exec START no-login /my/shell
+sudo -u bob -i                       |                 | bob   | sudo -u bob -i exec START login own
+sudo -ubob -s                        |                 | bob   | sudo -ubob -s exec START no-login /my/shell
+sudo -su bob                         |                 | bob   | sudo -su bob exec START no-login /my/shell
+sudo -iu bob                         |                 | bob   | sudo -iu bob exec START login own
+sudo --user=bob -i                   |                 | bob   | sudo --user=bob -i exec START login own
+sudo --user bob -i                   |                 | bob   | sudo --user bob -i exec START login own
+sudo -g staff -u bob -s              |                 | bob   | sudo -g staff -u bob -s exec START no-login /my/shell
+sudo -g staff -s                     |                 | me    | sudo -g staff -s exec START no-login /my/shell
+sudo -p 'my prompt' -s               |                 | root  | sudo -p 'my prompt' -s exec START no-login /my/shell
+sudo -p '' -s                        |                 | root  | sudo -p '' -s exec START no-login /my/shell
+sudo -D /usr -s                      |                 | root  | sudo -D /usr -s exec START no-login /my/shell
+sudo --chdir=/usr -s                 |                 | root  | sudo --chdir=/usr -s exec START no-login /my/shell
+sudo -r a_role -t a_type -T 5 -s     |                 | root  | sudo -r a_role -t a_type -T 5 -s exec START no-login /my/shell
+sudo NAME=value -s                   |                 | root  | sudo NAME=value -s exec START no-login /my/shell
+sudo -s NAME='a value'               |                 | root  | sudo -s 'NAME=a value' exec START no-login /my/shell
+sudo -s --                           |                 | root  | sudo -s -- exec START no-login /my/shell
+sudo -E -s                           |                 | root  | sudo -E -s exec START no-login /my/shell
+sudo -H -i                           |                 | root  | sudo -H -i exec START login own
+sudo -EHs                            |                 | root  | sudo -EHs exec START no-login /my/shell
+sudo -sE -u bob                      |                 | bob   | sudo -sE -u bob exec START no-login /my/shell
+sudo --preserve-env -s               |                 | root  | sudo --preserve-env -s exec START no-login /my/shell
+sudo --preserve-env=HOME,LANG -s     |                 | root  | sudo --preserve-env=HOME,LANG -s exec START no-login /my/shell
+sudo --set-home -s                   |                 | root  | sudo --set-home -s exec START no-login /my/shell
+sudo -H su -                         |                 | root  | sudo -H su - --session-command 'exec START login own'
+sudo -EH bash                        |                 | root  | sudo -EH bash -c 'exec START no-login bash'
+sudo bash                            |                 | root  | sudo bash -c 'exec START no-login bash'
+sudo zsh                             |                 | root  | sudo zsh -c 'exec START no-login zsh'
+sudo sh                              |                 | root  | sudo sh -c 'exec START no-login sh'
+sudo bash -l                         |                 | root  | sudo bash -c 'exec START login bash'
+sudo bash -i                         |                 | root  | sudo bash -c 'exec START no-login bash'
+sudo bash -il                        |                 | root  | sudo bash -c 'exec START login bash'
+sudo bash --login -i                 |                 | root  | sudo bash -c 'exec START login bash'
+sudo /bin/zsh -l                     |                 | root  | sudo /bin/zsh -c 'exec START login /bin/zsh'
+sudo -u bob NAME=value bash          |                 | bob   | sudo -u bob NAME=value bash -c 'exec START no-login bash'
+sudo -- bash                         |                 | root  | sudo -- bash -c 'exec START no-login bash'
+sudo su                              |                 | root  | sudo su --session-command 'exec START no-login own'
+sudo su -                            |                 | root  | sudo su - --session-command 'exec START login own'
+sudo su - bob                        |                 | bob   | sudo su - bob --session-command 'exec START login own'
+sudo -u carol su bob                 |                 | bob   | sudo -u carol su bob --session-command 'exec START no-login own'
+sudo $programs/su -l bob             |                 | bob   | sudo PROGRAMS/su -l bob --session-command 'exec START login own'
+sudo su                              | only-c          | root  | sudo su root -c 'exec START no-login own'
+sudo su -                            | only-c          | root  | sudo su - root -c 'exec START login own'
+sudo su - bob                        | only-c          | bob   | sudo su - bob -c 'exec START login own'
+su                                   |                 | root  | su --session-command 'exec START no-login own'
+su -                                 |                 | root  | su - --session-command 'exec START login own'
+su - bob                             |                 | bob   | su - bob --session-command 'exec START login own'
+su bob                               |                 | bob   | su bob --session-command 'exec START no-login own'
+su -l bob                            |                 | bob   | su -l bob --session-command 'exec START login own'
+su --login bob                       |                 | bob   | su --login bob --session-command 'exec START login own'
+su -s /bin/zsh bob                   |                 | bob   | su -s /bin/zsh bob --session-command 'exec START no-login own'
+su -s/bin/zsh bob                    |                 | bob   | su -s/bin/zsh bob --session-command 'exec START no-login own'
+su --shell=/bin/zsh - bob            |                 | bob   | su --shell=/bin/zsh - bob --session-command 'exec START login own'
+su --shell /bin/zsh bob              |                 | bob   | su --shell /bin/zsh bob --session-command 'exec START no-login own'
+su -g staff bob                      |                 | bob   | su -g staff bob --session-command 'exec START no-login own'
+su -m bob                            |                 | bob   | su -m bob --session-command 'exec START no-login own'
+su -lp bob                           |                 | bob   | su -lp bob --session-command 'exec START login own'
+su                                   | only-c          | root  | su root -c 'exec START no-login own'
+su -                                 | only-c          | root  | su - root -c 'exec START login own'
+su - bob                             | only-c          | bob   | su - bob -c 'exec START login own'
+sudo                                 |                 |       | runs untouched
+sudo apt update                      |                 |       | runs untouched
+sudo -u bob ls -s                    |                 |       | runs untouched
+sudo -s ls                           |                 |       | runs untouched
+sudo -i ls                           |                 |       | runs untouched
+sudo -s -- ls                        |                 |       | runs untouched
+sudo -s su                           |                 |       | runs untouched
+sudo -s -i                           |                 |       | runs untouched
+sudo -l                              |                 |       | runs untouched
+sudo -v                              |                 |       | runs untouched
+sudo -k                              |                 |       | runs untouched
+sudo -k -s                           |                 |       | runs untouched
+sudo -K                              |                 |       | runs untouched
+sudo -e /etc/hosts                   |                 |       | runs untouched
+sudo -b -s                           |                 |       | runs untouched
+sudo -n -s                           |                 |       | runs untouched
+sudo -S -s                           |                 |       | runs untouched
+sudo -E vim                          |                 |       | runs untouched
+sudo -H                              |                 |       | runs untouched
+sudo --set-home=yes -s               |                 |       | runs untouched
+sudo --preserve-env HOME -s          |                 |       | runs untouched
+sudo -nE -s                          |                 |       | runs untouched
+sudo -R /other -s                    |                 |       | runs untouched
+sudo -h web1 -s                      |                 |       | runs untouched
+sudo --unknown -s                    |                 |       | runs untouched
+sudo --shell=yes                     |                 |       | runs untouched
+sudo -s -u                           |                 |       | runs untouched
+sudo bash --norc                     |                 |       | runs untouched
+sudo bash -c 'echo hi'               |                 |       | runs untouched
+sudo bash script.sh                  |                 |       | runs untouched
+sudo ./bash                          |                 |       | runs untouched
+sudo fish                            |                 |       | runs untouched
+sudo '/my shells/bash'               |                 |       | runs untouched
+sudo su - bob -c 'echo hi'           |                 |       | runs untouched
+sudo su -c 'echo hi'                 |                 |       | runs untouched
+sudo su bob script.sh                |                 |       | runs untouched
+sudo -- NAME=value bash              |                 |       | runs untouched
+su -c 'echo hi'                      |                 |       | runs untouched
+su - bob -c 'echo hi'                |                 |       | runs untouched
+su --command='echo hi' bob           |                 |       | runs untouched
+su --session-command 'echo hi'       |                 |       | runs untouched
+su bob script.sh                     |                 |       | runs untouched
+su bob -l                            |                 |       | runs untouched
+su -P bob                            |                 |       | runs untouched
+su --pty bob                         |                 |       | runs untouched
+su -f bob                            |                 |       | runs untouched
+su -- bob                            |                 |       | runs untouched
+su -s                                |                 |       | runs untouched
+su ''                                |                 |       | runs untouched
+su --help                            |                 |       | runs untouched

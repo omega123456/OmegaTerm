@@ -2,22 +2,31 @@ omegaterm_send_names() {
     :
 }
 
+omegaterm_decode() {
+    REPLY=$(printf '%bx' "${1//\%/\\x}")
+    REPLY=${REPLY%x}
+}
+
+omegaterm_read_file() {
+    REPLY=$(<"$1")
+}
+
 omegaterm_report_at_prompt() {
     emulate -L zsh
     setopt null_glob
     local LC_ALL=C
     local -a commands_of_shell
     omegaterm_report_place
-    omegaterm_tell $1
+    omegaterm_tell "$1"
     commands_of_shell=(${(ko)aliases} ${(ko)builtins} ${${(ko)functions}:#(omegaterm_*|_*)})
     omegaterm_report_commands "${(F)commands_of_shell}"
     omegaterm_report_programs
 }
 
-functions[omegaterm_draw_prompt]=$functions[omegaterm_hide_prompt]
+functions[omegaterm_draw_prompt]=${functions[omegaterm_hide_prompt]}
 
 omegaterm_hide_prompt() {
-    omegaterm_report_at_prompt $1
+    omegaterm_report_at_prompt "$1"
     omegaterm_draw_prompt listening
 }
 

@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::questions::ShellChoices;
+use super::questions::{ShellChoices, octal_code};
 use crate::command_line::fish_files::write_private;
 use crate::shells::adapter::ShellSetup;
 use crate::shells::environment::terminal_description;
@@ -16,7 +16,7 @@ const RECEIVING_SCRIPT: &str = "receive.sh";
 const ESCAPE_PLACE: &str = "ESCAPE";
 const BELL_PLACE: &str = "BELL";
 const NUMBER_PLACE: &str = "NUMBER";
-const SSH_FUNCTION: &str = "ssh.sh";
+const FUNCTIONS: [&str; 3] = ["following.sh", "ssh.sh", "switch-user.sh"];
 const SSH_START_FILE: &str = "ssh-start";
 const COMMAND_SEPARATOR: &str = ";";
 const ENDINGS_THAT_GO_ON: [&str; 5] = ["{", ";;", " do", " then", " in"];
@@ -28,18 +28,16 @@ const END_MARK: &str = "omegaterm-end";
 const WANTED_FOLDER_VARIABLE: &str = "wanted_folder";
 const ENTER: &str = "\r";
 const FOLDER_BYTES_IN_A_LINE: usize = 100;
+const START_BYTES_IN_A_LINE: usize = 500;
 
-const FILE_WITH_SSH_FUNCTION: TypedFile = TypedFile {
-    name: SSH_FUNCTION,
-    scripts: &[SSH_FUNCTION],
-};
-const FILES_OF_BASH: &[TypedFile] = &[
-    TypedFile {
-        name: "bashrc",
-        scripts: &["hooks.bash", "remote/common.sh", "remote/answers.bash"],
-    },
-    FILE_WITH_SSH_FUNCTION,
-];
+const FILES_OF_BASH: &[TypedFile] = &[TypedFile {
+    name: "bashrc",
+    scripts: &["remote/common.sh", "hooks.bash", "remote/answers.bash"],
+}];
+const FILES_OF_SH: &[TypedFile] = &[TypedFile {
+    name: "shrc",
+    scripts: &["remote/common.sh", "remote/hooks.sh"],
+}];
 const FILES_OF_ZSH: &[TypedFile] = &[
     TypedFile {
         name: ".zshenv",
@@ -57,7 +55,6 @@ const FILES_OF_ZSH: &[TypedFile] = &[
         name: "hooks.zsh",
         scripts: &["hooks.zsh", "remote/common.sh", "remote/answers.zsh"],
     },
-    FILE_WITH_SSH_FUNCTION,
 ];
 
 struct TypedFile {
@@ -70,6 +67,8 @@ pub enum LoginShell {
     OldBash,
     Bash,
     Zsh,
+    Sh,
+    UnusableSh,
     Other,
 }
 
@@ -79,6 +78,8 @@ impl LoginShell {
             "old bash" => Self::OldBash,
             "bash" => Self::Bash,
             "zsh" => Self::Zsh,
+            "sh" => Self::Sh,
+            "other sh" => Self::UnusableSh,
             _ => Self::Other,
         }
     }
@@ -87,8 +88,17 @@ impl LoginShell {
         match self {
             Self::OldBash | Self::Bash => FILES_OF_BASH,
             Self::Zsh => FILES_OF_ZSH,
-            Self::Other => &[],
+            Self::Sh => FILES_OF_SH,
+            Self::UnusableSh | Self::Other => &[],
         }
+    }
+
+    pub const fn has_hooks(self) -> bool {
+        !matches!(self, Self::UnusableSh | Self::Other)
+    }
+
+    const fn follows_the_person(self) -> bool {
+        matches!(self, Self::OldBash | Self::Bash | Self::Zsh)
     }
 }
 
@@ -133,9 +143,11 @@ pub fn give_start_of_ssh(setup: &ShellSetup) -> io::Result<()> {
     write_private(&setup.messages.join(SSH_START_FILE), &start)
 }
 
-pub fn give_ssh_function(setup: &ShellSetup) -> io::Result<()> {
-    let function = fs::read_to_string(setup.scripts.join(SSH_FUNCTION))?;
-    write_private(&setup.messages.join(SSH_FUNCTION), &function)?;
+pub fn give_functions(setup: &ShellSetup) -> io::Result<()> {
+    for functions in FUNCTIONS {
+        let text = fs::read_to_string(setup.scripts.join(functions))?;
+        write_private(&setup.messages.join(functions), &text)?;
+    }
     give_start_of_ssh(setup)
 }
 
@@ -183,19 +195,35 @@ impl Hooks<'_> {
         for file in self.login_shell.files() {
             self.add_file(&mut lines, file)?;
         }
-        if self.login_shell != LoginShell::Other {
-            self.add_generated_files(&mut lines)?;
+        if self.login_shell.follows_the_person() {
+            self.add_functions(&mut lines)?;
+        }
+        if self.login_shell.has_hooks() {
+            self.add_markers(&mut lines);
         }
         lines.push(END_MARK.into());
         Ok((lines.join(ENTER) + ENTER).into_bytes())
     }
 
-    fn add_generated_files(&self, lines: &mut Vec<String>) -> io::Result<()> {
-        lines.push(format!("{FILE_MARK} {SSH_START_FILE}"));
-        lines.push(start_of_ssh(self.scripts)?);
+    fn add_functions(&self, lines: &mut Vec<String>) -> io::Result<()> {
+        for functions in FUNCTIONS {
+            lines.push(format!("{FILE_MARK} {functions}"));
+            self.add_script(lines, functions)?;
+        }
+        self.add_start_of_ssh(lines)
+    }
+
+    fn add_markers(&self, lines: &mut Vec<String>) {
         let markers = self.choices.markers().into_iter();
         let switched_on = markers.filter(|marker| marker.is_on);
         lines.extend(switched_on.map(|marker| format!("{FILE_MARK} {}", marker.name)));
+    }
+
+    fn add_start_of_ssh(&self, lines: &mut Vec<String>) -> io::Result<()> {
+        let start = start_of_ssh(self.scripts)?;
+        let parts = start.as_bytes().chunks(START_BYTES_IN_A_LINE);
+        lines.push(format!("{FILE_MARK} {SSH_START_FILE}"));
+        lines.extend(parts.map(|part| String::from_utf8_lossy(part).into_owned()));
         Ok(())
     }
 
@@ -234,5 +262,5 @@ fn exported_terminal_description() -> String {
 }
 
 fn as_octal(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("\\0{byte:03o}")).collect()
+    bytes.iter().copied().map(octal_code).collect()
 }

@@ -2,6 +2,15 @@ omegaterm_send_names() {
     :
 }
 
+omegaterm_decode() {
+    REPLY=$(printf '%bx' "${1//\%/\\x}")
+    REPLY=${REPLY%x}
+}
+
+omegaterm_read_file() {
+    REPLY=$(<"$1")
+}
+
 omegaterm_report_at_prompt() {
     local LC_ALL=C
     set +f

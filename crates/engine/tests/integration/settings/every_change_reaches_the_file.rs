@@ -83,6 +83,7 @@ fn a_change_of_every_plain_setting() -> Vec<SettingChange> {
         SettingChange::DefaultShell(ShellId::Wsl("Ubuntu".into())),
         SettingChange::ShellPrompt(true),
         SettingChange::SshCommandLine(false),
+        SettingChange::SudoCommandLine(false),
         SettingChange::AskBeforeStopping(true),
         SettingChange::UpdateChecks(UpdateChecks::FiveHours),
         SettingChange::ScrollbackLines(5000),

@@ -15,6 +15,7 @@ mod power_shell;
 #[cfg(windows)]
 mod power_shell_7;
 mod server;
+mod switched_users;
 #[cfg(windows)]
 mod windows_checks;
 #[cfg(unix)]

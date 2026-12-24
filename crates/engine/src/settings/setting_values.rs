@@ -29,6 +29,9 @@ impl Settings {
             }
             SettingName::ShellPrompt => SettingChange::ShellPrompt(general.shell_prompt),
             SettingName::SshCommandLine => SettingChange::SshCommandLine(general.ssh_command_line),
+            SettingName::SudoCommandLine => {
+                SettingChange::SudoCommandLine(general.sudo_command_line)
+            }
             SettingName::AskBeforeStopping => {
                 SettingChange::AskBeforeStopping(general.ask_before_stopping)
             }

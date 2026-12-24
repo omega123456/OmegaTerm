@@ -5,6 +5,7 @@ use portable_pty::CommandBuilder;
 
 use super::linux_folder::linux_folder;
 use super::questions::Question;
+use super::simple_shell::SimpleShell;
 use super::start::{LoginShell, start_command};
 use crate::command_line::completions::remote_files::start_of_path;
 use crate::shells::adapter::{
@@ -64,6 +65,13 @@ impl ShellAdapter for StartingDistribution {
     }
 }
 
+pub fn adapter_elsewhere(login_shell: LoginShell, home: PathBuf) -> Box<dyn ShellAdapter> {
+    if login_shell == LoginShell::Sh {
+        return Box::new(SimpleShell::new(home));
+    }
+    Box::new(RemoteShell::new(login_shell, home))
+}
+
 pub struct RemoteShell {
     login_shell: LoginShell,
     home: PathBuf,
@@ -77,7 +85,7 @@ impl RemoteShell {
 
 impl ShellAdapter for RemoteShell {
     fn launch(&mut self) -> io::Result<CommandBuilder> {
-        Err(not_possible("a shell elsewhere is started by its script"))
+        Err(started_by_its_script())
     }
 
     fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>> {
@@ -111,16 +119,27 @@ impl ShellAdapter for RemoteShell {
     }
 
     fn ask_for_completions(&mut self, question: CompletionQuestion<'_>) -> Option<Vec<u8>> {
-        let before_cursor: String = question.text.chars().take(question.cursor).collect();
-        let files = Question::ListFiles {
-            number: question.number,
-            start_of_path: start_of_path(&before_cursor, &self.home),
-        };
-        Some(files.typed())
+        self.ask(&question_about_files(question, &self.home))
+    }
+
+    fn ask(&self, question: &Question) -> Option<Vec<u8>> {
+        Some(question.typed())
     }
 }
 
-fn change_folder(folder: &Path) -> String {
+pub(super) fn question_about_files(question: CompletionQuestion<'_>, home: &Path) -> Question {
+    let before_cursor: String = question.text.chars().take(question.cursor).collect();
+    Question::ListFiles {
+        number: question.number,
+        start_of_path: start_of_path(&before_cursor, home),
+    }
+}
+
+pub(super) fn started_by_its_script() -> io::Error {
+    not_possible("a shell elsewhere is started by its script")
+}
+
+pub(super) fn change_folder(folder: &Path) -> String {
     let slashed = folder.to_string_lossy().replace('\\', "/");
     format!("cd -- {}", quoted_for_posix(&slashed))
 }

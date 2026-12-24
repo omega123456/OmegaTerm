@@ -12,7 +12,7 @@ use super::plain::PlainShell;
 use super::power_shell::{LinkMessage, PowerShell};
 use super::remote::adapter::StartingDistribution;
 use super::remote::connection::AfterConnection;
-use super::remote::questions::answer_after_connection;
+use super::remote::questions::{Question, answer_after_connection};
 use super::zsh::Zsh;
 use crate::contract::shells::{ShellDescription, ShellId};
 
@@ -40,6 +40,7 @@ pub enum EchoEnd {
     NeverHidden,
     AtEnteredMessage,
     AtFirstLineBreak,
+    AfterTypedLine,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -75,6 +76,10 @@ pub trait ShellAdapter: Send {
         None
     }
 
+    fn has_waiting_lines(&self) -> bool {
+        false
+    }
+
     fn forget_waiting_lines(&mut self) {}
 
     fn change_folder(&self, folder: &Path) -> String;
@@ -85,6 +90,10 @@ pub trait ShellAdapter: Send {
 
     fn echo_end(&self) -> EchoEnd {
         EchoEnd::NeverHidden
+    }
+
+    fn reports_running_commands(&self) -> bool {
+        true
     }
 
     fn painter(&self) -> CommandPainter {
@@ -100,6 +109,10 @@ pub trait ShellAdapter: Send {
     }
 
     fn ask_for_completions(&mut self, _question: CompletionQuestion<'_>) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn ask(&self, _question: &Question) -> Option<Vec<u8>> {
         None
     }
 

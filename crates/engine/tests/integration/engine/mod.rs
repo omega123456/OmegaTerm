@@ -16,7 +16,7 @@ mod privacy;
 mod programs;
 mod project_names;
 #[cfg(unix)]
-mod remote_shells;
+pub mod remote_shells;
 mod saved_files;
 #[cfg(unix)]
 mod scripted_agents;
@@ -28,11 +28,15 @@ mod shells_own_prompt;
 #[cfg(unix)]
 mod ssh_sessions;
 #[cfg(unix)]
-mod ssh_stand_in;
+pub mod ssh_stand_in;
 #[cfg(unix)]
 mod stand_in;
 #[cfg(unix)]
+mod switched_users;
+#[cfg(unix)]
 mod unusual_folders;
+#[cfg(unix)]
+pub mod user_stand_ins;
 mod viewing;
 #[cfg(unix)]
 mod windows_command_line;

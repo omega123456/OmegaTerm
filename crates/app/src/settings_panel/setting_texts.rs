@@ -23,6 +23,7 @@ pub(super) const fn name_of(setting: SettingName) -> &'static str {
         SettingName::DefaultShell => "shell",
         SettingName::ShellPrompt => "the shell's own prompt",
         SettingName::SshCommandLine => "the command line over SSH",
+        SettingName::SudoCommandLine => "the command line after sudo and su",
         SettingName::AskBeforeStopping => "asking before stopping",
         SettingName::UpdateChecks => "checking for updates",
         SettingName::ScrollbackLines => "saved lines",
@@ -43,6 +44,7 @@ pub(super) fn value_text(change: &SettingChange) -> String {
         | SettingChange::Blur(is_on)
         | SettingChange::ShellPrompt(is_on)
         | SettingChange::SshCommandLine(is_on)
+        | SettingChange::SudoCommandLine(is_on)
         | SettingChange::AskBeforeStopping(is_on)
         | SettingChange::DailyAgentRules(is_on)
         | SettingChange::CopyOnSelect(is_on)

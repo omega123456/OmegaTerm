@@ -2,6 +2,7 @@ use std::fmt::Write;
 
 use crate::shells::remote::connection::Server;
 
+pub const OF_THIS_COMPUTER: &str = "fish";
 const DISTRIBUTION_PREFIX: &str = "wsl_";
 const SERVER_PREFIX: &str = "ssh_";
 const USUAL_PORT: &str = "22";

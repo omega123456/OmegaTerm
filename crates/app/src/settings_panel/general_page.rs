@@ -28,6 +28,7 @@ use super::typed_field::TypedField;
 const SHELL_LABEL: &str = "Opens in new tabs and splits";
 const SHELL_HINT: &str = "For another shell in one tab, use the arrow next to the plus.";
 const SSH_HINT: &str = "When it's off, typing goes straight to the server's shell.";
+const SUDO_HINT: &str = "When it's off, a shell opened by sudo or su is a plain terminal.";
 const INPUT_FILE_HINT: &str = "Your own key bindings and abbreviations for the command line. Functions and aliases stay in your shell's files.";
 const CLOSING_HINT: &str = "Stopping an agent always asks.";
 const UPDATE_CHECKS_LABEL: &str = "Check for updates";
@@ -115,11 +116,22 @@ impl GeneralPage {
             colours,
         )
         .on_click(Self::toggle(SettingChange::SshCommandLine, cx));
+        let sudo_command_line = checkbox(
+            CheckboxName {
+                id: "sudo-command-line",
+                label: "Use the command line after sudo and su",
+            },
+            general.sudo_command_line,
+            colours,
+        )
+        .on_click(Self::toggle(SettingChange::SudoCommandLine, cx));
         div()
             .child(heading("Command line"))
             .child(resetting.beside(SettingName::ShellPrompt, shell_prompt))
             .child(resetting.beside(SettingName::SshCommandLine, ssh_command_line))
             .child(hint(SSH_HINT, colours))
+            .child(resetting.beside(SettingName::SudoCommandLine, sudo_command_line))
+            .child(hint(SUDO_HINT, colours))
             .child(
                 wide_button("open-input-file", "Open input.fish", colours)
                     .on_click(move |_, _, cx| opening.read(cx).open_input_file()),

@@ -20,40 +20,83 @@ fn every_general_setting_can_be_changed(cx: &mut TestAppContext) {
 
     window.click("shell-prompt");
     window.click("ssh-command-line");
-    window.click("ask-before-stopping");
+    window.click("sudo-command-line");
+    window.use_control("Ask before stopping a running command", "space");
     window.use_control("Opens in new tabs and splits", "enter down enter");
     window.use_control("Check for updates", "enter down enter");
 
     window.assert_changed(&SettingChange::ShellPrompt(true));
     window.assert_changed(&SettingChange::SshCommandLine(false));
+    window.assert_changed(&SettingChange::SudoCommandLine(false));
     window.assert_changed(&SettingChange::AskBeforeStopping(false));
     window.assert_changed(&SettingChange::DefaultShell(ShellId::Bash));
     window.assert_changed(&SettingChange::UpdateChecks(UpdateChecks::Weekly));
+}
+
+struct CommandLineSetting {
+    label: &'static str,
+    name: &'static str,
+    change: fn(bool) -> SettingChange,
+    settings_without_it: Settings,
+}
+
+fn expect_to_switch_and_bring_back_with_the_keyboard(
+    setting: CommandLineSetting,
+    cx: &mut TestAppContext,
+) {
+    let CommandLineSetting {
+        label,
+        name,
+        change,
+        settings_without_it,
+    } = setting;
+    let mut window = PanelTester::open(SettingsPage::General, cx);
+    window.use_control(label, "space");
+    window.assert_changed(&change(false));
+
+    window.use_settings(settings_without_it);
+    let before = UndoStep::Settings(Arc::new(Settings::default()));
+    window.receive(Event::NextUndoChanged(Some(before)));
+
+    let undo = format!("Undo: {name} off");
+    assert!(window.accessible("Button", &undo).is_some());
+    window.use_control("Reset this page", "enter");
+    let elements = window.accessible_elements();
+    let question = elements.iter().find(|element| element.role() == "Alert");
+    let named = format!("Reset this page? {name} to on.");
+    assert!(question.unwrap().label().starts_with(&named));
+    window.click("accept-page-reset");
+    window.assert_changed_in_one_step(&[change(true)]);
 }
 
 #[gpui::test]
 fn the_command_line_over_ssh_is_switched_and_brought_back_with_the_keyboard(
     cx: &mut TestAppContext,
 ) {
-    let mut window = PanelTester::open(SettingsPage::General, cx);
-    window.use_control("Use the command line over SSH", "space");
-    window.assert_changed(&SettingChange::SshCommandLine(false));
-
     let mut without_ssh = Settings::default();
     without_ssh.general.ssh_command_line = false;
-    window.use_settings(without_ssh);
-    let before = UndoStep::Settings(Arc::new(Settings::default()));
-    window.receive(Event::NextUndoChanged(Some(before)));
+    let setting = CommandLineSetting {
+        label: "Use the command line over SSH",
+        name: "the command line over SSH",
+        change: SettingChange::SshCommandLine,
+        settings_without_it: without_ssh,
+    };
+    expect_to_switch_and_bring_back_with_the_keyboard(setting, cx);
+}
 
-    let undo = "Undo: the command line over SSH off";
-    assert!(window.accessible("Button", undo).is_some());
-    window.use_control("Reset this page", "enter");
-    let elements = window.accessible_elements();
-    let question = elements.iter().find(|element| element.role() == "Alert");
-    let named = "Reset this page? the command line over SSH to on.";
-    assert!(question.unwrap().label().starts_with(named));
-    window.click("accept-page-reset");
-    window.assert_changed_in_one_step(&[SettingChange::SshCommandLine(true)]);
+#[gpui::test]
+fn the_command_line_after_sudo_is_switched_and_brought_back_with_the_keyboard(
+    cx: &mut TestAppContext,
+) {
+    let mut without_sudo = Settings::default();
+    without_sudo.general.sudo_command_line = false;
+    let setting = CommandLineSetting {
+        label: "Use the command line after sudo and su",
+        name: "the command line after sudo and su",
+        change: SettingChange::SudoCommandLine,
+        settings_without_it: without_sudo,
+    };
+    expect_to_switch_and_bring_back_with_the_keyboard(setting, cx);
 }
 
 #[gpui::test]

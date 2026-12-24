@@ -6,9 +6,9 @@ use crossbeam_channel::Sender;
 
 use super::PaneInput;
 use super::completing::{AnsweredCompletions, CompletionState};
+use super::connections::{Connection, LevelsSetAside};
 use super::fish_side::FishRestarts;
 use super::remote_shell::ShellElsewhere;
-use super::servers::{Connection, LevelsSetAside};
 use super::stages::Stage;
 use super::typing::CommandBeginning;
 use super::windows_names::{NumberedNames, WindowsNamesState};
@@ -71,6 +71,7 @@ impl ShellLocation {
 pub struct LevelIdentity {
     pub number: LevelNumber,
     pub location: ShellLocation,
+    pub switched_user: Option<String>,
     pub secret: String,
     pub messages: PathBuf,
 }
@@ -204,8 +205,12 @@ impl ShellLevel {
         self.answers.level = number;
     }
 
-    pub fn is_elsewhere(&self) -> bool {
+    pub fn has_files_elsewhere(&self) -> bool {
         self.identity.location != ShellLocation::ThisComputer
+    }
+
+    pub fn is_asked_through_the_terminal(&self) -> bool {
+        self.has_files_elsewhere() || self.identity.switched_user.is_some()
     }
 
     pub fn questions_answered_from(&self) -> Option<Instant> {

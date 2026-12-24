@@ -1,23 +1,31 @@
 use std::fs;
-use std::path::Path;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use omegaterm_engine::contract::input::NamedKey;
 use omegaterm_engine::contract::requests::{PaneRequest, ScrollMove};
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::ShellId;
+use omegaterm_engine::contract::snapshot::PaneSize;
 use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::logging;
 
 use super::pane_tester::{PaneTester, Plan};
+use super::ssh_sessions::wait_until_coloured;
 use super::ssh_stand_in::{self, Server, wait_for_server};
 use super::stand_in::{self, RecordedOutput, StandIn};
+use super::user_stand_ins::{self, TidyTester, User};
 
+const HIGH_PANE: PaneSize = PaneSize {
+    columns: 100,
+    rows: 200,
+};
 const PLANTED_VALUE: &str = "planted-secret-value-90210";
 
 fn plant_value(home: &Path) {
     let text = format!("export PLANTED={PLANTED_VALUE}\n");
-    for file in [".zshrc", ".bash_profile"] {
+    for file in [".zshrc", ".bash_profile", ".profile"] {
         fs::write(home.join(file), &text).unwrap();
     }
 }
@@ -25,6 +33,7 @@ fn plant_value(home: &Path) {
 fn start_planted_pane(shell: ShellId) -> PaneTester {
     let tester = PaneTester::start(Plan {
         prepare_home: plant_value,
+        size: HIGH_PANE,
         ..Plan::for_shell(shell)
     });
     tester.wait_for_command_line();
@@ -105,8 +114,6 @@ fn passing_a_value_to_the_command_line_does_not_show_it() {
 
 #[test]
 fn only_the_person_can_read_the_message_files() {
-    use std::os::unix::fs::PermissionsExt;
-
     const EVERYONE_ELSE: u32 = 0o077;
     let tester = start_planted_pane(ShellId::Bash);
     let folder = PersonalFolders::in_home(&tester.home).pane_messages(tester.pane);
@@ -204,6 +211,26 @@ fn prepare_linux_with_zsh(home: &Path) {
     fs::write(home.join("linux/shell"), "/bin/zsh").unwrap();
 }
 
+fn prepare_linux_with_sh(home: &Path) {
+    prepare_linux(home);
+    fs::write(home.join("linux/shell"), "/bin/sh").unwrap();
+}
+
+fn prepare_linux_with_dash(home: &Path) {
+    prepare_linux(home);
+    fs::write(home.join("linux/shell"), "/bin/dash").unwrap();
+}
+
+#[test]
+fn sh_elsewhere_sends_no_value_and_is_told_no_secret() {
+    check_what_travels_to_and_from_linux(prepare_linux_with_sh);
+}
+
+#[test]
+fn dash_elsewhere_sends_no_value_and_is_told_no_secret() {
+    check_what_travels_to_and_from_linux(prepare_linux_with_dash);
+}
+
 #[test]
 fn bash_elsewhere_sends_no_value_and_is_told_no_secret() {
     check_what_travels_to_and_from_linux(prepare_linux_with_bash);
@@ -212,6 +239,71 @@ fn bash_elsewhere_sends_no_value_and_is_told_no_secret() {
 #[test]
 fn zsh_elsewhere_sends_no_value_and_is_told_no_secret() {
     check_what_travels_to_and_from_linux(prepare_linux_with_zsh);
+}
+
+fn prepare_zsh_with(home: &Path, options: &str) {
+    prepare_linux_with_zsh(home);
+    let text = format!("{options}\nexport PLANTED={PLANTED_VALUE}\nPROMPT='[mine] > '\n");
+    for folder in [home, &home.join("linux")] {
+        fs::write(folder.join(".zshrc"), &text).unwrap();
+    }
+}
+
+fn check_that_zsh_shows_its_prompt_but_no_value(stand_in: StandIn<'_>) {
+    let record = Arc::clone(&stand_in.record);
+    let mut settings = Settings::default();
+    settings.general.shell_prompt = true;
+    let tester = stand_in::start(StandIn {
+        settings,
+        ..stand_in
+    });
+    tester.wait_for_command_line();
+    tester.run("alias new_alias='echo fresh'");
+    wait_until_coloured(&tester, "new_alias", "fish_color_command");
+    tester.run("new_alias");
+    let output = tester.output();
+    assert!(output.contains("\nfresh\n"), "{output}");
+    let prompt = tester.command_line();
+    assert!(prompt.starts_with("[mine] >"), "{prompt}");
+    let stream = String::from_utf8_lossy(&record.lock().unwrap()).into_owned();
+    assert!(!stream.contains(PLANTED_VALUE), "{stream}");
+    assert!(!stream.contains("bad pattern"), "{stream}");
+}
+
+macro_rules! zsh_with_patterns_in_values {
+    ($($name:ident: $options:literal),+ $(,)?) => {
+        $(
+            mod $name {
+                use super::*;
+
+                fn prepare(home: &Path) {
+                    prepare_zsh_with(home, $options);
+                }
+
+                #[test]
+                fn zsh_here_shows_its_prompt_and_new_aliases_but_no_value() {
+                    check_that_zsh_shows_its_prompt_but_no_value(StandIn {
+                        prepare_home: prepare,
+                        ..StandIn::of(ShellId::Zsh, "#!/bin/sh\nexec /bin/zsh \"$@\"\n")
+                    });
+                }
+
+                #[test]
+                fn zsh_elsewhere_shows_its_prompt_and_new_aliases_but_no_value() {
+                    check_that_zsh_shows_its_prompt_but_no_value(StandIn {
+                        prepare_home: prepare,
+                        ..StandIn::of(ShellId::Wsl("Ubuntu".into()), RECORDS_WHAT_IS_TYPED)
+                    });
+                }
+            }
+        )+
+    };
+}
+
+zsh_with_patterns_in_values! {
+    with_patterns_in_values: "setopt glob_subst",
+    as_sh: "emulate sh",
+    as_ksh: "emulate ksh",
 }
 
 const PRIVATE_SERVER: &str = "server-90210";
@@ -291,23 +383,124 @@ fn a_server_with_zsh_learns_no_secret_and_nothing_of_it_is_logged() {
 }
 
 #[test]
-fn only_the_person_can_read_the_files_of_a_shell_elsewhere() {
-    use std::os::unix::fs::PermissionsExt;
+fn a_server_with_dash_learns_no_secret_and_nothing_of_it_is_logged() {
+    check_what_travels_to_and_from_a_server(|home| prepare_private_server(home, "/bin/dash"));
+}
 
-    const EVERYONE_ELSE: u32 = 0o077;
+const PRIVATE_USER: &str = "other-90210";
+
+fn prepare_private_users(home: &Path) {
+    prepare_private_server(home, "/bin/zsh");
+    user_stand_ins::install(home);
+    let server = ssh_stand_in::server_home(home, PRIVATE_SERVER);
+    let planted = format!("export PLANTED={PLANTED_VALUE}");
+    for folder in [home, &server] {
+        user_stand_ins::write_start_files(home, folder, &planted);
+    }
+    let user = User {
+        name: PRIVATE_USER,
+        login_shell: "/bin/bash",
+    };
+    user_stand_ins::add_user(home, &user);
+    let own_home = user_stand_ins::home_of(home, PRIVATE_USER);
+    user_stand_ins::write_start_files(home, &own_home, &planted);
+}
+
+fn secrets_in(stream: &str) -> Vec<String> {
+    let announcements = stream.split(";there;").skip(1);
+    let secrets = announcements.map(|text| text.split(';').next().unwrap().into());
+    secrets
+        .chain([secret_after(stream, "\x1b]9278;")])
+        .collect()
+}
+
+fn enter_and_wait_for_prompt(tester: &PaneTester, call: &str, prompt: &str) {
+    tester.enter(call);
+    tester.wait_until(&format!("the prompt is {prompt}"), |tester| {
+        tester.command_line().starts_with(prompt)
+    });
+}
+
+#[test]
+fn another_user_is_told_no_secret_and_nothing_of_it_is_logged() {
+    let record = RecordedOutput::default();
+    let tester = TidyTester(stand_in::start(StandIn {
+        record: Arc::clone(&record),
+        prepare_home: prepare_private_users,
+        ..StandIn::of(ShellId::Zsh, "#!/bin/sh\nexec /bin/zsh \"$@\"\n")
+    }));
+    let folders = PersonalFolders::in_home(&tester.home);
+    folders.create().unwrap();
+    let running_log = logging::start(&folders).unwrap();
+    tester.wait_for_command_line();
+    tester.enter(&format!("ssh {PRIVATE_SERVER}"));
+    wait_for_server(&tester, Some(PRIVATE_SERVER));
+    let call = format!("su - {PRIVATE_USER}");
+    enter_and_wait_for_prompt(&tester, &call, PRIVATE_USER);
+    let start_folder = user_stand_ins::start_folders(&tester).pop().unwrap();
+    let start_file = fs::read_to_string(start_folder.join("start")).unwrap();
+    let private_files = files_of(&user_stand_ins::home_of(&tester.home, PRIVATE_USER).join("tmp"));
+    enter_and_wait_for_prompt(&tester, "exit", "user-90210");
+    log::logger().flush();
+    drop(running_log);
+
+    let stream = String::from_utf8_lossy(&record.lock().unwrap()).into_owned();
+    let typed = ssh_stand_in::note_of(&tester, PRIVATE_SERVER, "typed");
+    let calls = user_stand_ins::calls(&tester, "runs").join("\n");
+    let log_text = text_of_files_in(&folders.logs());
+    let secrets = secrets_in(&stream);
+    assert_eq!(secrets.len(), 3);
+    assert_eq!(typed.matches("omegaterm-begin\r").count(), 2);
+    for secret in secrets {
+        assert_eq!(secret.len(), 32);
+        for text in [&typed, &calls, &log_text, &start_file] {
+            assert!(!text.contains(&secret), "{text}");
+        }
+    }
+    assert!(start_file.contains("]9278\\;$1\\;there"), "{start_file}");
+    assert!(!stream.contains(PLANTED_VALUE) && !log_text.contains("90210"));
+    private_files.iter().for_each(expect_private);
+}
+
+#[test]
+fn only_the_person_can_read_the_files_of_a_shell_elsewhere() {
+    for prepare_home in [prepare_linux_with_bash, prepare_linux_with_dash] {
+        check_that_private_files_are_private(prepare_home);
+    }
+}
+
+fn check_that_private_files_are_private(prepare_home: fn(&Path)) {
     let tester = stand_in::start(StandIn {
-        prepare_home: prepare_linux_with_bash,
+        prepare_home,
         ..StandIn::of(ShellId::Wsl("Ubuntu".into()), RECORDS_WHAT_IS_TYPED)
     });
     tester.wait_for_command_line();
-    let private_folder = fs::read_dir(tester.home.join("linux/tmp")).unwrap().next();
+    let private_files = files_of(&tester.home.join("linux/tmp"));
+    private_files.iter().for_each(expect_private);
+}
+
+fn files_of(temporary_folder: &Path) -> Vec<PrivateFile> {
+    let private_folder = fs::read_dir(temporary_folder).unwrap().next();
     let private_folder = private_folder.unwrap().unwrap().path();
     let files = fs::read_dir(&private_folder).unwrap();
     let paths = files.map(|file| file.unwrap().path());
-    for path in paths.chain([private_folder.clone()]) {
-        let mode = fs::metadata(&path).unwrap().permissions().mode();
-        assert_eq!(mode & EVERYONE_ELSE, 0, "{}", path.display());
-    }
+    let files = paths
+        .chain([private_folder.clone()])
+        .map(|path| PrivateFile {
+            mode: fs::metadata(&path).unwrap().permissions().mode(),
+            path,
+        });
+    files.collect()
+}
+
+struct PrivateFile {
+    path: PathBuf,
+    mode: u32,
+}
+
+fn expect_private(file: &PrivateFile) {
+    const EVERYONE_ELSE: u32 = 0o077;
+    assert_eq!(file.mode & EVERYONE_ELSE, 0, "{}", file.path.display());
 }
 
 fn text_of_files_in(folder: &Path) -> String {

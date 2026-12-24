@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use alacritty_terminal::term::TermMode;
 
 use super::PaneSession;
+use super::levels::ShellLevel;
 use super::stages::Stage;
 use crate::command_line::outbox::FishMessage;
 use crate::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey, Paste, PasteStyle};
@@ -50,6 +51,10 @@ impl HeldInput {
         is_key && self.enters_a_line()
     }
 
+    fn is_control_c(&self) -> bool {
+        matches!(self, Self::Key(press) if is_control_c(press))
+    }
+
     fn enters_a_line(&self) -> bool {
         match self {
             Self::Key(press) => {
@@ -89,6 +94,15 @@ impl CommandBeginning {
 
     const fn is_holding_interrupt(&self) -> bool {
         self.interrupt_due.is_some()
+    }
+}
+
+impl ShellLevel {
+    fn forget_lines_after(&mut self, input: &HeldInput) {
+        let interrupts_shell_elsewhere = input.is_control_c() && self.elsewhere.is_some();
+        if interrupts_shell_elsewhere {
+            self.adapter.forget_waiting_lines();
+        }
     }
 }
 
@@ -194,8 +208,7 @@ impl PaneSession {
     }
 
     fn interrupts_too_early(&self, input: &HeldInput) -> bool {
-        let is_control_c = matches!(input, HeldInput::Key(press) if is_control_c(press));
-        is_control_c && self.control_c_works_from() > Instant::now()
+        input.is_control_c() && self.control_c_works_from() > Instant::now()
     }
 
     fn control_c_works_from(&self) -> Instant {
@@ -271,6 +284,7 @@ impl PaneSession {
 
     fn give_to_shell(&mut self, input: HeldInput) {
         self.expect_plain_command(&input);
+        self.levels.current_mut().forget_lines_after(&input);
         let modes = self.shell.emulator.program_modes();
         let bytes = match input {
             HeldInput::Key(press) => self.key_encoding().encode(&press).unwrap_or_default(),

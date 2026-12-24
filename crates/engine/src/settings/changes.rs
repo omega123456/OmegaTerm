@@ -38,6 +38,7 @@ impl Settings {
             SettingChange::DefaultShell(shell) => self = self.with_default_shell(shell),
             SettingChange::ShellPrompt(is_shown) => self.general.shell_prompt = is_shown,
             SettingChange::SshCommandLine(is_on) => self.general.ssh_command_line = is_on,
+            SettingChange::SudoCommandLine(is_on) => self.general.sudo_command_line = is_on,
             SettingChange::AskBeforeStopping(asks) => self.general.ask_before_stopping = asks,
             SettingChange::UpdateChecks(checks) => self.general.update_checks = checks,
             SettingChange::ScrollbackLines(lines) => self.terminal.scrollback_lines = lines,

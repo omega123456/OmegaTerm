@@ -37,7 +37,7 @@ omegaTerm looks for new versions once a day and tells you at the bottom of the t
 
 ### WSL and servers
 
-omegaTerm's command line also works in WSL and on servers, if your login shell there is bash or zsh.
+omegaTerm's command line also works in WSL and on servers, if your login shell there is bash, zsh or sh.
 
 - **In WSL**, open a tab for the Linux system from the arrow next to the plus. A pane opens again in its Linux folder after a restart.
 - **On a server**, type `ssh` as usual in zsh, bash, PowerShell or a WSL tab. You log in as always, and then the command line follows you. It also follows you from one server to the next. After `exit` or a lost connection, you are back in the shell you came from.
@@ -54,10 +54,38 @@ What to know:
 - **Background jobs on a server** may end when you close their pane. Use a program such as `tmux` for work that must go on.
 - **After a restart**, a pane that was on a server opens as a shell on this computer, in its last folder here.
 - **Agents** on a server or in WSL show no status on their tabs.
+- **The simple sh of Debian, Ubuntu and Alpine** (dash and BusyBox) can do a little less. omegaTerm can't show that shell's own prompt, and your own functions look like unknown commands while you type them. `ssh`, `sudo` and `su` typed there run untouched. If you change `PS1` there, for example with `. /etc/profile`, the command line stops until you open that shell again. BusyBox also keeps some of omegaTerm's own commands in its history file. Where sh is really bash, as on Red Hat, these limits don't apply. On a Mac, sh is an old bash, so only that shell's own prompt can't be shown.
+- **`suspend` after `ssh` to a Mac** freezes the pane if `sh` on that Mac is the old bash 3.2, as Apple ships it. Close the pane and connect again.
+
+### Another user: sudo and su
+
+When you open a shell for another user in bash or zsh, the command line follows you there. This works on a Mac, in WSL and on servers. The prompt shows the user, and colours, Tab, project and branch are those of that user. After `exit`, you are back at your own command line. These calls bring the command line along:
+
+- `sudo -s` and `sudo -i`, also for a named user, such as `sudo -u bob -i`
+- `su`, `su -` and `su - bob`
+- `sudo su`, `sudo su -` and `sudo su - bob`
+- `sudo bash`, `sudo zsh` and `sudo sh`
+
+The options `-E` and `-H` can stand in these calls of `sudo`, for example `sudo -E -s` or `sudo -H -i`.
+
+The real `sudo` or `su` asks for your password, as always. While you are another user, omegaTerm keeps its files in a private temporary folder of that user, and deletes the folder when the shell ends.
+
+What to know:
+
+- **Everything else** runs untouched, for example `sudo apt update`, `su -c`, `sudo` in a script, or a call with an option that omegaTerm doesn't know.
+- **Without the command line:** `command sudo -s` leaves it out once. To switch it off, use "Use the command line after sudo and su" in Settings, General. Your own function called `sudo` or `su` is left alone.
+- **Exact rules:** some computers allow only one exact command, such as `sudo su - bob`. omegaTerm asks `sudo` first whether its own version of the call is allowed. If it isn't, your call runs as you typed it, and you get a plain terminal.
+- **Hidden calls in zsh:** if `eval` or your own function runs `sudo -s`, and an ordinary call such as `sudo ls` stands on the same line, that shell is a plain terminal.
+- **A second password:** if `sudo` never remembers your password, the first `sudo su` or `sudo bash` in a shell asks for it twice. If the other user can't run omegaTerm's start script, omegaTerm says so and starts the shell again without it. You may have to type the password again.
+- **Login files** run twice after `sudo -i`, `su -` and `sudo su -`. If they print something, you see it twice.
+- **`jobs` in newer bash:** a stopped program such as `sudo vim` appears in the list with omegaTerm's own wording, `command "$@"`, instead of the text you typed.
+- **`suspend` in zsh:** if you suspend the other user's shell and continue it with `fg`, zsh shows no failure mark after `exit`, even if the last command there failed.
+- **Closing a pane:** a root shell that waits for a command closes without a question, like every other shell that does nothing.
+- **Other shells**, such as fish, get a plain terminal. omegaTerm says so.
 
 ### What omegaTerm can't know on Windows
 
-- **The result of a command in cmd.** cmd doesn't tell omegaTerm whether a command worked. omegaTerm says that the command has ended and never shows the failure mark. The same is true for Git Bash, and for WSL if your login shell there is neither bash nor zsh, unless your own setup makes the shell report it.
+- **The result of a command in cmd.** cmd doesn't tell omegaTerm whether a command worked. omegaTerm says that the command has ended and never shows the failure mark. The same is true for Git Bash, and for WSL if your login shell there is neither bash, zsh nor sh, unless your own setup makes the shell report it.
 - **Some names in cmd.** cmd can't list its aliases, so omegaTerm knows only those that you make with `doskey name=text` at the command line. Aliases from a macro file or from cmd's AutoRun setting run as usual, but look like mistakes while you type them.
 - **Modules that you install while omegaTerm is open.** omegaTerm lists the commands of all installed PowerShell modules once, in the background. Commands of a newer module are coloured after you have used the module, or after you restart omegaTerm.
 - **How an agent ended in those shells.** omegaTerm asks Windows for the result of the agent's program. If Windows can't tell, the agent shows "Stopped".

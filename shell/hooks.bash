@@ -1,16 +1,37 @@
 omegaterm_folder=$OMEGATERM_FOLDER
 omegaterm_silences_bash=$OMEGATERM_SILENCES_BASH
-unset OMEGATERM_FOLDER OMEGATERM_SILENCES_BASH
+omegaterm_start_kind=${OMEGATERM_START_KIND:-login}
+unset OMEGATERM_FOLDER OMEGATERM_SILENCES_BASH OMEGATERM_START_KIND
 
-[ -f /etc/profile ] && . /etc/profile
-if [ -f ~/.bash_profile ]; then
-    . ~/.bash_profile
-elif [ -f ~/.bash_login ]; then
-    . ~/.bash_login
-elif [ -f ~/.profile ]; then
-    . ~/.profile
-elif [ -f ~/.bashrc ]; then
-    . ~/.bashrc
+omegaterm_started_as=bash
+if [ "${ENV-}" = "$omegaterm_folder/bashrc" ]; then
+    omegaterm_started_as=sh
+    omegaterm_give_back_env
+fi
+
+omegaterm_find_profile_of_bash() {
+    for REPLY in ~/.bash_profile ~/.bash_login ~/.profile ~/.bashrc; do
+        [ -f "$REPLY" ] && return
+    done
+    REPLY=/dev/null
+}
+
+omegaterm_find_start_file_of_person() {
+    REPLY=/dev/null
+    case "$omegaterm_started_as $omegaterm_start_kind" in
+        'bash login') omegaterm_find_profile_of_bash ;;
+        'bash no-login') REPLY=~/.bashrc ;;
+        'sh login') REPLY=~/.profile ;;
+    esac
+    [ -f "$REPLY" ] || REPLY=/dev/null
+}
+
+[ "$omegaterm_start_kind" = login ] && [ -f /etc/profile ] && . /etc/profile
+omegaterm_find_start_file_of_person
+. "$REPLY"
+if [ "$omegaterm_started_as" = sh ]; then
+    omegaterm_find_env_file
+    . "$REPLY"
 fi
 
 omegaterm_encode() {
@@ -139,4 +160,6 @@ omegaterm_install() {
 }
 
 omegaterm_install
+. "$omegaterm_folder/following.sh"
 . "$omegaterm_folder/ssh.sh"
+. "$omegaterm_folder/switch-user.sh"

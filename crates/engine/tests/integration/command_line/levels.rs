@@ -27,6 +27,7 @@ fn level(number: LevelNumber) -> ShellLevel {
         identity: LevelIdentity {
             number,
             location: ShellLocation::ThisComputer,
+            switched_user: None,
             secret: format!("secret of {number}"),
             messages: PathBuf::from("/messages"),
         },
@@ -166,4 +167,36 @@ fn each_level_keeps_its_files_in_a_folder_of_its_own() {
     let names_in = |folder: &PathBuf| fs::read_to_string(folder.join("names.fish")).unwrap();
     assert_eq!(names_in(&first_folder), "first");
     assert_eq!(names_in(&second_folder), "second");
+}
+
+#[test]
+fn a_place_and_a_user_are_separate_questions() {
+    let own = level(LevelNumber::FIRST);
+    let mut of_other_user = level(LevelNumber::FIRST);
+    of_other_user.identity.switched_user = Some("root".into());
+    let mut in_linux = level(LevelNumber::FIRST);
+    in_linux.identity.location = ShellLocation::Distribution("Ubuntu".into());
+
+    assert!(!own.is_asked_through_the_terminal() && !own.has_files_elsewhere());
+    assert!(of_other_user.is_asked_through_the_terminal());
+    assert!(!of_other_user.has_files_elsewhere());
+    assert!(in_linux.is_asked_through_the_terminal() && in_linux.has_files_elsewhere());
+}
+
+#[test]
+fn another_user_shares_the_history_of_the_place() {
+    let history = |location: ShellLocation, user: Option<&str>| {
+        let mut level = level(LevelNumber::FIRST);
+        level.identity.location = location;
+        level.identity.switched_user = user.map(Into::into);
+        level.history_elsewhere()
+    };
+    let in_linux = ShellLocation::Distribution("Ubuntu".into());
+    assert_eq!(history(ShellLocation::ThisComputer, None), None);
+    let of_root_here = history(ShellLocation::ThisComputer, Some("root"));
+    assert_eq!(of_root_here.as_deref(), Some("fish"));
+    assert_eq!(
+        history(in_linux.clone(), Some("root")),
+        history(in_linux, None)
+    );
 }

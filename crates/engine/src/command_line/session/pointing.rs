@@ -242,13 +242,13 @@ impl PaneSession {
 
     fn origin_of_output(&self) -> OutputOrigin {
         let level = self.levels.current();
-        if level.is_elsewhere() {
+        if level.has_files_elsewhere() {
             return OutputOrigin::Elsewhere;
         }
         let has_ended = matches!(level.stage, Stage::Ended(_));
         OutputOrigin::ThisComputer(LinkFolders {
             current: (!has_ended).then(|| level.facts.folder.clone()),
-            home: self.setup.places.home.clone(),
+            home: self.home_of_shell(),
         })
     }
 }

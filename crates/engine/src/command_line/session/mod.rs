@@ -1,4 +1,5 @@
 mod completing;
+mod connections;
 mod drawing;
 mod events;
 mod facts;
@@ -65,6 +66,7 @@ impl SessionOptions {
             choices: ShellChoices {
                 shows_shell_prompt: settings.general.shell_prompt,
                 runs_ssh_plainly: !settings.general.ssh_command_line,
+                runs_sudo_plainly: !settings.general.sudo_command_line,
             },
             patience: LONGEST_WAIT_FOR_A_SHELL_ELSEWHERE,
         }
@@ -329,7 +331,7 @@ impl PaneSession {
     }
 
     fn end_session(&mut self, status: Option<ExitStatus>) {
-        self.shell.stop();
+        self.stop_shell();
         self.levels.stop_fishes();
         let _ = self
             .setup

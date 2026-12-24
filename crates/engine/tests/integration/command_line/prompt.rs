@@ -128,3 +128,23 @@ fn the_shells_own_prompt_hides_the_server() {
     };
     assert_eq!(own.text(), "far> ");
 }
+
+#[test]
+fn after_a_switch_the_user_is_always_shown_with_the_server_or_alone() {
+    let here = |user: &str| PromptFacts {
+        switched_user: Some(user.into()),
+        ..facts()
+    };
+    let folder = PathBuf::from("~").join("code");
+    let expected = format!("bob {}\n", folder.display());
+    assert_eq!(plain(&here("bob").text()), expected);
+    assert_eq!(plain(&here("b\x1bob").text()), expected);
+    let there = |user: &str| PromptFacts {
+        switched_user: Some(user.into()),
+        ..on_server("deploy", "me")
+    };
+    for user in ["root", "me", "deploy"] {
+        let expected = format!("{user}@web1 ~/api");
+        assert!(plain(&there(user).text()).starts_with(&expected));
+    }
+}

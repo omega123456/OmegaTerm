@@ -4,13 +4,15 @@ use omegaterm_engine::contract::activity::ExitStatus;
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::folders::BundledFolders;
 use omegaterm_engine::shells::names::{NamesInParts, NamesPart};
-use omegaterm_engine::shells::remote::connection::{EndedConnection, StartedConnection};
+use omegaterm_engine::shells::remote::connection::{
+    AnnouncedShell, EndedConnection, FurtherShell, StartedConnection,
+};
 use omegaterm_engine::shells::remote::linux_folder::{WantedFolder, linux_folder};
 use omegaterm_engine::shells::remote::questions::{
     Marker, MarkerChange, Question, ShellAnswer, ShellChoices,
 };
 use omegaterm_engine::shells::remote::start::{
-    Announcement, Hooks, LoginShell, for_any_login_shell, start_command,
+    Announcement, Hooks, LoginShell, for_any_login_shell, start_command, start_of_ssh,
 };
 use omegaterm_engine::terminal::messages::Message;
 use tempfile::TempDir;
@@ -123,7 +125,6 @@ fn the_start_command_passes_through_every_shell_and_holds_only_a_number() {
     let announcement = format!("\x1b]9278\\;{NUMBER}\\;there");
     assert_eq!(command.matches(&announcement).count(), 1);
     assert_eq!(command.matches(NUMBER).count(), 1);
-    assert!(command.len() < LONGEST_LINE, "{}", command.len());
     assert_eq!(
         for_any_login_shell(&command),
         format!("exec sh -c '{command}'")
@@ -134,7 +135,12 @@ fn the_start_command_passes_through_every_shell_and_holds_only_a_number() {
 fn hooks_are_typed_in_short_printable_lines_between_two_marks() {
     let scripts = scripts();
     let long_folder = PathBuf::from(format!("/home/é's/{}", "long-name/".repeat(200)));
-    for login_shell in [LoginShell::OldBash, LoginShell::Bash, LoginShell::Zsh] {
+    for login_shell in [
+        LoginShell::OldBash,
+        LoginShell::Bash,
+        LoginShell::Zsh,
+        LoginShell::Sh,
+    ] {
         let hooks = Hooks {
             folder: Some(&long_folder),
             ..hooks_for(&scripts, login_shell)
@@ -160,11 +166,21 @@ fn each_login_shell_gets_its_own_files() {
             .collect()
     };
     let bash = hooks_for(&scripts, LoginShell::Bash);
-    assert_eq!(files_of(&bash), ["bashrc", "ssh.sh", "ssh-start"]);
+    assert_eq!(
+        files_of(&bash),
+        [
+            "bashrc",
+            "following.sh",
+            "ssh.sh",
+            "switch-user.sh",
+            "ssh-start"
+        ]
+    );
     let zsh = Hooks {
         choices: ShellChoices {
             shows_shell_prompt: true,
             runs_ssh_plainly: true,
+            runs_sudo_plainly: true,
         },
         ..hooks_for(&scripts, LoginShell::Zsh)
     };
@@ -173,14 +189,37 @@ fn each_login_shell_gets_its_own_files() {
         ".zprofile",
         ".zshrc",
         "hooks.zsh",
+        "following.sh",
         "ssh.sh",
+        "switch-user.sh",
         "ssh-start",
         "shell-prompt",
         "plain-ssh",
+        "plain-sudo",
     ];
     assert_eq!(files_of(&zsh), expected);
-    let other = hooks_for(&scripts, LoginShell::Other);
-    assert_eq!(files_of(&other), Vec::<String>::new());
+    let sh = hooks_for(&scripts, LoginShell::Sh);
+    assert_eq!(files_of(&sh), ["shrc"]);
+    for without_hooks in [LoginShell::Other, LoginShell::UnusableSh] {
+        let other = hooks_for(&scripts, without_hooks);
+        assert_eq!(files_of(&other), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn the_start_command_for_a_server_is_typed_in_lines_that_belong_together() {
+    let scripts = scripts();
+    let lines = typed_lines(&hooks_for(&scripts, LoginShell::Bash));
+    let after_name = lines
+        .iter()
+        .skip_while(|line| *line != "omegaterm-file ssh-start");
+    let start: Vec<String> = after_name
+        .skip(1)
+        .take_while(|line| *line != "omegaterm-end")
+        .cloned()
+        .collect();
+    assert!(start.len() > 1);
+    assert_eq!(start.concat(), start_of_ssh(&scripts).unwrap());
 }
 
 #[test]
@@ -200,6 +239,8 @@ fn an_announcement_brings_the_secret_and_names_the_shell() {
         ("bash", LoginShell::Bash),
         ("old bash", LoginShell::OldBash),
         ("zsh", LoginShell::Zsh),
+        ("sh", LoginShell::Sh),
+        ("other sh", LoginShell::UnusableSh),
         ("other", LoginShell::Other),
         ("anything", LoginShell::Other),
     ];
@@ -245,6 +286,13 @@ fn questions_are_one_control_key_and_printable_text() {
 }
 
 #[test]
+fn questions_for_a_simple_shell_are_letters_and_octal_codes() {
+    let run = Question::RunCommand("echo é;\n%'\\".into());
+    let expected = r"recho\0040\0303\0251\0073\0012\0045\0047\0134";
+    assert_eq!(run.in_octal(), expected);
+}
+
+#[test]
 fn an_answer_has_the_number_of_its_question() {
     let answer = ShellAnswer::read(&message("answer", "7;a%20b;c/")).unwrap();
     assert_eq!(answer.number, 7);
@@ -283,6 +331,50 @@ fn the_status_of_ssh_says_how_a_connection_ended() {
     assert_eq!(which(EndedConnection::may_be_a_refused_script), [1, 128]);
     let without_status = message("disconnected", NUMBER);
     assert_eq!(EndedConnection::read(&without_status), None);
+}
+
+fn ended_with(status: i32) -> EndedConnection {
+    EndedConnection {
+        number: NUMBER.into(),
+        status: ExitStatus(status),
+    }
+}
+
+#[test]
+fn another_user_is_announced_with_a_good_number_and_a_name() {
+    let body = format!("{NUMBER};b%6fb");
+    let announced = AnnouncedShell::of_other_user(&message("switching", &body)).unwrap();
+    assert_eq!(announced.number, NUMBER);
+    assert_eq!(announced.shell, FurtherShell::OfOtherUser("bob".into()));
+    for bad in ["short;bob", ";bob", NUMBER] {
+        let announced = AnnouncedShell::of_other_user(&message("switching", bad));
+        assert_eq!(announced, None);
+    }
+}
+
+#[test]
+fn a_server_and_another_user_read_a_status_in_their_own_way() {
+    let body = format!("{NUMBER};web1;web1.example;22;me");
+    let server = AnnouncedShell::on_server(&message("connecting", &body)).unwrap();
+    let user = FurtherShell::OfOtherUser("bob".into());
+    let refusals = |shell: &FurtherShell| {
+        let statuses = [0, 1, 2, 128, 129, 145, 255].into_iter();
+        let refused =
+            statuses.filter(|status| shell.may_have_refused_the_script(&ended_with(*status)));
+        refused.collect::<Vec<_>>()
+    };
+    assert_eq!(refusals(&server.shell), [1, 2, 128]);
+    assert_eq!(refusals(&user), [2, 128]);
+    assert!(server.shell.was_lost(&ended_with(255)));
+    assert!(!user.was_lost(&ended_with(255)));
+    assert!(server.shell.expects_an_answer_after(&ended_with(1)));
+    assert!(!user.expects_an_answer_after(&ended_with(1)));
+}
+
+#[test]
+fn every_status_of_a_stopped_program_is_known() {
+    let stopped = (0..=255).filter(|status| ended_with(*status).is_suspended());
+    assert_eq!(stopped.collect::<Vec<_>>(), [145, 146, 147, 148]);
 }
 
 fn add_names(names: &mut NamesInParts, body: &str) -> bool {
@@ -328,6 +420,7 @@ fn parts_in_a_wrong_order_change_nothing() {
 #[test]
 fn programs_on_a_windows_drive_are_listed_without_looking_at_each_file() {
     let windows = TempDir::new().unwrap();
+    let empty = TempDir::new().unwrap();
     for file in ["cmd.exe", "SORT.EXE", "code", "library.dll", "code.cmd"] {
         std::fs::write(windows.path().join(file), "").unwrap();
     }
@@ -335,15 +428,17 @@ fn programs_on_a_windows_drive_are_listed_without_looking_at_each_file() {
         . \"$0\"
         omegaterm_begin_list programs
         omegaterm_add_windows_programs \"$1\"
+        [ -n \"${ZSH_VERSION-}\" ] || omegaterm_add_windows_programs \"$2\"
         omegaterm_end_list
         for folder in /mnt/c/Windows /mnt/data/bin /usr/bin; do
             omegaterm_is_on_windows_drive $folder && echo $folder
         done";
-    for shell in ["/bin/bash", "/bin/zsh"] {
+    for shell in ["/bin/bash", "/bin/zsh", "/bin/dash"] {
         let answer = std::process::Command::new(shell)
             .args(["-c", script])
             .arg(scripts().join("remote/common.sh"))
             .arg(windows.path())
+            .arg(empty.path())
             .env("LC_ALL", "C")
             .output()
             .unwrap();

@@ -1,7 +1,10 @@
+mod sh_commands;
+
 use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -23,10 +26,14 @@ use super::stand_in::{self, RecordedOutput, StandIn};
 const RUNNABLE: u32 = 0o700;
 const BASH: &str = "/bin/bash";
 const ZSH: &str = "/bin/zsh";
-const OLD_BASH_FOLDERS: [&str; 2] = ["/bin", "/usr/bin"];
-const START_FILES: [&str; 2] = [".bash_profile", ".zshrc"];
+pub const SH: &str = "/bin/sh";
+pub const DASH: &str = "/bin/dash";
+const SHELLS_WITHOUT_THEIR_OWN_PROMPT: [&str; 3] = [BASH, SH, DASH];
+const IS_NEWER_THAN_BASH_3: &str = "((BASH_VERSINFO[0] > 3))";
+const START_FILES: [&str; 3] = [".bash_profile", ".zshrc", ".profile"];
 const SHORT_PATIENCE: Duration = Duration::from_millis(250);
 const LONGEST_PART: usize = 4096;
+const MENTIONS_THAT_KEEP_THE_HOOK_BUSY: usize = 50;
 const LONGEST_START: Duration = Duration::from_millis(300);
 const START_FILE: &str = "
 alias far-alias='echo from far away'
@@ -70,6 +77,24 @@ macro_rules! in_every_shell {
             )+
         }
 
+        mod in_sh {
+            $(
+                #[test]
+                fn $check() {
+                    super::$check(super::SH);
+                }
+            )+
+        }
+
+        mod in_dash {
+            $(
+                #[test]
+                fn $check() {
+                    super::$check(super::DASH);
+                }
+            )+
+        }
+
         mod in_newer_bash {
             $(
                 #[test]
@@ -109,11 +134,20 @@ in_every_shell! {
 
 pub fn newer_bash() -> Option<String> {
     let folders = env::var_os("PATH").unwrap_or_default();
-    env::split_paths(&folders)
-        .filter(|folder| !OLD_BASH_FOLDERS.iter().any(|old| folder == Path::new(old)))
+    let newer_bash = env::split_paths(&folders)
         .map(|folder| folder.join("bash"))
-        .find(|bash| bash.is_file())
-        .map(|bash| bash.to_string_lossy().into_owned())
+        .find(|bash| is_newer_bash(bash));
+    if newer_bash.is_none() {
+        println!("left out: this computer has no newer bash");
+    }
+    newer_bash.map(|bash| bash.to_string_lossy().into_owned())
+}
+
+fn is_newer_bash(bash: &Path) -> bool {
+    let answer = Command::new(bash)
+        .args(["-c", IS_NEWER_THAN_BASH_3])
+        .status();
+    answer.is_ok_and(|answer| answer.success())
 }
 
 #[derive(Clone)]
@@ -139,6 +173,13 @@ impl Linux {
             patience: None,
             changed_script: |script| script,
             record: RecordedOutput::default(),
+        }
+    }
+
+    fn with_changed_script(login_shell: &str, change: fn(String) -> String) -> Self {
+        Self {
+            changed_script: change,
+            ..Self::with(login_shell)
         }
     }
 
@@ -191,6 +232,10 @@ fn prepare_linux(home: &Path) {
 
 fn waiting_in(login_shell: &str) -> PaneTester {
     Linux::with(login_shell).waiting()
+}
+
+fn shows_its_own_prompt(login_shell: &str) -> bool {
+    !SHELLS_WITHOUT_THEIR_OWN_PROMPT.contains(&login_shell)
 }
 
 fn with_shell_prompt() -> Settings {
@@ -376,7 +421,7 @@ fn folder_project_and_branch_follow_the_shell(login_shell: &str) {
 }
 
 fn the_shells_own_prompt_is_shown_from_the_start(login_shell: &str) {
-    if login_shell == BASH {
+    if !shows_its_own_prompt(login_shell) {
         return;
     }
     let tester = Linux {
@@ -388,7 +433,7 @@ fn the_shells_own_prompt_is_shown_from_the_start(login_shell: &str) {
 }
 
 fn the_shells_own_prompt_can_be_switched_while_the_pane_is_open(login_shell: &str) {
-    let shows_own_prompt = login_shell != BASH;
+    let shows_own_prompt = shows_its_own_prompt(login_shell);
     let tester = waiting_in(login_shell);
     let use_settings = |settings: &Settings| {
         tester.tell_session(PaneInput::UseOptions(SessionOptions::new(settings, None)));
@@ -451,6 +496,7 @@ fn wait_for_two_answers(tester: &PaneTester, answers: [&str; 2]) {
             .iter()
             .all(|answer| output.lines().any(|row| row == *answer))
     });
+    tester.wait_for_command_line();
     let output = tester.output();
     let position = |answer: &str| output.find(&format!("\n{answer}\n")).unwrap();
     assert!(position(answers[0]) < position(answers[1]), "{output}");
@@ -513,7 +559,7 @@ fn a_changed_setting_types_nothing_into_a_program(login_shell: &str) {
     assert_eq!(typed, "");
     tester.run("true");
     let shows_own_prompt = tester.command_line().starts_with("far>");
-    assert_eq!(shows_own_prompt, login_shell != BASH);
+    assert_eq!(shows_own_prompt, shows_its_own_prompt(login_shell));
 }
 
 fn a_missing_start_folder_leads_to_the_home_folder(login_shell: &str) {
@@ -579,6 +625,26 @@ fn a_command_submitted_during_a_question_runs_after_the_answer(login_shell: &str
     assert_eq!(output.matches("\nplayed\n").count(), 1, "{output}");
 }
 
+struct ManyNames {
+    command: &'static str,
+    last_name: &'static str,
+}
+
+impl ManyNames {
+    fn for_shell(login_shell: &str) -> Self {
+        if login_shell == DASH {
+            return Self {
+                command: "n=0; while [ $n -lt 500 ]; do n=$((n + 1)); alias far_alias_$n=:; done",
+                last_name: "far_alias_499",
+            };
+        }
+        Self {
+            command: "for n in {1..500}; do eval \"far_function_$n() { :; }\"; done",
+            last_name: "far_function_499",
+        }
+    }
+}
+
 fn names_come_in_small_parts_and_only_when_they_changed(login_shell: &str) {
     let linux = Linux::with(login_shell);
     let tester = linux.waiting();
@@ -593,11 +659,11 @@ fn names_come_in_small_parts_and_only_when_they_changed(login_shell: &str) {
     tester.run("true");
     assert_eq!(messages_about("commands").len(), count_before);
 
-    let many = "for n in {1..500}; do eval \"far_function_$n() { :; }\"; done";
-    tester.run(many);
-    tester.ask_text("far_function_499");
-    tester.wait_until("the last function is known", |tester| {
-        tester.has_command_line_colour("far_function_499", "fish_color_command")
+    let many = ManyNames::for_shell(login_shell);
+    tester.run(many.command);
+    tester.ask_text(many.last_name);
+    tester.wait_until("the last name is known", |tester| {
+        tester.has_command_line_colour(many.last_name, "fish_color_command")
     });
     let messages = messages_about("commands");
     assert!(messages.len() > count_before + 1);
@@ -673,6 +739,15 @@ fn a_command_that_is_never_confirmed_counts_as_running() {
 }
 
 #[test]
+fn text_typed_ahead_is_not_mixed_into_the_output_of_a_quick_command() {
+    let tester = Linux::with(ZSH).start();
+    let mentions_of_sudo = "sudo true ".repeat(MENTIONS_THAT_KEEP_THE_HOOK_BUSY);
+    tester.enter(&format!("echo first; : {mentions_of_sudo}"));
+    tester.ask_text("typed ahead");
+    tester.wait_for_output("\nfirst\n");
+}
+
+#[test]
 fn every_usual_shell_can_receive_the_start_command() {
     let fish = BundledFolders::of_current_program().unwrap().fish_program();
     let usual = [BASH, ZSH, "/bin/dash", "/bin/csh", "/bin/tcsh"].map(PathBuf::from);
@@ -691,6 +766,8 @@ fn every_usual_shell_can_receive_the_start_command() {
     }
 }
 
+const TRIED_STARTS: usize = 3;
+
 #[test]
 fn the_command_line_is_there_in_less_than_a_third_of_a_second() {
     let start_time_of = |shell| {
@@ -698,10 +775,11 @@ fn the_command_line_is_there_in_less_than_a_third_of_a_second() {
         waiting_in(shell);
         started.elapsed()
     };
-    for shell in [BASH, ZSH] {
-        let fastest = (0..3).map(|_| start_time_of(shell)).min().unwrap();
-        println!("the command line of {shell} came after {fastest:.0?}");
-        assert!(fastest < LONGEST_START, "{shell} took {fastest:.0?}");
+    for shell in [BASH, ZSH, SH, DASH] {
+        let mut start_times = (0..TRIED_STARTS).map(|_| start_time_of(shell));
+        let quick_start = start_times.find(|start_time| *start_time < LONGEST_START);
+        println!("the command line of {shell} came after {quick_start:.0?}");
+        assert!(quick_start.is_some(), "{shell} never started quickly");
     }
 }
 
@@ -759,7 +837,7 @@ fn a_distribution_offers_its_own_history_and_not_the_one_of_this_computer() {
     tester.wait_for_typed("echo in-ubuntu");
 }
 
-fn link_at(tester: &PaneTester, text: &str) -> Option<Link> {
+pub fn link_at(tester: &PaneTester, text: &str) -> Option<Link> {
     let output = tester.output();
     let row = output
         .lines()

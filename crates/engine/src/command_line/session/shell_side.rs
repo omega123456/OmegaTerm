@@ -21,6 +21,7 @@ use crate::shells::adapter::{ShellAdapter, ShellSetup, adapter_for};
 use crate::shells::catalogue::is_installed;
 use crate::shells::names::ShellNames;
 use crate::shells::plain::PlainShell;
+use crate::shells::remote::connection::AnnouncedShell;
 use crate::shells::remote::linux_folder::{WantedFolder, linux_folder};
 use crate::shells::remote::questions::ShellChoices;
 use crate::shells::secret::new_secret;
@@ -106,6 +107,7 @@ impl SessionSetup {
         let identity = LevelIdentity {
             number: LevelNumber::FIRST,
             location: ShellLocation::of(&self.shell.id),
+            switched_user: None,
             secret: new_secret().map_err(io::Error::other)?,
             messages: FishFiles::folder_of_level(pane_folder, LevelNumber::FIRST),
         };
@@ -136,6 +138,16 @@ impl SessionSetup {
     }
 }
 
+impl ShellLevel {
+    fn output_to_show(&mut self, bytes: Vec<u8>) -> Vec<u8> {
+        let now = Instant::now();
+        if self.stage.is_running() {
+            return self.echo.pass_without_holding(bytes, now);
+        }
+        self.echo.pass(bytes, now)
+    }
+}
+
 pub fn send_output_of(source: OutputSource, links: &SessionLinks) -> OutputReceiver {
     let outputs = links.outputs.clone();
     Arc::new(move |output| {
@@ -156,7 +168,7 @@ impl PaneSession {
 
     fn prepare_level(&mut self) -> io::Result<()> {
         let level = self.levels.current_mut();
-        let starts_elsewhere = level.is_elsewhere() && !level.has_become_plain;
+        let starts_elsewhere = level.has_files_elsewhere() && !level.has_become_plain;
         if starts_elsewhere {
             level.identity.secret = new_secret().map_err(io::Error::other)?;
         }
@@ -232,7 +244,7 @@ impl PaneSession {
     fn show_without_echo(&mut self, bytes: Vec<u8>) {
         let level = self.levels.current_mut();
         let bytes = level.hold_while_asking(bytes);
-        let shown = level.echo.pass(bytes, Instant::now());
+        let shown = level.output_to_show(bytes);
         self.show_output(&shown);
     }
 
@@ -258,8 +270,8 @@ impl PaneSession {
     }
 
     fn take_shell_message(&mut self, message: &Message) {
-        if self.has_server_announced_itself(message) {
-            self.enter_server(message);
+        if self.is_further_shell_announcing_itself(message) {
+            self.enter_further_shell(message);
             return;
         }
         self.bring_back_level_with(&message.secret);
@@ -267,7 +279,8 @@ impl PaneSession {
             return;
         };
         match message.kind.as_str() {
-            "connecting" => self.connection_begins(sender, message),
+            "connecting" => self.connection_begins(sender, AnnouncedShell::on_server(message)),
+            "switching" => self.connection_begins(sender, AnnouncedShell::of_other_user(message)),
             "disconnected" => self.connection_has_ended(sender, message),
             _ => self.take_message_of_level(sender, message),
         }
@@ -276,7 +289,7 @@ impl PaneSession {
     fn take_message_of_level(&mut self, sender: LevelNumber, message: &Message) {
         let is_at_its_prompt = MESSAGES_AT_A_PROMPT.contains(&message.kind.as_str());
         if is_at_its_prompt {
-            self.prompt_has_come_back(sender);
+            self.prompt_has_come_back(sender, message);
         }
         if !self.levels.is_current(sender) {
             return;
@@ -365,7 +378,7 @@ impl PaneSession {
     }
 
     fn use_reported_folder(&mut self, folder: PathBuf) {
-        if self.levels.current().is_elsewhere() {
+        if self.levels.current().has_files_elsewhere() {
             self.use_folder(linux_folder(&folder).unwrap_or(folder));
             return;
         }
@@ -392,7 +405,7 @@ impl PaneSession {
         if self.starts_plainly_instead(status) {
             return;
         }
-        self.leave_all_servers();
+        self.leave_all_further_shells();
         self.leave_prompt_elsewhere();
         let held_output = self.levels.current_mut().echo.release();
         self.show_output(&held_output);
@@ -400,7 +413,7 @@ impl PaneSession {
         let has_ended_normally = status.is_success() || was_asked_to_leave;
         self.levels.current_mut().stage = Stage::Ended(status);
         self.forget_waiting_input();
-        self.shell.stop();
+        self.stop_shell();
         if has_ended_normally {
             self.end_session(Some(status));
             return;

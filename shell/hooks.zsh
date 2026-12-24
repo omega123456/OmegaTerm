@@ -10,8 +10,8 @@ omegaterm_message() {
 }
 
 omegaterm_tell() {
-    omegaterm_message $1
-    print -rn -- $REPLY
+    omegaterm_message "$1"
+    print -rn -- "$REPLY"
 }
 
 omegaterm_collect_names() {
@@ -29,15 +29,15 @@ omegaterm_collect_names() {
 
 omegaterm_send_names() {
     omegaterm_collect_names
-    [[ $REPLY == $omegaterm_known_names ]] && return
+    [[ $REPLY == "$omegaterm_known_names" ]] && return
     omegaterm_known_names=$REPLY
-    print -rn -- $REPLY >| $omegaterm_folder/names
+    print -rn -- "$REPLY" >| "$omegaterm_folder/names"
     omegaterm_tell names
 }
 
 omegaterm_expand_own_prompt() {
     REPLY=
-    [[ $PROMPT != $omegaterm_prompt ]] && omegaterm_own_prompt=$PROMPT
+    [[ $PROMPT != "$omegaterm_prompt" ]] && omegaterm_own_prompt=$PROMPT
     [[ -e $omegaterm_folder/shell-prompt ]] && REPLY=${(%%)omegaterm_own_prompt}
 }
 
@@ -52,6 +52,51 @@ omegaterm_hide_prompt() {
     POSTEDIT=$REPLY
 }
 
+omegaterm_would_open_a_shell() (
+    omegaterm_read_call "$@"
+)
+
+omegaterm_may_open_a_shell() {
+    local filled_in_later='(*[$`]*|[~=]*)' option_that_opens_a_shell=-s
+    omegaterm_is_switched_off && return 1
+    omegaterm_would_open_a_shell "${(@)@:#$~filled_in_later}" && return
+    omegaterm_would_open_a_shell "${(@)@/#%$~filled_in_later/$option_that_opens_a_shell}"
+}
+
+omegaterm_only_runs_other_programs_as_a_user() {
+    emulate -L zsh
+    local start other_program='' end_of_call='([0-9]|)[<>]*|[;|&(){}]*'
+    local -a written_words words call
+    written_words=(${(z)1})
+    words=("${(@Q)written_words}")
+    while start=${words[(I)(sudo|su)]} && (( start )); do
+        call=("${(@)words[start,-1]}")
+        call=("${(@)call[1,${call[(i)$~end_of_call]}-1]}")
+        words=("${(@)words[1,start-1]}")
+        omegaterm_may_open_a_shell "${(@)call}" && return 1
+        (( $#call == 1 )) || other_program=$call[2]
+    done
+    [[ -n $other_program ]]
+}
+
+omegaterm_set_functions_aside_for() {
+    emulate -L zsh
+    local name
+    omegaterm_only_runs_other_programs_as_a_user "$1" || return 0
+    for name in sudo su; do
+        [[ $functions[$name] == *omegaterm_run_sudo_or_su* ]] || continue
+        disable -f $name
+        omegaterm_functions_set_aside+=($name)
+    done
+}
+
+omegaterm_bring_back_functions() {
+    emulate -L zsh
+    (( $#omegaterm_functions_set_aside )) || return 0
+    enable -f $omegaterm_functions_set_aside 2>/dev/null || :
+    omegaterm_functions_set_aside=()
+}
+
 omegaterm_stay_last() {
     [[ $precmd_functions[-1] == omegaterm_ready ]] && return
     precmd_functions=(${precmd_functions:#omegaterm_ready} omegaterm_ready)
@@ -60,11 +105,12 @@ omegaterm_stay_last() {
 omegaterm_ready() {
     local exit_code=$? folder own_prompt
     setopt local_options no_xtrace no_err_exit no_err_return
+    omegaterm_bring_back_functions
     omegaterm_send_names
-    omegaterm_encode $PWD
+    omegaterm_encode "$PWD"
     folder=$REPLY
     omegaterm_expand_own_prompt
-    omegaterm_encode $REPLY
+    omegaterm_encode "$REPLY"
     own_prompt=$REPLY
     omegaterm_hide_prompt "ready;$exit_code;$folder;$own_prompt"
     omegaterm_stay_last
@@ -73,12 +119,14 @@ omegaterm_ready() {
 
 omegaterm_running() {
     setopt local_options no_xtrace no_err_exit no_err_return
+    # zsh forgets the name and the status of a stopped program that was started by a function.
+    omegaterm_set_functions_aside_for "$3"
     omegaterm_tell running
     REPLY=
 }
 
 omegaterm_run() {
-    BUFFER=$(<$omegaterm_folder/command)
+    BUFFER=$(<"$omegaterm_folder/command")
     zle accept-line
 }
 
@@ -90,10 +138,13 @@ omegaterm_bind_run_key() {
     done
 }
 
+typeset -ga omegaterm_functions_set_aside
 precmd_functions+=(omegaterm_ready)
 preexec_functions+=(omegaterm_running)
 setopt interactive_comments
 unsetopt prompt_cr prompt_sp
 typeset -gH omegaterm_secret omegaterm_prompt PROMPT PROMPT2 PS1 PS2 prompt POSTEDIT
 omegaterm_bind_run_key
-source $omegaterm_folder/ssh.sh
+source "$omegaterm_folder/following.sh"
+source "$omegaterm_folder/ssh.sh"
+source "$omegaterm_folder/switch-user.sh"

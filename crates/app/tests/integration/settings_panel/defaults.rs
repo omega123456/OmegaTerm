@@ -69,6 +69,7 @@ fn everything_changed() -> Settings {
             shell_windows: ShellId::Cmd,
             shell_prompt: true,
             ssh_command_line: false,
+            sudo_command_line: false,
             ask_before_stopping: false,
             update_checks: UpdateChecks::Off,
         },
@@ -137,7 +138,7 @@ fn look_resets() -> [Reset; 12] {
     ]
 }
 
-fn general_resets() -> [Reset; 6] {
+fn general_resets() -> [Reset; 7] {
     let page = SettingsPage::General;
     [
         reset(
@@ -158,6 +159,12 @@ fn general_resets() -> [Reset; 6] {
             SettingChange::SshCommandLine(true),
         )
         .going_on_to("Use the command line over SSH"),
+        reset(
+            page,
+            "Reset the command line after sudo and su to on",
+            SettingChange::SudoCommandLine(true),
+        )
+        .going_on_to("Use the command line after sudo and su"),
         reset(
             page,
             "Reset saved lines to 10,000",
