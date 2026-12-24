@@ -200,6 +200,22 @@ fn the_search_finds_actions_and_keys(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_legacy_binding_does_not_show_up_on_the_keys_page(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Keys, cx);
+    let mut settings = Settings::default();
+    settings.shortcuts[Platform::Mac]
+        .insert(ShortcutAction::DuplicatePane, Some(keys("Cmd+Option+D")));
+    window.use_settings(settings);
+
+    window.go_to_with_tab_key("Find an action or keys");
+    window.press("d u p l i c a t e");
+
+    assert!(window.is_on_screen(&row_button(ShortcutAction::DuplicateTab)));
+    assert!(!window.is_on_screen(&row_button(ShortcutAction::DuplicatePane)));
+    assert!(window.accessible("Button", "Reset this page").is_none());
+}
+
+#[gpui::test]
 fn windows_has_its_own_set(cx: &mut TestAppContext) {
     let setup = SampleSetup {
         platform: Platform::Windows,

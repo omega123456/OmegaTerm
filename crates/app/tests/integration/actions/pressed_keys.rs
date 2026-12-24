@@ -144,10 +144,30 @@ fn alt_with_a_letter_is_a_shortcut_on_windows() {
 }
 
 #[test]
-fn alt_and_shift_with_a_letter_is_a_shortcut_on_windows() {
-    let action = action_on(Platform::Windows, &keystroke("alt-shift-d", Some("D")));
+fn old_duplicate_pane_keys_do_nothing_until_an_active_action_uses_them() {
+    let old_defaults = [
+        (Platform::Mac, "Cmd+Option+D", keystroke("cmd-alt-d", None)),
+        (
+            Platform::Windows,
+            "Alt+Shift+D",
+            keystroke("alt-shift-d", Some("D")),
+        ),
+    ];
+    for (platform, keys_text, pressed) in old_defaults {
+        assert_eq!(action_on(platform, &pressed), None);
+        let keys = KeyCombination::read(keys_text, platform).unwrap();
+        let mut settings = Settings::default();
+        settings.shortcuts[platform].insert(ShortcutAction::DuplicatePane, Some(keys));
+        let shortcuts = Shortcuts::on(platform, &settings);
+        assert_eq!(pressed_action(&pressed, &shortcuts, platform), None);
 
-    assert_eq!(action, Some(ShortcutAction::DuplicatePane));
+        settings.shortcuts[platform].insert(ShortcutAction::SplitRight, Some(keys));
+        let shortcuts = Shortcuts::on(platform, &settings);
+        assert_eq!(
+            pressed_action(&pressed, &shortcuts, platform),
+            Some(ShortcutAction::SplitRight)
+        );
+    }
 }
 
 #[test]

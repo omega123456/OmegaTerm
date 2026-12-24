@@ -29,19 +29,8 @@ struct RearrangedTab {
 impl Workspace {
     pub fn split_pane(&self, placement: PanePlacement) -> Option<WorkspaceStep> {
         let original = self.pane(placement.neighbour.pane)?;
-        let added = self
-            .new_panes
-            .fresh_pane(self.default_shell(), &original.folder);
+        let added = self.new_panes.fresh_copy_of(original);
         self.add_pane(&added, placement)
-    }
-
-    pub fn duplicate_pane(&self, pane: PaneId, room: TabRoom) -> Option<WorkspaceStep> {
-        let copy = self.new_panes.fresh_copy_of(self.pane(pane)?);
-        let neighbour = Neighbour {
-            pane,
-            edge: Edge::Right,
-        };
-        self.add_pane(&copy, PanePlacement { neighbour, room })
     }
 
     fn add_pane(&self, added: &LayoutPane, placement: PanePlacement) -> Option<WorkspaceStep> {

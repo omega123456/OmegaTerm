@@ -33,16 +33,9 @@ impl Shortcuts {
     }
 
     fn with_changes(platform: Platform, changes: &ShortcutChanges) -> Self {
-        let changes = &changes[platform];
-        let keys_of = |action: ShortcutAction| {
-            changes
-                .get(&action)
-                .copied()
-                .unwrap_or_else(|| action.default_keys(platform))
-        };
         Self {
             platform,
-            keys: enum_map! { action => keys_of(action) },
+            keys: enum_map! { action => shortcut_keys(action, platform, changes) },
         }
     }
 
@@ -97,6 +90,20 @@ impl Shortcuts {
     }
 }
 
+fn shortcut_keys(
+    action: ShortcutAction,
+    platform: Platform,
+    changes: &ShortcutChanges,
+) -> Option<KeyCombination> {
+    if action.is_retired() {
+        return None;
+    }
+    changes[platform]
+        .get(&action)
+        .copied()
+        .unwrap_or_else(|| action.default_keys(platform))
+}
+
 impl KeysVerdict {
     pub fn explanation(self, keys: &str) -> Option<String> {
         match self {
@@ -119,6 +126,9 @@ pub fn with_shortcut(mut changes: ShortcutChanges, change: ShortcutChange) -> Sh
         action,
         keys,
     } = change;
+    if action.is_retired() {
+        return changes;
+    }
     let default_keys = action.default_keys(platform);
     let new_keys = match keys {
         ShortcutKeys::Default => default_keys,

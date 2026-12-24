@@ -133,13 +133,6 @@ impl Application {
         self.take_step_if_allowed(step, cx);
     }
 
-    pub fn duplicate_pane(&mut self, pane: PaneId, cx: &mut Context<Self>) {
-        let step = self
-            .room
-            .and_then(|room| self.workspace.duplicate_pane(pane, room));
-        self.take_step_if_allowed(step, cx);
-    }
-
     pub fn move_pane(&mut self, wanted: PaneMove, cx: &mut Context<Self>) {
         let PaneMove { moved, target } = wanted;
         if moved == target.pane {
