@@ -22,6 +22,9 @@ const HEADERS_BOTTOM: f32 = 72.0;
 const MIDDLE_OF_THE_HEADERS: f32 = 56.0;
 const INSIDE_THE_MARK: u32 = 1;
 const BESIDE_THE_MARK: u32 = 6;
+const SUBTAB_MARK_COLUMN: f32 = 25.0;
+const FIRST_SUBTAB_CENTER: f32 = 208.0;
+const SECOND_SUBTAB_CENTER: f32 = 236.0;
 const OWN_TEXT_COLOUR: Colour = Colour::from_hex(0xF0_60_A0);
 
 struct PanesPicture {
@@ -209,6 +212,25 @@ fn the_lifted_header_uses_the_colours_of_its_own_tab() {
     let colour_at = |column| *screenshot.get_pixel(column, row);
     assert_eq!(colour_at(edge + INSIDE_THE_MARK), pixel_of(own.accent));
     assert_eq!(colour_at(edge + BESIDE_THE_MARK), pixel_of(own.raised));
+}
+
+#[test]
+fn the_sidebar_mark_moves_to_the_focused_pane() {
+    let mut picture = PanesPicture::new(two_panes(HALF));
+    let accent = pixel_of(picture.colours_of_the_shown_tab().accent);
+    let column = device_pixels(SUBTAB_MARK_COLUMN);
+    let first_row = device_pixels(FIRST_SUBTAB_CENTER);
+    let second_row = device_pixels(SECOND_SUBTAB_CENTER);
+
+    picture.focus(0);
+    let first_active = picture.take(|_| {});
+    assert_eq!(first_active.get_pixel(column, first_row), &accent);
+    assert_ne!(first_active.get_pixel(column, second_row), &accent);
+
+    picture.focus(1);
+    let second_active = picture.take(|_| {});
+    assert_ne!(second_active.get_pixel(column, first_row), &accent);
+    assert_eq!(second_active.get_pixel(column, second_row), &accent);
 }
 
 #[test]

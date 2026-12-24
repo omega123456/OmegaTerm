@@ -237,7 +237,10 @@ impl TabBar {
             .pr(sized(ROW_PADDING))
             .rounded(sized(CORNER))
             .when(row.is_focused, |line| {
-                line.font_weight(FontWeight::SEMIBOLD)
+                line.relative()
+                    .bg(colours.raised)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(shown_line(colours.accent))
             })
             .reacts_to_clicks(ClickLook::row(&colours))
             .focus_outline(&colours)
