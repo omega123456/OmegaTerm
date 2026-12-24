@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use gpui::{Context, Pixels, Point, point, px};
+use omegaterm_app::actions::run_shortcut;
 use omegaterm_app::application::state::Application;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
@@ -8,6 +9,7 @@ use omegaterm_engine::contract::layout::Tab;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::settings::{LookSettings, Settings, TabRows, ThemeName};
 use omegaterm_engine::contract::shells::{CommandLineKind, ShellId};
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::workspace::state::NARROWEST_TAB_BAR;
 
 use crate::sample_events::{
@@ -194,7 +196,7 @@ fn linux_panes_show_their_project_and_whether_they_have_a_command_line() {
 
 fn show_two_linux_panes(application: &mut Application, cx: &mut Context<Application>) {
     let with_command_line = application.workspace().focused_pane().unwrap().id;
-    application.duplicate_pane(with_command_line, cx);
+    run_shortcut(application, ShortcutAction::SplitRight, cx);
     let plain = application.workspace().focused_pane().unwrap().id;
     application.receive_all(
         vec![

@@ -1,3 +1,5 @@
+use std::path::{Path, PathBuf};
+
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::SplitTree;
 use omegaterm_engine::contract::shells::ShellId;
@@ -7,11 +9,14 @@ use omegaterm_engine::workspace::state::Workspace;
 use omegaterm_engine::workspace::tab_room::{CellSpan, TabRoom};
 
 use super::support::{
-    ROOMY, active_panes, active_splits, active_tab, beside, existing_folder, focused, home,
-    new_workspace, room, split,
+    active_panes, active_splits, active_tab, beside, existing_folder, focused, home, new_workspace,
+    room, split,
 };
 
 const UNKNOWN: PaneId = PaneId::from_number(u64::MAX);
+const SPLIT_EDGES: [Edge; 2] = [Edge::Right, Edge::Bottom];
+const LOST_FOLDER: &str = "no/such/folder";
+const WSL_FOLDER: &str = "/home/me/code";
 
 struct ThreePanes {
     workspace: Workspace,
@@ -42,74 +47,62 @@ fn placed(pane: PaneId, edge: Edge, room: TabRoom) -> PanePlacement {
     }
 }
 
-#[test]
-fn a_split_opens_the_default_shell_in_the_same_folder() {
-    let first = new_workspace().open_tab(&ShellId::Fish, None).workspace;
-    let original = focused(&first);
-    let in_folder = first.with_pane_folder(original, existing_folder());
+fn assert_fresh_split(workspace: &Workspace, placement: PanePlacement, folder: &Path) {
+    let source = workspace.pane(placement.neighbour.pane).unwrap();
+    let step = workspace.split_pane(placement).unwrap();
 
-    let step = in_folder.split_pane(beside(original, Edge::Right)).unwrap();
-
-    let launch = &step.panes_to_start[0];
-    assert_eq!(launch.shell, ShellId::Zsh);
-    assert_eq!(launch.folder, existing_folder());
+    let [launch] = step.panes_to_start.as_slice() else {
+        panic!("a split must launch one pane");
+    };
+    assert_ne!(launch.pane, source.id);
+    assert_eq!(launch.shell, source.shell);
+    assert_eq!(launch.folder, folder);
     assert_eq!(launch.first_command, None);
     assert_eq!(focused(&step.workspace), launch.pane);
+    assert_eq!(active_panes(&step.workspace), [source.id, launch.pane]);
+    assert_eq!(step.workspace.pane(source.id), Some(source));
     assert!(step.panes_to_stop.is_empty());
 }
 
 #[test]
-fn a_duplicate_keeps_the_shell_and_the_folder() {
-    let first = new_workspace().open_tab(&ShellId::Fish, None).workspace;
-    let original = focused(&first);
-    let in_folder = first.with_pane_folder(original, existing_folder());
+fn splits_use_the_named_panes_shell_and_folder_after_the_default_changes() {
+    let first = new_workspace();
+    let initially_focused = focused(&first);
+    let opened = first.open_tab(&ShellId::Fish, None).workspace;
+    let source = focused(&opened);
+    let folder = existing_folder();
+    let workspace = opened
+        .with_pane_folder(source, folder.clone())
+        .with_default_shell(ShellId::Bash)
+        .with_focused_pane(initially_focused);
 
-    let step = in_folder.duplicate_pane(original, ROOMY).unwrap();
-
-    let launch = &step.panes_to_start[0];
-    assert_eq!(launch.shell, ShellId::Fish);
-    assert_eq!(launch.folder, existing_folder());
-    assert_eq!(active_panes(&step.workspace), [original, launch.pane]);
-}
-
-#[test]
-fn a_changed_default_shell_is_used_for_the_next_split() {
-    let workspace = new_workspace().with_default_shell(ShellId::Bash);
-
-    let step = workspace
-        .split_pane(beside(focused(&workspace), Edge::Right))
-        .unwrap();
-
-    assert_eq!(*workspace.default_shell(), ShellId::Bash);
-    assert_eq!(step.panes_to_start[0].shell, ShellId::Bash);
+    for edge in SPLIT_EDGES {
+        assert_fresh_split(&workspace, beside(source, edge), &folder);
+    }
 }
 
 #[test]
 fn a_folder_that_is_gone_is_replaced_by_the_home_folder() {
-    let workspace = new_workspace();
-    let original = focused(&workspace);
-    let in_lost_folder = workspace.with_pane_folder(original, "no/such/folder".into());
+    let workspace = new_workspace().open_tab(&ShellId::Fish, None).workspace;
+    let source = focused(&workspace);
+    let workspace = workspace.with_pane_folder(source, PathBuf::from(LOST_FOLDER));
 
-    let step = in_lost_folder
-        .split_pane(beside(original, Edge::Right))
-        .unwrap();
-
-    assert_eq!(step.panes_to_start[0].folder, home());
+    for edge in SPLIT_EDGES {
+        assert_fresh_split(&workspace, beside(source, edge), &home());
+    }
 }
 
 #[test]
 fn a_folder_inside_wsl_is_left_for_wsl_to_check() {
     let shell = ShellId::Wsl("Ubuntu".into());
     let workspace = new_workspace().open_tab(&shell, None).workspace;
-    let original = focused(&workspace);
-    let in_linux_folder = workspace.with_pane_folder(original, "/home/me/code".into());
+    let source = focused(&workspace);
+    let folder = PathBuf::from(WSL_FOLDER);
+    let workspace = workspace.with_pane_folder(source, folder.clone());
 
-    let step = in_linux_folder.duplicate_pane(original, ROOMY).unwrap();
-
-    assert_eq!(
-        step.panes_to_start[0].folder.to_str(),
-        Some("/home/me/code")
-    );
+    for edge in SPLIT_EDGES {
+        assert_fresh_split(&workspace, beside(source, edge), &folder);
+    }
 }
 
 #[test]
@@ -165,17 +158,6 @@ fn headers_and_padding_count_when_a_split_is_checked() {
         workspace
             .split_pane(placed(pane, Edge::Bottom, with_frames))
             .is_some()
-    );
-}
-
-#[test]
-fn a_duplicate_needs_as_much_room_as_a_split() {
-    let workspace = new_workspace();
-
-    assert!(
-        workspace
-            .duplicate_pane(focused(&workspace), room(30.0, 30.0))
-            .is_none()
     );
 }
 
@@ -339,7 +321,6 @@ fn requests_for_a_pane_that_is_gone_change_nothing() {
     let workspace = three_panes().workspace;
 
     assert_eq!(workspace.split_pane(beside(UNKNOWN, Edge::Right)), None);
-    assert_eq!(workspace.duplicate_pane(UNKNOWN, ROOMY), None);
     assert_eq!(workspace.close_pane(UNKNOWN).workspace, workspace);
     assert_eq!(workspace.with_focused_pane(UNKNOWN), workspace);
     assert_eq!(workspace.with_zoom_switched(UNKNOWN), workspace);

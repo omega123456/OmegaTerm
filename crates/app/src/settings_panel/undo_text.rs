@@ -107,6 +107,7 @@ pub(super) fn shortcuts_on(platform: Platform, settings: &Settings) -> Vec<Short
     let changes = &settings.shortcuts[platform];
     ShortcutAction::ALL
         .iter()
+        .filter(|action| !action.is_retired())
         .map(|action| ShortcutChange {
             platform,
             action: *action,

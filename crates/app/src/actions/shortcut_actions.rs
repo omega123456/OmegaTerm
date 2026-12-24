@@ -20,6 +20,9 @@ pub fn run_in_pane(
     wanted: PaneShortcut,
     cx: &mut Context<Application>,
 ) {
+    if wanted.action.is_retired() {
+        return;
+    }
     application.focus_pane(wanted.pane, cx);
     run_shortcut(application, wanted.action, cx);
 }
@@ -32,7 +35,7 @@ pub fn run_shortcut(
     match action {
         ShortcutAction::SplitRight => application.split_focused_pane(Edge::Right, cx),
         ShortcutAction::SplitDown => application.split_focused_pane(Edge::Bottom, cx),
-        ShortcutAction::DuplicatePane => application.duplicate_focused_pane(cx),
+        ShortcutAction::DuplicatePane => {}
         ShortcutAction::ClosePane => application.close_focused_pane(cx),
         ShortcutAction::Zoom => application.zoom_focused_pane(cx),
         ShortcutAction::EqualPanes => application.make_panes_equal(cx),
@@ -68,12 +71,6 @@ impl Application {
     fn split_focused_pane(&mut self, edge: Edge, cx: &mut Context<Self>) {
         if let Some(pane) = self.workspace().focused_pane().map(|pane| pane.id) {
             self.split_pane(Neighbour { pane, edge }, cx);
-        }
-    }
-
-    fn duplicate_focused_pane(&mut self, cx: &mut Context<Self>) {
-        if let Some(pane) = self.workspace().focused_pane().map(|pane| pane.id) {
-            self.duplicate_pane(pane, cx);
         }
     }
 

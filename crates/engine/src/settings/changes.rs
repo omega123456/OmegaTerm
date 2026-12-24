@@ -62,7 +62,7 @@ impl Settings {
     }
 
     pub fn with_default_shortcuts(mut self, platform: Platform) -> Self {
-        self.shortcuts[platform].clear();
+        self.shortcuts[platform].retain(|action, _| action.is_retired());
         self
     }
 
