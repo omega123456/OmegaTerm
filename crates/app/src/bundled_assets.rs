@@ -4,11 +4,15 @@ use gpui::{App, AssetSource, SharedString};
 use rust_embed::RustEmbed;
 
 const ICON_PREFIX: &str = "omegaterm/";
-const FONT_FILES: [&[u8]; 4] = [
+const FONT_FILES: [&[u8]; 8] = [
     include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf"),
     include_bytes!("../../../assets/fonts/JetBrainsMono-Italic.ttf"),
     include_bytes!("../../../assets/fonts/JetBrainsMono-Bold.ttf"),
     include_bytes!("../../../assets/fonts/JetBrainsMono-BoldItalic.ttf"),
+    include_bytes!("../../../assets/fonts/Hack-Regular.ttf"),
+    include_bytes!("../../../assets/fonts/Hack-Italic.ttf"),
+    include_bytes!("../../../assets/fonts/Hack-Bold.ttf"),
+    include_bytes!("../../../assets/fonts/Hack-BoldItalic.ttf"),
 ];
 
 #[derive(RustEmbed)]

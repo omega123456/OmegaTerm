@@ -324,6 +324,7 @@ fn only_monospace_fonts_can_be_chosen() {
 
     let fonts = found.get().unwrap();
     assert!(fonts.contains(&"JetBrains Mono".into()));
+    assert!(fonts.contains(&"Hack".into()));
     assert!(fonts.contains(&"Menlo".into()));
     assert!(!fonts.contains(&"Helvetica".into()));
     assert!(!fonts.contains(&"Wingdings 2".into()));
