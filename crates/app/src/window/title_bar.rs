@@ -1,6 +1,6 @@
 use gpui::{
-    AnyElement, Context, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, div,
+    AnyElement, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, Stateful, StatefulInteractiveElement as _, Styled as _, div,
 };
 use gpui_component::TitleBar;
 use omegaterm_engine::contract::layout::Tab;
@@ -8,12 +8,16 @@ use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::actions::run_shortcut;
 use crate::app_zoom::sized;
+use crate::appearance::WindowColours;
+use crate::application::pane_state::PaneState;
 use crate::application::state::Application;
+use crate::application::whereabouts::Whereabouts;
 use crate::icons::ControlIcon;
 use crate::panes::pane_note::pane_note;
 
-use super::controls::{ToolLook, tool_button};
-use super::whole_name::name_told_whole_when_cut;
+use super::controls::{SMALL_TEXT_SIZE, ToolLook, tool_button};
+use super::picture::Picture;
+use super::whole_name::{name_told_whole_when_cut, with_tooltip};
 
 pub const TITLE_BAR_HEIGHT: f32 = 40.0;
 const GAP: f32 = 4.0;
@@ -97,15 +101,38 @@ fn title(tab: &Tab, application: &Application) -> AnyElement {
     let single_pane = Some(tab)
         .filter(|tab| !tab.splits.has_several_panes())
         .and_then(|tab| application.pane(tab.focused_pane));
-    let note = single_pane.and_then(|pane| pane_note(pane, application.appearance().colours()));
+    let colours = application.appearance().colours();
+    let note = single_pane.and_then(|pane| pane_note(pane, colours));
+    let pane_elsewhere = single_pane.filter(|pane| Whereabouts::of(pane).is_elsewhere());
+    let place = pane_elsewhere
+        .map(Whereabouts::of)
+        .filter(|whereabouts| !whereabouts.is_told_by(&tab.name))
+        .map(|whereabouts| place_name(&whereabouts));
     div()
         .flex()
         .min_w_0()
         .items_center()
         .gap(sized(NOTE_GAP))
+        .children(pane_elsewhere.map(|pane| title_picture(pane, colours)))
         .child(name_told_whole_when_cut(tab.name.clone()).min_w_0())
+        .children(place)
         .children(note)
         .into_any_element()
+}
+
+fn title_picture(pane: &PaneState, colours: &WindowColours) -> Stateful<Div> {
+    let picture = Picture::of_pane(pane)
+        .in_pane_slot(colours)
+        .id("title-picture")
+        .debug_selector(|| "title-picture".into());
+    with_tooltip(picture, Whereabouts::of(pane).full_name())
+}
+
+fn place_name(whereabouts: &Whereabouts) -> Div {
+    name_told_whole_when_cut(whereabouts.own_name())
+        .debug_selector(|| "title-place".into())
+        .min_w_0()
+        .text_size(sized(SMALL_TEXT_SIZE))
 }
 
 fn tool<View: 'static>(

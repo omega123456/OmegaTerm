@@ -20,11 +20,14 @@ const LONG_PROJECT: &str = "a-project-with-a-name-that-never-ends-because-somebo
 const ROOM_FOR_A_LONG_PROJECT: f32 = 160.0;
 const NARROWEST_HEADER: f32 = 70.0;
 const NARROWEST_WITH_TOOLS: f32 = 280.0;
+const NARROWEST_WITH_PICTURE: f32 = 110.0;
 const WIDE_WINDOW: f32 = 1600.0;
+const ROOM_FOR_EVERYTHING: f32 = 2200.0;
 const USUAL_TIMES: [u64; 8] = [1, 59, 60, 69, 70, 599, 3599, 3600];
-const PARTS_BESIDE_THE_TIME: [&str; 6] = [
+const PARTS_BESIDE_THE_TIME: [&str; 7] = [
+    "header-picture",
     "header-title",
-    "header-project",
+    "header-quiet",
     "header-branch",
     "split_right",
     "zoom",
@@ -147,7 +150,7 @@ impl<'test> HeaderTester<'test> {
         Shown {
             branch: self.has_room_for("branch"),
             tools: self.shows_tools(),
-            project: self.has_room_for("project"),
+            project: self.has_room_for("quiet"),
             whole_title: self.width_of("header-title") >= whole_title - HALF_A_PIXEL,
         }
     }
@@ -180,13 +183,13 @@ fn place_in_order(shown: Shown) -> usize {
 fn assert_parts_give_way_in_order(tester: &mut HeaderTester<'_>, widths: &[Pixels]) {
     tester.use_window_width(widths[0]);
     let whole_title = tester.width_of("header-title");
-    let whole_project = tester.width_of("header-project");
+    let whole_project = tester.width_of("header-quiet");
     let mut seen = Vec::new();
     for width in widths {
         tester.use_window_width(*width);
         let shown = tester.shown_beside(whole_title);
         tester.assert_everything_stays_inside();
-        let is_project_whole = tester.width_of("header-project") >= whole_project - HALF_A_PIXEL;
+        let is_project_whole = tester.width_of("header-quiet") >= whole_project - HALF_A_PIXEL;
         assert!(!shown.tools || is_project_whole, "at {width}: {shown:?}");
         seen.push(place_in_order(shown));
     }
@@ -226,6 +229,75 @@ fn the_order_is_the_same_at_every_zoom_step(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_project_of_an_idle_shell_is_shortened_after_the_buttons_are_gone(cx: &mut TestAppContext) {
+    let mut tester = HeaderTester::with_a_shell_in(LONG_PROJECT, cx);
+    tester.use_window_width(px(ROOM_FOR_EVERYTHING));
+    let whole_title = tester.width_of("header-title");
+    let mut seen = Vec::new();
+
+    for width in narrower_and_narrower(2200, 700, 10) {
+        tester.use_window_width(width);
+        tester.assert_everything_stays_inside();
+        let shows_branch = tester.has_room_for("branch");
+        let shows_tools = tester.shows_tools();
+        let title = tester.width_of("header-title");
+        let has_whole_title = title >= whole_title - HALF_A_PIXEL;
+        assert!(!shows_branch || shows_tools, "at {width}");
+        assert!(!shows_branch || has_whole_title, "at {width}");
+        assert!(!shows_tools || title >= px(ROOM_FOR_A_LONG_PROJECT));
+        seen.push((shows_branch, shows_tools));
+    }
+
+    seen.dedup();
+    assert_eq!(seen, [(true, true), (false, true), (false, false)]);
+}
+
+#[gpui::test]
+fn a_short_project_of_an_idle_shell_is_whole_while_the_buttons_show(cx: &mut TestAppContext) {
+    let mut tester = HeaderTester::with_a_shell_in(PROJECT, cx);
+    tester.use_window_width(px(WIDE_WINDOW));
+    let whole_title = tester.width_of("header-title");
+
+    for app_zoom in LookSettings::APP_ZOOM_STEPS {
+        tester.use_zoom(app_zoom);
+        let share = f32::from(app_zoom) / 100.0;
+        for width in narrower_and_narrower(1300, 360, 47) {
+            tester.use_window_width(width * share);
+            let title = tester.width_of("header-title");
+            let is_whole = title >= whole_title * share - px(1.0);
+            assert!(!tester.shows_tools() || is_whole, "{title} at {width}");
+        }
+    }
+}
+
+#[gpui::test]
+fn the_picture_of_a_header_goes_only_when_the_header_is_very_narrow(cx: &mut TestAppContext) {
+    let mut tester = HeaderTester::with_a_shell_in(PROJECT, cx);
+    let pane = tester.pane;
+    let picture = format!("header-picture-{pane}");
+    tester
+        .window
+        .change(|application, cx| application.focus_pane(pane, cx));
+    tester.window.split_to_the_right();
+    let mut seen = Vec::new();
+
+    for width in narrower_and_narrower(1300, 360, 20) {
+        tester.use_window_width(width);
+        let is_shown = tester.window.is_on_screen(&picture);
+        let header = tester.width_of("pane-header");
+        let has_room = header >= px(NARROWEST_WITH_PICTURE);
+        assert_eq!(is_shown, has_room, "at {header}");
+        if header >= px(NARROWEST_HEADER) {
+            tester.assert_everything_stays_inside();
+        }
+        seen.push(is_shown);
+    }
+
+    seen.dedup();
+    assert_eq!(seen, [true, false]);
+}
+
+#[gpui::test]
 fn a_long_project_keeps_enough_room_beside_the_buttons(cx: &mut TestAppContext) {
     let mut tester = HeaderTester::with_claude_in(LONG_PROJECT, cx);
     tester.use_window_width(px(WIDE_WINDOW));
@@ -235,7 +307,7 @@ fn a_long_project_keeps_enough_room_beside_the_buttons(cx: &mut TestAppContext) 
     for width in narrower_and_narrower(1600, 700, 10) {
         tester.use_window_width(width);
         let shown = tester.shown_beside(whole_title);
-        let project = tester.width_of("header-project");
+        let project = tester.width_of("header-quiet");
         let is_readable = project >= px(ROOM_FOR_A_LONG_PROJECT);
         assert!(!shown.tools || is_readable, "{project} at {width}");
         assert!(shown.project);

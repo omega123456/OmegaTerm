@@ -4,13 +4,14 @@ use gpui::{Bounds, Pixels, TestAppContext, px, size};
 use omegaterm_app::app_zoom::AppZoom;
 use omegaterm_app::application::events::{ApplicationEvent, RenamedItem};
 use omegaterm_app::application::state::Application;
+use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::settings::{LookSettings, Settings};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::support::sample_application::SampleSetup;
-use crate::support::sample_events::{branch_event, project_event};
+use crate::support::sample_events::{agent_event, branch_event, project_event};
 use crate::support::window_tester::WindowTester;
 
 const HALF_A_PIXEL: Pixels = px(0.5);
@@ -19,9 +20,10 @@ const MARK_HEIGHT: Pixels = px(20.0);
 const MARK_INSET: Pixels = px(6.0);
 const MARK: &str = "pane-mark";
 const QUIET_MARK: &str = "quiet-pane-mark";
-const TEXTS_AND_BUTTONS: [&str; 7] = [
+const TEXTS_AND_BUTTONS: [&str; 8] = [
+    "header-picture",
     "header-title",
-    "header-project",
+    "header-quiet",
     "header-branch",
     "split_right",
     "split_down",
@@ -219,6 +221,9 @@ fn the_mark_lies_at_the_left_edge_of_the_header_at_every_zoom_step(cx: &mut Test
 #[gpui::test]
 fn nothing_in_the_headers_moves_when_the_focus_changes(cx: &mut TestAppContext) {
     let mut panes = TwoPanes::open(cx);
+    for pane in [panes.left, panes.right] {
+        panes.window.receive(agent_event(pane, AgentStatus::Idle));
+    }
     let roomy_window = size(px(2400.0), px(760.0));
     panes.window.cx.simulate_resize(roomy_window);
 

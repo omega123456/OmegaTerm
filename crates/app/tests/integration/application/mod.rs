@@ -6,5 +6,6 @@ mod link_opening;
 mod live;
 mod opening;
 mod own_folders;
+mod pane_texts;
 mod single_copy;
 mod time;

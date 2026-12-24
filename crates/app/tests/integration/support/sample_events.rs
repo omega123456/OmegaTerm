@@ -19,10 +19,14 @@ pub fn home() -> PathBuf {
 }
 
 pub fn agent_event(pane: PaneId, status: AgentStatus) -> Event {
+    event_of_agent(claude(), pane, status)
+}
+
+pub fn event_of_agent(agent: AgentDescription, pane: PaneId, status: AgentStatus) -> Event {
     Event::Pane {
         pane,
         event: PaneEvent::AgentChanged(Some(AgentReport {
-            agent: Arc::new(claude()),
+            agent: Arc::new(agent),
             status,
             status_since: moments_ago(),
             current_action: Some("Editing the tab bar".into()),
@@ -36,6 +40,14 @@ pub fn claude() -> AgentDescription {
         id: AgentId("claude".into()),
         name: "Claude Code".into(),
         mark: "Cl".into(),
+    }
+}
+
+pub fn codex() -> AgentDescription {
+    AgentDescription {
+        id: AgentId("codex".into()),
+        name: "Codex".into(),
+        mark: "Cx".into(),
     }
 }
 

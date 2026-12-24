@@ -86,7 +86,7 @@ fn the_automatic_name_shows_wherever_the_tab_is_named(cx: &mut TestAppContext) {
     let pane = window.focused_pane();
     window.receive(agent_event(pane, AgentStatus::Working));
 
-    assert!(window.accessible("Tab", "AxoPane, Working").is_some());
+    assert!(window.accessible("Tab", "AxoPane, zsh, Working").is_some());
     assert!(window.accessible("Button", "More for AxoPane").is_some());
     let unfold = "Show panes of AxoPane";
     assert!(window.accessible("Button", unfold).is_some());
@@ -191,5 +191,5 @@ fn a_shown_tab_bar_of_icons_still_names_its_tabs(cx: &mut TestAppContext) {
 
     window.change(Application::switch_tab_bar);
 
-    assert!(window.accessible("Tab", "AxoPane, Idle").is_some());
+    assert!(window.accessible("Tab", "AxoPane, zsh, Idle").is_some());
 }

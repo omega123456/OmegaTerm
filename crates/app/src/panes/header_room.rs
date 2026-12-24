@@ -2,19 +2,22 @@ use gpui::{Pixels, Window};
 
 use crate::app_zoom::drawn_length;
 use crate::window::controls::SMALL_TOOL_SIZE;
+use crate::window::picture::PICTURE_SLOT_WIDTH;
 use crate::window::title_line::TitleLine;
 
-use super::pane_header::{
-    AGENT_MARK_SIZE, GAP, HEADER_TOOLS, LEFT_PADDING, MARK_SIZE, RIGHT_PADDING,
-};
+use super::pane_header::{GAP, HEADER_TOOLS, LEFT_PADDING, MARK_SIZE, RIGHT_PADDING};
 
 const NARROWEST_WITH_TOOLS: f32 = 280.0;
+const NARROWEST_WITH_PICTURE: f32 = 110.0;
 const TAKEN_BY_DIVIDERS_AND_ROUNDING: f32 = 6.0;
 
 pub struct HeaderContent<'header> {
     pub title_line: &'header TitleLine,
-    pub has_agent: bool,
     pub note_widths: Vec<Pixels>,
+}
+
+pub fn has_room_for_picture(pane_width: Pixels, window: &Window) -> bool {
+    pane_width >= drawn_length(NARROWEST_WITH_PICTURE, window)
 }
 
 impl HeaderContent<'_> {
@@ -31,10 +34,8 @@ impl HeaderContent<'_> {
     fn width_beside_title(&self, window: &Window) -> Pixels {
         let gap = drawn_length(GAP, window);
         let tools = HEADER_TOOLS.iter().map(|_| SMALL_TOOL_SIZE);
-        let agent = self.has_agent.then_some(AGENT_MARK_SIZE);
-        let marks_and_buttons: Pixels = [MARK_SIZE, SMALL_TOOL_SIZE]
+        let marks_and_buttons: Pixels = [MARK_SIZE, PICTURE_SLOT_WIDTH, SMALL_TOOL_SIZE]
             .into_iter()
-            .chain(agent)
             .chain(tools)
             .map(|length| drawn_length(length, window) + gap)
             .sum();

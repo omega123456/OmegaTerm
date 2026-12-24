@@ -79,7 +79,7 @@ impl<'test> ServerPane<'test> {
 
     fn shows_project(&mut self) -> bool {
         let title = self.part("header-title");
-        let project = self.part("header-project");
+        let project = self.part("header-quiet");
         self.window.place_of(&project).top() < self.window.place_of(&title).bottom()
     }
 
