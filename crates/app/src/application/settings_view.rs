@@ -4,12 +4,14 @@ use std::path::Path;
 
 use gpui::{App, Context};
 use omegaterm_engine::contract::colour_roles::ColourRole;
-use omegaterm_engine::contract::layout::OwnColours;
+use omegaterm_engine::contract::colours::ColourChanges;
+use omegaterm_engine::contract::layout::{ColourOwner, OwnColours};
 use omegaterm_engine::contract::remembered_state::{RememberRequest, SettingsPage};
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::{
     ColourChange, SettingChange, SettingsRequest, ThemeName,
 };
+use thiserror::Error;
 
 use crate::appearance::theme_in_use;
 
@@ -35,6 +37,15 @@ pub struct ScopedColourChange {
     pub before: Option<OwnColours>,
     pub undo: ColourUndo,
 }
+
+pub struct ImportedColours {
+    pub colours: ColourChanges,
+    pub owner: Option<ColourOwner>,
+}
+
+#[derive(Debug, Error)]
+#[error("Nothing was imported, because the tab or group is closed.")]
+pub struct OwnerIsClosed;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ColourUndo {
@@ -151,6 +162,23 @@ impl Application {
         self.change_workspace(self.workspace.with_own_colours(changed), cx);
     }
 
+    pub fn use_imported_colours(
+        &mut self,
+        imported: ImportedColours,
+        cx: &mut Context<Self>,
+    ) -> Result<(), OwnerIsClosed> {
+        let Some(owner) = imported.owner else {
+            self.change_settings(change_everywhere_to(imported.colours));
+            return Ok(());
+        };
+        let before = self.workspace.own_colours(owner).ok_or(OwnerIsClosed)?;
+        self.change_settings(ColourUndo::InOneStep.remember(before.clone()));
+        let mut changed = before;
+        changed.colours.extend(imported.colours);
+        self.change_workspace(self.workspace.with_own_colours(changed), cx);
+        Ok(())
+    }
+
     pub fn open_settings_file(&self) {
         if let Err(problem) = create_if_missing(&self.folders.settings_file(), "") {
             log::warn!("settings.toml can't be created: {problem}");
@@ -176,6 +204,16 @@ fn with_colour(mut own: OwnColours, wanted: ColourChange) -> OwnColours {
     own.colours
         .extend(wanted.colour.map(|colour| (wanted.role, colour)));
     own
+}
+
+fn change_everywhere_to(colours: ColourChanges) -> SettingsRequest {
+    let changes = colours.into_iter().map(|(role, colour)| {
+        SettingChange::Colour(ColourChange {
+            role,
+            colour: Some(colour),
+        })
+    });
+    SettingsRequest::ChangeInOneStep(changes.collect())
 }
 
 fn create_if_missing(file: &Path, text: &str) -> io::Result<()> {

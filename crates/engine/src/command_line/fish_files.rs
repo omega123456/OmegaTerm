@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use super::session::levels::LevelNumber;
 use crate::contract::colour_roles::ColourRole;
 use crate::folders::create_private_folder;
+use crate::settings::fish_theme_text::fish_colour_text;
 use crate::shells::remote::questions::Marker;
 use crate::terminal::colour_marks::mark_of;
 
@@ -105,27 +106,8 @@ pub fn colour_script() -> String {
         .filter(|role| role.name().starts_with(FISH_ROLE_PREFIX));
     let mut script = String::from("set -g fish_term24bit 1\n");
     for role in fish_roles {
-        let colour = format!("{:06x}", mark_of(*role).to_hex());
-        let option = colour_option(*role);
-        let _ = writeln!(script, "set -g {} {option}{colour}", role.name());
+        let colour = fish_colour_text(*role, mark_of(*role));
+        let _ = writeln!(script, "set -g {role} {colour}");
     }
     script
-}
-
-const fn colour_option(role: ColourRole) -> &'static str {
-    if is_background(role) {
-        return "--background=";
-    }
-    ""
-}
-
-const fn is_background(role: ColourRole) -> bool {
-    matches!(
-        role,
-        ColourRole::FishColorSelection
-            | ColourRole::FishColorSearchMatch
-            | ColourRole::FishPagerColorBackground
-            | ColourRole::FishPagerColorSecondaryBackground
-            | ColourRole::FishPagerColorSelectedBackground
-    )
 }

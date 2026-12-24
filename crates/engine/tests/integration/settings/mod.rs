@@ -3,6 +3,7 @@ mod colour_sections;
 mod defaults;
 mod every_change_reaches_the_file;
 mod file_changes_apply;
+mod fish_theme_files;
 mod key_text;
 mod problems_in_the_file;
 mod readable_colours;

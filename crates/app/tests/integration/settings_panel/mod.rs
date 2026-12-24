@@ -4,6 +4,7 @@ mod colour_values;
 mod colours;
 mod defaults;
 mod dropdowns;
+mod fish_theme;
 mod general_page;
 mod keys_page;
 mod look_page;

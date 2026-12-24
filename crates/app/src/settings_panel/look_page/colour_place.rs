@@ -34,7 +34,7 @@ impl ColourScope {
         self == Self::Everywhere || self.owner(application).is_some()
     }
 
-    fn owner(self, application: &Application) -> Option<ColourOwner> {
+    pub fn owner(self, application: &Application) -> Option<ColourOwner> {
         let tab = application.workspace().active_tab()?;
         match self {
             Self::Everywhere => None,
