@@ -27,7 +27,7 @@ const FOCUS_OUTLINE_WIDTH: f32 = 2.0;
 const TEXT_BUTTON_HEIGHT: f32 = 28.0;
 const TEXT_BUTTON_PADDING: f32 = 10.0;
 const PILL_BUTTON_HEIGHT: f32 = 24.0;
-const ROOM_AROUND_CHECKBOX: f32 = 4.0;
+pub const ROOM_AROUND_CHECKBOX: f32 = 4.0;
 
 pub fn focus_outline(colours: &WindowColours) -> Vec<BoxShadow> {
     vec![BoxShadow {

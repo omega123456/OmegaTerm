@@ -1,5 +1,6 @@
 use gpui::{App, Entity, Pixels, Point, point, px};
 use omegaterm_app::application::events::{ApplicationEvent, MenuKind, WantedMenu};
+use omegaterm_app::application::questions::ClosingTarget;
 use omegaterm_app::application::state::Application;
 use omegaterm_app::window::update_stage::UpdateStage;
 use omegaterm_engine::contract::settings::{LookSettings, Settings, ThemeName};
@@ -11,6 +12,7 @@ use crate::support::{Screen, assert_matches_accepted, point_at, press_in_window,
 const REOPEN: Point<Pixels> = point(px(612.0), px(626.0));
 const DOWNLOAD: Point<Pixels> = point(px(86.0), px(634.0));
 const QUIT_AND_STOP: Point<Pixels> = point(px(683.0), px(503.0));
+const DONT_ASK_AGAIN: Point<Pixels> = point(px(420.0), px(352.0));
 const POPUP: Point<Pixels> = point(px(940.0), px(615.0));
 const RENAME: Point<Pixels> = point(px(260.0), px(100.0));
 
@@ -75,6 +77,17 @@ fn the_red_button_of_a_question_looks_as_accepted_when_it_is_pointed_at() {
     assert_looks_match("question_pointed_at", |application, cx| {
         application.update(cx, Application::quit_when_agreed);
         point_at(QUIT_AND_STOP, cx);
+    });
+}
+
+#[test]
+fn the_choice_in_a_question_looks_as_accepted_when_it_is_pointed_at() {
+    assert_looks_match("question_choice_pointed_at", |application, cx| {
+        application.update(cx, |application, cx| {
+            let pane = application.workspace().visible_panes()[1];
+            application.close_when_agreed(ClosingTarget::Pane(pane), cx);
+        });
+        point_at(DONT_ASK_AGAIN, cx);
     });
 }
 

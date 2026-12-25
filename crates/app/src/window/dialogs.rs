@@ -17,7 +17,9 @@ use crate::appearance::WindowColours;
 use crate::application::questions::{Answer, Question, QuestionChoice, StoppedProgram};
 use crate::application::state::Application;
 
-use super::controls::{CheckboxName, SMALL_TEXT_SIZE, checkbox, dangerous_button, text_button};
+use super::controls::{
+    CheckboxName, ROOM_AROUND_CHECKBOX, SMALL_TEXT_SIZE, checkbox, dangerous_button, text_button,
+};
 use super::floating::floating_shadow;
 use super::marks::{Mark, agent_mark};
 
@@ -159,11 +161,16 @@ impl QuestionView {
             id: "question-choice",
             label: choice.label(),
         };
-        checkbox(name, is_ticked.get(), &self.colours)
-            .on_click(move |is_now_ticked, window, _| {
+        let checkbox = checkbox(name, is_ticked.get(), &self.colours).on_click(
+            move |is_now_ticked, window, _| {
                 is_ticked.set(*is_now_ticked);
                 window.refresh();
-            })
+            },
+        );
+        div()
+            .flex()
+            .pb(sized(ROOM_AROUND_CHECKBOX))
+            .child(checkbox)
             .into_any_element()
     }
 
