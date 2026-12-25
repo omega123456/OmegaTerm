@@ -73,7 +73,7 @@ fn whole_strip(
             true => main_button(button.label, button.label, colours),
             false => text_button(button.label, button.label, colours),
         };
-        answering(button.answer, shape, application)
+        answering(button.answer.clone(), shape, application)
     });
     let progress = notice
         .downloaded
@@ -122,6 +122,7 @@ fn answering(
 ) -> Stateful<Div> {
     let application = application.clone();
     button.on_click(move |_, _, cx: &mut App| {
+        let answer = answer.clone();
         application.update(cx, |application, cx| application.answer_strip(answer, cx));
     })
 }

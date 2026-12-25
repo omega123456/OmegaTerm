@@ -26,12 +26,14 @@ pub mod whereabouts;
 pub mod window_placement;
 
 use std::env;
+use std::io::{self, Write as _};
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Instant;
 
 use anyhow::{Context as _, ensure};
 use gpui::App;
+use omegaterm_engine::agents::hooks::reporter::ReportCall;
 use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::logging::{self, RunningLog};
 
@@ -47,6 +49,14 @@ use single_copy::Start;
 use starting::StartingCopy;
 
 pub fn run() {
+    if let Some(call) = ReportCall::from_arguments(env::args_os().skip(1)) {
+        let _ = io::stdout().write_all(call.carry_out().as_bytes());
+        return;
+    }
+    start_or_help();
+}
+
+fn start_or_help() {
     let helper_call = HelperCall::from_arguments(env::args_os().skip(1));
     let outcome = helper_call.map_or_else(start_first_copy, |call| help_with_update(&call));
     if let Err(problem) = outcome {

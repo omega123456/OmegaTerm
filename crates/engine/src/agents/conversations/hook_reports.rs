@@ -11,7 +11,8 @@ use crate::settings::replace_file::replace_file;
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ConversationReport {
     pub agent: AgentId,
-    pub conversation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation: Option<String>,
     pub program: u32,
     pub program_started: u64,
 }
@@ -52,9 +53,12 @@ impl ConversationReport {
 impl ConversationSource for HookReports {
     fn conversation_of(&self, program: AgentProgram<'_>) -> KnownConversation {
         ConversationReport::read(&self.file_of(program.program.id))
-            .filter(|report| report.is_about(&program) && is_usable(&report.conversation))
+            .filter(|report| report.is_about(&program))
             .map_or(KnownConversation::NothingRecorded, |report| {
-                KnownConversation::Used(report.conversation)
+                let conversation = report.conversation;
+                conversation
+                    .filter(|conversation| is_usable(conversation))
+                    .map_or(KnownConversation::NotUsedYet, KnownConversation::Used)
             })
     }
 }

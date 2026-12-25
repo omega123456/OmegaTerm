@@ -1,4 +1,6 @@
 mod catalogue;
+mod hook_reports;
+mod hooks;
 mod launchers;
 mod notices;
 mod resuming;

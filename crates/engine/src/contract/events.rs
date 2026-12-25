@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::activity::{FinishedCommand, PaneActivity};
+use super::agent_hooks::AgentHook;
 use super::agents::{AgentReport, Progress};
 use super::identifiers::PaneId;
 use super::layout::{OwnColours, PaneAgent};
@@ -28,6 +29,7 @@ pub enum Event {
     OwnColoursRestored(OwnColours),
     NextUndoChanged(Option<UndoStep>),
     ProblemFound(Problem),
+    AgentHooksChanged(Vec<AgentHook>),
 }
 
 #[derive(Clone, Debug, PartialEq)]

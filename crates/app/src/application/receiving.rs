@@ -59,6 +59,10 @@ impl Application {
                 self.next_undo = next_undo;
                 cx.notify();
             }
+            Event::AgentHooksChanged(hooks) => {
+                self.agent_hooks = hooks;
+                cx.notify();
+            }
             Event::ProblemFound(problem) => self.receive_problem(problem, cx),
         }
     }
@@ -172,6 +176,9 @@ impl Application {
             }
             Problem::LayoutNotSaved { reason } => {
                 self.show_note(format!("The layout wasn't saved: {reason}"), cx);
+            }
+            Problem::AgentHookNotChanged { reason } => {
+                self.show_note(format!("The hook wasn't changed: {reason}"), cx);
             }
         }
     }

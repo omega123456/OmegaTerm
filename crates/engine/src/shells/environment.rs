@@ -4,6 +4,7 @@ use std::io;
 use portable_pty::CommandBuilder;
 
 use super::adapter::ShellSetup;
+use crate::agents::hooks::reporter::REPORTS_VARIABLE;
 use crate::command_line::fish_files::write_private;
 
 pub const SECRET_VARIABLE: &str = "OMEGATERM_SECRET";
@@ -62,6 +63,7 @@ pub fn shell_command(setup: &ShellSetup) -> CommandBuilder {
     command.cwd(&setup.folder);
     describe_terminal(&mut command);
     describe_home(&mut command, setup);
+    command.env(REPORTS_VARIABLE, &setup.conversations);
     command
 }
 

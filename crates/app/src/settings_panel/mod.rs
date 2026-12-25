@@ -1,3 +1,4 @@
+mod agent_hooks;
 mod alerts_page;
 pub mod controls;
 pub mod fonts;

@@ -134,6 +134,7 @@ impl SessionSetup {
             folder,
             home: self.places.home.clone(),
             messages: identity.messages.clone(),
+            conversations: self.places.folders.conversations(),
             scripts: self.places.bundled.shell_scripts(),
             secret: identity.secret.clone(),
             receive_link: Arc::new(move |message| answers.send(Answer::Link(message))),

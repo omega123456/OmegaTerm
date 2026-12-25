@@ -1,4 +1,9 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
+
+use super::agent_hooks::RememberedHook;
+use super::agents::AgentId;
 
 named_choices! {
     #[derive(Default)]
@@ -20,6 +25,8 @@ pub struct RememberedState {
     pub tips_shown: bool,
     pub notifications_declined: bool,
     pub last_settings_page: SettingsPage,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub agent_hooks: BTreeMap<AgentId, RememberedHook>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

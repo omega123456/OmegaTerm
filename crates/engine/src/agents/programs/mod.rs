@@ -8,6 +8,7 @@ mod pane_members;
 
 use std::ffi::OsStr;
 use std::fmt::Debug;
+use std::iter;
 
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
@@ -35,6 +36,27 @@ pub trait ProgramSource: Send {
 
 pub trait FollowedProgram: Debug + Send {
     fn exit_status(&self) -> Option<ExitStatus>;
+}
+
+const MOST_PROGRAMS_ABOVE: usize = 32;
+
+pub fn programs_above(program: u32) -> Vec<RunningProgram> {
+    let Ok(mut system) = System::new() else {
+        return Vec::new();
+    };
+    let mut read = |program: Pid| {
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[program]),
+            false,
+            ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+        );
+        system.process(program).map(RunningProgram::from)
+    };
+    let first = read(Pid::from_u32(program));
+    iter::successors(first, |program| read(Pid::from_u32(program.parent?)))
+        .skip(1)
+        .take(MOST_PROGRAMS_ABOVE)
+        .collect()
 }
 
 pub struct SystemPrograms {

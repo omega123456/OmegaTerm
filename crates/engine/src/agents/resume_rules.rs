@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use super::hooks::rules::HookRules;
 use super::login::LoginRules;
 
 const CONVERSATION_PLACE: &str = "{conversation}";
@@ -23,6 +24,8 @@ pub struct ResumeRules {
     pub kept_options: Vec<String>,
     #[serde(default)]
     pub words_for_one_answer: Vec<String>,
+    #[serde(default)]
+    pub hook: Option<HookRules>,
 }
 
 impl ResumeRules {

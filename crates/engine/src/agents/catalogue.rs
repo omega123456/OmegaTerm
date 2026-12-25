@@ -8,6 +8,7 @@ use thiserror::Error;
 
 use super::command_line::{self, LaunchedCode};
 use super::conversations::is_usable;
+use super::hooks::rules::HookRules;
 use super::launcher::{Launcher, LauncherSearch, TypedCommand};
 use super::programs::RunningProgram;
 use super::resume_rules::ResumeRules;
@@ -170,6 +171,10 @@ impl Catalogue {
 
     pub fn resume_rules(&self, id: &AgentId) -> Option<&ResumeRules> {
         self.agent(id)?.resume.as_ref()
+    }
+
+    pub fn hook_rules(&self, id: &AgentId) -> Option<&HookRules> {
+        self.resume_rules(id)?.hook.as_ref()
     }
 
     pub fn program_to_resume(&self, id: &AgentId) -> Option<String> {

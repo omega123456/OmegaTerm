@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use super::agent_hooks::AgentHookRequest;
 use super::colours::ColourPalette;
 use super::identifiers::PaneId;
 use super::input::{KeyPress, KeyboardLayout, MouseInput, Paste, WheelTurn};
@@ -23,6 +24,7 @@ pub enum Request {
     Settings(SettingsRequest),
     Notices(NoticeRequest),
     Remember(RememberRequest),
+    AgentHooks(AgentHookRequest),
     SaveLayout(Layout),
 }
 

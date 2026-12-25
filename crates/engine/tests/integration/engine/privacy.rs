@@ -3,6 +3,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use omegaterm_engine::agents::hooks::reporter::REPORTS_VARIABLE;
 use omegaterm_engine::contract::input::NamedKey;
 use omegaterm_engine::contract::requests::{PaneRequest, ScrollMove};
 use omegaterm_engine::contract::shells::ShellId;
@@ -367,7 +368,8 @@ fn check_what_travels_to_and_from_a_server(prepare_home: fn(&Path)) {
         assert!(!typed.contains(&secret) && !start.contains(&secret));
         assert!(!log_text.contains(&secret));
     }
-    assert!(!start.contains("PROMPT") && !start.contains("OMEGATERM_"));
+    let other_variables = start.replace(REPORTS_VARIABLE, "");
+    assert!(!start.contains("PROMPT") && !other_variables.contains("OMEGATERM_"));
     assert!(!log_text.contains("90210"), "{log_text}");
 }
 

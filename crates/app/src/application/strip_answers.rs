@@ -33,6 +33,7 @@ impl Application {
                 self.ask_about_notifications(false, cx);
                 self.request(Request::Remember(RememberRequest::NotificationsDeclined));
             }
+            StripAnswer::ChangeHook(request) => self.change_agent_hook(request),
             StripAnswer::Update(request) => self.answer_update(request, cx),
         }
     }

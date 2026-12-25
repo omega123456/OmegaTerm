@@ -18,6 +18,7 @@ use crate::window::in_window::InWindow;
 use crate::window::strip_notice::update_text;
 use crate::window::update_stage::{UpdateRequest, UpdateStage};
 
+use super::agent_hooks::agent_hooks;
 use super::controls::{heading, hint, wide_button};
 use super::resetting::{Resetting, SettingTitle};
 use super::saved_lines_field::{SavedLines, saved_lines_in_use, saved_lines_row};
@@ -146,6 +147,7 @@ impl GeneralPage {
             .child(heading("Agents"))
             .child(resetting.beside(SettingName::ResumeAgents, resume_agents))
             .child(hint(AGENTS_HINT, colours))
+            .child(agent_hooks(&self.application, cx))
     }
 
     fn updates(&self, colours: &WindowColours, cx: &App) -> AnyElement {

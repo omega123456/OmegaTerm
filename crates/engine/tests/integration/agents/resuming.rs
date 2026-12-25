@@ -104,7 +104,7 @@ fn agent(id: &str, launcher: &str, conversation: Option<&str>) -> PaneAgent {
 fn codex_report(program: u32) -> ConversationReport {
     ConversationReport {
         agent: AgentId("codex".into()),
-        conversation: "codex-1".into(),
+        conversation: Some("codex-1".into()),
         program,
         program_started: STARTED,
     }

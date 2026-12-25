@@ -25,6 +25,15 @@ kept_flags = ["--dangerously-skip-permissions", "--sandbox", "--no-server"]
 kept_options = ["--model", "--mode", "--effort", "--agent", "--add-dir", "--project"]
 words_for_one_answer = ["-p", "--print", "--prompt"]
 
+[agents.resume.hook]
+conversation = ["conversationId"]
+answers_with_json = true
+
+[[agents.resume.hook.entries]]
+file = "hooks.json"
+list = ["omegaterm", "PreInvocation"]
+entry = '{ "type": "command", "command": {{command}}, "timeout": 10 }'
+
 [[agents]]
 id = "claude"
 name = "Claude Code"
@@ -144,6 +153,16 @@ words_for_one_answer = [
   "cloud",
 ]
 
+[agents.resume.hook]
+conversation = ["session_id"]
+required = ["transcript_path"]
+asks_for_approval = true
+
+[[agents.resume.hook.entries]]
+file = "hooks.json"
+list = ["hooks", "UserPromptSubmit"]
+entry = '{ "hooks": [{ "type": "command", "command": {{command}}, "timeout": 10 }] }'
+
 [[agents]]
 id = "cursor"
 name = "Cursor"
@@ -240,6 +259,11 @@ kept_options = [
   "--sandbox",
 ]
 words_for_one_answer = ["-p", "--single", "--prompt-file", "--prompt-json"]
+
+[agents.resume.hook]
+conversation = ["sessionId", "session_id"]
+not_with = ["subagentType"]
+files = [{ file = "hooks/omegaterm.json", template = "grok.json" }]
 
 [[agents]]
 id = "hermes"
@@ -350,6 +374,20 @@ kept_flags = ["--auto", "--standalone", "--mini"]
 kept_options = ["--agent", "--model", "-m"]
 words_for_one_answer = ["run", "serve", "web", "acp", "mini"]
 
+[agents.resume.hook]
+files = [{ file = "omegaterm-conversation/tui.js", template = "opencode.js" }]
+
+[[agents.resume.hook.entries]]
+file = "tui.jsonc"
+list = ["plugin"]
+entry = '"./omegaterm-conversation/tui.js"'
+
+[[agents.resume.hook.entries]]
+file = "cli.json"
+list = ["plugins"]
+entry = '"./omegaterm-conversation"'
+not_created_beside = "tui.json"
+
 [[agents]]
 id = "pi"
 name = "Pi"
@@ -403,6 +441,9 @@ kept_options = [
   "--use-theme",
 ]
 words_for_one_answer = ["-p", "--print", "--mode", "--no-session", "--export"]
+
+[agents.resume.hook]
+files = [{ file = "extensions/omegaterm-conversation.ts", template = "pi.ts" }]
 
 [[agents]]
 id = "qodercli"

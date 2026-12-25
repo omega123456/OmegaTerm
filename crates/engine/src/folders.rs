@@ -212,6 +212,10 @@ impl BundledFolders {
         self.root.join("agents")
     }
 
+    pub fn agent_hooks(&self) -> PathBuf {
+        self.agents().join("hooks")
+    }
+
     pub fn assets(&self) -> PathBuf {
         self.root.join("assets")
     }

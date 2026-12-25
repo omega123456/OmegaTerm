@@ -15,4 +15,5 @@ pub enum Problem {
     DamagedLayoutKept { kept_as: PathBuf },
     SettingsNotSaved { reason: String },
     LayoutNotSaved { reason: String },
+    AgentHookNotChanged { reason: String },
 }

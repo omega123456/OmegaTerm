@@ -5,9 +5,10 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, unbounded};
 
+use super::agent_hooks::AgentHooks;
 use super::agent_rules::AgentRules;
 use super::{EngineState, SessionPlaces, collect_facts};
-use crate::agents::resumable::ConversationPlaces;
+use crate::agents::resumable::{AgentLogin, ConversationPlaces};
 use crate::agents::rules::RuleLibrary;
 use crate::agents::tracker::{AgentTracker, Moment, PaneReport};
 use crate::contract::agents::{PaneFacts, PanePlace, PaneVisibility};
@@ -66,6 +67,7 @@ pub(super) struct WatchSetup {
     pub places: SessionPlaces,
     pub state: Arc<Mutex<EngineState>>,
     pub send_event: EventReceiver,
+    pub hooks: Option<Arc<AgentHooks>>,
 }
 
 impl AgentWatch {
@@ -163,6 +165,7 @@ struct Watcher {
     tracker: AgentTracker,
     state: Arc<Mutex<EngineState>>,
     send_event: EventReceiver,
+    hooks: Option<Arc<AgentHooks>>,
     visible: VisiblePanes,
     tab_names: TabNames,
     known_facts: HashMap<PaneId, PaneFacts>,
@@ -177,6 +180,7 @@ impl Watcher {
             tracker,
             state: setup.state,
             send_event: setup.send_event,
+            hooks: setup.hooks,
             visible: VisiblePanes::default(),
             tab_names: TabNames::new(),
             known_facts: HashMap::new(),
@@ -266,6 +270,14 @@ impl Watcher {
         }
         for notice in update.notices {
             self.send_notice(notice);
+        }
+        self.note_logins(update.new_logins);
+    }
+
+    fn note_logins(&self, logins: Vec<AgentLogin>) {
+        let hooks = self.hooks.as_ref().filter(|_| !logins.is_empty());
+        if let Some(hooks) = hooks {
+            hooks.note_logins(logins);
         }
     }
 

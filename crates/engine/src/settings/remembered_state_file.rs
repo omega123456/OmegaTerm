@@ -2,6 +2,8 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
+use crate::contract::agent_hooks::RememberedHook;
+use crate::contract::agents::AgentId;
 use crate::contract::remembered_state::{RememberRequest, RememberedState};
 use crate::folders::PersonalFolders;
 
@@ -28,7 +30,16 @@ impl RememberedStateFile {
     }
 
     pub fn remember(&mut self, request: RememberRequest) -> io::Result<()> {
-        let state = self.state.clone().with(request);
+        self.keep(self.state.clone().with(request))
+    }
+
+    pub fn remember_hook(&mut self, agent: &AgentId, hook: RememberedHook) -> io::Result<()> {
+        let mut state = self.state.clone();
+        state.agent_hooks.insert(agent.clone(), hook);
+        self.keep(state)
+    }
+
+    fn keep(&mut self, state: RememberedState) -> io::Result<()> {
         if state == self.state {
             return Ok(());
         }

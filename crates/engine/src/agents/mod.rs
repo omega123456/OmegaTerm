@@ -1,6 +1,7 @@
 pub mod catalogue;
 pub mod command_words;
 pub mod conversations;
+pub mod hooks;
 pub mod launcher;
 pub mod login;
 pub mod programs;

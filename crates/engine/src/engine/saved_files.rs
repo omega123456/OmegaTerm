@@ -22,7 +22,7 @@ pub struct SavedState {
 pub(super) struct SavedFiles {
     settings: SettingsStore,
     layout: LayoutStore,
-    remembered: Mutex<RememberedStateFile>,
+    remembered: Arc<Mutex<RememberedStateFile>>,
     send_event: EventReceiver,
 }
 
@@ -45,10 +45,14 @@ impl SavedFiles {
         let files = Self {
             settings,
             layout: layout.store,
-            remembered: Mutex::new(remembered),
+            remembered: Arc::new(Mutex::new(remembered)),
             send_event,
         };
         Ok(OpenedFiles { files, state })
+    }
+
+    pub fn remembered(&self) -> Arc<Mutex<RememberedStateFile>> {
+        Arc::clone(&self.remembered)
     }
 
     pub fn change_settings(&self, request: SettingsRequest) {

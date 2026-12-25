@@ -1,3 +1,4 @@
+mod agent_hooks;
 mod agent_rules;
 mod agent_watch;
 mod resuming;
@@ -18,6 +19,7 @@ use crate::command_line::history_import::{self, HistoryPlaces};
 use crate::command_line::session::{
     PaneInput, PaneSession, SessionLinks, SessionOptions, SessionPlaces, SessionSetup,
 };
+use crate::contract::agent_hooks::AgentHookRequest;
 use crate::contract::agents::PaneFacts;
 use crate::contract::colours::ColourPalette;
 use crate::contract::events::{Event, EventReceiver, PaneEvent};
@@ -33,6 +35,7 @@ use crate::settings::themes::palette_with_changes;
 use crate::shells::catalogue::PlacesToLook;
 use crate::shells::remote::linux_folder::WantedFolder;
 
+use agent_hooks::{AgentHooks, HookPlaces};
 use agent_rules::{RefreshSetup, RuleRefresh};
 use agent_watch::{AgentWatch, WatchMessage, WatchSetup, tab_names_in};
 use resuming::{ClosingPanes, PaneEnd, Resuming};
@@ -68,6 +71,7 @@ pub struct Engine {
     agent_watch: Option<AgentWatch>,
     rule_refresh: Option<RuleRefresh>,
     catalogue: Option<Arc<Catalogue>>,
+    agent_hooks: Option<Arc<AgentHooks>>,
 }
 
 struct EngineState {
@@ -166,6 +170,7 @@ impl Engine {
             agent_watch: None,
             rule_refresh: None,
             catalogue: None,
+            agent_hooks: None,
         })
     }
 
@@ -192,10 +197,12 @@ impl Engine {
             .inspect_err(|error| log::warn!("agents can't be resumed: {error}"))
             .ok()
             .map(Arc::new);
+        self.agent_hooks = self.opened_hooks();
         let watch = AgentWatch::start(WatchSetup {
             places: self.places.clone(),
             state: Arc::clone(&self.state),
             send_event: Arc::clone(&self.send_event),
+            hooks: self.agent_hooks.clone(),
         });
         self.send_event = watch.receiver_that_also_tells_the_watch(Arc::clone(&self.send_event));
         self.rule_refresh = publisher.map(|publisher| {
@@ -207,6 +214,26 @@ impl Engine {
             })
         });
         self.agent_watch = Some(watch);
+    }
+
+    fn opened_hooks(&self) -> Option<Arc<AgentHooks>> {
+        let places = HookPlaces {
+            home: self.places.home.clone(),
+            templates: self.places.bundled.agent_hooks(),
+            remembered: self.saved_files.as_ref()?.remembered(),
+        };
+        let catalogue = Arc::clone(self.catalogue.as_ref()?);
+        let hooks = AgentHooks::new(places, catalogue, Arc::clone(&self.send_event));
+        let hooks = Arc::new(hooks);
+        let starting_hooks = Arc::clone(&hooks);
+        thread::spawn(move || starting_hooks.start());
+        Some(hooks)
+    }
+
+    fn change_agent_hooks(&self, request: AgentHookRequest) {
+        if let Some(hooks) = self.agent_hooks.clone() {
+            thread::spawn(move || hooks.answer(request));
+        }
     }
 
     fn tell_agent_watch(&self, message: WatchMessage) {
@@ -244,6 +271,7 @@ impl Engine {
             Request::ReportVisiblePanes(visible) => {
                 self.tell_agent_watch(WatchMessage::VisiblePanes(visible));
             }
+            Request::AgentHooks(request) => self.change_agent_hooks(request),
             Request::Notices(request) => self.tell_agent_watch(WatchMessage::Notices(request)),
         }
     }

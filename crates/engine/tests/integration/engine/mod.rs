@@ -1,3 +1,4 @@
+mod agent_hooks;
 mod command_line;
 mod heavy_output;
 mod history;
