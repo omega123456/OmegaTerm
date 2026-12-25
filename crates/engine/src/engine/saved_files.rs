@@ -6,10 +6,12 @@ use crate::contract::layout::Layout;
 use crate::contract::problems::SettingsProblem;
 use crate::contract::remembered_state::{RememberRequest, RememberedState};
 use crate::contract::settings::{Settings, SettingsRequest};
+use crate::contract::stored_layouts::{LayoutsRequest, SnapshotsRequest};
 use crate::folders::PersonalFolders;
 use crate::settings::remembered_state_file::RememberedStateFile;
 use crate::settings::store::SettingsStore;
-use crate::workspace::layout_file::LayoutStore;
+use crate::workspace::layout_file::{LayoutListeners, LayoutStore};
+use crate::workspace::stored::{StoredLayouts, StoredLayoutsSetup, local_clock};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SavedState {
@@ -22,6 +24,7 @@ pub struct SavedState {
 pub(super) struct SavedFiles {
     settings: SettingsStore,
     layout: LayoutStore,
+    stored_layouts: StoredLayouts,
     remembered: Mutex<RememberedStateFile>,
     send_event: EventReceiver,
 }
@@ -34,7 +37,16 @@ pub(super) struct OpenedFiles {
 impl SavedFiles {
     pub fn open(folders: &PersonalFolders, send_event: EventReceiver) -> io::Result<OpenedFiles> {
         let settings = SettingsStore::open(folders, Arc::clone(&send_event))?;
-        let layout = LayoutStore::open(folders, Arc::clone(&send_event))?;
+        let stored_layouts = StoredLayouts::open(StoredLayoutsSetup {
+            folders: folders.clone(),
+            clock: local_clock(),
+            events: Arc::clone(&send_event),
+        })?;
+        let listeners = LayoutListeners {
+            events: Arc::clone(&send_event),
+            earlier_layouts: stored_layouts.receiver_of_earlier_layouts(),
+        };
+        let layout = LayoutStore::open(folders, listeners)?;
         let remembered = RememberedStateFile::open(folders);
         let state = SavedState {
             settings: settings.settings(),
@@ -45,6 +57,7 @@ impl SavedFiles {
         let files = Self {
             settings,
             layout: layout.store,
+            stored_layouts,
             remembered: Mutex::new(remembered),
             send_event,
         };
@@ -57,6 +70,14 @@ impl SavedFiles {
 
     pub fn save_layout(&self, layout: Layout) {
         self.layout.save(layout);
+    }
+
+    pub fn change_saved_layouts(&self, request: LayoutsRequest) {
+        self.stored_layouts.change_layouts(request);
+    }
+
+    pub fn change_snapshots(&self, request: SnapshotsRequest) {
+        self.stored_layouts.change_snapshots(request);
     }
 
     pub fn remember(&self, request: RememberRequest) {

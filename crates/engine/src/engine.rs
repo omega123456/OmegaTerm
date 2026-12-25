@@ -4,7 +4,6 @@ mod saved_files;
 
 use std::collections::{HashMap, HashSet};
 use std::io;
-use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -119,12 +118,7 @@ impl Engine {
         setup.folders.remove_all_pane_messages()?;
         setup.folders.create()?;
         setup.bundled.make_runtime_libraries_findable()?;
-        let home = setup
-            .folders
-            .root()
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_default();
+        let home = setup.folders.home();
         Ok(Self {
             places: SessionPlaces {
                 folders: setup.folders,
@@ -210,6 +204,12 @@ impl Engine {
             Request::SaveLayout(layout) => {
                 self.tell_agent_watch(WatchMessage::TabNames(tab_names_in(&layout)));
                 self.with_saved_files(|files| files.save_layout(layout));
+            }
+            Request::Layouts(request) => {
+                self.with_saved_files(|files| files.change_saved_layouts(request));
+            }
+            Request::Snapshots(request) => {
+                self.with_saved_files(|files| files.change_snapshots(request));
             }
             Request::ReportVisiblePanes(visible) => {
                 self.tell_agent_watch(WatchMessage::VisiblePanes(visible));

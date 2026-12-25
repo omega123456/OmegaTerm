@@ -60,6 +60,9 @@ impl PersonalFolders {
         let folders = [
             self.root.clone(),
             self.own_agent_rules(),
+            self.saved_layouts(),
+            self.daily_snapshots(),
+            self.manual_snapshots(),
             self.data(),
             self.fish_configuration(),
             self.fish_cache(),
@@ -96,12 +99,39 @@ impl PersonalFolders {
         &self.root
     }
 
+    pub fn home(&self) -> PathBuf {
+        self.root
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default()
+    }
+
     pub fn settings_file(&self) -> PathBuf {
         self.root.join("settings.toml")
     }
 
     pub fn layout_file(&self) -> PathBuf {
         self.root.join("layout.toml")
+    }
+
+    pub fn saved_layouts(&self) -> PathBuf {
+        self.root.join("layouts")
+    }
+
+    pub fn daily_snapshots(&self) -> PathBuf {
+        self.snapshots().join("daily")
+    }
+
+    pub fn manual_snapshots(&self) -> PathBuf {
+        self.snapshots().join("manual")
+    }
+
+    pub fn way_back_file(&self) -> PathBuf {
+        self.snapshots().join("before-last-change.toml")
+    }
+
+    fn snapshots(&self) -> PathBuf {
+        self.root.join("snapshots")
     }
 
     pub fn input_fish_file(&self) -> PathBuf {

@@ -20,6 +20,10 @@ fn everything_personal_lives_in_one_folder_of_the_home_folder() {
     assert_eq!(folders.settings_file(), root.join("settings.toml"));
     assert_eq!(folders.layout_file(), root.join("layout.toml"));
     assert_eq!(folders.input_fish_file(), root.join("input.fish"));
+    assert_eq!(folders.saved_layouts(), root.join("layouts"));
+    assert_eq!(folders.daily_snapshots(), root.join("snapshots/daily"));
+    assert_eq!(folders.manual_snapshots(), root.join("snapshots/manual"));
+    assert_eq!(folders.home(), Path::new("home"));
     assert_eq!(folders.own_agent_rules(), root.join("agents"));
     assert_eq!(folders.state_file(), root.join("data").join("state.toml"));
 }

@@ -1,12 +1,15 @@
 pub mod areas;
 pub mod closing;
+pub mod comparing;
 pub mod groups;
 pub mod layout_file;
+pub mod loading;
 pub mod panes;
 pub mod reopening;
 pub mod restoring;
 pub mod split_tree;
 pub mod state;
+pub mod stored;
 mod tab_names;
 pub mod tab_room;
 pub mod tabs;

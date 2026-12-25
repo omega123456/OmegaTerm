@@ -15,4 +15,7 @@ pub enum Problem {
     DamagedLayoutKept { kept_as: PathBuf },
     SettingsNotSaved { reason: String },
     LayoutNotSaved { reason: String },
+    DamagedStoredLayoutKept { kept_as: PathBuf },
+    SavedLayoutNotChanged { reason: String },
+    SnapshotNotKept { reason: String },
 }

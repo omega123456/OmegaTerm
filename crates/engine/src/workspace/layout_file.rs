@@ -20,6 +20,11 @@ pub struct LayoutStore {
     keeper: Option<JoinHandle<()>>,
 }
 
+pub struct LayoutListeners {
+    pub events: EventReceiver,
+    pub earlier_layouts: Box<dyn Fn(&Layout) + Send>,
+}
+
 pub struct OpenedLayout {
     pub store: LayoutStore,
     pub layout: Layout,
@@ -39,27 +44,32 @@ impl OpenedLayout {
 }
 
 impl LayoutStore {
-    pub fn open(folders: &PersonalFolders, events: EventReceiver) -> io::Result<OpenedLayout> {
+    pub fn open(folders: &PersonalFolders, listeners: LayoutListeners) -> io::Result<OpenedLayout> {
         let file = folders.layout_file();
         let error = match read_layout(&file) {
-            Ok(layout) => return Self::keeping(file, layout, events),
+            Ok(layout) => return Self::keeping(file, layout, listeners),
             Err(error) => error,
         };
         log::warn!("layout.toml can't be read: {:?}", error.kind());
         let kept_as = free_name_beside(&file);
         if let Err(error) = move_file(&file, &kept_as) {
             let reason = error.to_string();
-            events(Event::ProblemFound(Problem::LayoutNotSaved { reason }));
+            (listeners.events)(Event::ProblemFound(Problem::LayoutNotSaved { reason }));
             return Ok(OpenedLayout::that_is_never_saved());
         }
-        events(Event::ProblemFound(Problem::DamagedLayoutKept { kept_as }));
-        Self::keeping(file, Layout::default(), events)
+        (listeners.events)(Event::ProblemFound(Problem::DamagedLayoutKept { kept_as }));
+        Self::keeping(file, Layout::default(), listeners)
     }
 
-    fn keeping(file: PathBuf, layout: Layout, events: EventReceiver) -> io::Result<OpenedLayout> {
+    fn keeping(
+        file: PathBuf,
+        layout: Layout,
+        listeners: LayoutListeners,
+    ) -> io::Result<OpenedLayout> {
+        (listeners.earlier_layouts)(&layout);
         let keeper = LayoutKeeper {
             file,
-            events,
+            listeners,
             saved: layout.clone(),
         };
         let (layouts, received) = unbounded();
@@ -91,7 +101,7 @@ impl Drop for LayoutStore {
 
 struct LayoutKeeper {
     file: PathBuf,
-    events: EventReceiver,
+    listeners: LayoutListeners,
     saved: Layout,
 }
 
@@ -107,9 +117,10 @@ impl LayoutKeeper {
         if layout == self.saved {
             return;
         }
+        (self.listeners.earlier_layouts)(&self.saved);
         if let Err(error) = write_layout(&self.file, &layout) {
             let reason = error.to_string();
-            (self.events)(Event::ProblemFound(Problem::LayoutNotSaved { reason }));
+            (self.listeners.events)(Event::ProblemFound(Problem::LayoutNotSaved { reason }));
             return;
         }
         self.saved = layout;

@@ -9,6 +9,7 @@ use super::remembered_state::RememberRequest;
 use super::settings::SettingsRequest;
 use super::shells::PaneLaunch;
 use super::snapshot::{GridPoint, PaneSize};
+use super::stored_layouts::{LayoutsRequest, SnapshotsRequest};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
@@ -24,6 +25,8 @@ pub enum Request {
     Notices(NoticeRequest),
     Remember(RememberRequest),
     SaveLayout(Layout),
+    Layouts(LayoutsRequest),
+    Snapshots(SnapshotsRequest),
 }
 
 #[derive(Clone, Debug, PartialEq)]

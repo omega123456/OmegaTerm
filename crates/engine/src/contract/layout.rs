@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use super::colours::{Colour, ColourChanges};
 use super::identifiers::{GroupId, PaneId, TabId};
 use super::shells::ShellId;
+use super::stored_layouts::StoredLayoutId;
 
 const DEFAULT_TAB_BAR_WIDTH: f64 = 248.0;
 const HALF: f64 = 0.5;
@@ -63,6 +64,7 @@ pub struct Layout {
     pub active_tab: Option<TabId>,
     pub groups: Vec<Group>,
     pub tabs: Vec<Tab>,
+    pub loaded_from: Option<StoredLayoutId>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]

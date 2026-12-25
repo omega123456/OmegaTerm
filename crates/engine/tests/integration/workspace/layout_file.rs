@@ -13,7 +13,7 @@ use omegaterm_engine::contract::layout::{
 };
 use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::folders::PersonalFolders;
-use omegaterm_engine::workspace::layout_file::{LayoutStore, OpenedLayout};
+use omegaterm_engine::workspace::layout_file::{LayoutListeners, LayoutStore, OpenedLayout};
 use omegaterm_engine::workspace::split_tree::{Edge, MOST_NESTED_SPLITS};
 use omegaterm_engine::workspace::state::Workspace;
 use tempfile::TempDir;
@@ -69,6 +69,7 @@ struct Home {
 struct Opened {
     layout: OpenedLayout,
     events: Receiver<Event>,
+    earlier_layouts: Receiver<Layout>,
 }
 
 impl Home {
@@ -89,8 +90,16 @@ impl Home {
     fn open(&self) -> Opened {
         let (sender, events) = unbounded();
         let receiver: EventReceiver = Arc::new(move |event| sender.send(event).unwrap());
+        let (earlier_sender, earlier_layouts) = unbounded();
+        let listeners = LayoutListeners {
+            events: receiver,
+            earlier_layouts: Box::new(move |layout| {
+                let _ = earlier_sender.send(layout.clone());
+            }),
+        };
         Opened {
-            layout: LayoutStore::open(&self.folders, receiver).unwrap(),
+            earlier_layouts,
+            layout: LayoutStore::open(&self.folders, listeners).unwrap(),
             events,
         }
     }
@@ -240,6 +249,22 @@ fn changes_are_saved_together_about_a_second_after_the_first() {
 
     assert!(started.elapsed() >= SHORTEST_PAUSE);
     assert!(fs::read_to_string(home.file()).unwrap().contains("three"));
+}
+
+#[test]
+fn the_earlier_layout_is_passed_on_at_the_start_and_before_each_change() {
+    let home = Home::new();
+    let first = with_named_tabs(&["one"]).layout().clone();
+    let second = with_named_tabs(&["two"]).layout().clone();
+    home.saved_and_loaded(&first);
+    let opened = home.open();
+    assert_eq!(opened.earlier_layouts.try_recv().unwrap(), first);
+
+    opened.layout.store.save(second);
+    drop(opened.layout);
+
+    assert_eq!(opened.earlier_layouts.recv().unwrap(), first);
+    assert!(opened.earlier_layouts.recv().is_err());
 }
 
 #[test]
