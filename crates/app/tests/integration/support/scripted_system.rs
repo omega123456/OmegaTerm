@@ -4,10 +4,13 @@ use std::rc::Rc;
 
 use futures::channel::oneshot::channel;
 use gpui::{App, SystemNotification, Window};
+use jiff::civil::{DateTime, datetime};
 use omegaterm_app::alerts::permission::NotificationPermission;
 use omegaterm_app::alerts::sound::Tune;
 use omegaterm_app::application::link_opening::LinkOpening;
 use omegaterm_app::application::system_link::{PermissionAnswer, SystemLink};
+
+pub const NOW: DateTime = datetime(2026, 12, 25, 14, 20, 0, 0);
 
 #[derive(Clone)]
 pub struct ScriptedSystem(Rc<SystemRecord>);
@@ -117,5 +120,9 @@ impl SystemLink for ScriptedSystem {
 
     fn open_in_editor(&self, file: &Path) {
         self.0.edited_files.borrow_mut().push(file.into());
+    }
+
+    fn local_time(&self) -> DateTime {
+        NOW
     }
 }

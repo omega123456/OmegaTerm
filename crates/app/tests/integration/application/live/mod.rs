@@ -9,3 +9,4 @@ mod restart;
 #[cfg(unix)]
 mod scripted_agents;
 mod settings_file;
+mod stored_layouts;

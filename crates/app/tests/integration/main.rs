@@ -7,6 +7,7 @@ mod icons;
 mod main_window;
 mod panes;
 mod settings_panel;
+mod stored_layouts;
 mod support;
 mod tab_bar;
 mod terminal_pane;

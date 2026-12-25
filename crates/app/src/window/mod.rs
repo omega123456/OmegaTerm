@@ -3,6 +3,7 @@ pub mod controls;
 pub mod dialogs;
 pub mod feedback_pill;
 pub mod floating;
+pub mod floating_list;
 pub mod in_window;
 pub mod list_wheel;
 pub mod marks;

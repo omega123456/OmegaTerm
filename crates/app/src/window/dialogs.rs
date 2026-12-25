@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, App, Div, Entity, FontWeight, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
+    ParentElement as _, Stateful, StatefulInteractiveElement as _, Styled, Window, div,
     prelude::FluentBuilder as _,
 };
 use gpui_component::WindowExt as _;
@@ -20,7 +20,7 @@ use super::controls::{CheckboxName, SMALL_TEXT_SIZE, checkbox, dangerous_button,
 use super::floating::floating_shadow;
 use super::marks::{Mark, agent_mark};
 
-const WIDTH: f32 = 420.0;
+pub const DIALOG_WIDTH: f32 = 420.0;
 const PADDING: f32 = 20.0;
 const TEXT_SIZE: f32 = 13.0;
 const GAP: f32 = 12.0;
@@ -66,19 +66,14 @@ impl QuestionView {
     }
 
     fn dialog(&self, dialog: AlertDialog, window: &Window) -> AlertDialog {
-        let width = drawn_length(WIDTH, window).min(window.viewport_size().width);
+        let width = drawn_length(DIALOG_WIDTH, window).min(window.viewport_size().width);
         let colours = self.colours;
         let canceller = self.clone();
-        dialog
+        looks_like_a_question(dialog, &colours)
             .title(self.question.title.clone())
             .width(width)
             .close_button(false)
             .centered()
-            .bg(colours.raised)
-            .border_color(colours.floating.edge)
-            .shadow(floating_shadow(&colours))
-            .text_size(sized(TEXT_SIZE))
-            .p(sized(PADDING))
             .on_ok(|_, _, _| false)
             .on_cancel(move |_, _, cx| {
                 canceller.give(Answer::Cancel, cx);
@@ -161,7 +156,7 @@ impl QuestionView {
         let plain = |label, answer| self.answering(answer, text_button(label, label, colours));
         let other = answers.other.map(|label| plain(label, Answer::Other));
         let asks_again = self.asks_again.get();
-        let confirm = match self.question.stops_programs() {
+        let confirm = match self.question.is_dangerous() {
             true => dangerous_button(answers.confirm, answers.confirm, colours),
             false => text_button(answers.confirm, answers.confirm, colours),
         };
@@ -186,6 +181,18 @@ impl QuestionView {
                 view.give(answer, cx);
             })
     }
+}
+
+pub fn looks_like_a_question<AnyDialog: Styled>(
+    dialog: AnyDialog,
+    colours: &WindowColours,
+) -> AnyDialog {
+    dialog
+        .bg(colours.raised)
+        .border_color(colours.floating.edge)
+        .shadow(floating_shadow(colours))
+        .text_size(sized(TEXT_SIZE))
+        .p(sized(PADDING))
 }
 
 fn stopped_row(program: &StoppedProgram, colours: &WindowColours) -> AnyElement {

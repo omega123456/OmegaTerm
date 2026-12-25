@@ -6,6 +6,8 @@ use omegaterm_engine::workspace::tabs::Step;
 
 use crate::application::changing::TextSizeChange;
 use crate::application::events::{ApplicationEvent, PaneCommand, RenamedItem};
+use crate::application::naming_layouts::LayoutSource;
+use crate::application::open_list::OpenList;
 use crate::application::questions::ClosingTarget;
 use crate::application::state::Application;
 
@@ -64,6 +66,10 @@ pub fn run_shortcut(
         ShortcutAction::BiggerText => application.change_text_size(TextSizeChange::Bigger),
         ShortcutAction::SmallerText => application.change_text_size(TextSizeChange::Smaller),
         ShortcutAction::Settings => application.switch_settings(cx),
+        ShortcutAction::ShowLayouts => application.switch_list(OpenList::Layouts, cx),
+        ShortcutAction::SaveLayout => application.ask_for_layout_name(LayoutSource::OpenTabs, cx),
+        ShortcutAction::ShowSnapshots => application.switch_list(OpenList::Snapshots, cx),
+        ShortcutAction::TakeSnapshot => application.take_snapshot(cx),
     }
 }
 

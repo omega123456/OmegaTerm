@@ -186,6 +186,33 @@ fn changed_shortcuts_can_be_restored_one_by_one_or_together(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn a_shortcut_without_default_keys_goes_back_to_none(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Keys, cx);
+    let action = ShortcutAction::ShowLayouts;
+    assert!(
+        window
+            .accessible("Button", "Show layouts: None. Change")
+            .is_some()
+    );
+    let settings = Settings::default();
+    let changed = change(action, ShortcutKeys::Changed(keys("Cmd+Shift+L")));
+    window.use_settings(Settings {
+        shortcuts: with_shortcut(settings.shortcuts.clone(), changed),
+        ..settings
+    });
+
+    window.use_control("Reset this page", "enter");
+    let question = "Reset this page? Show layouts to None. The shortcuts for Windows stay as they are. Undo brings everything back.";
+    assert!(window.accessible("Alert", question).is_some());
+
+    window.use_control("Reset Show layouts to None", "enter");
+    window.assert_changed(&SettingChange::Shortcut(change(
+        action,
+        ShortcutKeys::Default,
+    )));
+}
+
+#[gpui::test]
 fn the_search_finds_actions_and_keys(cx: &mut TestAppContext) {
     let mut window = PanelTester::open(SettingsPage::Keys, cx);
     window.go_to_with_tab_key("Find an action or keys");

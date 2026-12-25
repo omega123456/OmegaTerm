@@ -2,6 +2,7 @@ use std::path::Path;
 
 use futures::channel::oneshot::Receiver;
 use gpui::{App, SystemNotification, Window};
+use jiff::civil::DateTime;
 
 use crate::alerts::permission::NotificationPermission;
 use crate::alerts::sound::Tune;
@@ -20,4 +21,5 @@ pub trait SystemLink {
     fn play(&self, tune: Tune);
     fn open_link(&self, opening: LinkOpening, cx: &App);
     fn open_in_editor(&self, file: &Path);
+    fn local_time(&self) -> DateTime;
 }

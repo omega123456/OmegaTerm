@@ -60,6 +60,8 @@ impl Application {
                 cx.notify();
             }
             Event::ProblemFound(problem) => self.receive_problem(problem, cx),
+            Event::LayoutsChanged(layouts) => self.use_saved_layouts(layouts, cx),
+            Event::SnapshotsChanged(snapshots) => self.use_snapshots(snapshots, cx),
         }
     }
 
@@ -168,6 +170,19 @@ impl Application {
             }
             Problem::LayoutNotSaved { reason } => {
                 self.show_note(format!("The layout wasn't saved: {reason}"), cx);
+            }
+            Problem::DamagedStoredLayoutKept { kept_as } => {
+                let name = kept_as.file_name().unwrap_or_default().display();
+                self.show_note(
+                    format!("A stored layout can't be read. It is kept as {name}."),
+                    cx,
+                );
+            }
+            Problem::SavedLayoutNotChanged { reason } => {
+                self.show_note(format!("The saved layout wasn't changed: {reason}"), cx);
+            }
+            Problem::SnapshotNotKept { reason } => {
+                self.show_note(format!("The snapshot wasn't kept: {reason}"), cx);
             }
         }
     }

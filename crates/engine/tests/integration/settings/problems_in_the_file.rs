@@ -302,6 +302,14 @@ fn misspelled_colours_and_shortcuts_get_suggestions_too() {
 }
 
 #[test]
+fn a_shortcut_without_default_keys_gets_the_keys_of_another_as_an_example() {
+    assert_eq!(
+        messages_of("[shortcuts.mac]\ntake_snapshot = \"M\"\n"),
+        ["2: \"take_snapshot\" needs keys like \"Cmd+D\". It keeps its last value."]
+    );
+}
+
+#[test]
 fn a_shortcut_with_option_or_alt_is_accepted_and_shift_alone_is_not() {
     let accepted = "[shortcuts.mac]\nzoom = \"Option+T\"\n[shortcuts.windows]\nzoom = \"Alt+T\"\n";
     assert!(messages_of(accepted).is_empty());

@@ -5,9 +5,12 @@ use omegaterm_engine::contract::settings::{
     AlertSound, ColourChange, CursorShape, OptionKey, RightClick, SettingChange, SettingName,
     ShortcutChange, ShortcutKeys, TabRows, UpdateChecks,
 };
+use omegaterm_engine::contract::shells::Platform;
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 const DIGITS_IN_A_GROUP: usize = 3;
 const GROUP_SEPARATOR: &str = ",";
+pub(super) const NO_KEYS: &str = "None";
 
 pub(super) const fn name_of(setting: SettingName) -> &'static str {
     match setting {
@@ -213,10 +216,17 @@ pub(super) fn part_with_new_values(part: PromptPart, changes: &[SettingChange]) 
     format!("{} to {}", part_label(part), values.join(" and "))
 }
 
+pub(super) fn default_keys_text(action: ShortcutAction, platform: Platform) -> &'static str {
+    match action.default_keys_text(platform) {
+        "" => NO_KEYS,
+        keys => keys,
+    }
+}
+
 fn shortcut_text(change: ShortcutChange) -> String {
     match change.keys {
-        ShortcutKeys::Default => change.action.default_keys_text(change.platform).into(),
-        ShortcutKeys::Removed => "None".into(),
+        ShortcutKeys::Default => default_keys_text(change.action, change.platform).into(),
+        ShortcutKeys::Removed => NO_KEYS.into(),
         ShortcutKeys::Changed(keys) => keys.text(change.platform),
     }
 }

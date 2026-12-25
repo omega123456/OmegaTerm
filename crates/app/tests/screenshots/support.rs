@@ -5,8 +5,8 @@ use std::{env, fs};
 
 use gpui::{
     AnyWindowHandle, App, Entity, HeadlessAppContext, InputEvent as _, KeyUpEvent, Keystroke,
-    MouseDownEvent, MouseMoveEvent, Pixels, PlatformInput, Point, Render, Size, TextSystem, Window,
-    px, size,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Render, Size,
+    TextSystem, Window, px, size,
 };
 use gpui_platform_apple::AppleTextSystem;
 use image::{Rgba, RgbaImage};
@@ -145,6 +145,16 @@ pub fn press_mouse_at(position: Point<Pixels>, cx: &mut App) {
         ..MouseDownEvent::default()
     };
     send_to_window(press.to_platform_input(), cx);
+}
+
+pub fn click_at(position: Point<Pixels>, cx: &mut App) {
+    press_mouse_at(position, cx);
+    let release = MouseUpEvent {
+        position,
+        click_count: 1,
+        ..MouseUpEvent::default()
+    };
+    send_to_window(release.to_platform_input(), cx);
 }
 
 fn send_to_window(event: PlatformInput, cx: &mut App) {

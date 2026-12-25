@@ -8,11 +8,29 @@ use omegaterm_engine::contract::layout::{Layout, TabBarLayout, TabBarMode};
 use omegaterm_engine::contract::remembered_state::RememberRequest;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::{SettingChange, Settings, SettingsRequest, ThemeName};
+use omegaterm_engine::contract::stored_layouts::{
+    LayoutsRequest, NamedLayout, SnapshotsRequest, StoredLayoutId,
+};
 use omegaterm_engine::engine::{Engine, EnginePlaces, EngineSetup, SavedState};
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
 const LONGEST_WAIT: Duration = Duration::from_millis(1900);
+const LAYOUT_WITH_TWO_TABS: &str = r#"
+groups = []
+
+[[tabs]]
+id = 1
+name = "one"
+focused_pane = 1
+splits.pane = { id = 1, shell = "zsh", folder = "/" }
+
+[[tabs]]
+id = 2
+name = "two"
+focused_pane = 2
+splits.pane = { id = 2, shell = "zsh", folder = "/" }
+"#;
 
 struct OpenHome {
     engine: Engine,
@@ -130,4 +148,47 @@ fn an_engine_without_saved_files_writes_no_layout() {
     drop(engine);
 
     assert!(!folders.layout_file().exists());
+}
+
+#[test]
+fn saved_layouts_and_snapshots_come_back_after_a_restart() {
+    let home = TempDir::new().unwrap();
+    let first = open(&home);
+    let id = StoredLayoutId::from_file_name("review");
+    let save = LayoutsRequest::Save(NamedLayout {
+        id: id.clone(),
+        name: "Review".into(),
+        layout: Layout::default(),
+    });
+
+    first.engine.request(Request::Layouts(save));
+    first.engine.request(Request::Snapshots(
+        SnapshotsRequest::Take(Layout::default()),
+    ));
+    drop(first);
+
+    let second = open(&home);
+    wait_for(
+        &second.events,
+        |event| matches!(event, Event::LayoutsChanged(layouts) if layouts[0].id == id),
+    );
+    wait_for(
+        &second.events,
+        |event| matches!(event, Event::SnapshotsChanged(snapshots) if snapshots.manual.len() == 1),
+    );
+}
+
+#[test]
+fn the_layout_of_yesterday_evening_becomes_the_first_snapshot_of_today() {
+    let home = TempDir::new().unwrap();
+    let folders = PersonalFolders::in_home(home.path());
+    folders.create().unwrap();
+    fs::write(folders.layout_file(), LAYOUT_WITH_TWO_TABS).unwrap();
+
+    let opened = open(&home);
+
+    wait_for(
+        &opened.events,
+        |event| matches!(event, Event::SnapshotsChanged(snapshots) if snapshots.daily.len() == 1),
+    );
 }

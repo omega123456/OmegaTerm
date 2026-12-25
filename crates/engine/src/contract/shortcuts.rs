@@ -40,6 +40,10 @@ named_choices! {
         BiggerText => "bigger_text",
         SmallerText => "smaller_text",
         Settings => "settings",
+        ShowLayouts => "show_layouts",
+        SaveLayout => "save_layout",
+        ShowSnapshots => "show_snapshots",
+        TakeSnapshot => "take_snapshot",
     }
 }
 

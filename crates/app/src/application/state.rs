@@ -31,12 +31,15 @@ use super::engine_link::EngineLink;
 use super::events::ApplicationEvent;
 use super::feedback::ShownFeedback;
 use super::first_start::FirstStartTips;
+use super::naming_layouts::LayoutToName;
+use super::open_list::OpenList;
 use super::pane_state::PaneState;
 use super::questions::Question;
 use super::quitting::Departure;
 use super::shell_choice::ShellChoice;
 use super::shown_settings::ShownSettings;
 use super::spoken::SpokenText;
+use super::stored_layouts::StoredLayouts;
 use super::system_link::SystemLink;
 
 pub struct ApplicationSetup {
@@ -79,7 +82,9 @@ pub struct Application {
     pub(super) shown_settings: Option<ShownSettings>,
     pub(super) visible: VisiblePanes,
     pub(super) notices: NoticeList,
-    pub(super) is_notice_list_open: bool,
+    pub(super) open_list: Option<OpenList>,
+    pub(super) stored_layouts: StoredLayouts,
+    pub(super) layout_to_name: Option<LayoutToName>,
     pub(super) permission: NotificationPermission,
     pub(super) spoken: SpokenText,
 }
@@ -139,7 +144,9 @@ impl Application {
             shown_settings: None,
             visible: VisiblePanes::default(),
             notices: NoticeList::default(),
-            is_notice_list_open: false,
+            open_list: None,
+            stored_layouts: StoredLayouts::default(),
+            layout_to_name: None,
             permission: NotificationPermission::default(),
             spoken: SpokenText::default(),
         };

@@ -1,10 +1,11 @@
 use gpui::{
-    AnyElement, App, Entity, FocusHandle, FontWeight, HoverListenerMode, InteractiveElement as _,
-    IntoElement as _, ParentElement as _, Role, StatefulInteractiveElement as _, Styled as _, div,
-    prelude::FluentBuilder as _,
+    AnyElement, App, Context, Entity, FocusHandle, FontWeight, HoverListenerMode,
+    InteractiveElement as _, IntoElement as _, ParentElement as _, Role,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
 };
 
 use crate::app_zoom::sized;
+use crate::application::feedback::Feedback;
 use crate::application::state::Application;
 
 use super::controls::pill_button;
@@ -16,6 +17,30 @@ const SIDE_PADDING: f32 = 16.0;
 const PADDING: f32 = 6.0;
 const GAP: f32 = 12.0;
 
+struct PillButton {
+    id: &'static str,
+    label: &'static str,
+    action: fn(&mut Application, &mut Context<Application>),
+}
+
+impl PillButton {
+    fn of(feedback: &Feedback) -> Option<Self> {
+        match feedback {
+            Feedback::Note(_) => None,
+            Feedback::Reopen(_) => Some(Self {
+                id: "reopen",
+                label: "Reopen",
+                action: Application::reopen_closed,
+            }),
+            Feedback::Undo(_) => Some(Self {
+                id: "undo-layout-change",
+                label: "Undo",
+                action: Application::undo_layout_change,
+            }),
+        }
+    }
+}
+
 pub fn feedback_pill(
     application: &Entity<Application>,
     reopen_focus: &FocusHandle,
@@ -25,11 +50,11 @@ pub fn feedback_pill(
     let feedback = state.feedback()?;
     let colours = *state.appearance().colours();
     let text = feedback.text();
-    let button = feedback.offers_reopening().then(|| {
+    let button = PillButton::of(feedback).map(|button| {
         let application = application.clone();
-        pill_button("reopen", "Reopen", &colours)
+        pill_button(button.id, button.label, &colours)
             .track_focus(reopen_focus)
-            .on_click(move |_, _, cx| application.update(cx, Application::reopen_closed))
+            .on_click(move |_, _, cx| application.update(cx, button.action))
     });
     let touched = application.clone();
     let pill = div()

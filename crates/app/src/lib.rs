@@ -8,6 +8,7 @@ pub mod icons;
 pub mod main_window;
 pub mod panes;
 pub mod settings_panel;
+pub mod stored_layouts;
 pub mod tab_bar;
 pub mod terminal_pane;
 pub mod updates;

@@ -55,6 +55,27 @@ In Settings, Prompt, you can hide, move and recolour every part, put everything 
 
 The same settings are in the `[prompt]` section of `~/.omegaterm/settings.toml`.
 
+### Layouts and snapshots
+
+A layout is your groups, tabs and splits with their shells and folders. It never contains text from the terminal or running programs.
+
+**Layouts** are the ones you save yourself. Open them with the button next to the tab bar button.
+
+- **Save layout** keeps what is open now under a name. It stays until you delete it.
+- **Load** replaces your open tabs. omegaTerm asks first if that stops a running program.
+- **Add tabs** opens the layout's tabs next to yours and stops nothing.
+- A layout doesn't follow your later changes. If you change something, it is marked "In use, changed". **Save changes** updates it, and **Reload** brings the saved version back.
+
+**Snapshots** are for going back. Open them with the clock button next to Settings.
+
+- omegaTerm takes one each day that you change something, and keeps the last 10. It shows how your layout was before that day's first change.
+- **Take snapshot** keeps one at any time. omegaTerm keeps the last 5 of these.
+- After you load or restore something, **Go back** at the top of the list returns to the layout you had before.
+
+Programs that were stopped don't start again. If a folder no longer exists, its pane opens in your home folder.
+
+You can set keys for all of this in Settings, Keys. The files are in `layouts` and `snapshots` in `~/.omegaterm`.
+
 ### WSL and servers
 
 omegaTerm's command line also works in WSL and on servers, if your login shell there is bash, zsh or sh.

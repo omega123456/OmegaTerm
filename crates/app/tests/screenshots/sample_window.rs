@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use futures::channel::oneshot::channel;
 use gpui::{App, AppContext as _, Entity, SystemNotification, Window};
+use jiff::civil::{DateTime, datetime};
 use omegaterm_app::alerts::permission::NotificationPermission;
 use omegaterm_app::alerts::sound::Tune;
 use omegaterm_app::application::engine_link::EngineLink;
@@ -30,6 +31,8 @@ use crate::sample_events::{agent_event, branch_event, home, project_event, runni
 
 const HALF: f64 = 0.5;
 const ONE_THIRD: f64 = 1.0 / 3.0;
+
+pub const NOW: DateTime = datetime(2026, 12, 25, 14, 20, 0, 0);
 
 struct NoEngine;
 
@@ -63,6 +66,10 @@ impl SystemLink for QuietSystem {
     fn play(&self, _tune: Tune) {}
     fn open_link(&self, _opening: LinkOpening, _cx: &App) {}
     fn open_in_editor(&self, _file: &Path) {}
+
+    fn local_time(&self) -> DateTime {
+        NOW
+    }
 }
 
 fn described(id: ShellId) -> ShellDescription {

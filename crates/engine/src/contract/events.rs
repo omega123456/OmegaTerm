@@ -12,6 +12,7 @@ use super::remote::{ServerName, ShownFolder};
 use super::settings::{Settings, UndoStep};
 use super::shells::{CommandLineKind, ShellDescription};
 use super::snapshot::{Link, PaneSnapshot};
+use super::stored_layouts::{SavedLayout, Snapshots};
 
 pub type EventReceiver = Arc<dyn Fn(Event) + Send + Sync>;
 
@@ -28,6 +29,8 @@ pub enum Event {
     OwnColoursRestored(OwnColours),
     NextUndoChanged(Option<UndoStep>),
     ProblemFound(Problem),
+    LayoutsChanged(Vec<SavedLayout>),
+    SnapshotsChanged(Snapshots),
 }
 
 #[derive(Clone, Debug, PartialEq)]

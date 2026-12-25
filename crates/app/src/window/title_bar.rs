@@ -36,6 +36,16 @@ const SIDEBAR: TitleBarTool = TitleBarTool {
     label: "Shrink or open the tab bar",
     action: ShortcutAction::Sidebar,
 };
+const LAYOUTS: TitleBarTool = TitleBarTool {
+    icon: ControlIcon::Layouts,
+    label: "Layouts",
+    action: ShortcutAction::ShowLayouts,
+};
+const SNAPSHOTS: TitleBarTool = TitleBarTool {
+    icon: ControlIcon::Snapshots,
+    label: "Snapshots",
+    action: ShortcutAction::ShowSnapshots,
+};
 const SPLIT_RIGHT: TitleBarTool = TitleBarTool {
     icon: ControlIcon::SplitRight,
     label: "Split right",
@@ -73,6 +83,7 @@ pub fn title_bar<View: 'static>(
         .pr(sized(SIDE_PADDING))
         .opacity(opacity)
         .child(tool(&SIDEBAR, application, cx))
+        .child(tool(&LAYOUTS, application, cx))
         .child(
             div()
                 .flex()
@@ -88,6 +99,7 @@ pub fn title_bar<View: 'static>(
         )
         .child(tool(&SPLIT_RIGHT, application, cx))
         .child(tool(&SPLIT_DOWN, application, cx))
+        .child(tool(&SNAPSHOTS, application, cx))
         .child(tool(&SETTINGS, application, cx));
     TitleBar::new()
         .h(sized(TITLE_BAR_HEIGHT))

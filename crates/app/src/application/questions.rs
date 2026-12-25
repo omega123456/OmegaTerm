@@ -9,6 +9,10 @@ use std::sync::Arc;
 
 use gpui::Context;
 
+use omegaterm_engine::contract::stored_layouts::StoredLayoutId;
+use omegaterm_engine::workspace::loading::AddedParts;
+
+use super::bringing_layouts::WantedLayout;
 use super::events::ApplicationEvent;
 use super::state::Application;
 
@@ -29,12 +33,15 @@ pub struct PastedLines {
     pub text: String,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum QuestionKind {
     Close(ClosingTarget),
     Quit,
     Restart,
     Paste(PastedLines),
+    BringLayout(WantedLayout),
+    DeleteLayout(StoredLayoutId),
+    RemoveAddedTabs(AddedParts),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,7 +78,7 @@ pub enum Answer {
     Confirm { asks_again: bool },
 }
 
-const CLOSE_ANSWERS: AnswerLabels = AnswerLabels {
+pub(super) const CLOSE_ANSWERS: AnswerLabels = AnswerLabels {
     cancel: "Keep open",
     other: None,
     confirm: "Close and stop",
@@ -95,6 +102,10 @@ const PASTE_ANSWERS: AnswerLabels = AnswerLabels {
 impl Application {
     pub const fn question(&self) -> Option<&Question> {
         self.question.as_ref()
+    }
+
+    pub const fn is_waiting_for_an_answer(&self) -> bool {
+        self.question.is_some() || self.layout_to_name.is_some()
     }
 
     pub fn close_when_agreed(&mut self, target: ClosingTarget, cx: &mut Context<Self>) {
@@ -178,14 +189,14 @@ impl Application {
         };
         match answer {
             Answer::Cancel => {}
-            Answer::Other => self.paste_as_one_line(question.kind, cx),
+            Answer::Other => self.carry_out_other(question.kind, cx),
             Answer::Confirm { asks_again } => {
                 self.stop_asking_unless(asks_again);
                 self.carry_out(question.kind, cx);
             }
         }
         cx.emit(ApplicationEvent::QuestionAnswered);
-        self.give_keyboard_to_pane(cx);
+        self.give_keyboard_back(cx);
         cx.notify();
     }
 
@@ -195,12 +206,17 @@ impl Application {
             QuestionKind::Quit => self.quit_now(cx),
             QuestionKind::Restart => self.restart_now(cx),
             QuestionKind::Paste(pasted) => self.paste(pasted, PasteStyle::KeepLines),
+            QuestionKind::BringLayout(wanted) => self.bring_layout(&wanted, cx),
+            QuestionKind::DeleteLayout(id) => self.delete_layout(id, cx),
+            QuestionKind::RemoveAddedTabs(added) => self.remove_added_tabs(&added, cx),
         }
     }
 
-    fn paste_as_one_line(&self, kind: QuestionKind, _cx: &mut Context<Self>) {
-        if let QuestionKind::Paste(pasted) = kind {
-            self.paste(pasted, PasteStyle::OneLine);
+    fn carry_out_other(&mut self, kind: QuestionKind, cx: &mut Context<Self>) {
+        match kind {
+            QuestionKind::Paste(pasted) => self.paste(pasted, PasteStyle::OneLine),
+            QuestionKind::BringLayout(WantedLayout::Saved(id)) => self.add_tabs_of_layout(&id, cx),
+            _ => {}
         }
     }
 
@@ -212,20 +228,20 @@ impl Application {
         }
     }
 
-    fn ask(&mut self, question: Question, cx: &mut Context<Self>) {
+    pub(super) fn ask(&mut self, question: Question, cx: &mut Context<Self>) {
         self.question = Some(question);
         cx.emit(ApplicationEvent::QuestionAsked);
         cx.notify();
     }
 
-    fn question_before_stopping(&self, panes: &[PaneId]) -> Option<ClosingQuestion> {
+    pub(super) fn question_before_stopping(&self, panes: &[PaneId]) -> Option<ClosingQuestion> {
         let work = panes
             .iter()
             .filter_map(|pane| self.panes.get(pane).map(|state| state.work(*pane)));
         ClosingQuestion::before_closing(work.collect::<Vec<PaneWork<'_>>>(), &self.settings.general)
     }
 
-    fn stopped_programs(&self, closing: &ClosingQuestion) -> Vec<StoppedProgram> {
+    pub(super) fn stopped_programs(&self, closing: &ClosingQuestion) -> Vec<StoppedProgram> {
         closing
             .stopped
             .iter()
@@ -272,7 +288,7 @@ impl Application {
 }
 
 impl Question {
-    const fn new(kind: QuestionKind, title: String, answers: AnswerLabels) -> Self {
+    pub(super) const fn new(kind: QuestionKind, title: String, answers: AnswerLabels) -> Self {
         Self {
             kind,
             title,
@@ -286,5 +302,9 @@ impl Question {
 
     pub const fn stops_programs(&self) -> bool {
         !self.stopped.is_empty()
+    }
+
+    pub const fn is_dangerous(&self) -> bool {
+        self.stops_programs() || matches!(self.kind, QuestionKind::DeleteLayout(_))
     }
 }

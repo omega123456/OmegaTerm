@@ -8,6 +8,7 @@ use crate::alerts::notice_list::NoticeList;
 use crate::alerts::permission::NotificationPermission;
 
 use super::events::ApplicationEvent;
+use super::open_list::OpenList;
 use super::pane_state::PaneState;
 use super::state::Application;
 
@@ -16,10 +17,6 @@ const NOBODY_WAITS_NOTE: &str = "No agent is waiting for you";
 impl Application {
     pub const fn notices(&self) -> &NoticeList {
         &self.notices
-    }
-
-    pub const fn is_notice_list_open(&self) -> bool {
-        self.is_notice_list_open
     }
 
     pub const fn notification_permission(&self) -> NotificationPermission {
@@ -45,19 +42,7 @@ impl Application {
     }
 
     pub fn switch_notice_list(&mut self, cx: &mut Context<Self>) {
-        if self.is_notice_list_open {
-            self.close_notice_list(cx);
-            return;
-        }
-        self.is_notice_list_open = true;
-        cx.emit(ApplicationEvent::NoticeListOpened);
-        cx.notify();
-    }
-
-    pub fn close_notice_list(&mut self, cx: &mut Context<Self>) {
-        self.is_notice_list_open = false;
-        self.give_keyboard_to_pane(cx);
-        cx.notify();
+        self.switch_list(OpenList::Notices, cx);
     }
 
     pub fn mark_all_notices_read(&self) {
@@ -65,7 +50,7 @@ impl Application {
     }
 
     pub fn open_notice(&mut self, pane: PaneId, cx: &mut Context<Self>) {
-        self.is_notice_list_open = false;
+        self.open_list = None;
         self.request(Request::Notices(NoticeRequest::MarkRead(pane)));
         self.focus_pane(pane, cx);
     }

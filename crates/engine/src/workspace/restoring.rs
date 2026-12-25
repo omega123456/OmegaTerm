@@ -1,42 +1,18 @@
-use std::collections::BTreeMap;
+use crate::contract::layout::{Layout, Tab};
 
-use crate::contract::identifiers::{GroupId, TabId};
-use crate::contract::layout::{Group, Layout, Tab};
-
+use super::loading::FreshCopy;
 use super::state::{NewPaneDefaults, Workspace, WorkspaceStep};
 
 impl Workspace {
     pub fn restore(saved: &Layout, new_panes: NewPaneDefaults) -> WorkspaceStep {
-        let new_groups: BTreeMap<GroupId, GroupId> = saved
-            .groups
-            .iter()
-            .map(|group| (group.id, GroupId::unique()))
-            .collect();
-        let new_group = |group: GroupId| new_groups.get(&group).copied();
-        let groups = saved.groups.iter().map(|group| Group {
-            id: new_group(group.id).unwrap_or_else(GroupId::unique),
-            ..group.clone()
-        });
-        let tabs: Vec<Tab> = saved
-            .tabs
-            .iter()
-            .map(|tab| Tab {
-                id: TabId::unique(),
-                name_origin: Some(tab.name_origin()),
-                group: tab.group.and_then(new_group),
-                ..tab.with_fresh_panes(&new_panes)
-            })
-            .collect();
-        let active_position = saved
-            .tabs
-            .iter()
-            .position(|tab| Some(tab.id) == saved.active_tab);
+        let copy = FreshCopy::of(saved, &new_panes);
         let layout = Layout {
             window: saved.window,
             tab_bar: saved.tab_bar.with_width(saved.tab_bar.width),
-            active_tab: active_position.map(|position| tabs[position].id),
-            groups: groups.collect(),
-            tabs,
+            active_tab: copy.active_tab,
+            groups: copy.groups,
+            tabs: copy.tabs,
+            loaded_from: saved.loaded_from.clone(),
         };
         let restored = Self {
             layout,

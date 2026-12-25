@@ -19,4 +19,5 @@ pub mod settings;
 pub mod shells;
 pub mod shortcuts;
 pub mod snapshot;
+pub mod stored_layouts;
 pub mod tokyo_night;
