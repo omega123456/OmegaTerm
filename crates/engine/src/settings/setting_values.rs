@@ -38,6 +38,7 @@ impl Settings {
                 SettingChange::AskBeforeStopping(general.ask_before_stopping)
             }
             SettingName::UpdateChecks => SettingChange::UpdateChecks(general.update_checks),
+            SettingName::ResumeAgents => SettingChange::ResumeAgents(general.resume_agents),
             SettingName::ScrollbackLines => {
                 SettingChange::ScrollbackLines(terminal.scrollback_lines)
             }

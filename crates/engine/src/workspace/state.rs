@@ -50,6 +50,7 @@ impl NewPaneDefaults {
             id: PaneId::unique(),
             shell: shell.clone(),
             folder: self.folder_for(shell, folder),
+            agent: None,
         }
     }
 
@@ -73,6 +74,7 @@ impl From<&LayoutPane> for PaneLaunch {
             shell: pane.shell.clone(),
             folder: pane.folder.clone(),
             first_command: None,
+            resumed_agent: pane.agent.clone(),
         }
     }
 }
@@ -237,16 +239,14 @@ impl Tab {
             .map_or_else(|| self.splits.pane_ids(), |zoomed| vec![zoomed])
     }
 
-    pub(super) fn with_fresh_panes(&self, new_panes: &NewPaneDefaults) -> Self {
+    pub(super) fn with_new_panes(&self, new_pane: &impl Fn(&LayoutPane) -> LayoutPane) -> Self {
         let focused_position = self
             .splits
             .pane_ids()
             .iter()
             .position(|pane| *pane == self.focused_pane)
             .unwrap_or_default();
-        let splits = self
-            .splits
-            .with_each_pane(&|pane| new_panes.fresh_copy_of(pane));
+        let splits = self.splits.with_each_pane(new_pane);
         Self {
             focused_pane: splits.pane_ids()[focused_position],
             zoomed_pane: None,

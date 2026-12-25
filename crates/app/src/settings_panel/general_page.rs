@@ -30,6 +30,8 @@ const SHELL_HINT: &str = "For another shell in one tab, use the arrow next to th
 const SSH_HINT: &str = "When it's off, typing goes straight to the server's shell.";
 const SUDO_HINT: &str = "When it's off, a shell opened by sudo or su is a plain terminal.";
 const INPUT_FILE_HINT: &str = "Your own key bindings and abbreviations for the command line. Functions and aliases stay in your shell's files.";
+const AGENTS_HINT: &str =
+    "Each agent starts again with its own conversation. Agents on servers and in WSL don't.";
 const CLOSING_HINT: &str = "Stopping an agent always asks.";
 const UPDATE_CHECKS_LABEL: &str = "Check for updates";
 const PROBLEM_GAP: f32 = 8.0;
@@ -127,6 +129,23 @@ impl GeneralPage {
                     .on_click(move |_, _, cx| opening.read(cx).open_input_file()),
             )
             .child(hint(INPUT_FILE_HINT, colours))
+    }
+
+    fn agents(&self, resetting: &Resetting<'_>, cx: &Context<Self>) -> Div {
+        let colours = resetting.colours();
+        let resume_agents = checkbox(
+            CheckboxName {
+                id: "resume-agents",
+                label: "Resume agents after a restart",
+            },
+            self.application.read(cx).settings().general.resume_agents,
+            colours,
+        )
+        .on_click(Self::toggle(SettingChange::ResumeAgents, cx));
+        div()
+            .child(heading("Agents"))
+            .child(resetting.beside(SettingName::ResumeAgents, resume_agents))
+            .child(hint(AGENTS_HINT, colours))
     }
 
     fn updates(&self, colours: &WindowColours, cx: &App) -> AnyElement {
@@ -301,6 +320,7 @@ impl Render for GeneralPage {
             .child(self.command_line(&resetting, cx))
             .child(heading("Output"))
             .child(saved_lines_row(&self.saved_lines, &resetting))
+            .child(self.agents(&resetting, cx))
             .child(heading("Closing"))
             .child(resetting.beside(SettingName::AskBeforeStopping, ask_before_stopping))
             .child(hint(CLOSING_HINT, &colours))

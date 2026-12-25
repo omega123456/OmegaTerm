@@ -13,6 +13,7 @@ fn pane(number: u64) -> SplitTree {
         id: PaneId::from_number(number),
         shell: ShellId::Zsh,
         folder: PathBuf::from("/tmp"),
+        agent: None,
     })
 }
 

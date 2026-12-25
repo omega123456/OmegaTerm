@@ -2,6 +2,7 @@ pub mod areas;
 pub mod closing;
 pub mod groups;
 pub mod layout_file;
+mod pane_agents;
 pub mod panes;
 pub mod reopening;
 pub mod restoring;

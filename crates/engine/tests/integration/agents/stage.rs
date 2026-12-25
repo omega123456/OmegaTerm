@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use omegaterm_engine::agents::catalogue::Catalogue;
+use omegaterm_engine::agents::login::Variables;
 use omegaterm_engine::agents::programs::{FollowedProgram, ProgramSource, RunningProgram};
 use omegaterm_engine::agents::rules::{RuleFolders, RuleLibrary};
 use omegaterm_engine::agents::tracker::{AgentKnowledge, AgentTracker, Moment, TrackerUpdate};
@@ -13,6 +14,7 @@ use omegaterm_engine::contract::agents::{
     AgentReport, AgentStatus, PaneFacts, PaneProcesses, PaneVisibility, ScreenText,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::layout::PaneAgent;
 use omegaterm_engine::contract::notices::NoticeEvent;
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 
@@ -65,9 +67,10 @@ struct ScriptedPrograms {
 
 #[derive(Debug, Default)]
 struct ProgramScript {
-    programs_by_shell: HashMap<u32, RunningProgram>,
+    programs_by_shell: HashMap<u32, Vec<RunningProgram>>,
     passes: usize,
     exit_status: Option<ExitStatus>,
+    variables: Option<Variables>,
 }
 
 impl ProgramSource for ScriptedPrograms {
@@ -77,12 +80,16 @@ impl ProgramSource for ScriptedPrograms {
         panes
             .iter()
             .map(|pane| script.programs_by_shell.get(&pane.shell.unwrap()).cloned())
-            .map(|running| running.into_iter().collect())
+            .map(Option::unwrap_or_default)
             .collect()
     }
 
     fn follow(&self, _program: u32) -> Option<Box<dyn FollowedProgram>> {
         Some(Box::new(self.clone()))
+    }
+
+    fn variables_of(&self, _program: u32) -> Option<Variables> {
+        self.script.lock().unwrap().variables.clone()
     }
 }
 
@@ -97,6 +104,7 @@ pub struct Stage {
     pub facts: PaneFacts,
     pub reports: Vec<Option<AgentReport>>,
     pub notices: Vec<NoticeEvent>,
+    pub resumable: Vec<Option<PaneAgent>>,
     pub next_update: Option<Instant>,
     programs: ScriptedPrograms,
     now: Instant,
@@ -116,6 +124,7 @@ impl Stage {
             facts,
             reports: Vec::new(),
             notices: Vec::new(),
+            resumable: Vec::new(),
             next_update: None,
             programs,
             now: Instant::now(),
@@ -145,7 +154,27 @@ impl Stage {
 
     pub fn start_program(&self, name: &str) {
         let mut script = self.programs.script.lock().unwrap();
-        script.programs_by_shell.insert(SHELL, program(&[name]));
+        script
+            .programs_by_shell
+            .insert(SHELL, vec![program(&[name])]);
+    }
+
+    pub fn start_programs(&mut self, programs: Vec<RunningProgram>) {
+        self.facts.command.running_since = Some(self.now);
+        let mut script = self.programs.script.lock().unwrap();
+        script.programs_by_shell.insert(SHELL, programs);
+        drop(script);
+        self.update();
+    }
+
+    pub fn set_variables(&self, variables: &[(&str, &str)]) {
+        let mut script = self.programs.script.lock().unwrap();
+        let owned = |(name, value): &(&str, &str)| ((*name).into(), (*value).into());
+        script.variables = Some(variables.iter().map(owned).collect());
+    }
+
+    pub fn hide_variables(&self) {
+        self.programs.script.lock().unwrap().variables = None;
     }
 
     pub fn end_program(&self) {
@@ -229,6 +258,8 @@ impl Stage {
         let reports = update.reports.into_iter().map(|report| report.report);
         self.reports.extend(reports);
         self.notices.extend(update.notices);
+        let resumable = update.resumable.into_iter().map(|change| change.agent);
+        self.resumable.extend(resumable);
         self.next_update = update.next_update;
     }
 

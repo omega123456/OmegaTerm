@@ -68,6 +68,7 @@ impl PersonalFolders {
             self.downloaded_update(),
             self.logs(),
             self.all_pane_messages(),
+            self.conversations(),
         ];
         folders
             .iter()
@@ -85,11 +86,11 @@ impl PersonalFolders {
     }
 
     pub fn remove_all_pane_messages(&self) -> io::Result<()> {
-        let folder = self.all_pane_messages();
-        if !folder.exists() {
-            return Ok(());
-        }
-        fs::remove_dir_all(folder)
+        remove_folder(&self.all_pane_messages())
+    }
+
+    pub fn remove_all_conversations(&self) -> io::Result<()> {
+        remove_folder(&self.conversations())
     }
 
     pub fn root(&self) -> &Path {
@@ -148,9 +149,20 @@ impl PersonalFolders {
         self.all_pane_messages().join(pane.to_string())
     }
 
+    pub fn conversations(&self) -> PathBuf {
+        self.data().join("conversations")
+    }
+
     fn all_pane_messages(&self) -> PathBuf {
         self.data().join("panes")
     }
+}
+
+fn remove_folder(folder: &Path) -> io::Result<()> {
+    if !folder.exists() {
+        return Ok(());
+    }
+    fs::remove_dir_all(folder)
 }
 
 pub fn create_private_folder(folder: &Path) -> io::Result<()> {

@@ -8,6 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use omegaterm_engine::agents::catalogue::Catalogue;
+use omegaterm_engine::agents::login::Variables;
 use omegaterm_engine::agents::programs::{
     FollowedProgram, ProgramSource, RunningProgram, SystemPrograms,
 };
@@ -133,6 +134,10 @@ impl ProgramSource for ProgramsThatPoseAsAgents {
 
     fn follow(&self, program: u32) -> Option<Box<dyn FollowedProgram>> {
         self.system.follow(program)
+    }
+
+    fn variables_of(&self, program: u32) -> Option<Variables> {
+        self.system.variables_of(program)
     }
 }
 

@@ -11,20 +11,26 @@ use std::fmt::Debug;
 
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+use super::login::Variables;
 use crate::contract::activity::ExitStatus;
 use crate::contract::agents::PaneProcesses;
+use crate::shells::program_environment::read_environment;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RunningProgram {
     pub id: u32,
     pub name: String,
     pub arguments: Vec<String>,
+    pub parent: Option<u32>,
+    pub started: u64,
 }
 
 pub trait ProgramSource: Send {
     fn programs_in(&mut self, panes: &[PaneProcesses]) -> Vec<Vec<RunningProgram>>;
 
     fn follow(&self, program: u32) -> Option<Box<dyn FollowedProgram>>;
+
+    fn variables_of(&self, program: u32) -> Option<Variables>;
 }
 
 pub trait FollowedProgram: Debug + Send {
@@ -91,6 +97,10 @@ impl ProgramSource for SystemPrograms {
     fn follow(&self, program: u32) -> Option<Box<dyn FollowedProgram>> {
         pane_members::follow(program)
     }
+
+    fn variables_of(&self, program: u32) -> Option<Variables> {
+        read_environment(program)
+    }
 }
 
 struct PaneMembers {
@@ -115,6 +125,8 @@ impl From<&Process> for RunningProgram {
                 .iter()
                 .map(|argument| to_text(argument))
                 .collect(),
+            parent: process.parent().map(Pid::as_u32),
+            started: process.start_time(),
         }
     }
 }

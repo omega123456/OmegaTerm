@@ -2,6 +2,7 @@ use crate::contract::identifiers::{PaneId, TabId};
 use crate::contract::layout::{LayoutPane, SplitTree, Tab};
 use crate::contract::shells::PaneLaunch;
 
+use super::pane_agents::ResumeOrder;
 use super::split_tree::{Edge, MOST_NESTED_SPLITS, Neighbour};
 use super::state::{Workspace, WorkspaceStep};
 
@@ -80,18 +81,23 @@ impl Workspace {
         })
     }
 
+    fn order_with<'panes>(&'panes self, closed: &'panes JustClosed) -> ResumeOrder<'panes> {
+        ResumeOrder::of(self.layout.tabs.iter().chain([&closed.tab]))
+    }
+
     fn reopen_tab(&self, closed: &JustClosed) -> WorkspaceStep {
-        self.insert_tab(
-            closed.position,
-            closed.tab.with_fresh_panes(&self.new_panes),
-        )
+        let order = self.order_with(closed);
+        let tab = closed
+            .tab
+            .with_new_panes(&|pane| order.resumed_copy_of(pane, &self.new_panes));
+        self.insert_tab(closed.position, tab)
     }
 
     fn reopen_pane(&self, closed_pane: PaneId, closed: &JustClosed) -> Option<WorkspaceStep> {
         let tab = self.tab(closed.tab.id)?;
         let fresh = self
-            .new_panes
-            .fresh_copy_of(closed.tab.splits.pane(closed_pane)?);
+            .order_with(closed)
+            .resumed_copy_of(closed.tab.splits.pane(closed_pane)?, &self.new_panes);
         let splits = closed
             .splits_with_reopened(&fresh, tab)
             .or_else(|| splits_beside_focused(&fresh, tab))?;
@@ -111,7 +117,9 @@ impl Workspace {
         let Some(pane) = closed.tab.splits.pane(closed_pane) else {
             return self.clone().into();
         };
-        let fresh = self.new_panes.fresh_copy_of(pane);
+        let fresh = self
+            .order_with(closed)
+            .resumed_copy_of(pane, &self.new_panes);
         let own_tab = Tab {
             id: TabId::unique(),
             focused_pane: fresh.id,

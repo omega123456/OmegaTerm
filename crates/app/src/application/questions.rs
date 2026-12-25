@@ -14,6 +14,7 @@ use super::state::Application;
 
 const LAYOUT_NOTE: &str =
     "Your tabs, groups and splits come back. What was running stops and doesn't restart.";
+const LAYOUT_NOTE_WITH_AGENTS: &str = "Your tabs, groups and splits come back. Agents continue their conversations. Other commands don't restart.";
 const PASTE_NOTE: &str = "The program gets each line as if you had typed it and pressed Enter.";
 const PREVIEW_LENGTH: usize = 60;
 
@@ -126,7 +127,7 @@ impl Application {
         let title = format!("Quit omegaTerm and stop {}?", closing.summary());
         self.ask(
             Question {
-                note: Some(LAYOUT_NOTE),
+                note: Some(self.layout_note()),
                 stopped: self.stopped_programs(&closing),
                 ..Question::new(QuestionKind::Quit, title, QUIT_ANSWERS)
             },
@@ -145,12 +146,19 @@ impl Application {
         let title = format!("Restart and stop {}?", closing.summary());
         self.ask(
             Question {
-                note: Some(LAYOUT_NOTE),
+                note: Some(self.layout_note()),
                 stopped: self.stopped_programs(&closing),
                 ..Question::new(QuestionKind::Restart, title, RESTART_ANSWERS)
             },
             cx,
         );
+    }
+
+    fn layout_note(&self) -> &'static str {
+        if self.settings.general.resume_agents {
+            return LAYOUT_NOTE_WITH_AGENTS;
+        }
+        LAYOUT_NOTE
     }
 
     pub fn ask_before_pasting(&mut self, pasted: PastedLines, cx: &mut Context<Self>) {

@@ -12,7 +12,7 @@ pub fn environment_of(program: Option<u32>) -> BTreeMap<String, String> {
         .unwrap_or_else(own_environment)
 }
 
-fn read_environment(program: u32) -> Option<BTreeMap<String, String>> {
+pub fn read_environment(program: u32) -> Option<BTreeMap<String, String>> {
     let program = Pid::from_u32(program);
     let mut system = System::new().ok()?;
     system.refresh_processes_specifics(

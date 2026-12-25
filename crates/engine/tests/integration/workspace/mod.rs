@@ -3,6 +3,7 @@ mod arranging_panes;
 mod closing_questions;
 mod groups;
 mod layout_file;
+mod pane_agents;
 mod reopening;
 mod restoring;
 mod shares;

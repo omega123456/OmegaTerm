@@ -5,11 +5,25 @@ mark = "Am"
 programs = ["amp", "amp-local"]
 packages = ["node_modules/@ampcode/cli", "node_modules/@sourcegraph/amp"]
 
+[agents.resume]
+arguments = "threads continue {conversation}"
+login = { folder = ".config/amp", variables = [{ name = "XDG_CONFIG_HOME", inside = "amp" }] }
+kept_options = ["--mode", "-m"]
+words_for_one_answer = ["-x", "--execute"]
+
 [[agents]]
 id = "agy"
 name = "Antigravity"
 mark = "An"
 programs = ["agy", "antigravity", "antigravity-cli"]
+
+[agents.resume]
+program = "agy"
+arguments = "--conversation {conversation}"
+login = { folder = ".gemini/config", variables = [{ name = "ANTIGRAVITY_CLI_CONFIG_DIR" }] }
+kept_flags = ["--dangerously-skip-permissions", "--sandbox", "--no-server"]
+kept_options = ["--model", "--mode", "--effort", "--agent", "--add-dir", "--project"]
+words_for_one_answer = ["-p", "--print", "--prompt"]
 
 [[agents]]
 id = "claude"
@@ -19,12 +33,68 @@ programs = ["claude", "claude-code"]
 packages = ["node_modules/@anthropic-ai/claude-code"]
 pastes_images_with_alt_v_on_windows = true
 
+[agents.resume]
+arguments = "--resume {conversation}"
+login = { folder = ".claude", variables = [{ name = "CLAUDE_CONFIG_DIR" }] }
+keeps_own_records = true
+kept_flags = [
+  "--allow-dangerously-skip-permissions",
+  "--ax-screen-reader",
+  "--bare",
+  "--brief",
+  "--chrome",
+  "--dangerously-skip-permissions",
+  "--disable-slash-commands",
+  "--ide",
+  "--no-chrome",
+  "--restricted",
+  "--safe-mode",
+  "--strict-mcp-config",
+  "--verbose",
+]
+kept_options = [
+  "--add-dir",
+  "--agent",
+  "--autocompact",
+  "--effort",
+  "--fallback-model",
+  "--model",
+  "--permission-mode",
+  "--plugin-dir",
+  "--setting-sources",
+]
+words_for_one_answer = [
+  "-p",
+  "--print",
+  "--no-session-persistence",
+  "mcp",
+  "update",
+  "doctor",
+  "agents",
+]
+
 [[agents]]
 id = "cline"
 name = "Cline"
 mark = "Ci"
 programs = ["cline", ".cline"]
 packages = ["node_modules/cline"]
+
+[agents.resume]
+arguments = "--id {conversation}"
+login = { folder = ".cline" }
+kept_flags = ["-p", "--plan", "-i", "--tui"]
+kept_options = [
+  "-m",
+  "--model",
+  "-P",
+  "--provider",
+  "--thinking",
+  "--compaction",
+  "--config",
+  "--data-dir",
+]
+words_for_one_answer = ["--json", "--acp", "--kanban", "-z", "--zen"]
 
 [[agents]]
 id = "codex"
@@ -33,6 +103,47 @@ mark = "Cx"
 programs = ["codex"]
 packages = ["node_modules/@openai/codex"]
 
+[agents.resume]
+arguments = "resume {conversation}"
+login = { folder = ".codex", variables = [{ name = "CODEX_HOME" }] }
+kept_flags = [
+  "--approve-for-me",
+  "--dangerously-bypass-approvals-and-sandbox",
+  "--no-alt-screen",
+  "--oss",
+  "--search",
+]
+kept_options = [
+  "--add-dir",
+  "--ask-for-approval",
+  "-a",
+  "--cd",
+  "-C",
+  "--config",
+  "-c",
+  "--disable",
+  "--enable",
+  "--local-provider",
+  "--model",
+  "-m",
+  "--profile",
+  "-p",
+  "--sandbox",
+  "-s",
+]
+words_for_one_answer = [
+  "exec",
+  "e",
+  "review",
+  "mcp",
+  "mcp-server",
+  "app-server",
+  "login",
+  "logout",
+  "apply",
+  "cloud",
+]
+
 [[agents]]
 id = "cursor"
 name = "Cursor"
@@ -40,11 +151,25 @@ mark = "Cu"
 programs = ["cursor", "cursor-agent"]
 packages = ["cursor-agent/versions"]
 
+[agents.resume]
+program = "cursor-agent"
+arguments = "--resume {conversation}"
+login = { folder = ".cursor", variables = [{ name = "CURSOR_CONFIG_DIR" }] }
+kept_flags = ["--force", "-f", "--yolo"]
+kept_options = ["--model", "--sandbox"]
+words_for_one_answer = ["-p", "--print"]
+
 [[agents]]
 id = "devin"
 name = "Devin"
 mark = "De"
 programs = ["devin", "devin-cli", "devin cli"]
+
+[agents.resume]
+arguments = "--resume {conversation}"
+login = { folder = ".config/devin", windows_folder = "AppData/Roaming/devin", variables = [{ name = "XDG_CONFIG_HOME", inside = "devin" }] }
+kept_options = ["--model", "--permission-mode"]
+words_for_one_answer = ["-p", "--print"]
 
 [[agents]]
 id = "droid"
@@ -53,12 +178,24 @@ mark = "Dr"
 programs = ["droid"]
 packages = ["node_modules/@factory/cli", "node_modules/droid"]
 
+[agents.resume]
+arguments = "--resume {conversation}"
+login = { folder = ".factory" }
+words_for_one_answer = ["exec"]
+
 [[agents]]
 id = "gemini"
 name = "Gemini CLI"
 mark = "Ge"
 programs = ["gemini"]
 packages = ["node_modules/@google/gemini-cli"]
+
+[agents.resume]
+arguments = "--resume {conversation}"
+login = { folder = ".gemini", variables = [{ name = "GEMINI_CLI_HOME", inside = ".gemini" }] }
+kept_flags = ["--sandbox", "-s", "--yolo", "-y"]
+kept_options = ["--approval-mode", "--extensions", "-e", "--include-directories", "--model", "-m"]
+words_for_one_answer = ["-p", "--prompt", "--acp"]
 
 [[agents]]
 id = "copilot"
@@ -67,11 +204,42 @@ mark = "Co"
 programs = ["copilot", "github-copilot", "ghcs"]
 packages = ["node_modules/@github/copilot"]
 
+[agents.resume]
+arguments = "--resume={conversation}"
+login = { folder = ".copilot", variables = [{ name = "COPILOT_HOME" }] }
+kept_flags = ["--allow-all", "--allow-all-tools", "--yolo"]
+kept_options = ["--add-dir", "--agent", "--allow-tool", "--deny-tool", "--model"]
+words_for_one_answer = ["-p", "--prompt", "--acp"]
+
 [[agents]]
 id = "grok"
 name = "Grok"
 mark = "Gr"
 programs = ["grok", "grok-build"]
+
+[agents.resume]
+arguments = "--resume {conversation}"
+login = { folder = ".grok", variables = [{ name = "GROK_HOME" }] }
+kept_flags = [
+  "--always-approve",
+  "--disable-web-search",
+  "--fullscreen",
+  "--minimal",
+  "--no-alt-screen",
+  "--no-plan",
+  "--no-subagents",
+]
+kept_options = [
+  "--agent",
+  "--allow",
+  "--deny",
+  "--model",
+  "-m",
+  "--permission-mode",
+  "--reasoning-effort",
+  "--sandbox",
+]
+words_for_one_answer = ["-p", "--single", "--prompt-file", "--prompt-json"]
 
 [[agents]]
 id = "hermes"
@@ -80,12 +248,26 @@ mark = "He"
 programs = ["hermes", "hermes-agent"]
 python_modules = ["hermes_cli"]
 
+[agents.resume]
+arguments = "--resume {conversation}"
+login = { folder = ".hermes", windows_folder = "AppData/Local/hermes", variables = [{ name = "HERMES_HOME" }] }
+kept_flags = ["--yolo", "--tui"]
+kept_options = ["--model", "-m", "--provider", "--profile"]
+words_for_one_answer = ["-q", "--query", "gateway"]
+
 [[agents]]
 id = "kilo"
 name = "Kilo"
 mark = "Ki"
 programs = ["kilo", "kilo-code", "kilo code", "kilocode"]
 packages = ["node_modules/@kilocode/cli"]
+
+[agents.resume]
+arguments = "--session {conversation}"
+login = { folder = ".config/kilo", variables = [{ name = "XDG_CONFIG_HOME", inside = "kilo" }] }
+kept_flags = ["--auto"]
+kept_options = ["--agent", "--model", "-m"]
+words_for_one_answer = ["run", "serve", "web", "acp"]
 
 [[agents]]
 id = "kimi"
@@ -94,11 +276,24 @@ mark = "Km"
 programs = ["kimi", "kimi-code", "kimi code"]
 packages = ["node_modules/@moonshot-ai/kimi-code"]
 
+[agents.resume]
+arguments = "--session {conversation}"
+login = { folder = ".kimi-code", variables = [{ name = "KIMI_CODE_HOME" }] }
+kept_flags = ["--yolo", "-y"]
+kept_options = ["--model", "-m"]
+words_for_one_answer = ["-p", "--print", "--acp"]
+
 [[agents]]
 id = "kiro"
 name = "Kiro"
 mark = "Kr"
 programs = ["kiro", "kiro-cli"]
+
+[agents.resume]
+program = "kiro-cli"
+arguments = "chat --resume-id {conversation}"
+login = { folder = ".kiro" }
+words_for_one_answer = ["--no-interactive"]
 
 [[agents]]
 id = "letta"
@@ -107,11 +302,25 @@ mark = "Le"
 programs = ["letta", "letta-code", "letta code"]
 packages = ["node_modules/@letta-ai/letta-code"]
 
+[agents.resume]
+arguments = "--conversation {conversation}"
+arguments_by_prefix = { "default:" = "--conversation default --agent {conversation}" }
+login = { folder = ".letta" }
+kept_options = ["--model", "-m"]
+words_for_one_answer = ["-p", "--prompt"]
+
 [[agents]]
 id = "maki"
 name = "Maki"
 mark = "Ma"
 programs = ["maki"]
+
+[agents.resume]
+arguments = "-r {conversation}"
+login = { folder = ".config/maki", windows_folder = "AppData/Roaming/maki", variables = [{ name = "XDG_CONFIG_HOME", inside = "maki" }] }
+kept_flags = ["--no-commands", "--no-jit", "--trust", "--yolo", "--dangerously-skip-permissions"]
+kept_options = ["--model", "-m"]
+words_for_one_answer = ["-p", "--print", "--exit-on-done"]
 
 [[agents]]
 id = "muse"
@@ -120,12 +329,26 @@ mark = "Mu"
 programs = ["muse", "muse-code", "muse-cli"]
 programs_before_version = ["muse-bin-"]
 
+[agents.resume]
+arguments = "resume {conversation}"
+login = { folder = ".config/muse", variables = [{ name = "XDG_CONFIG_HOME", inside = "muse" }] }
+kept_flags = ["--trust-workspace"]
+kept_options = ["--model", "-m"]
+words_for_one_answer = ["exec", "-p", "--print"]
+
 [[agents]]
 id = "opencode"
 name = "OpenCode"
 mark = "Op"
 programs = ["opencode", "opencode2", "open-code"]
 packages = ["node_modules/opencode-ai"]
+
+[agents.resume]
+arguments = "--session {conversation}"
+login = { folder = ".config/opencode", variables = [{ name = "OPENCODE_CONFIG_DIR" }, { name = "XDG_CONFIG_HOME", inside = "opencode" }] }
+kept_flags = ["--auto", "--standalone", "--mini"]
+kept_options = ["--agent", "--model", "-m"]
+words_for_one_answer = ["run", "serve", "web", "acp", "mini"]
 
 [[agents]]
 id = "pi"
@@ -137,6 +360,50 @@ packages = [
   "node_modules/@mariozechner/pi-coding-agent",
 ]
 
+[agents.resume]
+arguments = "--session {conversation}"
+login = { folder = ".pi/agent", variables = [{ name = "PI_CODING_AGENT_DIR" }] }
+kept_flags = [
+  "--approve",
+  "-a",
+  "--no-approve",
+  "-na",
+  "--no-builtin-tools",
+  "-nbt",
+  "--no-context-files",
+  "-nc",
+  "--no-extensions",
+  "-ne",
+  "--no-mcp",
+  "--no-prompt-templates",
+  "-np",
+  "--no-skills",
+  "-ns",
+  "--no-themes",
+  "--no-tools",
+  "-nt",
+  "--offline",
+  "--verbose",
+]
+kept_options = [
+  "--agent-dir",
+  "--exclude-tools",
+  "-xt",
+  "--extension",
+  "-e",
+  "--model",
+  "--models",
+  "--provider",
+  "--session-dir",
+  "--skill",
+  "--thinking",
+  "--tools",
+  "-t",
+  "--tui-mode",
+  "--use-theme",
+]
+words_for_one_answer = ["-p", "--print", "--mode", "--no-session", "--export"]
+
 [[agents]]
 id = "qodercli"
 name = "Qoder"
@@ -144,9 +411,23 @@ mark = "Qo"
 programs = ["qodercli", "qoderclicn", "qoder", "qodercn"]
 packages = ["node_modules/@qoder-ai/qodercli"]
 
+[agents.resume]
+arguments = "--resume {conversation}"
+login = { folder = ".qoder", variables = [{ name = "QODER_CONFIG_DIR" }] }
+kept_flags = ["--yolo"]
+kept_options = ["--model", "-m"]
+words_for_one_answer = ["-p", "--print"]
+
 [[agents]]
 id = "qwen"
 name = "Qwen"
 mark = "Qw"
 programs = ["qwen", "qwen-code", "qwen code"]
 packages = ["node_modules/@qwen-code/qwen-code"]
+
+[agents.resume]
+arguments = "--resume {conversation}"
+login = { folder = ".qwen", variables = [{ name = "QWEN_HOME" }] }
+kept_flags = ["--sandbox", "-s", "--yolo", "-y"]
+kept_options = ["--approval-mode", "--model", "-m"]
+words_for_one_answer = ["-p", "--prompt", "--acp"]

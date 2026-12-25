@@ -7,6 +7,7 @@ use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, unbounded};
 
 use super::agent_rules::AgentRules;
 use super::{EngineState, SessionPlaces, collect_facts};
+use crate::agents::resumable::ConversationPlaces;
 use crate::agents::rules::RuleLibrary;
 use crate::agents::tracker::{AgentTracker, Moment, PaneReport};
 use crate::contract::agents::{PaneFacts, PanePlace, PaneVisibility};
@@ -128,7 +129,8 @@ const fn message_about(event: &Event) -> Option<WatchMessage> {
         | PaneEvent::LinkFound(_)
         | PaneEvent::ServerChanged(_)
         | PaneEvent::ShownFolderChanged(_)
-        | PaneEvent::CommandLineChanged(_) => None,
+        | PaneEvent::CommandLineChanged(_)
+        | PaneEvent::ResumableAgentChanged(_) => None,
     }
 }
 
@@ -146,7 +148,13 @@ pub(super) fn tab_names_in(layout: &Layout) -> TabNames {
 fn watch(setup: WatchSetup, messages: &Receiver<WatchMessage>) {
     let tracker = AgentRules::load(&setup.places).and_then(|rules| rules.tracker());
     match tracker {
-        Ok(tracker) => Watcher::new(tracker, setup).run(messages),
+        Ok(mut tracker) => {
+            tracker.remember_conversations(ConversationPlaces {
+                home: setup.places.home.clone(),
+                reports: setup.places.folders.conversations(),
+            });
+            Watcher::new(tracker, setup).run(messages);
+        }
         Err(error) => log::error!("agents can't be recognised: {error}"),
     }
 }
@@ -249,6 +257,12 @@ impl Watcher {
         self.next_update = update.next_update;
         for report in update.reports {
             self.send_report(report);
+        }
+        for change in update.resumable {
+            (self.send_event)(Event::Pane {
+                pane: change.pane,
+                event: PaneEvent::ResumableAgentChanged(change.agent),
+            });
         }
         for notice in update.notices {
             self.send_notice(notice);

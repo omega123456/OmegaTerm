@@ -15,6 +15,7 @@ fn saved_pane(number: u64, folder: PathBuf) -> SplitTree {
         id: PaneId::from_number(number),
         shell: ShellId::Bash,
         folder,
+        agent: None,
     })
 }
 

@@ -30,6 +30,7 @@ fn project_at_start(shell: ShellId) -> Option<String> {
         shell,
         folder: "/work/shop".into(),
         first_command: None,
+        resumed_agent: None,
     };
     ProjectFacts::expected_at_start(&launch, Path::new(HOME)).project
 }

@@ -103,6 +103,7 @@ fn a_change_of_every_plain_setting() -> Vec<SettingChange> {
         SettingChange::SudoCommandLine(false),
         SettingChange::AskBeforeStopping(true),
         SettingChange::UpdateChecks(UpdateChecks::FiveHours),
+        SettingChange::ResumeAgents(false),
         SettingChange::ScrollbackLines(5000),
         SettingChange::OptionKey(OptionKey::Characters),
         SettingChange::DailyAgentRules(false),

@@ -32,6 +32,7 @@ ssh_command_line = false
 sudo_command_line = false
 ask_before_stopping = false
 update_checks = "off"
+resume_agents = false
 
 [terminal]
 scrollback_lines = 5000

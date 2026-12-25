@@ -192,6 +192,7 @@ pub struct GeneralSettings {
     pub sudo_command_line: bool,
     pub ask_before_stopping: bool,
     pub update_checks: UpdateChecks,
+    pub resume_agents: bool,
 }
 
 impl GeneralSettings {
@@ -213,6 +214,7 @@ impl Default for GeneralSettings {
             sudo_command_line: true,
             ask_before_stopping: true,
             update_checks: UpdateChecks::default(),
+            resume_agents: true,
         }
     }
 }
@@ -297,6 +299,7 @@ named_choices! {
         SudoCommandLine => "sudo_command_line",
         AskBeforeStopping => "ask_before_stopping",
         UpdateChecks => "update_checks",
+        ResumeAgents => "resume_agents",
         ScrollbackLines => "scrollback_lines",
         OptionKey => "option_key",
         DailyAgentRules => "daily_agent_rules",
@@ -334,6 +337,7 @@ pub enum SettingChange {
     SudoCommandLine(bool),
     AskBeforeStopping(bool),
     UpdateChecks(UpdateChecks),
+    ResumeAgents(bool),
     ScrollbackLines(usize),
     OptionKey(OptionKey),
     DailyAgentRules(bool),

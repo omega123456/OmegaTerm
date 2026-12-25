@@ -7,11 +7,17 @@ use serde::Deserialize;
 use thiserror::Error;
 
 use super::command_line::{self, LaunchedCode};
+use super::conversations::is_usable;
+use super::launcher::{Launcher, LauncherSearch, TypedCommand};
 use super::programs::RunningProgram;
+use super::resume_rules::ResumeRules;
 use crate::contract::agents::{AgentDescription, AgentId};
+use crate::contract::layout::PaneAgent;
 
 const CATALOGUE_FILE_NAME: &str = "catalogue.toml";
 const PYTHON_PACKAGES_FOLDER: &str = "site-packages";
+const NODE_PACKAGES_PREFIX: &str = "node_modules/";
+const PACKAGE_VERSION_MARK: char = '@';
 
 #[derive(Debug, Error)]
 pub enum CatalogueError {
@@ -42,6 +48,8 @@ struct CatalogueFileEntry {
     python_modules: Vec<String>,
     #[serde(default)]
     pastes_images_with_alt_v_on_windows: bool,
+    #[serde(default)]
+    resume: Option<ResumeRules>,
 }
 
 #[derive(Debug)]
@@ -51,6 +59,7 @@ struct CataloguedAgent {
     programs_before_version: Vec<String>,
     packages: Vec<String>,
     python_modules: Vec<String>,
+    resume: Option<ResumeRules>,
 }
 
 impl From<CatalogueFileEntry> for CataloguedAgent {
@@ -66,6 +75,7 @@ impl From<CatalogueFileEntry> for CataloguedAgent {
             programs_before_version: entry.programs_before_version,
             packages: entry.packages,
             python_modules: entry.python_modules,
+            resume: entry.resume,
         }
     }
 }
@@ -81,6 +91,22 @@ impl CataloguedAgent {
             .iter()
             .filter_map(|beginning| name.strip_prefix(beginning.as_str()))
             .any(|version| version.starts_with(|character: char| character.is_ascii_digit()))
+    }
+
+    fn is_named_by(&self, word: &str) -> bool {
+        self.has_program_called(&command_line::program_name(word)) || self.has_package_called(word)
+    }
+
+    fn has_package_called(&self, word: &str) -> bool {
+        let without_version = word
+            .rsplit_once(PACKAGE_VERSION_MARK)
+            .map(|(package, _)| package)
+            .filter(|package| !package.is_empty())
+            .unwrap_or(word);
+        self.packages
+            .iter()
+            .filter_map(|package| package.strip_prefix(NODE_PACKAGES_PREFIX))
+            .any(|package| package == without_version)
     }
 
     fn is_launched_by(&self, code: LaunchedCode<'_>) -> bool {
@@ -136,6 +162,49 @@ impl Catalogue {
 
     pub fn descriptions(&self) -> impl Iterator<Item = &Arc<AgentDescription>> {
         self.agents.iter().map(|agent| &agent.description)
+    }
+
+    fn agent(&self, id: &AgentId) -> Option<&CataloguedAgent> {
+        self.agents.iter().find(|agent| agent.description.id == *id)
+    }
+
+    pub fn resume_rules(&self, id: &AgentId) -> Option<&ResumeRules> {
+        self.agent(id)?.resume.as_ref()
+    }
+
+    pub fn program_to_resume(&self, id: &AgentId) -> Option<String> {
+        let agent = self.agent(id)?;
+        let own_choice = agent.resume.as_ref()?.program.clone();
+        own_choice.or_else(|| agent.programs.first().cloned())
+    }
+
+    pub fn launcher_in(&self, id: &AgentId, typed: TypedCommand<'_>) -> Launcher {
+        let agent = self.agent(id);
+        let Some((agent, rules)) = agent.and_then(|agent| Some((agent, agent.resume.as_ref()?)))
+        else {
+            return Launcher::NotRemembered;
+        };
+        let search = LauncherSearch {
+            names_agent: &|word| agent.is_named_by(word),
+            rules,
+        };
+        search.launcher_in(typed)
+    }
+
+    pub fn command_to_resume(&self, agent: &PaneAgent) -> Option<String> {
+        let rules = self.resume_rules(&agent.agent)?;
+        let arguments = agent
+            .conversation
+            .as_ref()
+            .filter(|conversation| is_usable(conversation))
+            .map(|conversation| rules.arguments_for(conversation));
+        Some(
+            [Some(agent.launcher.clone()), arguments]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" "),
+        )
     }
 
     pub fn contains(&self, id: &AgentId) -> bool {

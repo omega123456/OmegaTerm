@@ -5,11 +5,13 @@ use std::time::{Duration, Instant, SystemTime};
 use super::catalogue::Catalogue;
 use super::notice_board::NoticeBoard;
 use super::pane_watch::has_something_running;
-use super::programs::{ProgramSource, RunningProgram};
+use super::programs::ProgramSource;
+use super::resumable::{AgentLogin, AgentSight, ConversationPlaces, ResumableAgents};
 use super::rules::RuleLibrary;
 use super::tracked_pane::{FoundAgent, Scene, Search, TrackedPane};
 use crate::contract::agents::{AgentReport, PaneFacts, PaneProcesses};
 use crate::contract::identifiers::PaneId;
+use crate::contract::layout::PaneAgent;
 use crate::contract::notices::{Notice, NoticeEvent, NoticeKind, NoticeRequest};
 
 const TIME_BETWEEN_PASSES: Duration = Duration::from_secs(1);
@@ -41,9 +43,17 @@ pub struct PaneReport {
     pub report: Option<AgentReport>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResumableChange {
+    pub pane: PaneId,
+    pub agent: Option<PaneAgent>,
+}
+
 #[derive(Debug, Default)]
 pub struct TrackerUpdate {
     pub reports: Vec<PaneReport>,
+    pub resumable: Vec<ResumableChange>,
+    pub new_logins: Vec<AgentLogin>,
     pub notices: Vec<NoticeEvent>,
     pub next_update: Option<Instant>,
 }
@@ -55,6 +65,7 @@ pub struct AgentTracker {
     must_read_all_screens: bool,
     panes: HashMap<PaneId, TrackedPane>,
     notices: NoticeBoard,
+    resumable: Option<ResumableAgents>,
 }
 
 impl AgentTracker {
@@ -66,7 +77,13 @@ impl AgentTracker {
             must_read_all_screens: false,
             panes: HashMap::new(),
             notices: NoticeBoard::default(),
+            resumable: None,
         }
+    }
+
+    pub fn remember_conversations(&mut self, places: ConversationPlaces) {
+        let catalogue = Arc::clone(&self.knowledge.catalogue);
+        self.resumable = Some(ResumableAgents::new(catalogue, places));
     }
 
     pub fn use_library(&mut self, library: RuleLibrary) {
@@ -87,11 +104,12 @@ impl AgentTracker {
             self.tracked(facts.pane)
                 .check_command(facts, moment.instant);
         }
-        self.look_for_agents_when_due(panes, moment.instant);
+        update.new_logins = self.look_for_agents_when_due(panes, moment.instant);
         for facts in panes {
             let change = self.update_pane(facts, moment);
             update.reports.extend(change.report);
             update.notices.extend(change.notice);
+            update.resumable.extend(self.resumable_change(facts));
         }
         self.must_read_all_screens = false;
         update.next_update = self.next_update(panes);
@@ -110,7 +128,16 @@ impl AgentTracker {
             .collect()
     }
 
-    fn look_for_agents_when_due(&mut self, panes: &[PaneFacts], now: Instant) {
+    fn resumable_change(&mut self, facts: &PaneFacts) -> Option<ResumableChange> {
+        self.resumable.as_ref()?;
+        let report = self.tracked(facts.pane).resumable.new_report(facts)?;
+        Some(ResumableChange {
+            pane: facts.pane,
+            agent: report.agent,
+        })
+    }
+
+    fn look_for_agents_when_due(&mut self, panes: &[PaneFacts], now: Instant) -> Vec<AgentLogin> {
         let busy_panes: Vec<&PaneFacts> = panes
             .iter()
             .filter(|facts| has_something_running(facts))
@@ -119,40 +146,35 @@ impl AgentTracker {
             .last_pass
             .is_some_and(|last_pass| now < last_pass + TIME_BETWEEN_PASSES);
         if busy_panes.is_empty() || is_too_early {
-            return;
+            return Vec::new();
         }
         self.last_pass = Some(now);
-        self.look_for_agents(&busy_panes, now);
+        self.look_for_agents(&busy_panes, now)
     }
 
-    fn look_for_agents(&mut self, busy_panes: &[&PaneFacts], now: Instant) {
+    fn look_for_agents(&mut self, busy_panes: &[&PaneFacts], now: Instant) -> Vec<AgentLogin> {
         let processes: Vec<PaneProcesses> = busy_panes
             .iter()
             .map(|facts| facts.processes.clone())
             .collect();
         let programs = self.programs.programs_in(&processes);
-        for (facts, programs) in busy_panes.iter().zip(programs) {
-            let found = self.agent_among(&programs);
-            let search = Search {
-                programs: self.programs.as_ref(),
-                facts,
-                now,
+        let mut new_logins = Vec::new();
+        for (facts, running) in busy_panes.iter().zip(&programs) {
+            let found = FoundAgent::among(running, &self.knowledge.catalogue);
+            let sight = AgentSight {
+                agents: self.resumable.as_ref(),
+                found: found.as_ref(),
+                search: Search {
+                    programs: self.programs.as_ref(),
+                    facts,
+                    running,
+                    now,
+                },
             };
-            self.panes
-                .entry(facts.pane)
-                .or_default()
-                .check_agent(found, &search);
+            let tracked = self.panes.entry(facts.pane).or_default();
+            new_logins.extend(tracked.look_at(&sight));
         }
-    }
-
-    fn agent_among(&self, programs: &[RunningProgram]) -> Option<FoundAgent> {
-        programs.iter().find_map(|program| {
-            let agent = self.knowledge.catalogue.agent_running_as(program)?;
-            Some(FoundAgent {
-                agent,
-                program: program.id,
-            })
-        })
+        new_logins
     }
 
     fn update_pane(&mut self, facts: &PaneFacts, moment: Moment) -> PaneChange {

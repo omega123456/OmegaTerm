@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use crate::contract::identifiers::{GroupId, TabId};
 use crate::contract::layout::{Group, Layout, Tab};
 
+use super::pane_agents::ResumeOrder;
 use super::state::{NewPaneDefaults, Workspace, WorkspaceStep};
 
 impl Workspace {
@@ -17,6 +18,7 @@ impl Workspace {
             id: new_group(group.id).unwrap_or_else(GroupId::unique),
             ..group.clone()
         });
+        let order = ResumeOrder::of(&saved.tabs);
         let tabs: Vec<Tab> = saved
             .tabs
             .iter()
@@ -24,7 +26,7 @@ impl Workspace {
                 id: TabId::unique(),
                 name_origin: Some(tab.name_origin()),
                 group: tab.group.and_then(new_group),
-                ..tab.with_fresh_panes(&new_panes)
+                ..tab.with_new_panes(&|pane| order.resumed_copy_of(pane, &new_panes))
             })
             .collect();
         let active_position = saved

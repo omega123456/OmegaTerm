@@ -125,6 +125,7 @@ impl PaneTester {
                 shell: plan.shell,
                 folder: home.clone(),
                 first_command: plan.first_command,
+                resumed_agent: None,
             },
             size: plan.size,
         });

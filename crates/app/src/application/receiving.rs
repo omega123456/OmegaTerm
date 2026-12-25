@@ -85,6 +85,10 @@ impl Application {
                 self.offer_notifications_when_an_agent_runs(cx);
                 cx.notify();
             }
+            PaneEvent::ResumableAgentChanged(agent) => {
+                let next = self.workspace.with_pane_agent(pane, agent.clone());
+                self.change_workspace(next, cx);
+            }
             PaneEvent::Closed => self.close_ended_pane(pane, cx),
             PaneEvent::ScreenChanged(_) | PaneEvent::LinkFound(_) | PaneEvent::BellRang => {}
             PaneEvent::TitleChanged(_)

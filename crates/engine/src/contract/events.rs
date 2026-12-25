@@ -4,7 +4,7 @@ use std::sync::Arc;
 use super::activity::{FinishedCommand, PaneActivity};
 use super::agents::{AgentReport, Progress};
 use super::identifiers::PaneId;
-use super::layout::OwnColours;
+use super::layout::{OwnColours, PaneAgent};
 use super::notices::NoticeEvent;
 use super::problems::{Problem, SettingsProblem};
 use super::remembered_state::RememberedState;
@@ -48,4 +48,5 @@ pub enum PaneEvent {
     ShownFolderChanged(Option<ShownFolder>),
     CommandLineChanged(CommandLineKind),
     Closed,
+    ResumableAgentChanged(Option<PaneAgent>),
 }

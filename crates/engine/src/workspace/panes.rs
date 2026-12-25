@@ -163,13 +163,19 @@ impl Workspace {
     }
 
     pub fn with_pane_folder(&self, pane: PaneId, folder: PathBuf) -> Self {
+        self.with_pane_change(pane, |pane| pane.folder = folder)
+    }
+
+    pub(super) fn with_pane_change(
+        &self,
+        pane: PaneId,
+        change: impl FnOnce(&mut LayoutPane),
+    ) -> Self {
         let (Some(tab), Some(original)) = (self.tab_holding(pane), self.pane(pane)) else {
             return self.clone();
         };
-        let changed = LayoutPane {
-            folder,
-            ..original.clone()
-        };
+        let mut changed = original.clone();
+        change(&mut changed);
         let splits = tab.splits.with_changed_pane(&changed);
         self.with_tab_change(tab.id, |tab| tab.splits = splits)
     }

@@ -19,6 +19,8 @@ mod programs;
 mod project_names;
 #[cfg(unix)]
 pub mod remote_shells;
+#[cfg(unix)]
+mod resumed_agents;
 mod saved_files;
 #[cfg(unix)]
 mod scripted_agents;

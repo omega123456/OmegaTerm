@@ -57,7 +57,7 @@ impl Workspace {
         let copy = Tab {
             id: TabId::unique(),
             name: original.name_for_a_copy(),
-            ..original.with_fresh_panes(&self.new_panes)
+            ..original.with_new_panes(&|pane| self.new_panes.fresh_copy_of(pane))
         };
         self.insert_tab(position + 1, copy)
     }

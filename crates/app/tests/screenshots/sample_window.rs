@@ -200,6 +200,7 @@ pub fn pane_with(shell: ShellId) -> SplitTree {
         id: PaneId::unique(),
         shell,
         folder: home(),
+        agent: None,
     })
 }
 

@@ -122,6 +122,7 @@ pub fn start_in(files: TempDir, stand_in: StandIn<'_>) -> PaneTester {
             shell: stand_in.shell.clone(),
             folder: stand_in.start_folder.unwrap_or_else(|| home.clone()),
             first_command: None,
+            resumed_agent: None,
         },
         shell: ShellDescription {
             id: stand_in.shell,
