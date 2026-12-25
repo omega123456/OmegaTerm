@@ -38,6 +38,9 @@ impl Settings {
                 SettingChange::AskBeforeStopping(general.ask_before_stopping)
             }
             SettingName::UpdateChecks => SettingChange::UpdateChecks(general.update_checks),
+            SettingName::WorktreeFolder => {
+                SettingChange::WorktreeFolder(general.worktree_folder.clone())
+            }
             SettingName::ScrollbackLines => {
                 SettingChange::ScrollbackLines(terminal.scrollback_lines)
             }

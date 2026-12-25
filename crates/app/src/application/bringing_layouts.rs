@@ -123,7 +123,7 @@ impl Application {
         let manner = bringing.manner;
         self.ask(
             Question {
-                note: Some(manner.note()),
+                notes: vec![manner.note().into()],
                 stopped: self.stopped_programs(&closing),
                 ..Question::new(QuestionKind::BringLayout(wanted), title, manner.answers())
             },
@@ -138,6 +138,7 @@ impl Application {
         let earlier = self.workspace.layout().clone();
         self.open_list = None;
         self.take_step_and_type(self.workspace.with_layout_loaded(&bringing.layout), cx);
+        self.note_missing_folders(bringing.layout.missing_folders(), cx);
         if let WantedLayout::Saved(id) = wanted {
             self.change_layouts(LayoutsRequest::MarkUsed(id.clone()));
         }
@@ -199,6 +200,7 @@ impl Application {
         let earlier = self.workspace.clone();
         self.open_list = None;
         self.take_step_and_type(self.workspace.with_tabs_added(&saved.layout), cx);
+        self.note_missing_folders(saved.layout.missing_folders(), cx);
         let added = self.workspace.parts_added_since(&earlier);
         let undone = UndoneChange {
             text: format!("{} added", tabs_text(added.tabs.len())),

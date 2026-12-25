@@ -8,6 +8,7 @@ use omegaterm_engine::contract::layout::{Group, Tab};
 use crate::application::pane_state::{PaneState, PaneText};
 use crate::application::state::Application;
 use crate::application::whereabouts::Whereabouts;
+use crate::application::worktrees::shown::ShownWorktree;
 use crate::window::marks::Mark;
 use crate::window::picture::Picture;
 
@@ -42,6 +43,7 @@ pub struct TabRow {
     pub name: String,
     pub picture: Picture,
     pub whereabouts: Whereabouts,
+    pub worktree: Option<ShownWorktree>,
     pub mark: Mark,
     pub subtitle: String,
     pub agents_beside: Vec<Arc<AgentDescription>>,
@@ -135,11 +137,23 @@ impl TabRow {
     }
 
     pub fn name_with_place(&self) -> String {
-        if self.whereabouts.is_told_by(&self.name) {
-            return self.name.clone();
-        }
-        let place = self.whereabouts.full_name();
-        format!("{}{SPOKEN_SEPARATOR}{place}", self.name)
+        let worktree = self.worktree.as_ref();
+        let is_place_told = self.whereabouts.is_told_by(&self.name);
+        let place = (!is_place_told).then(|| self.whereabouts.full_name());
+        [self.name.clone()]
+            .into_iter()
+            .chain(worktree.map(|worktree| worktree.spoken_beside(&self.name)))
+            .chain(place)
+            .collect::<Vec<String>>()
+            .join(SPOKEN_SEPARATOR)
+    }
+
+    pub fn place_beside_the_name(&self) -> String {
+        [self.whereabouts.full_name()]
+            .into_iter()
+            .chain(self.worktree.as_ref().map(ShownWorktree::spoken))
+            .collect::<Vec<String>>()
+            .join(SPOKEN_SEPARATOR)
     }
 }
 
@@ -218,6 +232,7 @@ impl RowSource<'_> {
         ]
         .into_iter()
         .chain(pane.project.clone())
+        .chain(pane.worktree().cloned())
         .collect()
     }
 
@@ -243,6 +258,7 @@ impl RowSource<'_> {
         Some(TabRow {
             id: tab.id,
             name: tab.name.clone(),
+            worktree: self.worktree_of(tab),
             mark: self.mark_of(&panes),
             subtitle: tab_subtitle(&panes, self.application),
             agents_beside: agents_beside(&picture, &panes),
@@ -253,6 +269,10 @@ impl RowSource<'_> {
             is_shown: self.is_shown(tab),
             panes: pane_rows.unwrap_or_default(),
         })
+    }
+
+    fn worktree_of(&self, tab: &Tab) -> Option<ShownWorktree> {
+        self.application.pane(tab.focused_pane)?.shown_worktree()
     }
 
     fn mark_of(&self, panes: &[&PaneState]) -> Mark {
@@ -279,7 +299,7 @@ impl RowSource<'_> {
                     text: pane.text_in_a_row(),
                     spoken_title: pane.spoken_title(),
                     spoken_place: pane.spoken_place_beside_title(),
-                    project: pane.project.clone(),
+                    project: pane.spoken_project(),
                     mark: Mark::of(pane, self.application.arc_turn()),
                     time: time_in_status(pane),
                     is_focused: self.is_shown(tab) && tab.focused_pane == id,

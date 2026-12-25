@@ -4,6 +4,7 @@ use gpui::{
     Styled, Svg, Transformation, Window, div, percentage, point, px,
 };
 use gpui_component::Disableable as _;
+use gpui_component::button::Button;
 use gpui_component::checkbox::Checkbox;
 use gpui_component::tooltip::Tooltip;
 
@@ -17,6 +18,7 @@ use super::revealing::ScrollsIntoView as _;
 pub const TOOL_SIZE: f32 = 28.0;
 pub const SMALL_TOOL_SIZE: f32 = 24.0;
 pub const SMALL_TEXT_SIZE: f32 = 12.0;
+const BUTTON_TEXT_SIZE: f32 = 13.0;
 const TOOL_PADDING: f32 = 4.0;
 const CORNER: f32 = 6.0;
 const CHEVRON_SIZE: f32 = 12.0;
@@ -25,7 +27,7 @@ const FOCUS_OUTLINE_WIDTH: f32 = 2.0;
 const TEXT_BUTTON_HEIGHT: f32 = 28.0;
 const TEXT_BUTTON_PADDING: f32 = 10.0;
 const PILL_BUTTON_HEIGHT: f32 = 24.0;
-const ROOM_AROUND_CHECKBOX: f32 = 4.0;
+pub const ROOM_AROUND_CHECKBOX: f32 = 4.0;
 
 pub fn focus_outline(colours: &WindowColours) -> Vec<BoxShadow> {
     vec![BoxShadow {
@@ -154,6 +156,31 @@ pub fn dangerous_button(
     )
 }
 
+pub fn switched_off_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    colours: &WindowColours,
+) -> Button {
+    let label = label.into();
+    let id = id.into();
+    let selector = id.to_string();
+    let shown_label = div()
+        .text_size(sized(BUTTON_TEXT_SIZE))
+        .child(label.clone());
+    Button::new(id)
+        .debug_selector(move || selector)
+        .accessibility_label(label)
+        .child(shown_label)
+        .disabled(true)
+        .outline()
+        .min_h(sized(TEXT_BUTTON_HEIGHT))
+        .px(sized(TEXT_BUTTON_PADDING))
+        .border_color(colours.line)
+        .bg(colours.raised)
+        .text_color(colours.quiet)
+        .font_weight(FontWeight::SEMIBOLD)
+}
+
 pub fn pill_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -203,12 +230,16 @@ fn resting_button(
         .child(label)
 }
 
-pub struct CheckboxName {
+pub struct CheckboxName<Label = &'static str> {
     pub id: &'static str,
-    pub label: &'static str,
+    pub label: Label,
 }
 
-pub fn checkbox(name: CheckboxName, is_checked: bool, colours: &WindowColours) -> Checkbox {
+pub fn checkbox(
+    name: CheckboxName<impl Into<SharedString>>,
+    is_checked: bool,
+    colours: &WindowColours,
+) -> Checkbox {
     resting_checkbox(name, is_checked).reacts_to_clicks(ClickLook::button_without_border(colours))
 }
 
@@ -216,8 +247,8 @@ pub fn switched_off_checkbox(name: CheckboxName, is_checked: bool) -> Checkbox {
     resting_checkbox(name, is_checked).disabled(true)
 }
 
-fn resting_checkbox(name: CheckboxName, is_checked: bool) -> Checkbox {
-    let label = name.label;
+fn resting_checkbox(name: CheckboxName<impl Into<SharedString>>, is_checked: bool) -> Checkbox {
+    let label = name.label.into();
     checkbox_without_label(name.id, is_checked).label(label)
 }
 

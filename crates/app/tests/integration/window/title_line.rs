@@ -12,6 +12,7 @@ use crate::support::sample_events::{
     agent_event, branch_event, project_event, running_event, server_event,
 };
 use crate::support::window_tester::WindowTester;
+use crate::support::worktrees::worktree_event;
 
 const ROOM_FOR_EVERYTHING_AT_THE_LARGEST_ZOOM: f32 = 3200.0;
 const HALF_A_PIXEL: Pixels = px(0.5);
@@ -291,4 +292,29 @@ fn an_idle_header_shows_the_branch_right_after_the_project(cx: &mut TestAppConte
     let title = tester.part("header-title");
     let branch = tester.part("header-branch");
     assert!(title.right() <= branch.left());
+}
+
+#[gpui::test]
+fn the_mark_of_a_worktree_stays_beside_a_name_of_any_length(cx: &mut TestAppContext) {
+    let mut tester = TitleLineTester::open(cx);
+
+    for name in ["quiet-otter", LONG_BRANCH] {
+        let in_worktree = worktree_event(tester.pane, name);
+        tester.window.receive(in_worktree);
+        for width in [NARROWEST_TAB_BAR, WIDEST_TAB_BAR] {
+            tester.use_tab_bar_width(width);
+            check_the_mark(&mut tester);
+            tester.assert_time_is_whole();
+        }
+    }
+}
+
+fn check_the_mark(tester: &mut TitleLineTester<'_>) {
+    for line in ["row", "header"] {
+        let mark = tester.part(&format!("{line}-mark"));
+        let title = tester.part(&format!("{line}-title"));
+        assert!(mark.right() <= title.left());
+        assert!(mark.top() < title.bottom());
+        assert!(title.top() < mark.bottom());
+    }
 }

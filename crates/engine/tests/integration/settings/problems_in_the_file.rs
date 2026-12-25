@@ -317,3 +317,13 @@ fn a_shortcut_with_option_or_alt_is_accepted_and_shift_alone_is_not() {
     let refused = "[shortcuts.mac]\nzoom = \"Shift+T\"\nfind = \"T\"\n";
     assert_eq!(messages_of(refused).len(), 2);
 }
+
+#[test]
+fn a_folder_for_worktrees_that_leads_nowhere_is_reported() {
+    assert_eq!(
+        messages_of("[general]\nworktree_folder = \"../copies\"\n"),
+        [
+            "2: \"worktree_folder\" can be a folder in quotes, such as ~/worktrees/$project. It stays \"~/worktrees/$project\"."
+        ]
+    );
+}

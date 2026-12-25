@@ -2,8 +2,10 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use crate::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
-use crate::git_branch::WorkingCopy;
+use crate::contract::worktrees::{RepositoryPlace, shown_worktree_name};
+use crate::git_branch::{CheckedOut, WorkingCopy};
 use crate::terminal::messages::Message;
+use crate::worktrees::folder::real_folder;
 
 pub const HOME_MARK: &str = "~";
 
@@ -35,6 +37,7 @@ pub struct PlaceElsewhere<'level> {
 pub struct ProjectFacts {
     pub project: Option<String>,
     pub branch: Option<String>,
+    pub place: Option<RepositoryPlace>,
     repository: Option<PathBuf>,
 }
 
@@ -43,9 +46,14 @@ impl ProjectFacts {
         let Some(copy) = WorkingCopy::around(folder) else {
             return Self::without_reading(folder, home);
         };
+        let place = place_of(&copy, home);
         Self {
-            project: project_name(&copy.folder, home),
-            branch: copy.branch,
+            project: place.as_ref().map(|place| place.project.clone()),
+            branch: copy
+                .checked_out
+                .as_ref()
+                .map(|checked_out| checked_out.text().into()),
+            place,
             repository: Some(copy.folder),
         }
     }
@@ -78,6 +86,7 @@ impl ProjectFacts {
         Self {
             project: project_name(project, place.home),
             branch: working_copy.branch.clone(),
+            place: None,
             repository: working_copy.repository.clone(),
         }
     }
@@ -94,6 +103,18 @@ pub const fn knows_its_folder_at_start(shell: &ShellId) -> bool {
     let is_in_linux = matches!(shell, ShellId::Wsl(_));
     let is_plain = matches!(shell.command_line(), CommandLineKind::Plain);
     !is_in_linux && !is_plain
+}
+
+fn place_of(copy: &WorkingCopy, home: &Path) -> Option<RepositoryPlace> {
+    let main_folder = copy.main_folder();
+    let branch = copy.checked_out.as_ref().and_then(CheckedOut::branch);
+    let is_worktree = copy.main_repository.is_some();
+    Some(RepositoryPlace {
+        project: project_name(&main_folder, home)?,
+        main_folder: real_folder(&main_folder),
+        folder: real_folder(&copy.folder),
+        worktree: is_worktree.then(|| readable(shown_worktree_name(branch, &copy.folder).as_ref())),
+    })
 }
 
 fn project_name(folder: &Path, home: &Path) -> Option<String> {

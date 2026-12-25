@@ -158,7 +158,7 @@ impl Application {
         let kind = QuestionKind::DeleteLayout(id.clone());
         self.ask(
             Question {
-                note: Some(DELETING_NOTE),
+                notes: vec![DELETING_NOTE.into()],
                 ..Question::new(kind, title, DELETE_ANSWERS)
             },
             cx,

@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use crate::contract::identifiers::{PaneId, TabId};
 use crate::contract::layout::{LayoutPane, SplitTree, Tab};
 use crate::contract::shells::PaneLaunch;
@@ -59,6 +61,16 @@ impl Workspace {
         }
     }
 
+    pub fn close_for_good(&self, panes: &[PaneId]) -> WorkspaceStep {
+        let without_panes = panes.iter().fold(self.clone(), |workspace, pane| {
+            workspace.without_pane(*pane)
+        });
+        WorkspaceStep {
+            panes_to_stop: panes.to_vec(),
+            ..without_panes.keep_one_tab_open()
+        }
+    }
+
     pub fn reopen_closed(&self) -> WorkspaceStep {
         let mut next = self.clone();
         let Some(closed) = next.just_closed.take() else {
@@ -69,6 +81,16 @@ impl Workspace {
             ClosedPart::Pane(pane) => next
                 .reopen_pane(pane, &closed)
                 .unwrap_or_else(|| next.reopen_pane_as_tab(pane, &closed)),
+        }
+    }
+
+    pub fn missing_folders_of_closed(&self) -> Vec<PathBuf> {
+        let Some(closed) = &self.just_closed else {
+            return Vec::new();
+        };
+        match closed.part {
+            ClosedPart::WholeTab => closed.tab.missing_folders(),
+            ClosedPart::Pane(pane) => closed.tab.missing_folder_of(pane).into_iter().collect(),
         }
     }
 

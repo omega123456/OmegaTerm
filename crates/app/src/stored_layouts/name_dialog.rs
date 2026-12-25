@@ -1,26 +1,22 @@
 use gpui::{
     App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    div,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, div,
 };
 use gpui_component::WindowExt as _;
-use gpui_component::dialog::Dialog;
 use gpui_component::input::{InputEvent, InputState};
 
-use crate::app_zoom::{drawn_length, sized};
+use crate::app_zoom::sized;
 use crate::application::state::Application;
 use crate::application::stored_layouts::name_taken_note;
 use crate::window::controls::{main_button, text_button};
-use crate::window::dialogs::{DIALOG_WIDTH, looks_like_a_question};
+use crate::window::field_dialog::{FieldDialog, FieldDialogBody, show_field_dialog};
+use crate::window::framed_dialog::{DIALOG_BUTTON_HEIGHT, FramedDialog};
 use crate::window::in_window::InWindow;
 
 use super::renaming::name_input;
 
 const TITLE: &str = "Save layout";
-const GAP: f32 = 12.0;
-const SMALL_GAP: f32 = 4.0;
-const BUTTON_GAP: f32 = 8.0;
-const BUTTON_HEIGHT: f32 = 32.0;
 
 pub struct NameDialog {
     application: Entity<Application>,
@@ -40,35 +36,10 @@ impl NameDialog {
             _events: cx.subscribe_in(&field, window, |dialog: &mut Self, _, event, window, cx| {
                 dialog.take_input_event(event, InWindow { window, cx });
             }),
-            field: field.clone(),
+            field,
             name_to_replace: None,
         });
-        window.open_dialog(cx, move |dialog, window, cx| {
-            Self::frame(&view, dialog, InDialog { window, cx })
-        });
-        field.update(cx, |field, cx| {
-            field.focus(window, cx);
-            field.select_all(window, cx);
-        });
-    }
-
-    fn frame(view: &Entity<Self>, dialog: Dialog, place: InDialog<'_>) -> Dialog {
-        let InDialog { window, cx } = place;
-        let application = view.read(cx).application.clone();
-        let colours = *application.read(cx).appearance().colours();
-        let width = drawn_length(DIALOG_WIDTH, window).min(window.viewport_size().width);
-        looks_like_a_question(dialog, &colours)
-            .title(TITLE)
-            .width(width)
-            .close_button(false)
-            .overlay_closable(false)
-            .centered()
-            .on_ok(|_, _, _| false)
-            .on_cancel(move |_, _, cx| {
-                application.update(cx, Application::stop_naming_layout);
-                true
-            })
-            .child(view.clone())
+        show_field_dialog(&view, window, cx);
     }
 
     fn take_input_event(&mut self, event: &InputEvent, place: InWindow<'_, '_, Self>) {
@@ -113,9 +84,24 @@ impl NameDialog {
     }
 }
 
-struct InDialog<'dialog> {
-    window: &'dialog Window,
-    cx: &'dialog App,
+impl FieldDialog for NameDialog {
+    fn field(&self) -> &Entity<InputState> {
+        &self.field
+    }
+}
+
+impl FramedDialog for NameDialog {
+    fn title(&self, _cx: &App) -> SharedString {
+        TITLE.into()
+    }
+
+    fn application(&self) -> &Entity<Application> {
+        &self.application
+    }
+
+    fn when_cancelled(application: &Entity<Application>, cx: &mut App) {
+        application.update(cx, Application::stop_naming_layout);
+    }
 }
 
 impl Render for NameDialog {
@@ -140,35 +126,21 @@ impl Render for NameDialog {
                 ))
         });
         let cancel = text_button("Cancel", "Cancel", &colours)
-            .min_h(sized(BUTTON_HEIGHT))
+            .min_h(sized(DIALOG_BUTTON_HEIGHT))
             .on_click(cx.listener(|dialog, _, window, cx| {
                 dialog.cancel(InWindow { window, cx });
             }));
         let save = main_button("save-name", label, &colours)
-            .min_h(sized(BUTTON_HEIGHT))
+            .min_h(sized(DIALOG_BUTTON_HEIGHT))
             .on_click(cx.listener(|dialog, _, window, cx| {
                 dialog.save(InWindow { window, cx });
             }));
-        div()
-            .flex()
-            .flex_col()
-            .gap(sized(GAP))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(sized(SMALL_GAP))
-                    .child("Name")
-                    .child(name_input(&self.field, &colours)),
-            )
-            .children(warning)
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(sized(BUTTON_GAP))
-                    .child(cancel)
-                    .child(save),
-            )
+        FieldDialogBody {
+            label: "Name",
+            field: name_input(&self.field, &colours),
+            note: warning,
+            buttons: vec![cancel.into_any_element(), save.into_any_element()],
+        }
+        .drawn()
     }
 }

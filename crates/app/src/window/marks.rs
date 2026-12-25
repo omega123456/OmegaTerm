@@ -8,8 +8,9 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::arc_turn::ArcTurn;
 use crate::application::pane_state::PaneState;
-use crate::icons::{agent_icon_path, progress_ring, status_mark};
+use crate::icons::{ControlIcon, agent_icon_path, control_icon, progress_ring, status_mark};
 
+pub const BRANCH_MARK_SIZE: f32 = 12.0;
 const LARGEST_AGENT_CORNER: f32 = 6.0;
 const LARGEST_AGENT_TEXT: f32 = 11.0;
 const CORNER_SHARE_OF_AGENT_MARK: f32 = 0.3;
@@ -56,6 +57,13 @@ impl Mark {
         let turned = percentage(self.turn.share_of_turn());
         mark.with_transformation(Transformation::rotate(turned))
     }
+}
+
+pub fn branch_mark(colours: &WindowColours) -> Svg {
+    control_icon(ControlIcon::Branch)
+        .flex_none()
+        .size(sized(BRANCH_MARK_SIZE))
+        .text_color(colours.quiet)
 }
 
 pub fn agent_mark(agent: &AgentDescription, size: f32, colours: &WindowColours) -> Div {

@@ -1,6 +1,7 @@
 mod agent_rules;
 mod agent_watch;
 mod saved_files;
+mod worktrees;
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -34,6 +35,7 @@ use agent_rules::{RefreshSetup, RuleRefresh};
 use agent_watch::{AgentWatch, WatchMessage, WatchSetup, tab_names_in};
 use saved_files::SavedFiles;
 pub use saved_files::SavedState;
+use worktrees::{WorktreeDesk, wait_for_end_of_creation};
 
 const WAITING_OUTPUTS: usize = 4;
 const LONGEST_WAIT_FOR_FACTS: Duration = Duration::from_millis(200);
@@ -63,6 +65,7 @@ pub struct Engine {
     saved_files: Option<SavedFiles>,
     agent_watch: Option<AgentWatch>,
     rule_refresh: Option<RuleRefresh>,
+    worktree_desk: WorktreeDesk,
 }
 
 struct EngineState {
@@ -108,6 +111,17 @@ impl EngineState {
             .collect()
     }
 
+    fn close_and_take(&mut self, panes: &[PaneId]) -> Vec<OpenPane> {
+        let closing: Vec<OpenPane> = panes
+            .iter()
+            .filter_map(|pane| self.panes.remove(pane))
+            .collect();
+        for pane in &closing {
+            let _ = pane.inputs.send(PaneInput::Close);
+        }
+        closing
+    }
+
     fn forget_finished_panes(&mut self) {
         self.panes.retain(|_, pane| !pane.thread.is_finished());
     }
@@ -134,6 +148,7 @@ impl Engine {
             saved_files: None,
             agent_watch: None,
             rule_refresh: None,
+            worktree_desk: WorktreeDesk::default(),
         })
     }
 
@@ -215,6 +230,7 @@ impl Engine {
                 self.tell_agent_watch(WatchMessage::VisiblePanes(visible));
             }
             Request::Notices(request) => self.tell_agent_watch(WatchMessage::Notices(request)),
+            Request::Worktrees(request) => self.use_worktrees(request),
         }
     }
 
@@ -280,9 +296,11 @@ impl Engine {
 
     fn stop_all_panes(&self) {
         let panes = self.take_panes();
+        let creation = self.worktree_desk.stop();
         let send_event = Arc::clone(&self.send_event);
         thread::spawn(move || {
             wait_for_end_of(panes);
+            wait_for_end_of_creation(creation);
             send_event(Event::AllPanesStopped);
         });
     }
@@ -323,6 +341,7 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         wait_for_end_of(self.take_panes());
+        wait_for_end_of_creation(self.worktree_desk.stop());
     }
 }
 

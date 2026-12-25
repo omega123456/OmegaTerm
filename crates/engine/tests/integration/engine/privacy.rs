@@ -502,7 +502,7 @@ fn expect_private(file: &PrivateFile) {
     assert_eq!(file.mode & EVERYONE_ELSE, 0, "{}", file.path.display());
 }
 
-fn text_of_files_in(folder: &Path) -> String {
+pub fn text_of_files_in(folder: &Path) -> String {
     fs::read_dir(folder)
         .unwrap()
         .map(|file| fs::read_to_string(file.unwrap().path()).unwrap())

@@ -11,6 +11,8 @@ use crate::window::staying::{ReasonsToStay, TouchOfMessage};
 use super::state::Application;
 
 const TIME_FOR_A_NOTE: Duration = Duration::from_millis(1800);
+const TIME_FOR_A_LONG_NOTE: Duration = Duration::from_secs(6);
+const LONGEST_SHORT_NOTE: usize = 48;
 const TIME_FOR_A_BUTTON: Duration = Duration::from_secs(7);
 
 #[derive(Clone, Debug, PartialEq)]
@@ -48,8 +50,9 @@ impl Feedback {
         }
     }
 
-    const fn time_shown(&self) -> Duration {
+    fn time_shown(&self) -> Duration {
         match self {
+            Self::Note(text) if text.chars().count() > LONGEST_SHORT_NOTE => TIME_FOR_A_LONG_NOTE,
             Self::Note(_) => TIME_FOR_A_NOTE,
             Self::Reopen(_) | Self::Undo(_) => TIME_FOR_A_BUTTON,
         }

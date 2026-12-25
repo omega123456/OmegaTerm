@@ -1,3 +1,6 @@
+use std::path::PathBuf;
+
+use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::workspace::reopening::ClosedPart;
 use omegaterm_engine::workspace::split_tree::Edge;
@@ -171,4 +174,52 @@ fn closing_the_focused_pane_focuses_the_one_before_it() {
     let at_left = three.with_focused_pane(left);
     assert_eq!(focused(&at_left.close_pane(left).workspace), middle);
     assert_eq!(focused(&at_left.close_pane(right).workspace), left);
+}
+
+#[test]
+fn the_folders_that_are_gone_are_known_before_reopening() {
+    let first = new_workspace();
+    assert!(first.missing_folders_of_closed().is_empty());
+    let left = focused(&first);
+    let workspace = split(&first, left, Edge::Right);
+    let right = focused(&workspace);
+    let gone = PathBuf::from("a/folder/that/is/gone");
+    let moved = workspace.with_pane_folder(right, gone.clone());
+
+    let without_right = moved.close_pane(right).workspace;
+    let gone = [gone];
+    assert_eq!(without_right.missing_folders_of_closed(), gone);
+    let without_left = moved.close_pane(left).workspace;
+    assert!(without_left.missing_folders_of_closed().is_empty());
+    let without_tab = moved.close_tab(active_tab(&moved)).workspace;
+    assert_eq!(without_tab.missing_folders_of_closed(), gone);
+}
+
+#[test]
+fn panes_closed_for_good_leave_the_earlier_closed_tab_to_reopen() {
+    let tabs = with_named_tabs(&["one", "two", "three"]);
+    let after_closing = tabs.close_tab(active_tab(&tabs)).workspace;
+    let kept = focused(&after_closing);
+    let workspace = split(&after_closing, kept, Edge::Right);
+    let panes = workspace.all_panes();
+    let others: Vec<PaneId> = panes.into_iter().filter(|pane| *pane != kept).collect();
+
+    let step = workspace.close_for_good(&others);
+
+    assert_eq!(step.panes_to_stop, others);
+    assert_eq!(step.workspace.all_panes(), [kept]);
+    assert_eq!(focused(&step.workspace), kept);
+    assert_eq!(step.workspace.just_closed(), Some(ClosedPart::WholeTab));
+}
+
+#[test]
+fn closing_every_pane_for_good_opens_a_fresh_tab() {
+    let workspace = new_workspace();
+    let pane = focused(&workspace);
+
+    let step = workspace.close_for_good(&[pane]);
+
+    assert_eq!(step.panes_to_start.len(), 1);
+    assert_ne!(focused(&step.workspace), pane);
+    assert_eq!(step.workspace.just_closed(), None);
 }

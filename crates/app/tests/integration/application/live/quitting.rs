@@ -11,7 +11,9 @@ use crate::support::sample_events::agent_event;
 
 use super::live_app::{LiveApp, full_path};
 
-const CONFIRM: Answer = Answer::Confirm { asks_again: true };
+const CONFIRM: Answer = Answer::Confirm {
+    is_choice_ticked: false,
+};
 
 fn is_alive(process: &str) -> bool {
     Command::new("kill")

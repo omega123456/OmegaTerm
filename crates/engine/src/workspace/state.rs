@@ -58,12 +58,16 @@ impl NewPaneDefaults {
     }
 
     fn folder_for(&self, shell: &ShellId, folder: &Path) -> PathBuf {
-        let is_checked_by_the_shell = matches!(shell, ShellId::Wsl(_));
-        if is_checked_by_the_shell || folder.is_dir() {
+        if can_start_in(shell, folder) {
             return folder.into();
         }
         self.home.clone()
     }
+}
+
+pub(super) fn can_start_in(shell: &ShellId, folder: &Path) -> bool {
+    let is_checked_by_the_shell = matches!(shell, ShellId::Wsl(_));
+    is_checked_by_the_shell || folder.is_dir()
 }
 
 impl From<&LayoutPane> for PaneLaunch {

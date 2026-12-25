@@ -18,6 +18,7 @@ use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
 use super::pane_tester::character_with;
+use super::project_names::write_repository;
 use crate::agents::rule_updates::publisher_of;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(8);
@@ -36,6 +37,7 @@ struct AgentPlan {
     rule_publisher: Option<Publisher>,
     tab_name: &'static str,
     name_origin: NameOrigin,
+    branch: Option<&'static str>,
 }
 
 impl Default for AgentPlan {
@@ -44,6 +46,7 @@ impl Default for AgentPlan {
             rule_publisher: None,
             tab_name: TAB_NAME,
             name_origin: NameOrigin::Person,
+            branch: None,
         }
     }
 }
@@ -64,6 +67,9 @@ impl AgentTester {
         let home = TempDir::new().unwrap();
         let folder = home.path().join(PROJECT);
         fs::create_dir(&folder).unwrap();
+        if let Some(branch) = plan.branch {
+            write_repository(&folder, branch);
+        }
         fs::write(folder.join("screen.txt"), ASKING_SCREEN).unwrap();
         fs::write(folder.join("pretend-claude"), PRETEND_CLAUDE).unwrap();
         let (sender, events) = unbounded();
@@ -219,6 +225,26 @@ fn a_notice_names_the_project_when_the_tab_is_named_after_another_one() {
 
     assert_eq!(project_beside("omegaTerm").as_deref(), Some(PROJECT));
     assert_eq!(project_beside(PROJECT), None);
+}
+
+#[test]
+fn a_notice_does_not_repeat_the_branch_that_an_automatic_name_tells() {
+    let branch_beside = |name_origin: NameOrigin| {
+        let agent = AgentTester::start(AgentPlan {
+            tab_name: "quiet-otter",
+            name_origin,
+            branch: Some("worktree-quiet-otter"),
+            ..AgentPlan::default()
+        });
+        let NoticeEvent::Created(notice) = agent.wait_for_notice("the question") else {
+            panic!("the first notice event must create a notice");
+        };
+        notice.place.branch
+    };
+
+    assert_eq!(branch_beside(NameOrigin::Automatic), None);
+    let branch = branch_beside(NameOrigin::Person);
+    assert_eq!(branch.as_deref(), Some("worktree-quiet-otter"));
 }
 
 #[test]

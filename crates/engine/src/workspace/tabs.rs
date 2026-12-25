@@ -1,11 +1,11 @@
+use std::path::Path;
+
 use crate::contract::colours::ColourChanges;
 use crate::contract::identifiers::{GroupId, TabId};
 use crate::contract::layout::{LayoutPane, NameOrigin, SplitTree, Tab, TabIcon};
 use crate::contract::shells::{PaneLaunch, ShellId};
 
 use super::state::{Workspace, WorkspaceStep, launches_of};
-
-const AGENT_COMMAND: &str = "claude";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Step {
@@ -31,22 +31,22 @@ impl Step {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct TabStart<'start> {
+    pub shell: &'start ShellId,
+    pub folder: &'start Path,
+    pub group: Option<GroupId>,
+}
+
 impl Workspace {
     pub fn open_tab(&self, shell: &ShellId, group: Option<GroupId>) -> WorkspaceStep {
         let pane = self.new_panes.fresh_pane(shell, &self.new_panes.home);
         self.add_tab(Tab::with_one_pane(group, pane))
     }
 
-    pub fn open_agent_tab(&self) -> WorkspaceStep {
-        let folder = self
-            .focused_pane()
-            .map_or(&self.new_panes.home, |pane| &pane.folder);
-        let pane = self.new_panes.fresh_pane(self.default_shell(), folder);
-        let mut step = self.add_tab(Tab::with_one_pane(self.active_group(), pane));
-        for launch in &mut step.panes_to_start {
-            launch.first_command = Some(AGENT_COMMAND.into());
-        }
-        step
+    pub fn open_tab_in(&self, start: &TabStart<'_>) -> WorkspaceStep {
+        let pane = self.new_panes.fresh_pane(start.shell, start.folder);
+        self.add_tab(Tab::with_one_pane(start.group, pane))
     }
 
     pub fn duplicate_tab(&self, tab: TabId) -> WorkspaceStep {

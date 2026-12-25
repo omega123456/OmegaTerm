@@ -8,6 +8,7 @@ use crate::contract::settings::{
     UpdateChecks,
 };
 use crate::contract::shells::{Platform, ShellId};
+use crate::contract::worktrees::WorktreeFolder;
 
 use super::unreadable_lines::is_stand_in;
 
@@ -23,6 +24,7 @@ pub enum AcceptedValues {
     Count,
     NamesOnce(Vec<&'static str>),
     Symbol,
+    WorktreeFolder,
 }
 
 macro_rules! all_names_of {
@@ -55,6 +57,7 @@ impl AcceptedValues {
             "opacity" => Self::WholeNumber(NumberLimits::OPACITY),
             "pane_padding" => Self::WholeNumber(NumberLimits::PANE_PADDING),
             "app_zoom" => Self::Steps(&LookSettings::APP_ZOOM_STEPS),
+            "worktree_folder" => Self::WorktreeFolder,
             "scrollback_lines" => Self::Count,
             "parts" | "hidden" => Self::NamesOnce(all_names_of!(PromptPart)),
             "lines" => names_of!(PromptLines),
@@ -88,6 +91,7 @@ impl AcceptedValues {
                 .map(Value::from),
             Self::NamesOnce(known_names) => names_used_once(item, known_names),
             Self::Symbol => accepted_text(item, is_symbol),
+            Self::WorktreeFolder => accepted_text(item, is_worktree_folder),
         }
     }
 
@@ -133,6 +137,9 @@ impl AcceptedValues {
                 "up to {} characters in quotes, without control characters",
                 PromptSymbol::MOST_CHARACTERS
             ),
+            Self::WorktreeFolder => {
+                format!("a folder in quotes, such as {}", WorktreeFolder::default())
+            }
         }
     }
 }
@@ -166,6 +173,10 @@ fn names_used_once(item: &Item, known_names: &[&str]) -> Option<Value> {
 
 fn is_symbol(text: &str) -> bool {
     PromptSymbol::try_from(text.to_owned()).is_ok()
+}
+
+fn is_worktree_folder(text: &str) -> bool {
+    WorktreeFolder::try_from(text.to_owned()).is_ok()
 }
 
 fn is_shell_on(platform: Platform, name: &str) -> bool {

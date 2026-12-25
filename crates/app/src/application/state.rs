@@ -41,6 +41,8 @@ use super::shown_settings::ShownSettings;
 use super::spoken::SpokenText;
 use super::stored_layouts::StoredLayouts;
 use super::system_link::SystemLink;
+use super::worktrees::WorktreeWork;
+use super::worktrees::folder_notice::FolderNotice;
 
 pub struct ApplicationSetup {
     pub version: &'static str,
@@ -85,6 +87,7 @@ pub struct Application {
     pub(super) open_list: Option<OpenList>,
     pub(super) stored_layouts: StoredLayouts,
     pub(super) layout_to_name: Option<LayoutToName>,
+    pub(super) worktrees: WorktreeWork,
     pub(super) permission: NotificationPermission,
     pub(super) spoken: SpokenText,
 }
@@ -93,6 +96,7 @@ pub struct Application {
 pub struct StripSources {
     pub asks_about_notifications: bool,
     pub update: UpdateStage,
+    pub folder_notice: Option<FolderNotice>,
 }
 
 impl EventEmitter<ApplicationEvent> for Application {}
@@ -147,10 +151,12 @@ impl Application {
             open_list: None,
             stored_layouts: StoredLayouts::default(),
             layout_to_name: None,
+            worktrees: WorktreeWork::default(),
             permission: NotificationPermission::default(),
             spoken: SpokenText::default(),
         };
         application.take_step(restored, cx);
+        application.note_missing_folders(layout.missing_folders(), cx);
         application.prepare_first_start(cx);
         application
     }

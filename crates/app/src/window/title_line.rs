@@ -9,6 +9,7 @@ use crate::appearance::WindowColours;
 use crate::application::pane_state::{PaneText, PaneTitle};
 
 use super::controls::SMALL_TEXT_SIZE;
+use super::marks::{BRANCH_MARK_SIZE, branch_mark};
 use super::text_width::LetterLook;
 use super::whole_name::name_told_whole_when_cut;
 
@@ -18,6 +19,7 @@ const LEAST_ROOM_FOR_A_PROJECT: f32 = 32.0;
 const LEAST_ROOM_FOR_A_BRANCH: f32 = 44.0;
 const MOST_ROOM_KEPT_FOR_A_PROJECT: f32 = 160.0;
 const MOST_SHARE_OF_KEPT_QUIET_TEXT: f32 = 0.6;
+const BRANCH_MARK_GAP: f32 = 4.0;
 const BRANCH_START: &str = " · ";
 
 #[derive(Clone, Copy, Debug)]
@@ -52,20 +54,53 @@ impl TitleLine {
 
     pub fn width_with_project(&self, window: &Window) -> Option<Pixels> {
         let most_room = drawn_length(MOST_ROOM_KEPT_FOR_A_PROJECT, window);
-        let title = LetterLook::small(FontWeight::SEMIBOLD).width_of(self.title(), window);
+        let letters = LetterLook::small(FontWeight::SEMIBOLD).width_of(self.title(), window);
+        let title = letters + self.width_of_the_mark(window);
         if let Some(quiet) = &self.text.quiet {
             let whole_quiet_text = LetterLook::small(FontWeight::NORMAL).width_of(quiet, window);
             return Some(title + drawn_length(GAP, window) + whole_quiet_text.min(most_room));
         }
         match self.text.title {
-            PaneTitle::Project(_) => Some(title.min(most_room)),
+            PaneTitle::Project(_) | PaneTitle::Worktree(_) => Some(title.min(most_room)),
             PaneTitle::Name(_) => None,
         }
     }
 
+    fn width_of_the_mark(&self, window: &Window) -> Pixels {
+        if !self.is_named_after_a_worktree() {
+            return Pixels::ZERO;
+        }
+        drawn_length(BRANCH_MARK_SIZE + BRANCH_MARK_GAP, window)
+    }
+
     pub fn drawn(self, colours: &WindowColours) -> Div {
-        match (&self.text.title, &self.text.quiet) {
-            (PaneTitle::Project(_), Some(quiet)) => self.with_kept_quiet_text(quiet, colours),
+        let mark = self.is_named_after_a_worktree().then(|| {
+            let selector = self.selector("mark");
+            branch_mark(colours).debug_selector(move || selector)
+        });
+        let line = self.line_of_text(colours);
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(sized(BRANCH_MARK_GAP))
+            .overflow_hidden()
+            .children(mark)
+            .child(line)
+    }
+
+    const fn is_named_after_a_worktree(&self) -> bool {
+        matches!(self.text.title, PaneTitle::Worktree(_))
+    }
+
+    fn line_of_text(&self, colours: &WindowColours) -> Div {
+        match (self.place, &self.text.title, &self.text.quiet) {
+            (
+                TitleLinePlace::TabBar,
+                PaneTitle::Project(_) | PaneTitle::Worktree(_),
+                Some(quiet),
+            ) => self.with_kept_quiet_text(quiet, colours),
             _ => line_that_hides_what_has_no_room()
                 .child(self.title_part())
                 .children(self.details(colours)),
@@ -129,8 +164,12 @@ impl TitleLine {
     }
 
     fn part(&self, name: &str) -> Div {
-        let selector = format!("{}-{name}-{}", self.place.name(), self.pane.number());
+        let selector = self.selector(name);
         div().debug_selector(move || selector).truncate()
+    }
+
+    fn selector(&self, part: &str) -> String {
+        format!("{}-{part}-{}", self.place.name(), self.pane.number())
     }
 }
 

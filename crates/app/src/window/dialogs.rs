@@ -9,14 +9,17 @@ use gpui::{
 };
 use gpui_component::WindowExt as _;
 use gpui_component::dialog::AlertDialog;
+use omegaterm_engine::contract::worktrees::ChangedFile;
 use omegaterm_engine::elapsed::elapsed_text;
 
 use crate::app_zoom::{drawn_length, sized};
 use crate::appearance::WindowColours;
-use crate::application::questions::{Answer, Question, StoppedProgram};
+use crate::application::questions::{Answer, Question, QuestionChoice, StoppedProgram};
 use crate::application::state::Application;
 
-use super::controls::{CheckboxName, SMALL_TEXT_SIZE, checkbox, dangerous_button, text_button};
+use super::controls::{
+    CheckboxName, ROOM_AROUND_CHECKBOX, SMALL_TEXT_SIZE, checkbox, dangerous_button, text_button,
+};
 use super::floating::floating_shadow;
 use super::marks::{Mark, agent_mark};
 
@@ -29,10 +32,11 @@ const ROW_PADDING: f32 = 6.0;
 const BUTTON_GAP: f32 = 8.0;
 const BUTTON_HEIGHT: f32 = 32.0;
 const HIGHEST_LIST: f32 = 224.0;
+const HIGHEST_LIST_OF_FILES: f32 = 112.0;
+const NEW_FILE_NOTE: &str = " (new)";
 const MARK_FRAME: f32 = 20.0;
 const MARK_SIZE: f32 = 14.0;
 const CORNER: f32 = 6.0;
-const SKIP_LABEL: &str = "Don't ask again for commands. Agents always ask.";
 
 pub fn show_question(application: &Entity<Application>, window: &mut Window, cx: &mut App) {
     let Some(question) = application.read(cx).question().cloned() else {
@@ -41,7 +45,7 @@ pub fn show_question(application: &Entity<Application>, window: &mut Window, cx:
     let view = QuestionView {
         application: application.clone(),
         question: Rc::new(question),
-        asks_again: Rc::new(Cell::new(true)),
+        is_choice_ticked: Rc::new(Cell::new(false)),
         colours: *application.read(cx).appearance().colours(),
     };
     window.open_alert_dialog(cx, move |dialog, window, cx| {
@@ -53,7 +57,7 @@ pub fn show_question(application: &Entity<Application>, window: &mut Window, cx:
 struct QuestionView {
     application: Entity<Application>,
     question: Rc<Question>,
-    asks_again: Rc<Cell<bool>>,
+    is_choice_ticked: Rc<Cell<bool>>,
     colours: WindowColours,
 }
 
@@ -91,9 +95,11 @@ impl QuestionView {
     fn body(&self) -> AnyElement {
         let colours = &self.colours;
         let question = &self.question;
-        let note = question
-            .note
-            .map(|note| div().text_color(colours.quiet).child(note));
+        let files = self.changed_files();
+        let notes = question
+            .notes
+            .iter()
+            .map(|note| div().text_color(colours.quiet).child(note.clone()));
         let preview = question
             .preview
             .clone()
@@ -102,12 +108,13 @@ impl QuestionView {
             .stopped
             .iter()
             .map(|program| stopped_row(program, colours));
-        let skip = question.can_be_switched_off.then(|| self.skip_choice());
+        let choice = question.choice.as_ref().map(|choice| self.choice(choice));
         div()
             .flex()
             .flex_col()
             .gap(sized(GAP))
-            .children(note)
+            .children(files)
+            .children(notes)
             .children(preview)
             .when(question.stops_programs(), |body| {
                 body.child(
@@ -118,35 +125,52 @@ impl QuestionView {
                         .children(stopped),
                 )
             })
-            .children(skip)
+            .children(choice)
             .into_any_element()
     }
 
     fn preview(&self, preview: String, colours: &WindowColours) -> AnyElement {
-        div()
+        framed_text(colours)
             .truncate()
-            .px(sized(GAP))
-            .py(sized(BUTTON_GAP))
-            .rounded(sized(CORNER))
-            .border_1()
-            .border_color(colours.line)
-            .bg(colours.terminal)
             .child(preview)
             .into_any_element()
     }
 
-    fn skip_choice(&self) -> AnyElement {
-        let asks_again = Rc::clone(&self.asks_again);
-        let is_skipped = !asks_again.get();
+    fn changed_files(&self) -> Option<AnyElement> {
+        let files = &self.question.changed_files;
+        if files.is_empty() {
+            return None;
+        }
+        let lines = files.iter().map(|file| {
+            let selector = format!("changed: {}", file.path);
+            div()
+                .debug_selector(move || selector)
+                .child(text_of_changed_file(file))
+        });
+        let list = framed_text(&self.colours)
+            .id("changed-files")
+            .max_h(sized(HIGHEST_LIST_OF_FILES))
+            .overflow_y_scroll()
+            .children(lines);
+        Some(list.into_any_element())
+    }
+
+    fn choice(&self, choice: &QuestionChoice) -> AnyElement {
+        let is_ticked = Rc::clone(&self.is_choice_ticked);
         let name = CheckboxName {
-            id: "skip-asking",
-            label: SKIP_LABEL,
+            id: "question-choice",
+            label: choice.label(),
         };
-        checkbox(name, is_skipped, &self.colours)
-            .on_click(move |is_skipped, window, _| {
-                asks_again.set(!is_skipped);
+        let checkbox = checkbox(name, is_ticked.get(), &self.colours).on_click(
+            move |is_now_ticked, window, _| {
+                is_ticked.set(*is_now_ticked);
                 window.refresh();
-            })
+            },
+        );
+        div()
+            .flex()
+            .pb(sized(ROOM_AROUND_CHECKBOX))
+            .child(checkbox)
             .into_any_element()
     }
 
@@ -155,7 +179,7 @@ impl QuestionView {
         let answers = self.question.answers;
         let plain = |label, answer| self.answering(answer, text_button(label, label, colours));
         let other = answers.other.map(|label| plain(label, Answer::Other));
-        let asks_again = self.asks_again.get();
+        let is_choice_ticked = self.is_choice_ticked.get();
         let confirm = match self.question.is_dangerous() {
             true => dangerous_button(answers.confirm, answers.confirm, colours),
             false => text_button(answers.confirm, answers.confirm, colours),
@@ -167,7 +191,7 @@ impl QuestionView {
             .gap(sized(BUTTON_GAP))
             .child(plain(answers.cancel, Answer::Cancel))
             .children(other)
-            .child(self.answering(Answer::Confirm { asks_again }, confirm))
+            .child(self.answering(Answer::Confirm { is_choice_ticked }, confirm))
             .into_any_element()
     }
 
@@ -193,6 +217,23 @@ pub fn looks_like_a_question<AnyDialog: Styled>(
         .shadow(floating_shadow(colours))
         .text_size(sized(TEXT_SIZE))
         .p(sized(PADDING))
+}
+
+fn framed_text(colours: &WindowColours) -> Div {
+    div()
+        .px(sized(GAP))
+        .py(sized(BUTTON_GAP))
+        .rounded(sized(CORNER))
+        .border_1()
+        .border_color(colours.line)
+        .bg(colours.terminal)
+}
+
+fn text_of_changed_file(file: &ChangedFile) -> String {
+    if file.is_new {
+        return format!("{}{NEW_FILE_NOTE}", file.path);
+    }
+    file.path.clone()
 }
 
 fn stopped_row(program: &StoppedProgram, colours: &WindowColours) -> AnyElement {

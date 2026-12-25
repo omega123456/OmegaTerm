@@ -14,6 +14,10 @@ impl NamesForFish {
         self.wanted = names;
     }
 
+    pub fn variable(&self, name: &str) -> Option<&String> {
+        self.wanted.variables.get(name)
+    }
+
     pub fn next_script(&mut self) -> Option<String> {
         if self.being_read.is_some() {
             return None;

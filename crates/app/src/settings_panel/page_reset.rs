@@ -33,6 +33,7 @@ const fn settings_on(page: SettingsPage) -> &'static [SettingName] {
             SettingName::SshCommandLine,
             SettingName::SudoCommandLine,
             SettingName::ScrollbackLines,
+            SettingName::WorktreeFolder,
             SettingName::AskBeforeStopping,
             SettingName::UpdateChecks,
         ],

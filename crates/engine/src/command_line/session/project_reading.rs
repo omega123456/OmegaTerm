@@ -110,6 +110,7 @@ impl PaneSession {
         self.events.place_changed(ShownPlace {
             server: level.identity.location.server_name(),
             folder: level.facts.shown_folder.clone(),
+            repository: level.facts.place.place.clone(),
             project: level.facts.place.project.clone(),
             branch: level.facts.place.branch.clone(),
         });

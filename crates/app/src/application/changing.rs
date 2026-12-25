@@ -18,7 +18,7 @@ use super::pane_state::PaneState;
 use super::questions::{ClosingTarget, PastedLines};
 use super::state::Application;
 
-const NO_ROOM_NOTE: &str = "There is no room for another pane";
+pub(super) const NO_ROOM_NOTE: &str = "There is no room for another pane";
 const TEXT_SIZE_STEP: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -151,7 +151,7 @@ impl Application {
             .is_some()
     }
 
-    fn placement_beside(&self, neighbour: Neighbour) -> Option<PanePlacement> {
+    pub(super) fn placement_beside(&self, neighbour: Neighbour) -> Option<PanePlacement> {
         self.room.map(|room| PanePlacement { neighbour, room })
     }
 
@@ -187,7 +187,9 @@ impl Application {
 
     pub fn reopen_closed(&mut self, cx: &mut Context<Self>) {
         self.hide_feedback(cx);
+        let missing_folders = self.workspace.missing_folders_of_closed();
         self.take_step_and_type(self.workspace.reopen_closed(), cx);
+        self.note_missing_folders(missing_folders, cx);
     }
 
     pub fn switch_tab_bar(&mut self, cx: &mut Context<Self>) {

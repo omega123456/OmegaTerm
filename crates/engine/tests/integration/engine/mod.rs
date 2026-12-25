@@ -42,3 +42,4 @@ pub mod user_stand_ins;
 mod viewing;
 #[cfg(unix)]
 mod windows_command_line;
+mod worktrees;

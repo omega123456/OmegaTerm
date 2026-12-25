@@ -27,6 +27,7 @@ ssh_command_line = true
 sudo_command_line = true
 ask_before_stopping = true
 update_checks = "daily"
+worktree_folder = "~/worktrees/$project"
 "#;
 
 const DEFAULT_TERMINAL: &str = r#"scrollback_lines = 10000

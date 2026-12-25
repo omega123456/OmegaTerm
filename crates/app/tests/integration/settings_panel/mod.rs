@@ -15,3 +15,4 @@ mod panel_tester;
 mod prompt_page;
 mod saved_lines;
 mod undo;
+mod worktree_folder;

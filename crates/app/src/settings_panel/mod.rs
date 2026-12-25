@@ -15,6 +15,7 @@ mod setting_texts;
 mod typed_field;
 mod typed_row;
 mod undo_text;
+mod worktree_folder_field;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, FontWeight,

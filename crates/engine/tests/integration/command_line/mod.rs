@@ -8,3 +8,5 @@ mod outbox;
 mod painted_command;
 mod posix_words;
 mod prompt;
+#[cfg(unix)]
+mod search_path;

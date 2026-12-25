@@ -2,6 +2,7 @@ pub mod app_menu;
 pub mod arc_turn;
 pub mod bringing_layouts;
 pub mod changing;
+pub mod counted;
 pub mod engine_link;
 pub mod events;
 pub mod feedback;
@@ -28,6 +29,7 @@ mod strip_answers;
 pub mod system_link;
 pub mod whereabouts;
 pub mod window_placement;
+pub mod worktrees;
 
 use std::env;
 use std::path::PathBuf;

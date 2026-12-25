@@ -1,22 +1,17 @@
 use gpui::{
-    AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, Styled as _, Subscription, div,
+    AnyElement, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, Styled as _, Subscription,
 };
-use gpui_component::Sizable as _;
-use gpui_component::input::{Escape, Input, InputEvent, InputState};
+use gpui_component::input::{Escape, InputEvent, InputState};
 use omegaterm_engine::contract::stored_layouts::{SavedLayout, StoredLayoutId};
 
-use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::stored_layouts::NewLayoutName;
 use crate::window::in_window::InWindow;
+use crate::window::name_field::NameField;
 
 use super::entry_row::entry_line;
 use super::layouts_list::LayoutsList;
-
-const FIELD_HEIGHT: f32 = 28.0;
-const FIELD_PADDING: f32 = 6.0;
-const TEXT_SIZE: f32 = 13.0;
 
 pub(super) struct RenamedLayout {
     pub id: StoredLayoutId,
@@ -93,21 +88,12 @@ impl LayoutsList {
     }
 }
 
-pub(super) fn name_input(field: &Entity<InputState>, colours: &WindowColours) -> gpui::Div {
-    div()
-        .debug_selector(|| "layout-name".into())
-        .h(sized(FIELD_HEIGHT))
-        .rounded(sized(FIELD_PADDING))
-        .border_1()
-        .border_color(colours.accent)
-        .bg(colours.terminal)
-        .child(
-            Input::new(field)
-                .aria_label("Name")
-                .appearance(false)
-                .h_full()
-                .px(sized(FIELD_PADDING))
-                .small()
-                .text_size(sized(TEXT_SIZE)),
-        )
+pub(super) fn name_input(field: &Entity<InputState>, colours: &WindowColours) -> Div {
+    let name = NameField {
+        field,
+        selector: "layout-name",
+        label: "Name",
+        is_switched_off: false,
+    };
+    name.drawn(colours)
 }

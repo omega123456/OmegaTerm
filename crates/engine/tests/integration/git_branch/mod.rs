@@ -10,7 +10,8 @@ fn write_head(repository: &Path, head: &str) {
 }
 
 fn branch_of(folder: &Path) -> Option<String> {
-    WorkingCopy::around(folder).unwrap().branch
+    let checked_out = WorkingCopy::around(folder).unwrap().checked_out;
+    checked_out.map(|checked_out| checked_out.text().into())
 }
 
 #[test]

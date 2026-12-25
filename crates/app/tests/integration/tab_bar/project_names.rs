@@ -15,6 +15,7 @@ use tempfile::TempDir;
 use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::{agent_event, project_event};
 use crate::support::window_tester::WindowTester;
+use crate::support::worktrees::worktree_event;
 
 fn rows_found_by(filter: &str, window: &WindowTester<'_>) -> Vec<TabRow> {
     let rows = window.application.read_with(window.cx, |application, _| {
@@ -59,6 +60,22 @@ fn a_tab_is_named_after_the_project_of_its_focused_pane(cx: &mut TestAppContext)
 
     window.receive(project_event(left, "shop"));
     assert_eq!(window.tab_names(), ["shop"]);
+}
+
+#[gpui::test]
+fn a_tab_in_a_worktree_is_named_after_its_branch(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+
+    window.receive(worktree_event(pane, "quiet-otter"));
+    window.receive(project_event(pane, "omegaTerm"));
+    assert_eq!(window.tab_names(), ["quiet-otter"]);
+
+    window.receive(Event::Pane {
+        pane,
+        event: PaneEvent::RepositoryChanged(None),
+    });
+    assert_eq!(window.tab_names(), ["omegaTerm"]);
 }
 
 #[gpui::test]
@@ -133,7 +150,7 @@ fn a_duplicated_tab_is_named_after_its_project_too(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_new_tab_shows_the_name_of_its_folder_before_git_is_read(cx: &mut TestAppContext) {
+fn a_copied_tab_shows_the_name_of_its_folder_before_git_is_read(cx: &mut TestAppContext) {
     let mut window = WindowTester::open(SampleSetup::default(), cx);
     let pane = window.focused_pane();
     assert_eq!(window.tab_names(), ["~"]);
@@ -145,7 +162,7 @@ fn a_new_tab_shows_the_name_of_its_folder_before_git_is_read(cx: &mut TestAppCon
         event: PaneEvent::FolderChanged(folder),
     });
 
-    window.press_shortcut(ShortcutAction::NewAgent);
+    window.press_shortcut(ShortcutAction::DuplicateTab);
 
     assert_eq!(window.tab_names(), ["~", "shop"]);
 }

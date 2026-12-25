@@ -97,7 +97,6 @@ pub fn menus() -> Vec<Menu> {
         ]),
         Menu::new("Shell").items([
             shortcut(ShortcutAction::NewTerminal),
-            shortcut(ShortcutAction::NewAgent),
             MenuItem::separator(),
             shortcut(ShortcutAction::SplitRight),
             shortcut(ShortcutAction::SplitDown),

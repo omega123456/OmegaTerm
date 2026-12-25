@@ -15,3 +15,4 @@ mod settings;
 mod shells;
 mod terminal;
 mod workspace;
+mod worktrees;

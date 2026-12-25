@@ -3,6 +3,7 @@ mod menu_parts;
 mod new_tab_menu;
 mod pane_menu;
 mod tab_menu;
+mod worktree_items;
 
 use gpui::{
     AnyElement, App, Context, DismissEvent, Entity, Focusable as _, IntoElement as _,

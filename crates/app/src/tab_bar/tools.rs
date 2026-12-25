@@ -98,7 +98,7 @@ impl TabBar {
         };
         let arrow = ToolName {
             id: "new-tab-menu".into(),
-            label: "Choose a shell, agent or group".into(),
+            label: "Choose a shell, worktree or group".into(),
         };
         let open_menu = self.opens_menu(MenuKind::NewTab);
         div()

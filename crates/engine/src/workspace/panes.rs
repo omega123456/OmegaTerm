@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::contract::identifiers::{PaneId, TabId};
 use crate::contract::layout::{LayoutPane, SplitTree, Tab};
@@ -30,6 +30,12 @@ impl Workspace {
     pub fn split_pane(&self, placement: PanePlacement) -> Option<WorkspaceStep> {
         let original = self.pane(placement.neighbour.pane)?;
         let added = self.new_panes.fresh_copy_of(original);
+        self.add_pane(&added, placement)
+    }
+
+    pub fn split_pane_in(&self, placement: PanePlacement, folder: &Path) -> Option<WorkspaceStep> {
+        let original = self.pane(placement.neighbour.pane)?;
+        let added = self.new_panes.fresh_pane(&original.shell, folder);
         self.add_pane(&added, placement)
     }
 

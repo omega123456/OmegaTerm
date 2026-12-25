@@ -6,6 +6,7 @@ use omegaterm_engine::workspace::split_tree::{Edge, Neighbour};
 use crate::actions::{PaneShortcut, run_in_pane};
 
 use super::menu_parts::{ItemText, MenuParts};
+use super::worktree_items::{close_pane_and_remove_item, worktree_split_items};
 
 pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     let Some(tab) = parts.state.workspace().tab_holding(pane) else {
@@ -16,13 +17,16 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     let is_too_narrow = !has_room(Edge::Right);
     let is_too_low = !has_room(Edge::Bottom);
     let item = |label, action| shortcut_item(label, PaneShortcut { pane, action }, parts);
-    vec![
+    let [worktree_right, worktree_below] = worktree_split_items(pane, parts);
+    let items = [
         item("Copy", ShortcutAction::Copy),
         item("Paste", ShortcutAction::Paste),
         item("Find", ShortcutAction::Find),
         PopupMenuItem::separator(),
         item("Split right", ShortcutAction::SplitRight).disabled(is_too_narrow),
         item("Split down", ShortcutAction::SplitDown).disabled(is_too_low),
+        worktree_right,
+        worktree_below,
         item("Zoom", ShortcutAction::Zoom).disabled(is_alone),
         item("Make all panes equal", ShortcutAction::EqualPanes).disabled(is_alone),
         PopupMenuItem::separator(),
@@ -33,7 +37,9 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
             )
             .disabled(is_alone),
         item("Close pane", ShortcutAction::ClosePane),
-    ]
+    ];
+    let removing = close_pane_and_remove_item(pane, parts);
+    items.into_iter().chain(removing).collect()
 }
 
 fn shortcut_item(

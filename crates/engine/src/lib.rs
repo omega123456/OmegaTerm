@@ -13,3 +13,4 @@ pub mod settings;
 pub mod shells;
 pub mod terminal;
 pub mod workspace;
+pub mod worktrees;

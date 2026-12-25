@@ -210,3 +210,19 @@ fn a_layout_that_is_gone_changes_nothing(cx: &mut TestAppContext) {
 
     assert_eq!(window.workspace(), before);
 }
+
+#[gpui::test]
+fn loading_and_adding_say_when_a_folder_is_gone(cx: &mut TestAppContext) {
+    let layout = with_folder(layout_with_tabs(&["server"]), "/a/folder/that/is/gone");
+    let text = "The folder /a/folder/that/is/gone is gone. The pane opened in ~.";
+    let mut window = window_with_layouts(vec![saved("review", layout)], cx);
+
+    for button in ["add-layout-tabs", "load-layout"] {
+        assert!(!window.is_on_screen("notice-strip"), "{button}");
+        window.click("show_layouts");
+        open_row(&mut window, "review");
+        window.click(button);
+        assert!(window.accessible("Status", text).is_some(), "{button}");
+        window.click("OK");
+    }
+}
