@@ -3,6 +3,10 @@ use std::collections::BTreeSet;
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::Colour;
 use omegaterm_engine::contract::input::{Key, Modifiers};
+use omegaterm_engine::contract::prompt::{
+    FolderStyle, PromptColour, PromptLines, PromptOrder, PromptPart, PromptPartColour,
+    PromptPartShown, PromptSymbol,
+};
 use omegaterm_engine::contract::settings::{
     AlertSound, ColourChange, CursorShape, OptionKey, RightClick, SettingChange, Settings,
     SettingsRequest, ShortcutChange, ShortcutKeys, TabRows, ThemeName, UpdateChecks,
@@ -36,6 +40,19 @@ accent   =   "#ddeeff"
 shell_mac = "bash"
 favourite_editor = "vim"
 ask_before_stopping = false
+
+[prompt]
+parts = [
+  "folder", # where I am
+  "username",
+  "branch", "changes",
+  "exit", "time",
+  "clock", # last
+]
+symbol = '$' # as in bash
+
+[prompt.colors]
+folder = "blue" # like ls
 
 [shortcuts.windows]
 zoom = "Alt+Shift+M" # M for maximise
@@ -94,7 +111,21 @@ fn a_change_of_every_plain_setting() -> Vec<SettingChange> {
         SettingChange::CtrlCCopies(false),
         SettingChange::WarnBeforePasting(false),
         SettingChange::Sound(AlertSound::NeedsYou),
+        SettingChange::PromptLines(PromptLines::One),
+        SettingChange::PromptSymbol(PromptSymbol::try_from("λ".to_owned()).unwrap()),
+        SettingChange::PromptEmptyLine(true),
+        SettingChange::PromptFolder(FolderStyle::Name),
+        SettingChange::PromptTimeFrom(60),
+        part_shown(PromptPart::Exit, false),
     ]
+}
+
+fn part_shown(part: PromptPart, is_shown: bool) -> SettingChange {
+    SettingChange::PromptPartShown(PromptPartShown { part, is_shown })
+}
+
+fn part_colour(part: PromptPart, colour: Option<PromptColour>) -> SettingChange {
+    SettingChange::PromptPartColour(PromptPartColour { part, colour })
 }
 
 fn changes_of_shortcuts_and_colours() -> Vec<SettingChange> {
@@ -108,6 +139,9 @@ fn changes_of_shortcuts_and_colours() -> Vec<SettingChange> {
         colour(ColourRole::Accent, Some(Colour::from_hex(0x123456))),
         colour(ColourRole::Black, Some(Colour::from_hex(0x00000a))),
         colour(ColourRole::FishColorCommand, None),
+        part_colour(PromptPart::Folder, Some(PromptColour::Cyan)),
+        part_colour(PromptPart::Clock, Some(PromptColour::Red)),
+        part_colour(PromptPart::Folder, None),
     ]
 }
 
@@ -184,7 +218,10 @@ fn shortcuts_and_colours_can_be_changed_and_read_back_from_a_commented_file() {
 
 #[test]
 fn the_checked_changes_leave_no_plain_setting_out() {
-    let changed: BTreeSet<String> = names_changed_by(a_change_of_every_plain_setting());
+    let mut changes = a_change_of_every_plain_setting();
+    let clock_first = PromptOrder::default().with_part_at(PromptPart::Clock, 0);
+    changes.push(SettingChange::PromptParts(clock_first));
+    let changed: BTreeSet<String> = names_changed_by(changes);
     let values_that_are_defaults_again: BTreeSet<String> =
         ["ask_before_stopping", "copy_on_select", "right_click"]
             .map(String::from)
@@ -195,6 +232,51 @@ fn the_checked_changes_leave_no_plain_setting_out() {
         .cloned()
         .collect();
     assert_eq!(unchecked, values_that_are_defaults_again);
+}
+
+#[test]
+fn a_new_order_keeps_the_layout_and_the_comments_of_the_list() {
+    let home = Home::with_settings(COMMENTED_AND_REORDERED);
+    let order = sample_settings()
+        .prompt
+        .parts
+        .with_part_at(PromptPart::Clock, 0);
+
+    let text = home.text_after_request(SettingsRequest::Change(SettingChange::PromptParts(
+        order.clone(),
+    )));
+
+    assert_eq!(read(&text).settings.prompt.parts, order);
+    let list = "parts = [\n  \"clock\", # where I am\n  \"folder\",\n  \"username\", \"branch\",\n  \"changes\", \"exit\",\n  \"time\", # last\n]\n";
+    assert!(text.contains(list), "{text}");
+}
+
+#[test]
+fn the_first_prompt_colour_opens_its_section() {
+    let home = Home::with_settings("[prompt]\nempty_line = true\n\n[alerts]\nsound = \"all\"\n");
+
+    let change = part_colour(PromptPart::Branch, Some(PromptColour::Blue));
+    let text = home.text_after_request(SettingsRequest::Change(change.clone()));
+
+    assert!(
+        text.contains("[prompt.colors]\nbranch = \"blue\"\n"),
+        "{text}"
+    );
+    let read_back = read(&text);
+    assert_eq!(read_back.problems, []);
+    assert_eq!(
+        read_back.settings.prompt.role_of(PromptPart::Branch),
+        ColourRole::Blue
+    );
+}
+
+#[test]
+fn a_part_gets_its_own_colour_back_when_that_colour_is_chosen() {
+    let changed = Settings::default()
+        .with_change(part_colour(PromptPart::Branch, Some(PromptColour::Red)))
+        .with_change(part_colour(PromptPart::Branch, Some(PromptColour::Magenta)));
+
+    assert_eq!(changed, Settings::default());
 }
 
 #[test]

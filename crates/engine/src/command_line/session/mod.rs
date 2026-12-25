@@ -1,3 +1,5 @@
+mod background_reading;
+mod change_reading;
 mod completing;
 mod connections;
 mod drawing;
@@ -17,16 +19,18 @@ mod windows_names;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crossbeam_channel::{Receiver, RecvError, Sender, never, select_biased};
 
+use self::change_reading::{ChangeReader, start_change_reader};
 pub use self::completing::{AnsweredCompletions, CompletionState};
 use self::drawing::PaneView;
 use self::events::PaneEvents;
 use self::facts::KnownFacts;
 use self::levels::{Answer, LevelAnswer, LevelNumber, ShellLevels};
-use self::project_reading::ProjectReader;
+use self::project_reading::{ProjectReader, start_project_reader};
+pub use self::remote_shell::Patience;
 use self::shell_side::ShellSide;
 use self::typing::HeldInput;
 use super::outbox::FishMessage;
@@ -36,6 +40,7 @@ use crate::contract::colours::ColourPalette;
 use crate::contract::events::EventReceiver;
 use crate::contract::input::KeyboardLayout;
 use crate::contract::problems::Problem;
+use crate::contract::prompt::{PromptPart, PromptSettings};
 use crate::contract::requests::PaneRequest;
 use crate::contract::settings::{OptionKey, Settings};
 use crate::contract::shells::{CommandLineKind, PaneLaunch, ShellDescription};
@@ -46,15 +51,14 @@ use crate::shells::remote::questions::ShellChoices;
 use crate::terminal::drawing_clock::DrawingClock;
 use crate::terminal::pseudo_terminal::TerminalOutput;
 
-const LONGEST_WAIT_FOR_A_SHELL_ELSEWHERE: Duration = Duration::from_secs(3);
-
 #[derive(Clone, Debug)]
 pub struct SessionOptions {
     pub scrollback_lines: usize,
     pub option_key: OptionKey,
     pub keyboard_layout: Option<KeyboardLayout>,
     pub choices: ShellChoices,
-    pub patience: Duration,
+    pub prompt: PromptSettings,
+    pub patience: Patience,
 }
 
 impl SessionOptions {
@@ -68,8 +72,15 @@ impl SessionOptions {
                 runs_ssh_plainly: !settings.general.ssh_command_line,
                 runs_sudo_plainly: !settings.general.sudo_command_line,
             },
-            patience: LONGEST_WAIT_FOR_A_SHELL_ELSEWHERE,
+            prompt: settings.prompt.clone(),
+            patience: Patience::default(),
         }
+    }
+}
+
+impl SessionOptions {
+    pub fn shows_git_changes(&self) -> bool {
+        !self.choices.shows_shell_prompt && self.prompt.shows(PromptPart::Changes)
     }
 }
 
@@ -127,6 +138,7 @@ pub struct PaneSession {
     view: PaneView,
     facts: KnownFacts,
     projects: ProjectReader,
+    changes: ChangeReader,
     held_input: Vec<HeldInput>,
     expects_submission: bool,
     is_closed: bool,
@@ -139,7 +151,7 @@ impl PaneSession {
         let _ = folders.remove_pane_messages(pane);
         let messages = folders.create_pane_messages(pane)?;
         let events = PaneEvents::new(pane, Arc::clone(&setup.links.send_event));
-        let projects = ProjectReader::start(setup.places.home.clone())?;
+        let projects = start_project_reader(setup.places.home.clone())?;
         let mut session = Self {
             levels: ShellLevels::new(setup.first_level(&messages)?),
             shell: ShellSide::new(&setup),
@@ -148,6 +160,7 @@ impl PaneSession {
             setup,
             events,
             projects,
+            changes: start_change_reader()?,
             held_input: Vec::new(),
             expects_submission: false,
             is_closed: false,
@@ -175,6 +188,7 @@ impl PaneSession {
         let mut clock = DrawingClock::start();
         let clock_rings = clock.rings();
         let read_projects = self.projects.answers();
+        let read_changes = self.changes.answers();
         while !self.is_closed {
             clock.ring_at(self.view.drawing_due());
             let deadline = self
@@ -185,6 +199,7 @@ impl PaneSession {
                 recv(clock_rings) -> _ => clock.note_ring(),
                 recv(deadline) -> _ => {}
                 recv(read_projects) -> read => self.take_read_project(read),
+                recv(read_changes) -> read => self.take_read_changes(read),
                 recv(outputs) -> output => self.take_output(output),
             }
             self.act_on_time(Instant::now());
@@ -266,9 +281,14 @@ impl PaneSession {
                 .emulator
                 .keep_scrollback_lines(options.scrollback_lines);
         }
+        let showed_git_changes = self.setup.options.shows_git_changes();
         self.setup.options = options;
         self.pass_on_choices();
+        if !showed_git_changes {
+            self.ask_for_changes();
+        }
         self.go_on_asking();
+        self.redraw_prompt();
         self.note_change();
     }
 
@@ -292,6 +312,7 @@ impl PaneSession {
             fish.resize(size);
         }
         self.view.note_new_size();
+        self.redraw_prompt();
         self.note_change();
     }
 

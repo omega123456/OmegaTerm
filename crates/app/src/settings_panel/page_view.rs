@@ -11,6 +11,7 @@ use super::keys_page::KeysPage;
 use super::look_page::LookPage;
 use super::mouse_page::MousePage;
 use super::page_reset::PageReset;
+use super::prompt_page::PromptPage;
 
 #[derive(Clone)]
 pub(super) struct PageParts {
@@ -39,6 +40,7 @@ impl PageView {
                 .new(|cx| GeneralPage::new(application, window, cx))
                 .into(),
             SettingsPage::Look => cx.new(|cx| LookPage::new(parts, window, cx)).into(),
+            SettingsPage::Prompt => cx.new(|cx| PromptPage::new(application, window, cx)).into(),
             SettingsPage::Mouse => cx.new(|cx| MousePage::new(application, cx)).into(),
             SettingsPage::Alerts => cx.new(|cx| AlertsPage::new(application, cx)).into(),
             SettingsPage::Keys => {

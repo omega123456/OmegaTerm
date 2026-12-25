@@ -1,6 +1,9 @@
 use gpui::TestAppContext;
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourChanges};
+use omegaterm_engine::contract::prompt::{
+    PromptColour, PromptOrder, PromptPart, PromptPartColour, PromptPartShown, PromptSettings,
+};
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::{
@@ -62,6 +65,39 @@ fn the_question_names_every_change_of_this_page_only(cx: &mut TestAppContext) {
         theme_colour_for(ColourRole::Accent),
     ]);
     assert!(!window.is_on_screen(QUESTION_FRAME));
+}
+
+#[gpui::test]
+fn the_prompt_page_names_its_parts_and_their_order(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Prompt, cx);
+    window.use_settings(Settings {
+        prompt: PromptSettings {
+            parts: PromptOrder::default().with_part_at(PromptPart::Clock, 0),
+            hidden: [].into(),
+            time_from_seconds: 1,
+            colors: [(PromptPart::Folder, PromptColour::Red)].into(),
+            ..PromptSettings::default()
+        },
+        ..Settings::default()
+    });
+
+    window.use_control("Reset this page", "enter");
+    let question = "Reset this page? the order of the parts to the usual one, the time limit to 3 seconds, Folder to its own colour, Clock to off. Undo brings everything back.";
+    assert!(window.accessible("Alert", question).is_some());
+    window.click("accept-page-reset");
+
+    window.assert_changed_in_one_step(&[
+        SettingChange::PromptParts(PromptOrder::default()),
+        SettingChange::PromptTimeFrom(3),
+        SettingChange::PromptPartColour(PromptPartColour {
+            part: PromptPart::Folder,
+            colour: None,
+        }),
+        SettingChange::PromptPartShown(PromptPartShown {
+            part: PromptPart::Clock,
+            is_shown: false,
+        }),
+    ]);
 }
 
 #[gpui::test]

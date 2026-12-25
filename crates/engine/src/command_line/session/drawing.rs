@@ -168,6 +168,10 @@ impl PaneSession {
         Window::new(&place, content)
     }
 
+    pub(super) fn has_output_above_prompt(&self) -> bool {
+        self.output_height(true) > 0
+    }
+
     fn output_height(&self, has_command_line: bool) -> usize {
         let emulator = &self.shell.emulator;
         if emulator.has_alternate_screen() {

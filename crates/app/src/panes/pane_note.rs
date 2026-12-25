@@ -6,12 +6,12 @@ use gpui::{
 };
 use gpui_component::tooltip::Tooltip;
 use omegaterm_engine::contract::agents::AgentStatus;
+use omegaterm_engine::elapsed::elapsed_text;
 
 use crate::app_zoom::{drawn_length, sized};
 use crate::appearance::WindowColours;
 use crate::application::pane_state::PaneState;
 use crate::window::controls::SMALL_TEXT_SIZE;
-use crate::window::elapsed::elapsed_text;
 use crate::window::text_width::LetterLook;
 
 const NO_COMMAND_LINE: &str = "No command line";

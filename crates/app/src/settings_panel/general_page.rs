@@ -98,15 +98,6 @@ impl GeneralPage {
         let colours = resetting.colours();
         let general = &self.application.read(cx).settings().general;
         let opening = self.application.clone();
-        let shell_prompt = checkbox(
-            CheckboxName {
-                id: "shell-prompt",
-                label: "Show my shell's own prompt",
-            },
-            general.shell_prompt,
-            colours,
-        )
-        .on_click(Self::toggle(SettingChange::ShellPrompt, cx));
         let ssh_command_line = checkbox(
             CheckboxName {
                 id: "ssh-command-line",
@@ -127,7 +118,6 @@ impl GeneralPage {
         .on_click(Self::toggle(SettingChange::SudoCommandLine, cx));
         div()
             .child(heading("Command line"))
-            .child(resetting.beside(SettingName::ShellPrompt, shell_prompt))
             .child(resetting.beside(SettingName::SshCommandLine, ssh_command_line))
             .child(hint(SSH_HINT, colours))
             .child(resetting.beside(SettingName::SudoCommandLine, sudo_command_line))
@@ -300,6 +290,7 @@ impl Render for GeneralPage {
             SettingTitle::label(SettingName::UpdateChecks, UPDATE_CHECKS_LABEL);
         let resetting = Resetting {
             application: &self.application,
+            is_usable: true,
             cx,
         };
         div()

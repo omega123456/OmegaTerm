@@ -22,7 +22,7 @@ const CORNER: f32 = 6.0;
 const TEXT_SIZE: f32 = 13.0;
 
 pub(super) trait TypedSetting: Clone + PartialEq + 'static {
-    type Value: Copy + PartialEq + 'static;
+    type Value: Clone + PartialEq + 'static;
 
     fn look(&self) -> TypedFieldLook;
     fn text_of(&self, value: Self::Value) -> String;
@@ -55,13 +55,14 @@ pub(super) struct TypedField<Setting: TypedSetting> {
     in_use: InUse<Setting>,
     entry: Entry,
     known_text: SharedString,
+    is_usable: bool,
     place: Rc<Cell<Bounds<Pixels>>>,
     _subscriptions: [Subscription; 2],
 }
 
 impl<Setting: TypedSetting> InUse<Setting> {
     fn text(&self) -> SharedString {
-        self.setting.text_of(self.value).into()
+        self.setting.text_of(self.value.clone()).into()
     }
 }
 
@@ -102,6 +103,7 @@ impl<Setting: TypedSetting> TypedField<Setting> {
             in_use,
             entry: Entry::Unchanged,
             known_text: text,
+            is_usable: true,
             place: Rc::default(),
             _subscriptions: subscriptions,
         }
@@ -128,6 +130,13 @@ impl<Setting: TypedSetting> TypedField<Setting> {
         let InWindow { window, cx } = place;
         entity.update(*cx, |field, cx| {
             field.use_new(in_use, InWindow { window, cx })
+        });
+    }
+
+    pub fn switch(entity: &Entity<Self>, is_usable: bool, cx: &mut App) {
+        entity.update(cx, |field, cx| {
+            field.is_usable = is_usable;
+            cx.notify();
         });
     }
 
@@ -204,7 +213,7 @@ impl<Setting: TypedSetting> TypedField<Setting> {
         let typed = self.input.read(cx).value();
         let typed = typed.trim();
         if *typed == *self.in_use.text() {
-            return Some(self.in_use.value);
+            return Some(self.in_use.value.clone());
         }
         self.in_use.setting.read(typed)
     }
@@ -261,6 +270,7 @@ impl<Setting: TypedSetting> Render for TypedField<Setting> {
             }))
             .child(
                 Input::new(&self.input)
+                    .disabled(!self.is_usable)
                     .aria_label(label)
                     .appearance(false)
                     .h_full()

@@ -6,20 +6,23 @@ use serde::de::DeserializeOwned;
 use toml_edit::{DocumentMut, Item, Key, Table, TableLike, Value};
 
 use crate::contract::problems::SettingsProblem;
+use crate::contract::prompt::PromptSettings;
 use crate::contract::settings::Settings;
 use crate::contract::shells::Platform;
 use crate::contract::shortcuts::{KeyCombination, ShortcutAction};
 
 use super::accepted_values::AcceptedValues;
-use super::change_kinds::{ChangeKind, ColourChangeKind, ShortcutChangeKind};
+use super::change_kinds::{ChangeKind, ColourChangeKind, PromptColourKind, ShortcutChangeKind};
 use super::entries::{Section, is_section, table_of};
 use super::nearest_name::unknown_name_message;
 use super::shortcuts::{SharedKeys, Shortcuts};
 use super::unreadable_lines::{ReadableText, UnreadableLine, is_stand_in};
 
 const SHORTCUTS: &str = "shortcuts";
-const SECTION_NAMES: [&str; 6] = [
-    "general", "terminal", "mouse", "alerts", SHORTCUTS, "colors",
+const PROMPT: &str = "prompt";
+const COLOURS: &str = "colors";
+const SECTION_NAMES: [&str; 7] = [
+    "general", "terminal", "mouse", "alerts", PROMPT, SHORTCUTS, COLOURS,
 ];
 
 #[derive(Clone, Debug, PartialEq)]
@@ -38,6 +41,7 @@ pub fn read_settings(file: &ReadableText, last_working: &Settings) -> ReadSettin
     reader.report_unreadable_lines();
     reader.check_sections();
     reader.check_shortcut_sections();
+    reader.check_prompt_sections();
     let settings = reader.settings();
     reader.report_shared_keys(&settings);
     ReadSettings {
@@ -73,8 +77,19 @@ impl<'file> SettingsReader<'file> {
             terminal: self.plain_section(Section::Terminal, &last_working.terminal),
             mouse: self.plain_section(Section::Mouse, &last_working.mouse),
             alerts: self.plain_section(Section::Alerts, &last_working.alerts),
+            prompt: self.prompt(),
             shortcuts: enum_map! { platform => self.shortcuts(platform) },
             colors: self.changes_in(&ColourChangeKind, &last_working.colors),
+        }
+    }
+
+    fn prompt(&mut self) -> PromptSettings {
+        let last_prompt = &self.last_working.prompt;
+        let mut colors = self.changes_in(&PromptColourKind, &last_prompt.colors);
+        colors.retain(|part, colour| colour.role() != part.own_role());
+        PromptSettings {
+            colors,
+            ..self.plain_section(Section::Prompt, last_prompt)
         }
     }
 
@@ -187,10 +202,12 @@ impl<'file> SettingsReader<'file> {
     fn entries_in(&self, section: Section) -> Option<Vec<FileEntry<'file>>> {
         let table = self.table_at(section.path())?;
         let entries = self.entries_of(table);
-        if section == Section::Look {
-            return Some(entries.into_iter().filter(is_top_level_setting).collect());
-        }
-        Some(entries)
+        let belongs_to_section = match section {
+            Section::Look => is_top_level_setting,
+            Section::Prompt => is_prompt_setting,
+            _ => |_: &FileEntry<'_>| true,
+        };
+        Some(entries.into_iter().filter(belongs_to_section).collect())
     }
 
     fn table_at(&self, path: &[&str]) -> Option<&'file dyn TableLike> {
@@ -225,7 +242,7 @@ impl<'file> SettingsReader<'file> {
     fn check_section(&mut self, entry: &FileEntry<'_>) {
         let is_known = SECTION_NAMES.contains(&entry.name);
         if is_known && !entry.item.is_table_like() {
-            self.report_section(entry, section_written_as_value(entry.name));
+            self.report_section(entry, section_written_as_value(entry.name, entry.name));
         }
         if !is_known && is_section(entry.item) {
             let message = unknown_name_message("section", entry.name, &SECTION_NAMES);
@@ -240,6 +257,27 @@ impl<'file> SettingsReader<'file> {
         let entries = self.entries_of(shortcuts);
         for entry in entries.iter().filter(|entry| !is_shortcut_section(entry)) {
             self.report_section(entry, misplaced_shortcut(entry.name));
+        }
+    }
+
+    fn check_prompt_sections(&mut self) {
+        let Some(prompt) = self.table_at(&[PROMPT]) else {
+            return;
+        };
+        for entry in self.entries_of(prompt) {
+            self.check_prompt_section(&entry);
+        }
+    }
+
+    fn check_prompt_section(&mut self, entry: &FileEntry<'_>) {
+        let is_known = entry.name == COLOURS;
+        if is_known && !entry.item.is_table_like() {
+            let message = section_written_as_value(COLOURS, &format!("{PROMPT}.{COLOURS}"));
+            self.report_section(entry, message);
+        }
+        if !is_known && is_section(entry.item) {
+            let message = unknown_name_message("section", entry.name, &[COLOURS]);
+            self.report_section(entry, message);
         }
     }
 
@@ -287,6 +325,10 @@ fn is_top_level_setting(entry: &FileEntry<'_>) -> bool {
     !SECTION_NAMES.contains(&entry.name) && !is_section(entry.item)
 }
 
+fn is_prompt_setting(entry: &FileEntry<'_>) -> bool {
+    entry.name != COLOURS && !is_section(entry.item)
+}
+
 fn is_shortcut_section(entry: &FileEntry<'_>) -> bool {
     Platform::from_name(entry.name).is_some() && entry.item.is_table_like()
 }
@@ -320,8 +362,8 @@ fn needed_change(entry: &FileEntry<'_>, example: &str) -> String {
     )
 }
 
-fn section_written_as_value(name: &str) -> String {
-    format!("\"{name}\" is a section. Write it as [{name}].")
+fn section_written_as_value(name: &str, whole_name: &str) -> String {
+    format!("\"{name}\" is a section. Write it as [{whole_name}].")
 }
 
 fn misplaced_shortcut(name: &str) -> String {

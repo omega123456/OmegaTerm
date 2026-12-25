@@ -2,8 +2,7 @@ use std::time::SystemTime;
 
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::notices::{Notice, NoticeEvent, NoticeKind};
-
-use crate::window::elapsed::elapsed_text;
+use omegaterm_engine::elapsed::elapsed_text;
 
 const PART_SEPARATOR: &str = " · ";
 

@@ -11,7 +11,7 @@ use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::ShellId;
 
-use super::pane_tester::{PaneTester, Plan};
+use super::pane_tester::{PaneTester, Plan, usual_settings};
 use super::project_names::{latest_branch, wait_for_project, write_repository};
 use super::remote_shells::{
     DASH, READY_WITHOUT_LINE_FEED, SH, histories_in, newer_bash, offered, real_command_line,
@@ -97,7 +97,7 @@ impl Local {
     fn with(shell: &str) -> Self {
         Self {
             shell: shell.into(),
-            settings: Settings::default(),
+            settings: usual_settings(),
             patience: None,
             record: RecordedOutput::default(),
         }
@@ -193,7 +193,7 @@ fn a_login_with_a_password_brings_the_command_line(shell: &str) {
     assert!(tester.has_command_line_colour("secure", "fish_color_host"));
     let finished = tester.run("secure-alias; (exit 7)");
     assert_eq!(finished.exit_status, ExitStatus(7));
-    assert!(tester.command_line().starts_with("secure ~ ✘ 7\n"));
+    assert!(tester.command_line().starts_with("secure ~ exit 7\n"));
     let output = tester.output();
     assert!(output.contains("\nfrom secure\n"), "{output}");
     assert!(
@@ -261,7 +261,7 @@ fn after_exit_everything_belongs_to_this_computer_again(shell: &str) {
     assert!(
         tester
             .command_line()
-            .starts_with("~/shop local-branch ✘ 3\n")
+            .starts_with("~/shop local-branch exit 3\n")
     );
     assert_eq!(reported_folder(&tester), Some(tester.home.join("shop")));
     wait_until_coloured(&tester, "near-alias", "fish_color_command");
@@ -313,7 +313,7 @@ fn a_lost_connection_is_shown(shell: &str) {
     );
     assert!(tester.has_output_colour("Back on this computer.", "foreground"));
     assert!(
-        tester.command_line().ends_with("✘ 255\n\n"),
+        tester.command_line().ends_with("exit 255\n❯\n"),
         "{:?}",
         tester.command_line()
     );
@@ -371,7 +371,7 @@ fn text_typed_right_after_the_login_arrives_once(shell: &str) {
     wait_for_server(&tester, Some("web1"));
     let output = tester.output();
     assert_eq!(output.matches("\ntyped early\n").count(), 1, "{output}");
-    assert!(output.contains("web1 ~\necho typed early\n"), "{output}");
+    assert!(output.contains("web1 ~\n❯ echo typed early\n"), "{output}");
 }
 
 fn a_router_becomes_a_plain_terminal_and_is_remembered(shell: &str) {
@@ -593,13 +593,13 @@ fn a_server_can_not_speak_for_this_computer(shell: &str) {
 }
 
 fn options(uses_ssh_command_line: bool) -> SessionOptions {
-    let mut settings = Settings::default();
+    let mut settings = usual_settings();
     settings.general.ssh_command_line = uses_ssh_command_line;
     SessionOptions::new(&settings, None)
 }
 
 fn no_script_is_sent_when_the_setting_is_off(shell: &str) {
-    let mut settings = Settings::default();
+    let mut settings = usual_settings();
     settings.general.ssh_command_line = false;
     let tester = Local {
         settings,

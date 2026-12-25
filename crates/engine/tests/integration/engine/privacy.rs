@@ -5,13 +5,12 @@ use std::sync::Arc;
 
 use omegaterm_engine::contract::input::NamedKey;
 use omegaterm_engine::contract::requests::{PaneRequest, ScrollMove};
-use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::contract::snapshot::PaneSize;
 use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::logging;
 
-use super::pane_tester::{PaneTester, Plan};
+use super::pane_tester::{PaneTester, Plan, usual_settings};
 use super::ssh_sessions::wait_until_coloured;
 use super::ssh_stand_in::{self, Server, wait_for_server};
 use super::stand_in::{self, RecordedOutput, StandIn};
@@ -161,7 +160,7 @@ fn prepare_linux(home: &Path) {
 
 fn check_what_travels_to_and_from_linux(prepare_home: fn(&Path)) {
     let record = RecordedOutput::default();
-    let mut settings = Settings::default();
+    let mut settings = usual_settings();
     settings.general.shell_prompt = true;
     let tester = stand_in::start(StandIn {
         record: Arc::clone(&record),
@@ -251,7 +250,7 @@ fn prepare_zsh_with(home: &Path, options: &str) {
 
 fn check_that_zsh_shows_its_prompt_but_no_value(stand_in: StandIn<'_>) {
     let record = Arc::clone(&stand_in.record);
-    let mut settings = Settings::default();
+    let mut settings = usual_settings();
     settings.general.shell_prompt = true;
     let tester = stand_in::start(StandIn {
         settings,

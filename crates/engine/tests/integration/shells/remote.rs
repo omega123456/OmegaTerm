@@ -271,6 +271,7 @@ fn questions_are_one_control_key_and_printable_text() {
         start_of_path: "a b/c".into(),
     };
     assert_eq!(files.typed(), b"\x0ef7%20a%20b/c;");
+    assert_eq!(Question::ReadChanges { number: 9 }.typed(), b"\x0eg9;");
     let switched = |is_on| {
         let change = MarkerChange {
             number: 8,
@@ -296,7 +297,7 @@ fn questions_for_a_simple_shell_are_letters_and_octal_codes() {
 fn an_answer_has_the_number_of_its_question() {
     let answer = ShellAnswer::read(&message("answer", "7;a%20b;c/")).unwrap();
     assert_eq!(answer.number, 7);
-    assert_eq!(answer.files, ["a b", "c/"]);
+    assert_eq!(answer.words, ["a b", "c/"]);
     assert_eq!(ShellAnswer::read(&message("answer", "x;a")), None);
 }
 

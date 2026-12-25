@@ -11,6 +11,7 @@ use super::remote_shell::{ShellElsewhere, with_enter_keys};
 use super::shell_side::ready_shell;
 use super::stages::{INTERRUPT, Stage};
 use crate::command_line::fish_files::FishFiles;
+use crate::command_line::prompt::PromptUser;
 use crate::contract::colour_roles::ColourRole;
 use crate::shells::adapter::CommandPainter;
 use crate::shells::remote::adapter::adapter_elsewhere;
@@ -182,10 +183,12 @@ impl PaneSession {
         let folders = &self.setup.places.folders;
         let pane_folder = folders.pane_messages(self.setup.launch.pane);
         let user = announcement.user.clone();
+        let own_name = self.levels.first().identity.user.name.clone();
         let identity = LevelIdentity {
             number,
             location: self.levels.current().identity.location.clone(),
-            switched_user: None,
+            user: PromptUser::compared_with(&own_name, user.clone()),
+            is_switched_user: false,
             secret: announcement.secret.clone(),
             messages: FishFiles::folder_of_level(&pane_folder, number),
         };
@@ -195,7 +198,7 @@ impl PaneSession {
                 ..identity
             },
             FurtherShell::OfOtherUser(_) => LevelIdentity {
-                switched_user: Some(user),
+                is_switched_user: true,
                 ..identity
             },
         }

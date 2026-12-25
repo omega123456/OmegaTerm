@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use omegaterm_app::window::elapsed::elapsed_text;
+use omegaterm_engine::elapsed::elapsed_text;
 
 #[test]
 fn times_are_short() {

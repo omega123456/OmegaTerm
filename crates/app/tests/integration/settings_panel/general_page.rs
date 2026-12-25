@@ -18,14 +18,12 @@ use super::panel_tester::PanelTester;
 fn every_general_setting_can_be_changed(cx: &mut TestAppContext) {
     let mut window = PanelTester::open(SettingsPage::General, cx);
 
-    window.click("shell-prompt");
     window.click("ssh-command-line");
     window.click("sudo-command-line");
     window.use_control("Ask before stopping a running command", "space");
     window.use_control("Opens in new tabs and splits", "enter down enter");
     window.use_control("Check for updates", "enter down enter");
 
-    window.assert_changed(&SettingChange::ShellPrompt(true));
     window.assert_changed(&SettingChange::SshCommandLine(false));
     window.assert_changed(&SettingChange::SudoCommandLine(false));
     window.assert_changed(&SettingChange::AskBeforeStopping(false));

@@ -1,7 +1,7 @@
 use gpui::AssetSource;
 use omegaterm_app::bundled_assets::BundledAssets;
 
-const OWN_ICON_COUNT: usize = 33;
+const OWN_ICON_COUNT: usize = 34;
 
 #[test]
 fn own_icons_are_listed_and_readable() {

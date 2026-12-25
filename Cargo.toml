@@ -31,6 +31,7 @@ gpui_platform = { version = "~0.3.0", features = ["font-kit"] }
 gpui_platform_apple = "~0.3.0"
 image = { version = "~0.25.10", default-features = false, features = ["png"] }
 insta = "~1.49.0"
+jiff = "~1.1.1"
 libc = "~0.2.192"
 log = "~0.4.35"
 minisign = "~0.7.9"

@@ -1,5 +1,8 @@
-use toml_edit::{Item, Value};
+use std::collections::BTreeSet;
 
+use toml_edit::{Array, Item, Value};
+
+use crate::contract::prompt::{FolderStyle, PromptLines, PromptPart, PromptSymbol};
 use crate::contract::settings::{
     AlertSound, CursorShape, LookSettings, NumberLimits, OptionKey, RightClick, TabRows, ThemeName,
     UpdateChecks,
@@ -18,11 +21,19 @@ pub enum AcceptedValues {
     WholeNumber(NumberLimits),
     Steps(&'static [u16]),
     Count,
+    NamesOnce(Vec<&'static str>),
+    Symbol,
+}
+
+macro_rules! all_names_of {
+    ($Choice:ident) => {
+        $Choice::ALL.iter().map(|choice| choice.name()).collect()
+    };
 }
 
 macro_rules! names_of {
     ($Choice:ident) => {
-        AcceptedValues::Choice($Choice::ALL.iter().map(|choice| choice.name()).collect())
+        AcceptedValues::Choice(all_names_of!($Choice))
     };
 }
 
@@ -45,6 +56,11 @@ impl AcceptedValues {
             "pane_padding" => Self::WholeNumber(NumberLimits::PANE_PADDING),
             "app_zoom" => Self::Steps(&LookSettings::APP_ZOOM_STEPS),
             "scrollback_lines" => Self::Count,
+            "parts" | "hidden" => Self::NamesOnce(all_names_of!(PromptPart)),
+            "lines" => names_of!(PromptLines),
+            "symbol" => Self::Symbol,
+            "folder" => names_of!(FolderStyle),
+            "time_from_seconds" => Self::WholeNumber(NumberLimits::PROMPT_TIME_FROM_SECONDS),
             _ => Self::Switch,
         }
     }
@@ -70,6 +86,8 @@ impl AcceptedValues {
                 .as_integer()
                 .filter(|count| !count.is_negative())
                 .map(Value::from),
+            Self::NamesOnce(known_names) => names_used_once(item, known_names),
+            Self::Symbol => accepted_text(item, is_symbol),
         }
     }
 
@@ -105,6 +123,16 @@ impl AcceptedValues {
                 .collect::<Vec<_>>()
                 .join(", "),
             Self::Count => "a whole number, 0 or more".into(),
+            Self::NamesOnce(names) => {
+                format!(
+                    "a list with each of these once at most: {}",
+                    names.join(", ")
+                )
+            }
+            Self::Symbol => format!(
+                "up to {} characters in quotes, without control characters",
+                PromptSymbol::MOST_CHARACTERS
+            ),
         }
     }
 }
@@ -122,6 +150,22 @@ fn accepted_text(item: &Item, is_accepted: impl Fn(&str) -> bool) -> Option<Valu
     item.as_str()
         .filter(|text| !is_stand_in(text) && is_accepted(text))
         .map(Value::from)
+}
+
+fn names_used_once(item: &Item, known_names: &[&str]) -> Option<Value> {
+    let entries = item.as_array()?;
+    let names: Vec<&str> = entries
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|name| known_names.contains(name))
+        .collect();
+    let different_names: BTreeSet<&str> = names.iter().copied().collect();
+    let is_every_entry_accepted = different_names.len() == entries.len();
+    is_every_entry_accepted.then(|| Array::from_iter(names).into())
+}
+
+fn is_symbol(text: &str) -> bool {
+    PromptSymbol::try_from(text.to_owned()).is_ok()
 }
 
 fn is_shell_on(platform: Platform, name: &str) -> bool {

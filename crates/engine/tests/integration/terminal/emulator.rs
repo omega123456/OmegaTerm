@@ -1,10 +1,14 @@
 use std::sync::Arc;
 
+use alacritty_terminal::index::Line;
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourPalette};
 use omegaterm_engine::contract::settings::CursorShape;
 use omegaterm_engine::contract::snapshot::{
     Cell, CellColour, CellWidth, MouseReporting, PaneSize, UnderlineShape,
+};
+use omegaterm_engine::terminal::colour_marks::{
+    ROLE_OF_PROMPT_SYMBOL, ROLE_OF_PROMPT_SYMBOL_AFTER_FAILURE,
 };
 use omegaterm_engine::terminal::emulator::{Emulator, EmulatorSetup};
 use omegaterm_engine::terminal::styled_text::StyledText;
@@ -201,6 +205,27 @@ fn an_unfinished_update_can_be_finished_late() {
     emulator.finish_update();
     assert_eq!(emulator.live_text()[0], "half");
     assert!(emulator.unfinished_update_ends().is_none());
+}
+
+#[test]
+fn the_text_for_agent_rules_leaves_the_prompt_symbol_out() {
+    let mut emulator = emulator();
+    let painted_symbol = |role: ColourRole| {
+        let mut symbol = StyledText::default();
+        symbol.add_coloured("❯", role);
+        symbol.finish()
+    };
+    let usual = painted_symbol(ROLE_OF_PROMPT_SYMBOL);
+    let failed = painted_symbol(ROLE_OF_PROMPT_SYMBOL_AFTER_FAILURE);
+    emulator.show(format!("{usual} agent --yes\r\n").as_bytes());
+    emulator.show(format!("~/shop {failed} agent\r\n").as_bytes());
+    emulator.show("❯ of an agent\r\n\x1b[31m❯\x1b[0m in red".as_bytes());
+
+    assert_eq!(
+        emulator.live_text()[..4],
+        ["agent --yes", "~/shop agent", "❯ of an agent", "❯ in red"]
+    );
+    assert_eq!(emulator.row_text(Line(0)), "❯ agent --yes");
 }
 
 #[test]

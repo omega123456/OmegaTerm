@@ -147,13 +147,13 @@ pub(super) struct ChosenSwatch {
     pub colour: Colour,
 }
 
-pub(super) struct SwatchLook<'look> {
+pub(in crate::settings_panel) struct SwatchLook<'look> {
     pub id: String,
     pub label: String,
     pub colours: &'look WindowColours,
 }
 
-pub(super) fn coloured_square(colour: Colour, colours: &WindowColours) -> Div {
+pub(in crate::settings_panel) fn coloured_square(colour: Colour, colours: &WindowColours) -> Div {
     div()
         .rounded(sized(CORNER))
         .border_1()
@@ -161,7 +161,10 @@ pub(super) fn coloured_square(colour: Colour, colours: &WindowColours) -> Div {
         .bg(drawing_colour(colour))
 }
 
-pub(super) fn swatch_button(colour: Colour, look: SwatchLook<'_>) -> Stateful<Div> {
+pub(in crate::settings_panel) fn swatch_button(
+    colour: Colour,
+    look: SwatchLook<'_>,
+) -> Stateful<Div> {
     let SwatchLook { id, label, colours } = look;
     let selector = id.clone();
     coloured_square(colour, colours)

@@ -170,6 +170,31 @@ omegaterm_switch_marker() {
     omegaterm_tell "answer;${1%% *}"
 }
 
+omegaterm_summarise_changes() {
+    local start name counts found= state=unknown
+    while IFS=' ' read -r start name counts; do
+        case $start$name in
+            '#branch.ab')
+                found=$counts
+                state=clean
+                ;;
+            '#'*) state=clean ;;
+            *)
+                state=changed
+                break
+                ;;
+        esac
+    done
+    printf '%s;%s;%s' "$state" "${found%% *}" "${found#* }"
+}
+
+omegaterm_tell_changes() {
+    local summary
+    summary=$(command git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 \
+        --branch --ignore-submodules=dirty </dev/null | omegaterm_summarise_changes)
+    omegaterm_tell "answer;$1;$summary"
+}
+
 omegaterm_find_git() {
     local pointer=
     omegaterm_git=$1/.git

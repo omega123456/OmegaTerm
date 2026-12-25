@@ -90,6 +90,7 @@ impl Render for MousePage {
         let right_click_title = SettingTitle::heading(SettingName::RightClick, look.name);
         let resetting = Resetting {
             application: &self.application,
+            is_usable: true,
             cx,
         };
         div()

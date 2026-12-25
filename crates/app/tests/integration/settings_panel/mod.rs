@@ -12,5 +12,6 @@ mod mouse_page;
 mod page_reset;
 mod panel;
 mod panel_tester;
+mod prompt_page;
 mod saved_lines;
 mod undo;

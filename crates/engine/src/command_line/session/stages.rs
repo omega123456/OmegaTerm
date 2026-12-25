@@ -1,16 +1,16 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use jiff::ZonedDateTime;
+
 use super::PaneSession;
 use super::typing::CommandBeginning;
 use crate::command_line::completions::TypedText;
 use crate::command_line::outbox::FishMessage;
-use crate::command_line::prompt::{PromptFacts, PromptServer};
+use crate::command_line::prompt::{PromptFacts, PromptLook};
 use crate::contract::activity::{ExitStatus, FinishedCommand, PaneActivity, RunningCommand};
 use crate::contract::events::PaneEvent;
 use crate::shells::adapter::{CommandPainter, ShellCommand};
-use crate::shells::environment::account_name;
-use crate::shells::remote::connection::Server;
 
 pub const INTERRUPT: &[u8] = b"\x03";
 const TIME_TO_CANCEL: Duration = Duration::from_millis(250);
@@ -351,12 +351,15 @@ impl PaneSession {
             return;
         }
         self.finish_command(ready.status);
-        self.levels.current_mut().facts.shell_prompt = ready.shell_prompt;
+        let facts = &mut self.levels.current_mut().facts;
+        facts.shell_prompt = ready.shell_prompt;
+        facts.prompt_appeared = Some(ZonedDateTime::now().time());
         self.use_folder(ready.folder);
         self.levels.current_mut().stage = Stage::Typing;
         self.report_place();
         self.report_activity();
         self.refresh_prompt();
+        self.ask_for_changes();
         self.type_first_command();
         self.release_held_input();
         self.note_change();
@@ -368,8 +371,10 @@ impl PaneSession {
             return;
         }
         facts.last_status = ready.status;
+        facts.last_duration = None;
         self.use_folder(ready.folder);
         self.refresh_prompt();
+        self.ask_for_changes();
         self.note_change();
     }
 
@@ -426,31 +431,60 @@ impl PaneSession {
             .as_ref()
             .is_some_and(|text| text.trim().is_empty());
         if is_empty {
+            level.facts.last_duration = None;
             return;
         }
         let finished = command.finished_with(status);
+        level.facts.last_duration = Some(finished.duration);
         self.events.send(PaneEvent::CommandFinished(finished));
     }
 
     pub(super) fn refresh_prompt(&mut self) {
+        let prompt = self.prompt_text();
+        self.show_prompt(prompt);
+    }
+
+    pub(super) fn redraw_prompt(&mut self) {
+        if !self.levels.current().is_fish_waiting() {
+            return;
+        }
+        let prompt = self.prompt_text();
+        if prompt == self.view.prompt {
+            return;
+        }
+        self.view.freeze(self.levels.current_mut().fish.as_mut());
+        self.show_prompt(prompt);
+        self.note_change();
+    }
+
+    fn show_prompt(&mut self, prompt: String) {
+        self.view.prompt.clone_from(&prompt);
+        let level = self.levels.current_mut();
+        let folder = level.facts.folder.clone();
+        level.tell_fish(FishMessage::Prompt { folder, prompt });
+    }
+
+    fn prompt_text(&self) -> String {
         let level = self.levels.current();
         let known = &level.facts;
-        let folder = known.folder.clone();
         let facts = PromptFacts {
-            server: level.identity.location.server().map(prompt_server),
-            switched_user: level.identity.switched_user.clone(),
-            folder: folder.clone(),
+            user: level.identity.user.clone(),
+            server: level.identity.location.server_name(),
+            folder: known.folder.clone(),
             home: self.home_of_shell(),
             branch: known.place.branch.clone(),
+            changes: level.changes_here(),
             last_status: known.last_status,
+            last_duration: known.last_duration,
+            appeared: known.prompt_appeared,
             shell_prompt: self.shown_shell_prompt(),
             is_elsewhere: level.is_asked_through_the_terminal(),
+            has_something_above: self.has_output_above_prompt(),
         };
-        self.view.prompt = facts.text();
-        self.levels.current_mut().tell_fish(FishMessage::Prompt {
-            folder,
-            prompt: self.view.prompt.clone(),
-        });
+        facts.text(&PromptLook {
+            settings: &self.setup.options.prompt,
+            columns: self.setup.size.columns.into(),
+        })
     }
 
     pub(super) fn home_of_shell(&self) -> PathBuf {
@@ -477,13 +511,5 @@ impl PaneSession {
             .current_mut()
             .tell_fish(FishMessage::Edit(TypedText { text, cursor }));
         self.view.runs_when_drawn = true;
-    }
-}
-
-fn prompt_server(server: &Server) -> PromptServer {
-    PromptServer {
-        name: server.name.clone(),
-        user: server.user.clone(),
-        account_here: account_name(),
     }
 }

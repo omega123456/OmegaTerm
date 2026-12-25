@@ -3,6 +3,7 @@ use gpui::{
     Point, Render, SharedString, StyleRefinement, Styled as _, Window, div, point, px,
 };
 use omegaterm_engine::contract::identifiers::{GroupId, PaneId, TabId};
+use omegaterm_engine::contract::prompt::PromptPart;
 
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
@@ -20,6 +21,9 @@ pub struct DraggedGroup(pub GroupId);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DraggedPane(pub PaneId);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DraggedPart(pub PromptPart);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DraggedTabBarEdge;
@@ -62,10 +66,28 @@ impl Render for NothingToShow {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DropEdge {
+    Top,
+    Bottom,
+}
+
 pub fn marked_as_drop_place(style: StyleRefinement, colours: &WindowColours) -> StyleRefinement {
+    marked_on_edge(DropEdge::Top, style, colours)
+}
+
+pub fn marked_on_edge(
+    edge: DropEdge,
+    style: StyleRefinement,
+    colours: &WindowColours,
+) -> StyleRefinement {
+    let line_offset = match edge {
+        DropEdge::Top => DROP_LINE_HEIGHT,
+        DropEdge::Bottom => -DROP_LINE_HEIGHT,
+    };
     style.shadow(vec![BoxShadow {
         color: colours.accent,
-        offset: point(px(0.0), px(DROP_LINE_HEIGHT)),
+        offset: point(px(0.0), px(line_offset)),
         blur_radius: px(0.0),
         spread_radius: px(0.0),
         inset: true,

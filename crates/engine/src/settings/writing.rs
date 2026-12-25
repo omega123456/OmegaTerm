@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use toml_edit::{Document, DocumentMut, Item, Table, TableLike};
+use toml_edit::{Array, Document, DocumentMut, Item, Table, TableLike, Value};
 
 use crate::contract::settings::Settings;
 
@@ -50,9 +50,27 @@ fn set_entry(document: &mut DocumentMut, entry: &Entry) {
         return;
     };
     if let Some(current_value) = current.as_value() {
+        keep_layout_of_list(&mut value, current_value);
         *value.decor_mut() = current_value.decor().clone();
     }
     *current = Item::Value(value);
+}
+
+fn keep_layout_of_list(value: &mut Value, current: &Value) {
+    let lists = value.as_array_mut().zip(current.as_array());
+    if let Some((list, current_list)) = lists {
+        *list = with_layout_of(list, current_list);
+    }
+}
+
+fn with_layout_of(list: &Array, current_list: &Array) -> Array {
+    let mut laid_out = list.clone();
+    for (entry, current_entry) in laid_out.iter_mut().zip(current_list) {
+        *entry.decor_mut() = current_entry.decor().clone();
+    }
+    laid_out.set_trailing(current_list.trailing().clone());
+    laid_out.set_trailing_comma(current_list.trailing_comma());
+    laid_out
 }
 
 fn writable_section(document: &mut DocumentMut, section: Section) -> Option<&mut dyn TableLike> {

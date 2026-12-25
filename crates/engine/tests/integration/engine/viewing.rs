@@ -288,7 +288,7 @@ fn text_in_the_command_line_can_be_selected() {
     let point = GridPoint {
         area: TextArea::CommandLine,
         visible_row: 1,
-        column: 6,
+        column: 8,
     };
     tester.ask(PaneRequest::Select(SelectionRequest::Start {
         point,
@@ -309,7 +309,7 @@ fn a_selection_stays_in_the_part_where_it_began() {
     let typed_point = GridPoint {
         area: TextArea::CommandLine,
         visible_row: 1,
-        column: 4,
+        column: 6,
     };
     let select = |start, end| {
         let unit = SelectionUnit::Character;
@@ -322,7 +322,7 @@ fn a_selection_stays_in_the_part_where_it_began() {
     select(output_point(row, 6), typed_point);
     assert_eq!(copied_text(&tester).trim_end(), "words");
     select(typed_point, output_point(row, 0));
-    assert!(copied_text(&tester).ends_with("\ntyped"));
+    assert!(copied_text(&tester).ends_with("\n❯ typed"));
     tester.wait_until("the selection is drawn", |tester| {
         tester
             .snapshot()

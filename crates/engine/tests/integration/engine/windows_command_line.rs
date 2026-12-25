@@ -62,6 +62,10 @@ fn wait_until_known(tester: &PaneTester, command: &str) {
     });
 }
 
+fn columns_of(text: &str) -> usize {
+    text.chars().count()
+}
+
 fn pane_with_open_list() -> PaneTester {
     let tester = waiting_pane();
     for file in ["listed-one", "listed-two"] {
@@ -175,14 +179,14 @@ fn escape_and_typing_close_the_list() {
     tester.press_named(NamedKey::Escape);
     tester.wait_until("the choice is undone", |tester| {
         let is_closed = tester.completions().entries.is_empty();
-        is_closed && tester.command_line_cursor_column() == Some("cat listed-".len())
+        is_closed && tester.command_line_cursor_column() == Some(columns_of("❯ cat listed-"))
     });
 
     tester.press_tab_until_completed("listed-one");
     tester.type_text("t");
     tester.wait_until("the list is closed by typing", |tester| {
         let is_closed = tester.completions().entries.is_empty();
-        is_closed && tester.command_line_cursor_column() == Some("cat listed-t".len())
+        is_closed && tester.command_line_cursor_column() == Some(columns_of("❯ cat listed-t"))
     });
 }
 
@@ -317,7 +321,7 @@ fn commands_of_modules_that_are_not_loaded_become_known_later() {
         tester.has_command_line_colour("Compress-Things", "fish_color_command")
     });
     tester.wait_until("the typed text is as before", |tester| {
-        tester.command_line_cursor_column() == Some("Compress-Things".len())
+        tester.command_line_cursor_column() == Some(columns_of("❯ Compress-Things"))
     });
     tester.press_control('u');
     wait_until_known(&tester, "Get-Loaded");

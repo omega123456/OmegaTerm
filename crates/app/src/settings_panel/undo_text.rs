@@ -1,6 +1,9 @@
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::ColourChanges;
 use omegaterm_engine::contract::layout::{ColourOwner, OwnColours};
+use omegaterm_engine::contract::prompt::{
+    PromptPart, PromptPartColour, PromptPartShown, PromptSettings,
+};
 use omegaterm_engine::contract::settings::{
     ColourChange, SettingChange, SettingName, Settings, ShortcutChange, ShortcutKeys, UndoStep,
 };
@@ -9,7 +12,7 @@ use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::application::state::Application;
 
-use super::setting_texts::{name_of, value_text};
+use super::setting_texts::{name_of, part_label, value_text};
 
 const OTHER_CHANGE: &str = "the last change";
 
@@ -39,9 +42,27 @@ fn changed_settings(before: &Settings, application: &Application) -> Vec<String>
         is_changed.then(|| format!("{} {}", name_of(*name), value_text(&value)))
     });
     names
+        .chain(changed_parts(&before.prompt, &now.prompt))
         .chain(changed_colours(&before.colors, &now.colors))
         .chain(changed_shortcuts(before, now))
         .collect()
+}
+
+fn changed_parts(before: &PromptSettings, now: &PromptSettings) -> Vec<String> {
+    let changes_of = |part: &PromptPart| {
+        let part = *part;
+        let is_shown = now.shows(part);
+        let shown = SettingChange::PromptPartShown(PromptPartShown { part, is_shown });
+        let colour = now.colors.get(&part).copied();
+        let coloured = SettingChange::PromptPartColour(PromptPartColour { part, colour });
+        let has_other_visibility = before.shows(part) != is_shown;
+        let has_other_colour = before.colors.get(&part).copied() != colour;
+        let shown = has_other_visibility.then_some(shown);
+        let coloured = has_other_colour.then_some(coloured);
+        let changes = shown.into_iter().chain(coloured);
+        changes.map(move |change| format!("{} {}", part_label(part), value_text(&change)))
+    };
+    PromptPart::ALL.iter().flat_map(changes_of).collect()
 }
 
 fn changed_own_colours(before: &OwnColours, application: &Application) -> Vec<String> {

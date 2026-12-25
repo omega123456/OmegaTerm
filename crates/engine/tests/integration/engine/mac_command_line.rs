@@ -18,7 +18,7 @@ fn a_command_typed_ahead_moves_the_command_line_along() {
         tester.wait_until("the command is in front", PaneTester::is_program_in_front);
         tester.enter("cd /usr");
         tester.wait_until("the folder has changed", |tester| {
-            tester.command_line().trim() == "/usr"
+            tester.command_line().trim() == "/usr\n❯"
         });
     }
 }
@@ -64,7 +64,7 @@ fn a_command_line_that_stops_starts_again() {
     tester.wait_for_typed("echo lost");
     tester.press_control('x');
     tester.wait_until("a new command line is there", |tester| {
-        tester.command_line().trim() == "~"
+        tester.command_line().trim() == "~\n❯"
     });
     tester.run("echo works");
     assert!(tester.output().contains("\nworks\n"));

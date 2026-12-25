@@ -19,6 +19,7 @@ crossbeam-channel.workspace = true
 enum-map.workspace = true
 flexi_logger.workspace = true
 getrandom.workspace = true
+jiff.workspace = true
 log.workspace = true
 minisign-verify.workspace = true
 notify.workspace = true

@@ -155,7 +155,10 @@ impl PaneSession {
         }
         match adapter.clear_screen_command() {
             Some(command) => self.submit_for_command_line(command.into()),
-            None => self.show_output(CLEAR_SCREEN),
+            None => {
+                self.show_output(CLEAR_SCREEN);
+                self.redraw_prompt();
+            }
         }
     }
 }

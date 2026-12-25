@@ -1,8 +1,9 @@
 use std::path::Path;
-use std::process::Command;
+use std::time::Duration;
 
 use super::{FoundCompletions, MOST_COMPLETIONS, plain_completion};
 use crate::contract::snapshot::Completion;
+use crate::git::GitCall;
 
 const GIT: &str = "git";
 const DETAIL_SEPARATOR: char = '|';
@@ -21,7 +22,14 @@ const COMMANDS_TAKING_BRANCHES: [&str; 11] = [
     "show",
     "switch",
 ];
-const BRANCH_KINDS: [&str; 3] = ["refs/heads", "refs/remotes", "refs/tags"];
+const LIST_OF_BRANCHES: [&str; 5] = [
+    "for-each-ref",
+    "--format=%(refname:short)",
+    "refs/heads",
+    "refs/remotes",
+    "refs/tags",
+];
+const LONGEST_WAIT: Duration = Duration::from_secs(5);
 
 pub struct GitCompletions<'file> {
     commands: Vec<GitCommand<'file>>,
@@ -136,29 +144,11 @@ fn branches_for(subcommand: &str, folder: &Path) -> Vec<Completion> {
 }
 
 fn branches(folder: &Path) -> Vec<Completion> {
-    let mut git = Command::new(GIT);
-    git.arg("-C")
-        .arg(folder)
-        .args(["for-each-ref", "--format=%(refname:short)"])
-        .args(BRANCH_KINDS);
-    hide_window(&mut git);
-    let Ok(answer) = git.output() else {
-        return Vec::new();
+    let call = GitCall {
+        folder,
+        arguments: &LIST_OF_BRANCHES,
+        patience: LONGEST_WAIT,
     };
-    String::from_utf8_lossy(&answer.stdout)
-        .lines()
-        .map(plain_completion)
-        .collect()
+    let names = call.output().unwrap_or_default();
+    names.lines().map(plain_completion).collect()
 }
-
-#[cfg(windows)]
-fn hide_window(command: &mut Command) {
-    use std::os::windows::process::CommandExt;
-
-    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
-
-    command.creation_flags(CREATE_NO_WINDOW.0);
-}
-
-#[cfg(unix)]
-const fn hide_window(_command: &mut Command) {}

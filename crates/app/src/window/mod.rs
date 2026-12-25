@@ -1,7 +1,6 @@
 pub mod click_look;
 pub mod controls;
 pub mod dialogs;
-pub mod elapsed;
 pub mod feedback_pill;
 pub mod floating;
 pub mod in_window;

@@ -2,7 +2,7 @@ mod colour_picker;
 mod colour_place;
 mod colour_rows;
 mod colour_sliders;
-mod colour_swatches;
+pub(super) mod colour_swatches;
 mod colour_text;
 mod fish_theme;
 mod fish_theme_outcome;
@@ -267,6 +267,7 @@ impl LookPage {
     const fn resetting<'drawing>(&'drawing self, cx: &'drawing App) -> Resetting<'drawing> {
         Resetting {
             application: &self.application,
+            is_usable: true,
             cx,
         }
     }

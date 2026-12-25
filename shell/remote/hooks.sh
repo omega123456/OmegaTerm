@@ -125,6 +125,7 @@ omegaterm_answer() {
         r*) omegaterm_prepare_command "${REPLY#r}" ;;
         f*) omegaterm_list_files "${REPLY#f}" ;;
         m*) omegaterm_switch_marker "${REPLY#m}" ;;
+        g*) omegaterm_tell_changes "${REPLY#g}" ;;
     esac
     return $exit_code
 }

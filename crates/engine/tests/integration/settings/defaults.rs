@@ -2,6 +2,9 @@ use std::collections::BTreeSet;
 
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourChanges};
+use omegaterm_engine::contract::prompt::{
+    PromptColour, PromptPart, PromptPartColour, PromptPartShown,
+};
 use omegaterm_engine::contract::settings::{SettingChange, SettingName, Settings, SettingsRequest};
 use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::settings::entries::entries_of;
@@ -43,6 +46,15 @@ warn_before_pasting = false
 
 [alerts]
 sound = "all"
+
+[prompt]
+parts = ["clock", "username", "folder", "branch", "exit", "time"]
+hidden = []
+lines = "one"
+symbol = "λ"
+empty_line = true
+folder = "always"
+time_from_seconds = 10
 "#;
 
 const COMMENTED: &str = r##"# Mine
@@ -53,6 +65,8 @@ theme = "Nord"
 fish_color_quote = "#aabbcc" # softer
 "##;
 
+const CHANGED_PART_BY_PART: &str = "hidden";
+
 fn changes_to_defaults(settings: &Settings, platform: Platform) -> Vec<SettingChange> {
     SettingName::ALL
         .iter()
@@ -60,11 +74,40 @@ fn changes_to_defaults(settings: &Settings, platform: Platform) -> Vec<SettingCh
         .collect()
 }
 
+fn changes_to_default_parts(settings: &Settings) -> Vec<SettingChange> {
+    PromptPart::ALL
+        .iter()
+        .flat_map(|part| settings.changes_to_default_part(*part))
+        .collect()
+}
+
+#[test]
+fn a_part_of_the_prompt_goes_back_with_its_colour() {
+    let part = PromptPart::Clock;
+    let shown = SettingChange::PromptPartShown(PromptPartShown {
+        part,
+        is_shown: true,
+    });
+    let coloured = SettingChange::PromptPartColour(PromptPartColour {
+        part,
+        colour: Some(PromptColour::Red),
+    });
+    let settings = Settings::default().with_change(shown).with_change(coloured);
+
+    let changes = settings.changes_to_default_part(part);
+
+    assert_eq!(changes.len(), 2);
+    assert_eq!(settings.changes_to_default_part(PromptPart::Folder), []);
+    let after = changes.into_iter().fold(settings, Settings::with_change);
+    assert_eq!(after, Settings::default());
+}
+
 #[test]
 fn settings_at_their_default_need_no_change() {
     for platform in [Platform::Mac, Platform::Windows] {
         assert_eq!(changes_to_defaults(&Settings::default(), platform), []);
     }
+    assert_eq!(changes_to_default_parts(&Settings::default()), []);
 }
 
 #[test]
@@ -76,7 +119,8 @@ fn every_setting_goes_back_to_its_default() {
     assert_eq!(on_mac.len(), SettingName::ALL.len());
     let on_both = on_mac
         .into_iter()
-        .chain(changes_to_defaults(&read.settings, Platform::Windows));
+        .chain(changes_to_defaults(&read.settings, Platform::Windows))
+        .chain(changes_to_default_parts(&read.settings));
 
     let reset = on_both.fold(read.settings, Settings::with_change);
     assert_eq!(reset, Settings::default());
@@ -84,7 +128,8 @@ fn every_setting_goes_back_to_its_default() {
 
 #[test]
 fn every_setting_in_the_file_has_a_name() {
-    let names: BTreeSet<&str> = SettingName::ALL.iter().map(|name| name.name()).collect();
+    let mut names: BTreeSet<&str> = SettingName::ALL.iter().map(|name| name.name()).collect();
+    names.insert(CHANGED_PART_BY_PART);
 
     for entry in entries_of(&Settings::default()) {
         let name = entry.place.name.replace("_mac", "").replace("_windows", "");

@@ -78,6 +78,7 @@ impl Render for AlertsPage {
         });
         let resetting = Resetting {
             application: &self.application,
+            is_usable: true,
             cx,
         };
         div()

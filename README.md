@@ -35,6 +35,26 @@ The installer needs no administrator rights and installs omegaTerm for you only.
 
 omegaTerm looks for new versions once a day and tells you at the bottom of the tab bar. It installs a new version only if you download it, and only if it is signed with the project's key. You can change how often it looks in Settings, General. If an update stops halfway, the old version is brought back, and omegaTerm tells you at the next start.
 
+### The prompt
+
+omegaTerm draws the prompt itself, and it looks the same in every shell:
+
+```
+robin ~/Projects/omegaTerm main* ↑2 exit 127 took 42s
+❯
+```
+
+It shows your username, the folder, the git branch and what changed in the repository: `*` for files that you haven't committed, `↑2` for two commits to push, and `↓1` for one commit to pull. omegaTerm never fetches, so `↓` counts only what git already knows. After a command it also shows a failure, and the time of a command that ran for 3 seconds or longer. A clock is there too, but it is hidden at first.
+
+In Settings, Prompt, you can hide, move and recolour every part, put everything on one line, and choose another symbol. In a narrow pane, the folder gets shorter first, and then the less important parts disappear.
+
+- **To hide your username,** clear "Username" there. root, other users and servers always show, so that you know where a command runs. root is red and has `#` as its symbol.
+- **To see the prompt from your shell's own files instead,** tick "Show my shell's own prompt".
+
+- **Git changes in WSL and on servers:** if an answer from git takes too long there, omegaTerm stops asking in that repository until you open a new shell, so that git never slows down your typing.
+
+The same settings are in the `[prompt]` section of `~/.omegaterm/settings.toml`.
+
 ### WSL and servers
 
 omegaTerm's command line also works in WSL and on servers, if your login shell there is bash, zsh or sh.
@@ -42,7 +62,7 @@ omegaTerm's command line also works in WSL and on servers, if your login shell t
 - **In WSL**, open a tab for the Linux system from the arrow next to the plus. A pane opens again in its Linux folder after a restart.
 - **On a server**, type `ssh` as usual in zsh, bash, PowerShell or a WSL tab. You log in as always, and then the command line follows you. It also follows you from one server to the next. After `exit` or a lost connection, you are back in the shell you came from.
 
-Colours, Tab and the prompt then know the programs, files and git branch of the other side. Tab names, pane titles and the prompt show the server. Every server and every Linux system has its own history, which stays on this computer. omegaTerm opens no connection of its own, and it installs nothing: its files on the other side lie in a private temporary folder, which is deleted when the session ends.
+Colours, Tab and the prompt then know the programs, files and git branch of the other side. Tab names, pane titles and the prompt show the server. The prompt names you and the server together, such as `me@web1`, or only `web1` if you hide your username. Every server and every Linux system has its own history, which stays on this computer. omegaTerm opens no connection of its own, and it installs nothing: its files on the other side lie in a private temporary folder, which is deleted when the session ends.
 
 What to know:
 
@@ -59,7 +79,7 @@ What to know:
 
 ### Another user: sudo and su
 
-When you open a shell for another user in bash or zsh, the command line follows you there. This works on a Mac, in WSL and on servers. The prompt shows the user, and colours, Tab, project and branch are those of that user. After `exit`, you are back at your own command line. These calls bring the command line along:
+When you open a shell for another user in bash or zsh, the command line follows you there. This works on a Mac, in WSL and on servers. The prompt shows the user, such as `bob`, or `bob@web1` on a server, and colours, Tab, project and branch are those of that user. After `exit`, you are back at your own command line. These calls bring the command line along:
 
 - `sudo -s` and `sudo -i`, also for a named user, such as `sudo -u bob -i`
 - `su`, `su -` and `su - bob`

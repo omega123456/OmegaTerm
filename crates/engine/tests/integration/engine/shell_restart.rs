@@ -29,7 +29,7 @@ fn a_command_typed_while_a_shell_starts_slowly_waits_for_the_command_line() {
     });
     tester.wait_for_output("loading");
     tester.enter("echo typed early");
-    tester.wait_for_output("loading\n~\necho typed early\ntyped early\n");
+    tester.wait_for_output("loading\n~\n❯ echo typed early\ntyped early\n");
 }
 
 #[test]

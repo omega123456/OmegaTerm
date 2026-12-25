@@ -13,12 +13,14 @@ use super::stages::{ReadyShell, Stage};
 use super::{OutputSource, PaneOutput, PaneSession, SessionLinks, SessionSetup};
 use crate::command_line::fish_files::FishFiles;
 use crate::command_line::hidden_fish::HiddenFish;
+use crate::command_line::prompt::PromptUser;
 use crate::contract::activity::ExitStatus;
 use crate::contract::colour_roles::ColourRole;
 use crate::contract::events::PaneEvent;
 use crate::contract::snapshot::PaneSize;
 use crate::shells::adapter::{ShellAdapter, ShellSetup, adapter_for};
 use crate::shells::catalogue::is_installed;
+use crate::shells::environment::account_name;
 use crate::shells::names::ShellNames;
 use crate::shells::plain::PlainShell;
 use crate::shells::remote::connection::AnnouncedShell;
@@ -107,7 +109,8 @@ impl SessionSetup {
         let identity = LevelIdentity {
             number: LevelNumber::FIRST,
             location: ShellLocation::of(&self.shell.id),
-            switched_user: None,
+            user: PromptUser::at_home(account_name()),
+            is_switched_user: false,
             secret: new_secret().map_err(io::Error::other)?,
             messages: FishFiles::folder_of_level(pane_folder, LevelNumber::FIRST),
         };
@@ -221,6 +224,7 @@ impl PaneSession {
     pub(super) fn take_shell_output(&mut self, bytes: &[u8]) {
         self.shell.scanner.add(bytes);
         while self.take_pieces_up_to_a_message() {}
+        self.redraw_prompt();
         self.expect_program_change();
     }
 

@@ -1,10 +1,10 @@
 use std::time::Instant;
 
 use omegaterm_engine::contract::agents::AgentStatus;
+use omegaterm_engine::elapsed::elapsed_text;
 
 use crate::application::pane_state::PaneState;
 use crate::application::state::Application;
-use crate::window::elapsed::elapsed_text;
 
 const PART_SEPARATOR: &str = " · ";
 

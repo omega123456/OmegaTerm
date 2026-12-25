@@ -50,6 +50,7 @@ pub enum Question {
     RunCommand(String),
     ListFiles { number: u64, start_of_path: String },
     SwitchMarker(MarkerChange),
+    ReadChanges { number: u64 },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -84,6 +85,7 @@ impl Question {
             Self::RunCommand(_) => 'r',
             Self::ListFiles { .. } => 'f',
             Self::SwitchMarker(_) => 'm',
+            Self::ReadChanges { .. } => 'g',
         }
     }
 
@@ -94,6 +96,7 @@ impl Question {
                 number,
                 start_of_path,
             } => format!("{number} {start_of_path}"),
+            Self::ReadChanges { number } => number.to_string(),
             Self::SwitchMarker(change) => {
                 format!(
                     "{} {} {}",
@@ -139,7 +142,7 @@ pub fn answer_after_connection(after: &AfterConnection) -> Vec<u8> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ShellAnswer {
     pub number: u64,
-    pub files: Vec<String>,
+    pub words: Vec<String>,
 }
 
 impl ShellAnswer {
@@ -147,7 +150,7 @@ impl ShellAnswer {
         let mut values = message.values().into_iter();
         Some(Self {
             number: values.next()?.parse().ok()?,
-            files: values.collect(),
+            words: values.collect(),
         })
     }
 }

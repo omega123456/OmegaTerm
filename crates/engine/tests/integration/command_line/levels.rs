@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use crossbeam_channel::unbounded;
 use omegaterm_engine::command_line::completions::{FoundCompletions, TypedText};
 use omegaterm_engine::command_line::fish_files::FishFiles;
+use omegaterm_engine::command_line::prompt::PromptUser;
 use omegaterm_engine::command_line::session::levels::{
     Answer, LevelAnswer, LevelIdentity, LevelNumber, LevelSetup, ShellLevel, ShellLevels,
     ShellLocation,
@@ -27,7 +28,8 @@ fn level(number: LevelNumber) -> ShellLevel {
         identity: LevelIdentity {
             number,
             location: ShellLocation::ThisComputer,
-            switched_user: None,
+            user: PromptUser::at_home("me".into()),
+            is_switched_user: false,
             secret: format!("secret of {number}"),
             messages: PathBuf::from("/messages"),
         },
@@ -173,7 +175,7 @@ fn each_level_keeps_its_files_in_a_folder_of_its_own() {
 fn a_place_and_a_user_are_separate_questions() {
     let own = level(LevelNumber::FIRST);
     let mut of_other_user = level(LevelNumber::FIRST);
-    of_other_user.identity.switched_user = Some("root".into());
+    of_other_user.identity.is_switched_user = true;
     let mut in_linux = level(LevelNumber::FIRST);
     in_linux.identity.location = ShellLocation::Distribution("Ubuntu".into());
 
@@ -185,18 +187,15 @@ fn a_place_and_a_user_are_separate_questions() {
 
 #[test]
 fn another_user_shares_the_history_of_the_place() {
-    let history = |location: ShellLocation, user: Option<&str>| {
+    let history = |location: ShellLocation, is_switched_user: bool| {
         let mut level = level(LevelNumber::FIRST);
         level.identity.location = location;
-        level.identity.switched_user = user.map(Into::into);
+        level.identity.is_switched_user = is_switched_user;
         level.history_elsewhere()
     };
     let in_linux = ShellLocation::Distribution("Ubuntu".into());
-    assert_eq!(history(ShellLocation::ThisComputer, None), None);
-    let of_root_here = history(ShellLocation::ThisComputer, Some("root"));
+    assert_eq!(history(ShellLocation::ThisComputer, false), None);
+    let of_root_here = history(ShellLocation::ThisComputer, true);
     assert_eq!(of_root_here.as_deref(), Some("fish"));
-    assert_eq!(
-        history(in_linux.clone(), Some("root")),
-        history(in_linux, None)
-    );
+    assert_eq!(history(in_linux.clone(), true), history(in_linux, false));
 }

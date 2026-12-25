@@ -1,12 +1,11 @@
 use std::fs;
 
-use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::ShellId;
 
-use super::pane_tester::{PaneTester, Plan};
+use super::pane_tester::{PaneTester, Plan, usual_settings};
 
 fn plan() -> Plan {
-    let mut settings = Settings::default();
+    let mut settings = usual_settings();
     settings.general.shell_prompt = true;
     Plan {
         settings,
@@ -31,8 +30,8 @@ fn the_shells_own_prompt_replaces_the_usual_one() {
 fn the_prompt_changes_with_the_setting() {
     let tester = PaneTester::start(plan());
     tester.run("echo one");
-    tester.engine.use_settings(Settings::default());
+    tester.engine.use_settings(usual_settings());
     tester.run("echo two");
     tester.run("echo three");
-    assert!(tester.output().contains("~\necho three\nthree\n"));
+    assert!(tester.output().contains("~\n❯ echo three\nthree\n"));
 }

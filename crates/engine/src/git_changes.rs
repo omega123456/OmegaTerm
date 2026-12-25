@@ -1,0 +1,75 @@
+use std::path::Path;
+use std::time::Duration;
+
+use crate::git::GitCall;
+
+const LONGEST_WAIT: Duration = Duration::from_secs(5);
+const STATUS: [&str; 7] = [
+    "--no-optional-locks",
+    "-c",
+    "core.fsmonitor=false",
+    "status",
+    "--porcelain=v2",
+    "--branch",
+    "--ignore-submodules=dirty",
+];
+const HEADER_START: &str = "# ";
+const COUNTS_START: &str = "# branch.ab ";
+const TO_PUSH_MARK: char = '+';
+const TO_PULL_MARK: char = '-';
+const CHANGED: &str = "changed";
+const CLEAN: &str = "clean";
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GitChanges {
+    pub has_changed_files: bool,
+    pub to_push: u32,
+    pub to_pull: u32,
+}
+
+impl GitChanges {
+    pub fn read(repository: &Path) -> Option<Self> {
+        let call = GitCall {
+            folder: repository,
+            arguments: &STATUS,
+            patience: LONGEST_WAIT,
+        };
+        call.output().map(|status| Self::in_status(&status))
+    }
+
+    pub fn in_status(status: &str) -> Self {
+        let has_changed_files = status.lines().any(|line| !line.starts_with(HEADER_START));
+        let counts = status
+            .lines()
+            .find_map(|line| line.strip_prefix(COUNTS_START))
+            .unwrap_or_default();
+        Self {
+            has_changed_files,
+            to_push: count_after(TO_PUSH_MARK, counts),
+            to_pull: count_after(TO_PULL_MARK, counts),
+        }
+    }
+
+    pub fn in_answer(words: &[String]) -> Option<Self> {
+        let (state, counts) = words.split_first()?;
+        let has_changed_files = match state.as_str() {
+            CHANGED => true,
+            CLEAN => false,
+            _ => return None,
+        };
+        let counts = counts.join(" ");
+        Some(Self {
+            has_changed_files,
+            to_push: count_after(TO_PUSH_MARK, &counts),
+            to_pull: count_after(TO_PULL_MARK, &counts),
+        })
+    }
+}
+
+fn count_after(mark: char, counts: &str) -> u32 {
+    let mut counts = counts.split_whitespace();
+    let count = counts.find_map(|count| count.strip_prefix(mark));
+    count
+        .and_then(|count| count.parse().ok())
+        .unwrap_or_default()
+}

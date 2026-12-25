@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 use super::colour_roles::ColourRole;
 use super::colours::{Colour, ColourChanges};
 use super::layout::OwnColours;
+use super::prompt::{
+    FolderStyle, PromptLines, PromptOrder, PromptPartColour, PromptPartShown, PromptSettings,
+    PromptSymbol,
+};
 use super::shells::{Platform, ShellId};
 use super::shortcuts::{KeyCombination, ShortcutAction, ShortcutChanges};
 
@@ -43,6 +47,11 @@ impl NumberLimits {
     pub const OPACITY: Self = Self {
         minimum: 40.0,
         maximum: 100.0,
+        step: 1.0,
+    };
+    pub const PROMPT_TIME_FROM_SECONDS: Self = Self {
+        minimum: 0.0,
+        maximum: 3600.0,
         step: 1.0,
     };
 
@@ -263,6 +272,7 @@ pub struct Settings {
     pub terminal: TerminalSettings,
     pub mouse: MouseSettings,
     pub alerts: AlertSettings,
+    pub prompt: PromptSettings,
     pub shortcuts: ShortcutChanges,
     pub colors: ColourChanges,
 }
@@ -295,6 +305,12 @@ named_choices! {
         CtrlCCopies => "ctrl_c_copies",
         WarnBeforePasting => "warn_before_pasting",
         Sound => "sound",
+        PromptParts => "parts",
+        PromptLines => "lines",
+        PromptSymbol => "symbol",
+        PromptEmptyLine => "empty_line",
+        PromptFolder => "folder",
+        PromptTimeFrom => "time_from_seconds",
     }
 }
 
@@ -326,6 +342,14 @@ pub enum SettingChange {
     CtrlCCopies(bool),
     WarnBeforePasting(bool),
     Sound(AlertSound),
+    PromptParts(PromptOrder),
+    PromptLines(PromptLines),
+    PromptSymbol(PromptSymbol),
+    PromptEmptyLine(bool),
+    PromptFolder(FolderStyle),
+    PromptTimeFrom(u16),
+    PromptPartShown(PromptPartShown),
+    PromptPartColour(PromptPartColour),
     Shortcut(ShortcutChange),
     Colour(ColourChange),
 }

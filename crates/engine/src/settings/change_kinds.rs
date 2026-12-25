@@ -2,6 +2,7 @@ use toml_edit::Item;
 
 use crate::contract::colour_roles::ColourRole;
 use crate::contract::colours::Colour;
+use crate::contract::prompt::{PromptColour, PromptPart};
 use crate::contract::shells::Platform;
 use crate::contract::shortcuts::{KeyCombination, ShortcutAction};
 
@@ -48,6 +49,39 @@ impl ChangeKind for ColourChangeKind {
 
     fn example(&self, _role: ColourRole) -> String {
         format!("a colour like \"{COLOUR_EXAMPLE}\"")
+    }
+}
+
+pub struct PromptColourKind;
+
+impl ChangeKind for PromptColourKind {
+    type Name = PromptPart;
+    type Change = PromptColour;
+
+    const WORD: &'static str = "part of the prompt";
+
+    fn section(&self) -> Section {
+        Section::PromptColours
+    }
+
+    fn known_names(&self) -> Vec<&'static str> {
+        PromptPart::ALL.iter().map(|part| part.name()).collect()
+    }
+
+    fn find_name(&self, name: &str) -> Option<PromptPart> {
+        PromptPart::from_name(name)
+    }
+
+    fn read(&self, item: &Item) -> Option<PromptColour> {
+        PromptColour::from_name(item.as_str()?)
+    }
+
+    fn example(&self, _part: PromptPart) -> String {
+        let names: Vec<&str> = PromptColour::ALL
+            .iter()
+            .map(|colour| colour.name())
+            .collect();
+        format!("one of {}", names.join(", "))
     }
 }
 

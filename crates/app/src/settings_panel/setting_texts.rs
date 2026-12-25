@@ -1,3 +1,6 @@
+use omegaterm_engine::contract::prompt::{
+    FolderStyle, PromptColour, PromptLines, PromptOrder, PromptPart, PromptSymbol,
+};
 use omegaterm_engine::contract::settings::{
     AlertSound, ColourChange, CursorShape, OptionKey, RightClick, SettingChange, SettingName,
     ShortcutChange, ShortcutKeys, TabRows, UpdateChecks,
@@ -34,6 +37,12 @@ pub(super) const fn name_of(setting: SettingName) -> &'static str {
         SettingName::CtrlCCopies => "copying with Ctrl+C",
         SettingName::WarnBeforePasting => "warning before pasting",
         SettingName::Sound => "sound",
+        SettingName::PromptParts => "the order of the parts",
+        SettingName::PromptLines => "the layout",
+        SettingName::PromptSymbol => "the symbol",
+        SettingName::PromptEmptyLine => "the empty line",
+        SettingName::PromptFolder => "the folder",
+        SettingName::PromptTimeFrom => "the time limit",
     }
 }
 
@@ -49,7 +58,8 @@ pub(super) fn value_text(change: &SettingChange) -> String {
         | SettingChange::DailyAgentRules(is_on)
         | SettingChange::CopyOnSelect(is_on)
         | SettingChange::CtrlCCopies(is_on)
-        | SettingChange::WarnBeforePasting(is_on) => on_or_off(*is_on).into(),
+        | SettingChange::WarnBeforePasting(is_on)
+        | SettingChange::PromptEmptyLine(is_on) => on_or_off(*is_on).into(),
         SettingChange::FontSize(number) | SettingChange::LineHeight(number) => number.to_string(),
         SettingChange::PanePadding(padding) => padding.to_string(),
         SettingChange::Opacity(percent) => format!("{percent}%"),
@@ -64,6 +74,16 @@ pub(super) fn value_text(change: &SettingChange) -> String {
         SettingChange::OptionKey(option_key) => option_key_text(*option_key).into(),
         SettingChange::RightClick(action) => right_click_text(*action).into(),
         SettingChange::Sound(sound) => sound_text(*sound).into(),
+        SettingChange::PromptParts(order) => order_text(order).into(),
+        SettingChange::PromptLines(lines) => prompt_lines_text(*lines).into(),
+        SettingChange::PromptSymbol(symbol) => symbol_text(symbol),
+        SettingChange::PromptFolder(style) => folder_style_text(*style).into(),
+        SettingChange::PromptTimeFrom(seconds) => seconds_text(*seconds),
+        SettingChange::PromptPartShown(change) => on_or_off(change.is_shown).into(),
+        SettingChange::PromptPartColour(change) => change
+            .colour
+            .map_or("its own colour", prompt_colour_text)
+            .into(),
         SettingChange::Shortcut(change) => shortcut_text(*change),
         SettingChange::Colour(change) => colour_text(*change),
     }
@@ -123,6 +143,74 @@ const fn option_key_text(option_key: OptionKey) -> &'static str {
         OptionKey::Alt => "Alt",
         OptionKey::Characters => "Characters",
     }
+}
+
+fn order_text(order: &PromptOrder) -> &'static str {
+    let is_usual = *order == PromptOrder::default();
+    match is_usual {
+        true => "the usual one",
+        false => "changed",
+    }
+}
+
+pub(super) const fn prompt_lines_text(lines: PromptLines) -> &'static str {
+    match lines {
+        PromptLines::Two => "Two lines",
+        PromptLines::One => "One line",
+    }
+}
+
+pub(super) const fn folder_style_text(style: FolderStyle) -> &'static str {
+    match style {
+        FolderStyle::WhenNeeded => "Shorten when there's no room",
+        FolderStyle::Always => "Always shorten",
+        FolderStyle::Name => "Only the folder's name",
+    }
+}
+
+fn symbol_text(symbol: &PromptSymbol) -> String {
+    let is_empty = symbol.as_str().is_empty();
+    match is_empty {
+        true => "none".into(),
+        false => symbol.to_string(),
+    }
+}
+
+fn seconds_text(seconds: u16) -> String {
+    match seconds {
+        1 => "1 second".into(),
+        _ => format!("{seconds} seconds"),
+    }
+}
+
+pub(super) const fn prompt_colour_text(colour: PromptColour) -> &'static str {
+    match colour {
+        PromptColour::Foreground => "text colour",
+        PromptColour::QuietText => "quiet text",
+        PromptColour::Red => "red",
+        PromptColour::Yellow => "yellow",
+        PromptColour::Green => "green",
+        PromptColour::Cyan => "cyan",
+        PromptColour::Blue => "blue",
+        PromptColour::Magenta => "magenta",
+    }
+}
+
+pub(super) const fn part_label(part: PromptPart) -> &'static str {
+    match part {
+        PromptPart::Username => "Username",
+        PromptPart::Folder => "Folder",
+        PromptPart::Branch => "Branch",
+        PromptPart::Changes => "Git changes",
+        PromptPart::Exit => "Failure",
+        PromptPart::Time => "Command time",
+        PromptPart::Clock => "Clock",
+    }
+}
+
+pub(super) fn part_with_new_values(part: PromptPart, changes: &[SettingChange]) -> String {
+    let values: Vec<String> = changes.iter().map(value_text).collect();
+    format!("{} to {}", part_label(part), values.join(" and "))
 }
 
 fn shortcut_text(change: ShortcutChange) -> String {

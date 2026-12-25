@@ -21,7 +21,7 @@ const SEGMENTED_CORNER: f32 = 8.0;
 const CORNER: f32 = 6.0;
 const UNDERLINED_SIDE_PADDING: f32 = 8.0;
 const UNDERLINED_PADDING: f32 = 4.0;
-const SWITCHED_OFF_OPACITY: f32 = 0.5;
+pub const SWITCHED_OFF_OPACITY: f32 = 0.5;
 const ROOM_BESIDE_SLIDER: f32 = 8.0;
 const SLIDER_HEIGHT: f32 = 24.0;
 const HINT_LINE_HEIGHT: f32 = 1.35;
@@ -131,8 +131,25 @@ where
 {
     let segments = choices.into_iter().map(|choice| {
         let handler = on_choose(choice.value);
-        segment(choice.label, choice.is_chosen, look).on_click(handler)
+        segment(choice.label, choice.is_chosen, look)
+            .focusable()
+            .tab_stop(true)
+            .on_click(handler)
     });
+    segment_group(look).children(segments.collect::<Vec<_>>())
+}
+
+pub fn switched_off_segments<Value>(
+    look: &SegmentedLook<'_>,
+    choices: impl IntoIterator<Item = Choice<Value>>,
+) -> Stateful<Div> {
+    let segments = choices
+        .into_iter()
+        .map(|choice| segment(choice.label, choice.is_chosen, look));
+    segment_group(look).children(segments.collect::<Vec<_>>())
+}
+
+fn segment_group(look: &SegmentedLook<'_>) -> Stateful<Div> {
     div()
         .id(look.name)
         .role(Role::RadioGroup)
@@ -143,7 +160,6 @@ where
         .mb(sized(SMALL_GAP))
         .rounded(sized(SEGMENTED_CORNER))
         .bg(look.colours.hover)
-        .children(segments.collect::<Vec<_>>())
 }
 
 fn segment(label: &'static str, is_chosen: bool, look: &SegmentedLook<'_>) -> Stateful<Div> {
@@ -152,8 +168,6 @@ fn segment(label: &'static str, is_chosen: bool, look: &SegmentedLook<'_>) -> St
     div()
         .id(SharedString::from(selector.clone()))
         .debug_selector(move || selector)
-        .focusable()
-        .tab_stop(true)
         .role(Role::RadioButton)
         .aria_label(label)
         .aria_selected(is_chosen)

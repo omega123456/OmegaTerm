@@ -50,6 +50,10 @@ impl ProjectFacts {
         }
     }
 
+    pub const fn repository(&self) -> Option<&PathBuf> {
+        self.repository.as_ref()
+    }
+
     pub fn expected_in(&self, folder: &Path, home: &Path) -> Self {
         let is_same_repository = self
             .repository
@@ -74,7 +78,7 @@ impl ProjectFacts {
         Self {
             project: project_name(project, place.home),
             branch: working_copy.branch.clone(),
-            ..Self::default()
+            repository: working_copy.repository.clone(),
         }
     }
 

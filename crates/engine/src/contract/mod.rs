@@ -11,6 +11,7 @@ pub mod input;
 pub mod layout;
 pub mod notices;
 pub mod problems;
+pub mod prompt;
 pub mod remembered_state;
 pub mod remote;
 pub mod requests;

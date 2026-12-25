@@ -194,7 +194,7 @@ pub fn reports_the_exit_status(commands: &Commands) {
     };
     let finished = tester.run(commands.fail);
     assert_eq!(finished.exit_status, ExitStatus(commands.failure));
-    let mark = format!("✘ {}", commands.failure);
+    let mark = format!("exit {}", commands.failure);
     assert!(tester.command_line().contains(&mark));
     assert_eq!(
         tester.facts().command.last_exit_status,

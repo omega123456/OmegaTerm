@@ -6,6 +6,7 @@ named_choices! {
         #[default]
         General => "general",
         Look => "look",
+        Prompt => "prompt",
         Keys => "keys",
         Mouse => "mouse",
         Alerts => "alerts",

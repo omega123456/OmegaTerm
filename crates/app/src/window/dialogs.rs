@@ -9,6 +9,7 @@ use gpui::{
 };
 use gpui_component::WindowExt as _;
 use gpui_component::dialog::AlertDialog;
+use omegaterm_engine::elapsed::elapsed_text;
 
 use crate::app_zoom::{drawn_length, sized};
 use crate::appearance::WindowColours;
@@ -16,7 +17,6 @@ use crate::application::questions::{Answer, Question, StoppedProgram};
 use crate::application::state::Application;
 
 use super::controls::{CheckboxName, SMALL_TEXT_SIZE, checkbox, dangerous_button, text_button};
-use super::elapsed::elapsed_text;
 use super::floating::floating_shadow;
 use super::marks::{Mark, agent_mark};
 

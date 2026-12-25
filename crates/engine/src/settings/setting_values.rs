@@ -1,3 +1,4 @@
+use crate::contract::prompt::{PromptPart, PromptPartColour, PromptPartShown, PromptSettings};
 use crate::contract::settings::{ColourChange, SettingChange, SettingName, Settings};
 use crate::contract::shells::Platform;
 
@@ -9,6 +10,7 @@ impl Settings {
             terminal,
             mouse,
             alerts,
+            prompt,
             ..
         } = self;
         match name {
@@ -50,6 +52,12 @@ impl Settings {
                 SettingChange::WarnBeforePasting(mouse.warn_before_pasting)
             }
             SettingName::Sound => SettingChange::Sound(alerts.sound),
+            SettingName::PromptParts => SettingChange::PromptParts(prompt.parts.clone()),
+            SettingName::PromptLines => SettingChange::PromptLines(prompt.lines),
+            SettingName::PromptSymbol => SettingChange::PromptSymbol(prompt.symbol.clone()),
+            SettingName::PromptEmptyLine => SettingChange::PromptEmptyLine(prompt.empty_line),
+            SettingName::PromptFolder => SettingChange::PromptFolder(prompt.folder),
+            SettingName::PromptTimeFrom => SettingChange::PromptTimeFrom(prompt.time_from_seconds),
         }
     }
 
@@ -61,6 +69,23 @@ impl Settings {
         let default = Self::default().change_to_value_of(name, platform);
         let is_changed = self.change_to_value_of(name, platform) != default;
         is_changed.then_some(default)
+    }
+
+    pub fn changes_to_default_part(&self, part: PromptPart) -> Vec<SettingChange> {
+        let is_shown_by_default = PromptSettings::default().shows(part);
+        let has_other_visibility = self.prompt.shows(part) != is_shown_by_default;
+        let shown =
+            has_other_visibility.then_some(SettingChange::PromptPartShown(PromptPartShown {
+                part,
+                is_shown: is_shown_by_default,
+            }));
+        let has_other_colour = self.prompt.colors.contains_key(&part);
+        let colour =
+            has_other_colour.then_some(SettingChange::PromptPartColour(PromptPartColour {
+                part,
+                colour: None,
+            }));
+        shown.into_iter().chain(colour).collect()
     }
 
     pub fn changes_to_theme_colours(&self) -> Vec<SettingChange> {

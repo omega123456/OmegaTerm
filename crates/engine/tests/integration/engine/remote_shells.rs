@@ -19,7 +19,7 @@ use omegaterm_engine::contract::snapshot::{GridPoint, Link, LinkTarget, TextArea
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
-use super::pane_tester::PaneTester;
+use super::pane_tester::{PaneTester, usual_settings};
 use super::project_names::{latest_branch, wait_for_project, write_repository};
 use super::stand_in::{self, RecordedOutput, StandIn};
 
@@ -32,6 +32,7 @@ const SHELLS_WITHOUT_THEIR_OWN_PROMPT: [&str; 3] = [BASH, SH, DASH];
 const IS_NEWER_THAN_BASH_3: &str = "((BASH_VERSINFO[0] > 3))";
 const START_FILES: [&str; 3] = [".bash_profile", ".zshrc", ".profile"];
 const SHORT_PATIENCE: Duration = Duration::from_millis(250);
+const LONG_PATIENCE: Duration = Duration::from_secs(60);
 const LONGEST_PART: usize = 4096;
 const MENTIONS_THAT_KEEP_THE_HOOK_BUSY: usize = 50;
 const LONGEST_START: Duration = Duration::from_millis(300);
@@ -54,6 +55,24 @@ case $* in *--exec*) echo no script here; exit 1;; esac
 echo \"started with $*\"
 exec /bin/bash --norc --noprofile -i
 ";
+const NAMES_ITS_USER: &str = r#"
+printf '#!/bin/sh\necho linus\n' >"$HOME/bin/id"
+/bin/chmod +x "$HOME/bin/id"
+PATH=$HOME/bin:$PATH
+cd "$HOME"
+"#;
+const SCRIPTED_GIT: &str = r#"#!/bin/sh
+echo "$*" >>"$HOME/git-calls"
+cat "$HOME/git-status"
+"#;
+const STATUS_WITH_EVERYTHING: &str = "# branch.oid 0123
+# branch.head main
+# branch.upstream origin/main
+# branch.ab +2 -1
+1 .M N... 100644 100644 100644 0123 0123 a file
+? new file
+";
+const CLEAN_STATUS: &str = "# branch.oid 0123\n# branch.head main\n";
 const CLEAR: &str = r"printf '\033[H\033[2J'";
 const EARLY_TEXT: &str = r"early=echo\ early-one${newline}echo\ early-two$received;";
 const NAMES_THE_FATE_OF_THE_START_SCRIPT: &str = concat!(
@@ -140,6 +159,8 @@ in_every_shell! {
     a_command_submitted_during_a_question_runs_after_the_answer,
     names_come_in_small_parts_and_only_when_they_changed,
     a_shell_that_was_stopped_starts_again_with_its_command_line,
+    changes_of_a_repository_are_shown,
+    a_slow_repository_is_asked_only_once,
 }
 
 pub fn newer_bash() -> Option<String> {
@@ -168,6 +189,7 @@ struct Linux {
     settings: Settings,
     start_folder: PathBuf,
     patience: Option<Duration>,
+    patience_for_changes: Duration,
     changed_script: fn(String) -> String,
     record: RecordedOutput,
 }
@@ -178,9 +200,10 @@ impl Linux {
             login_shell: login_shell.into(),
             receiving_shell: "/bin/sh".into(),
             distribution: "Ubuntu",
-            settings: Settings::default(),
+            settings: usual_settings(),
             start_folder: r"C:\Users\me".into(),
             patience: None,
+            patience_for_changes: LONG_PATIENCE,
             changed_script: |script| script,
             record: RecordedOutput::default(),
         }
@@ -206,6 +229,7 @@ impl Linux {
             settings: self.settings.clone(),
             start_folder: Some(self.start_folder.clone()),
             patience: self.patience,
+            patience_for_changes: self.patience_for_changes,
             record: Arc::clone(&self.record),
             prepare_home: prepare_linux,
             ..StandIn::of(ShellId::Wsl(self.distribution.into()), &script)
@@ -249,7 +273,7 @@ fn shows_its_own_prompt(login_shell: &str) -> bool {
 }
 
 fn with_shell_prompt() -> Settings {
-    let mut settings = Settings::default();
+    let mut settings = usual_settings();
     settings.general.shell_prompt = true;
     settings
 }
@@ -306,14 +330,14 @@ fn commands_run_once_and_report_their_exit_status(login_shell: &str) {
     tester.run("for n in 1 2; do\n\techo \"line $n\"\ndone");
     let failed = tester.run("(exit 7)");
     assert_eq!(failed.exit_status, ExitStatus(7));
-    assert!(tester.command_line().contains("✘ 7"));
+    assert!(tester.command_line().contains("exit 7"));
     let output = tester.output();
     assert!(
         output.contains("far-alias\none\nfrom far away\n"),
         "{output}"
     );
     assert!(
-        output.contains("done\nline 1\nline 2\n~\n(exit 7)\n"),
+        output.contains("done\nline 1\nline 2\n~\n❯ (exit 7)\n"),
         "{output}"
     );
     assert_eq!(tester.finished_commands().len(), 3);
@@ -392,7 +416,7 @@ fn tab_offers_nothing_of_this_computer(login_shell: &str) {
         type_and_press_tab(&tester, text);
         tester.wait_until_quiet();
         assert_eq!(offered(&tester), Vec::<String>::new(), "{text}");
-        assert!(tester.command_line().contains(&format!("\n{text}\n")));
+        assert!(tester.command_line().contains(&format!("\n❯ {text}\n")));
     }
 }
 
@@ -451,7 +475,7 @@ fn the_shells_own_prompt_can_be_switched_while_the_pane_is_open(login_shell: &st
     use_settings(&with_shell_prompt());
     tester.run("true");
     assert_eq!(tester.command_line().starts_with("far>"), shows_own_prompt);
-    use_settings(&Settings::default());
+    use_settings(&usual_settings());
     tester.run("true");
     tester.run("true");
     assert!(tester.command_line().starts_with('~'));
@@ -903,4 +927,80 @@ fn output_from_elsewhere_has_web_addresses_but_no_files_of_this_computer() {
     assert_eq!(link_at(&tester, "https:").unwrap().target, address);
     assert_eq!(link_at(&tester, "/etc/hosts"), None);
     assert_eq!(link_at(&tester, "file:"), None);
+}
+
+#[test]
+fn a_distribution_shows_its_own_user_and_only_when_wanted() {
+    let with_user = |script: String| script.replace("\ncd \"$HOME\"\n", NAMES_ITS_USER);
+    let tester = Linux {
+        settings: Settings::default(),
+        ..Linux::with_changed_script(BASH, with_user)
+    }
+    .waiting();
+    assert!(tester.command_line().starts_with("linus ~\n❯"));
+    assert!(tester.has_command_line_colour("linus", "quiet_text"));
+
+    let options = SessionOptions::new(&usual_settings(), None);
+    tester.tell_session(PaneInput::UseOptions(options));
+    tester.wait_until("the name is hidden", |tester| {
+        tester.command_line().starts_with("~\n❯")
+    });
+}
+
+fn waiting_beside_a_repository(linux: &Linux) -> PaneTester {
+    let tester = linux.waiting();
+    let linux = tester.home.join("linux");
+    let git = linux.join("bin/git");
+    fs::write(&git, SCRIPTED_GIT).unwrap();
+    fs::set_permissions(&git, fs::Permissions::from_mode(RUNNABLE)).unwrap();
+    fs::write(linux.join("git-status"), STATUS_WITH_EVERYTHING).unwrap();
+    write_repository(&linux.join("shop"), "main");
+    tester
+}
+
+fn wait_for_prompt(tester: &PaneTester, prompt: &str) {
+    tester.wait_until(&format!("the prompt is {prompt:?}"), |tester| {
+        tester.command_line().starts_with(prompt)
+    });
+}
+
+fn calls_of_git(tester: &PaneTester) -> Vec<String> {
+    let calls = fs::read_to_string(tester.home.join("linux/git-calls"));
+    calls.unwrap_or_default().lines().map(Into::into).collect()
+}
+
+fn changes_of_a_repository_are_shown(login_shell: &str) {
+    let tester = waiting_beside_a_repository(&Linux::with(login_shell));
+    tester.run("true");
+    assert!(calls_of_git(&tester).is_empty());
+    tester.run("cd shop");
+    wait_for_prompt(&tester, "~/shop main* ↑2 ↓1\n❯");
+    assert!(calls_of_git(&tester)[0].starts_with("--no-optional-locks -c core.fsmonitor=false"));
+
+    let status = tester.home.join("linux/git-status");
+    fs::write(&status, CLEAN_STATUS).unwrap();
+    tester.run("true");
+    wait_for_prompt(&tester, "~/shop main\n❯");
+    fs::write(&status, STATUS_WITH_EVERYTHING).unwrap();
+    tester.run("true");
+    wait_for_prompt(&tester, "~/shop main* ↑2 ↓1\n❯");
+    fs::write(&status, "").unwrap();
+    tester.run("true");
+    wait_for_prompt(&tester, "~/shop main\n❯");
+    let failed = tester.run("(exit 7)");
+    assert_eq!(failed.exit_status, ExitStatus(7));
+}
+
+fn a_slow_repository_is_asked_only_once(login_shell: &str) {
+    let tester = waiting_beside_a_repository(&Linux {
+        patience_for_changes: Duration::ZERO,
+        ..Linux::with(login_shell)
+    });
+    tester.run("cd shop");
+    wait_for_prompt(&tester, "~/shop main* ↑2 ↓1\n❯");
+    tester.run("true");
+    wait_for_prompt(&tester, "~/shop main\n❯");
+    tester.run("true");
+    tester.wait_until_quiet();
+    assert_eq!(calls_of_git(&tester).len(), 1);
 }

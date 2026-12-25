@@ -50,6 +50,7 @@ omegaterm_answer() {
             ;;
         f) omegaterm_list_files "$REPLY" ;;
         m) omegaterm_switch_marker "$REPLY" ;;
+        g) omegaterm_tell_changes "$REPLY" ;;
     esac
     omegaterm_tell listening
 }

@@ -219,7 +219,7 @@ fn tab_changes_no_status(login_shell: &str) {
     tester.run("(exit 7)");
     type_and_press_tab(&tester, "cat plai");
     tester.wait_for_typed("cat plain");
-    assert!(tester.command_line().contains("✘ 7"));
+    assert!(tester.command_line().contains("exit 7"));
     tester.press_control('u');
     tester.run("echo \"still $?\"");
     assert_eq!(count_of_rows(&tester, "still 7"), 1);

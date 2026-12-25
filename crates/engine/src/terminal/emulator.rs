@@ -8,10 +8,12 @@ use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::{Cell as TerminalCell, Flags};
 use alacritty_terminal::term::{Config, Osc52, TermMode};
-use alacritty_terminal::vte::ansi::{CursorShape as RequestedShape, CursorStyle, Processor, Rgb};
+use alacritty_terminal::vte::ansi::{
+    Color, CursorShape as RequestedShape, CursorStyle, Processor, Rgb,
+};
 use crossbeam_channel::{Receiver, Sender, unbounded};
 
-use super::colour_marks::numbered_colour;
+use super::colour_marks::{marks_prompt_symbol, numbered_colour};
 use super::rows::{SharedRows, is_blank, snapshot_row};
 use crate::contract::colour_roles::ColourRole;
 use crate::contract::colours::{Colour, ColourPalette};
@@ -272,18 +274,30 @@ impl Emulator {
     }
 
     pub fn row_text(&self, line: Line) -> String {
+        text_of(self.text_cells(line))
+    }
+
+    fn text_cells(&self, line: Line) -> impl Iterator<Item = &TerminalCell> {
         let row = &self.term.grid()[line];
-        let text: String = row[..]
+        row[..].iter().filter(|cell| is_text_cell(cell))
+    }
+
+    fn row_text_without_prompt_symbol(&self, line: Line) -> String {
+        let cells: Vec<_> = self.text_cells(line).collect();
+        let Some(start) = cells.iter().position(|cell| is_prompt_symbol(cell)) else {
+            return text_of(cells);
+        };
+        let (before, symbol_and_rest) = cells.split_at(start);
+        let rest = symbol_and_rest
             .iter()
-            .filter(|cell| is_text_cell(cell))
-            .flat_map(cell_characters)
-            .collect();
-        text.trim_end().into()
+            .skip_while(|cell| is_prompt_symbol(cell))
+            .skip(1);
+        text_of(before.iter().chain(rest).copied())
     }
 
     pub fn live_text(&self) -> Vec<String> {
         (0..self.term.screen_lines())
-            .map(|row| self.row_text(line_at(row)))
+            .map(|row| self.row_text_without_prompt_symbol(line_at(row)))
             .collect()
     }
 
@@ -310,6 +324,15 @@ pub fn is_text_cell(cell: &TerminalCell) -> bool {
     !cell
         .flags
         .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+}
+
+fn is_prompt_symbol(cell: &TerminalCell) -> bool {
+    cell.c != ' ' && matches!(cell.fg, Color::Spec(colour) if marks_prompt_symbol(colour))
+}
+
+fn text_of<'row>(cells: impl IntoIterator<Item = &'row TerminalCell>) -> String {
+    let text: String = cells.into_iter().flat_map(cell_characters).collect();
+    text.trim_end().into()
 }
 
 fn cell_characters(cell: &TerminalCell) -> impl Iterator<Item = char> {

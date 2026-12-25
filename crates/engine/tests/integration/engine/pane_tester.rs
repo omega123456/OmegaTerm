@@ -15,6 +15,7 @@ use omegaterm_engine::contract::events::{Event, EventReceiver, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey};
 use omegaterm_engine::contract::problems::Problem;
+use omegaterm_engine::contract::prompt::PromptPart;
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{PaneLaunch, Platform, ShellId};
@@ -63,11 +64,17 @@ pub struct Plan {
     pub prepare_home: fn(&Path),
 }
 
+pub fn usual_settings() -> Settings {
+    let mut settings = Settings::default();
+    settings.prompt.hidden.insert(PromptPart::Username);
+    settings
+}
+
 impl Plan {
     pub fn for_shell(shell: ShellId) -> Self {
         Self {
             shell,
-            settings: Settings::default(),
+            settings: usual_settings(),
             size: PaneSize {
                 columns: 100,
                 rows: 30,

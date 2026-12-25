@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use crossbeam_channel::{Receiver, unbounded};
 use omegaterm_engine::command_line::session::{
-    OutputSource, PaneOutput, PaneSession, SessionLinks, SessionOptions, SessionPlaces,
+    OutputSource, PaneOutput, PaneSession, Patience, SessionLinks, SessionOptions, SessionPlaces,
     SessionSetup,
 };
 use omegaterm_engine::contract::events::EventReceiver;
@@ -20,9 +20,10 @@ use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use omegaterm_engine::terminal::pseudo_terminal::TerminalOutput;
 use tempfile::TempDir;
 
-use super::pane_tester::{PaneTester, Seen};
+use super::pane_tester::{PaneTester, Seen, usual_settings};
 
 const RUNNABLE: u32 = 0o700;
+const LONG_PATIENCE_FOR_CHANGES: Duration = Duration::from_secs(60);
 
 pub type RecordedOutput = Arc<Mutex<Vec<u8>>>;
 
@@ -32,6 +33,7 @@ pub struct StandIn<'script> {
     pub start_folder: Option<PathBuf>,
     pub settings: Settings,
     pub patience: Option<Duration>,
+    pub patience_for_changes: Duration,
     pub prepare_home: fn(&Path),
     pub record: RecordedOutput,
 }
@@ -42,8 +44,9 @@ impl<'script> StandIn<'script> {
             shell,
             script,
             start_folder: None,
-            settings: Settings::default(),
+            settings: usual_settings(),
             patience: None,
+            patience_for_changes: LONG_PATIENCE_FOR_CHANGES,
             prepare_home: |_| {},
             record: RecordedOutput::default(),
         }
@@ -79,10 +82,11 @@ fn record_shell_output(
 
 fn options(stand_in: &StandIn<'_>) -> SessionOptions {
     let usual = SessionOptions::new(&stand_in.settings, None);
-    SessionOptions {
-        patience: stand_in.patience.unwrap_or(usual.patience),
-        ..usual
-    }
+    let patience = Patience {
+        for_answers: stand_in.patience.unwrap_or(usual.patience.for_answers),
+        for_changes: stand_in.patience_for_changes,
+    };
+    SessionOptions { patience, ..usual }
 }
 
 pub fn start(stand_in: StandIn<'_>) -> PaneTester {

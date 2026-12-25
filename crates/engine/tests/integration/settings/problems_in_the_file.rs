@@ -1,6 +1,7 @@
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::Colour;
 use omegaterm_engine::contract::problems::SettingsProblem;
+use omegaterm_engine::contract::prompt::{PromptColour, PromptPart};
 use omegaterm_engine::contract::settings::{CursorShape, Settings, ThemeName};
 use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
@@ -156,6 +157,99 @@ fn sections_with_a_wrong_name_or_place_are_reported() {
             "7: [mouse] is already above. Put its settings there.",
         ]
     );
+}
+
+#[test]
+fn mistakes_in_the_prompt_name_what_is_possible() {
+    let parts = "username, folder, branch, changes, exit, time, clock";
+    let usual_order = r#"["username", "folder", "branch", "changes", "exit", "time", "clock"]"#;
+    assert_eq!(
+        messages_of(
+            r#"[prompt]
+parts = ["folder", "weather"]
+hidden = ["clock", "clock"]
+lines = "three"
+symbol = "abcd"
+folder = 5
+time_from_seconds = 3601
+symbl = "$"
+"#
+        ),
+        [
+            format!(
+                "2: \"parts\" can be a list with each of these once at most: {parts}. It stays {usual_order}."
+            ),
+            format!(
+                "3: \"hidden\" can be a list with each of these once at most: {parts}. It stays [\"clock\"]."
+            ),
+            "4: \"lines\" can be two, one. It stays \"two\".".into(),
+            "5: \"symbol\" can be up to 3 characters in quotes, without control characters. It stays \"❯\".".into(),
+            "6: \"folder\" can be when_needed, always, name. It stays \"when_needed\".".into(),
+            "7: \"time_from_seconds\" can be a whole number from 0 to 3600. It stays 3.".into(),
+            "8: There is no setting called \"symbl\". Did you mean \"symbol\"?".into(),
+        ]
+    );
+}
+
+#[test]
+fn mistakes_in_the_colours_of_the_prompt_are_reported() {
+    assert_eq!(
+        messages_of(
+            "[prompt.colors]\nfoldr = \"blue\"\nbranch = \"pink\"\n[prompt.colours]\nclock = \"red\"\n"
+        ),
+        [
+            "2: There is no part of the prompt called \"foldr\". Did you mean \"folder\"?",
+            "3: \"branch\" needs one of foreground, quiet_text, red, yellow, green, cyan, blue, magenta. It keeps its last value.",
+            "4: There is no section called \"colours\". Did you mean \"colors\"?",
+        ]
+    );
+    assert_eq!(
+        messages_of("[prompt]\ncolors = \"blue\"\n"),
+        ["2: \"colors\" is a section. Write it as [prompt.colors]."]
+    );
+}
+
+#[test]
+fn a_symbol_can_be_empty_but_not_a_control_character() {
+    let symbol_in = |text: &str| read(text).settings.prompt.symbol.to_string();
+    assert_eq!(symbol_in("[prompt]\nsymbol = \"\"\n"), "");
+    assert_eq!(symbol_in("[prompt]\nsymbol = \">>>\"\n"), ">>>");
+    assert_eq!(symbol_in("[prompt]\nsymbol = \"\\u001b\"\n"), "❯");
+}
+
+#[test]
+fn parts_missing_from_the_file_get_their_default_place() {
+    let order_in = |text: &str| read(text).settings.prompt.parts.parts().to_vec();
+    assert_eq!(
+        order_in("[prompt]\nparts = [\"exit\", \"folder\"]\n"),
+        [
+            PromptPart::Username,
+            PromptPart::Exit,
+            PromptPart::Time,
+            PromptPart::Clock,
+            PromptPart::Folder,
+            PromptPart::Branch,
+            PromptPart::Changes,
+        ]
+    );
+    assert_eq!(order_in("[prompt]\nparts = []\n"), PromptPart::ALL);
+}
+
+#[test]
+fn a_mistake_in_the_prompt_keeps_the_last_working_prompt() {
+    let working = read("[prompt]\nlines = \"one\"\n[prompt.colors]\nclock = \"red\"\n").settings;
+    assert_eq!(
+        working.prompt.colors.get(&PromptPart::Clock),
+        Some(&PromptColour::Red)
+    );
+
+    let mistaken = read_after(
+        "[prompt]\nlines = 1\n[prompt.colors]\nclock = 1\n",
+        &working,
+    );
+
+    assert_eq!(mistaken.settings, working);
+    assert_eq!(mistaken.problems.len(), 2);
 }
 
 #[test]

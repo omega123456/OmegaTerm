@@ -1,4 +1,5 @@
 use crate::contract::colours::ColourChanges;
+use crate::contract::prompt::{PromptColours, PromptPartColour, PromptPartShown, PromptSettings};
 use crate::contract::settings::{
     ColourChange, LookSettings, NumberLimits, SettingChange, Settings, ShortcutChange,
     ShortcutKeys, ThemeName,
@@ -49,6 +50,14 @@ impl Settings {
             SettingChange::CtrlCCopies(copies) => self.mouse.ctrl_c_copies = copies,
             SettingChange::WarnBeforePasting(warns) => self.mouse.warn_before_pasting = warns,
             SettingChange::Sound(sound) => self.alerts.sound = sound,
+            SettingChange::PromptParts(_)
+            | SettingChange::PromptLines(_)
+            | SettingChange::PromptSymbol(_)
+            | SettingChange::PromptEmptyLine(_)
+            | SettingChange::PromptFolder(_)
+            | SettingChange::PromptTimeFrom(_)
+            | SettingChange::PromptPartShown(_)
+            | SettingChange::PromptPartColour(_) => self.prompt = self.prompt.with_change(change),
             SettingChange::Shortcut(change) => self = self.with_shortcut_change(change),
             SettingChange::Colour(change) => self.colors = with_colour(self.colors, change),
         }
@@ -88,6 +97,49 @@ impl Settings {
         }
         self
     }
+}
+
+impl PromptSettings {
+    fn with_change(mut self, change: SettingChange) -> Self {
+        match change {
+            SettingChange::PromptParts(order) => self.parts = order,
+            SettingChange::PromptLines(lines) => self.lines = lines,
+            SettingChange::PromptSymbol(symbol) => self.symbol = symbol,
+            SettingChange::PromptEmptyLine(is_on) => self.empty_line = is_on,
+            SettingChange::PromptFolder(style) => self.folder = style,
+            SettingChange::PromptTimeFrom(seconds) => self = self.with_time_from(seconds),
+            SettingChange::PromptPartShown(change) => self = self.with_part_shown(change),
+            SettingChange::PromptPartColour(change) => {
+                self.colors = with_part_colour(self.colors, change);
+            }
+            _ => {}
+        }
+        self
+    }
+
+    fn with_time_from(mut self, seconds: u16) -> Self {
+        if NumberLimits::PROMPT_TIME_FROM_SECONDS.allows(seconds.into()) {
+            self.time_from_seconds = seconds;
+        }
+        self
+    }
+
+    fn with_part_shown(mut self, change: PromptPartShown) -> Self {
+        self.hidden.remove(&change.part);
+        if !change.is_shown {
+            self.hidden.insert(change.part);
+        }
+        self
+    }
+}
+
+fn with_part_colour(mut colours: PromptColours, change: PromptPartColour) -> PromptColours {
+    let PromptPartColour { part, colour } = change;
+    let own_role = part.own_role();
+    colours.remove(&part);
+    let new_colour = colour.filter(|colour| colour.role() != own_role);
+    colours.extend(new_colour.map(|colour| (part, colour)));
+    colours
 }
 
 fn can_be_used(keys: ShortcutKeys) -> bool {

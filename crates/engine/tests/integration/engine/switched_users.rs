@@ -12,7 +12,7 @@ use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::contract::snapshot::LinkTarget;
 
-use super::pane_tester::PaneTester;
+use super::pane_tester::{PaneTester, usual_settings};
 use super::project_names::{latest_branch, wait_for_project, write_repository};
 use super::remote_shells::{
     DASH, histories_in, link_at, newer_bash, offered, reported_folder, shown_folder,
@@ -130,7 +130,7 @@ impl Mine {
     fn with(shell: &str) -> Self {
         Self {
             shell: shell.into(),
-            settings: Settings::default(),
+            settings: usual_settings(),
             prepare,
             record: RecordedOutput::default(),
         }
@@ -234,14 +234,18 @@ fn expect_a_command_line_after(shell: &str, switches: &[Switch<'_>]) {
 fn expect_a_command_line_in(tester: &PaneTester, switches: &[Switch<'_>]) {
     for one in switches {
         switch(tester, one);
-        assert!(tester.has_command_line_colour(one.user, "fish_color_host"));
+        let colour = match one.user {
+            "root" => "red",
+            _ => "foreground",
+        };
+        assert!(tester.has_command_line_colour(one.user, colour));
         let finished = tester.run(&format!("{}-program; (exit 7)", one.user));
         assert_eq!(finished.exit_status, ExitStatus(7), "{}", one.call);
         let output = tester.output();
         let answer = format!("\nfrom {}\n", one.user);
         assert!(output.contains(&answer), "{}\n{output}", one.call);
         tester.enter("exit 3");
-        wait_for_prompt(tester, "~ ✘ 3\n");
+        wait_for_prompt(tester, "~ exit 3\n");
         tester.run("printf '\\033[H\\033[2J'");
     }
     let output = tester.output();
@@ -382,7 +386,7 @@ fn after_exit_everything_belongs_to_the_earlier_user_again(shell: &str) {
     tester.run("cd shop");
     switch(&tester, &to("root", "sudo -i"));
     tester.enter("exit 3");
-    wait_for_prompt(&tester, "~/shop my-branch ✘ 3\n");
+    wait_for_prompt(&tester, "~/shop my-branch exit 3\n");
     assert_eq!(last_status(&tester), ExitStatus(3));
     assert_eq!(shown_folder(&tester), None);
     assert_eq!(latest_branch(&tester).as_deref(), Some("my-branch"));
@@ -464,14 +468,14 @@ fn a_wrong_password_leads_to_one_call(shell: &str) {
         wait_for_questions(&tester, attempt);
         tester.enter("wrong");
     }
-    wait_for_prompt(&tester, "~ ✘ 1\n");
+    wait_for_prompt(&tester, "~ exit 1\n");
     assert_eq!(calls(&tester, "runs").len(), 1);
 
     tester.enter("su - bob");
     tester.wait_for_output("\nPassword:");
     tester.enter("wrong");
     tester.wait_for_output("Authentication failure");
-    wait_for_prompt(&tester, "~ ✘ 1\n");
+    wait_for_prompt(&tester, "~ exit 1\n");
     assert_eq!(calls(&tester, "runs").len(), 2);
     assert!(!tester.output().contains("can't run omegaTerm"));
 }
@@ -511,7 +515,7 @@ fn an_exact_rule_runs_the_command_as_typed(shell: &str) {
     assert_eq!(calls(&tester, "password").len(), 1);
     assert_eq!(calls(&tester, "refuses"), Vec::<String>::new());
     tester.enter("exit 4");
-    wait_for_prompt(&tester, "~ ✘ 4\n");
+    wait_for_prompt(&tester, "~ exit 4\n");
 }
 
 fn a_sudo_that_forgets_the_password_asks_twice_only_once(shell: &str) {
@@ -554,7 +558,7 @@ fn expect_a_plain_shell_without(shell: &str, program: &str) {
         assert_eq!(calls(&tester, "runs").last().unwrap(), "sudo -u bob -i");
         tester.enter("echo $((40 + 0)) from $USER");
         tester.enter("exit 5");
-        wait_for_prompt(&tester, "~ ✘ 5\n");
+        wait_for_prompt(&tester, "~ exit 5\n");
     }
     let output = tester.output();
     assert_eq!(output.matches("\n40 from bob\n").count(), 2, "{output}");
@@ -627,7 +631,7 @@ fn a_suspended_shell_returns(shell: &str) {
 fn prompt_after_a_stopped_function(shell: &str) -> &'static str {
     match shell.ends_with("zsh") {
         true => "~\n",
-        false => "~ ✘ 3\n",
+        false => "~ exit 3\n",
     }
 }
 
@@ -636,7 +640,7 @@ fn a_call_stopped_at_the_password_goes_on(shell: &str) {
     tester.enter("sudo -s");
     tester.wait_for_output(PASSWORD_QUESTION);
     tester.press_control('z');
-    wait_for_prompt(&tester, "~ ✘");
+    wait_for_prompt(&tester, "~ exit");
     tester.run("near-alias");
     tester.enter("fg");
     tester.wait_until("sudo goes on", |tester| tester.activity().is_running());
@@ -655,7 +659,7 @@ fn stop_at_the_first_question(tester: &PaneTester, call: &str) {
         tester.output().trim_end().ends_with(PASSWORD_QUESTION)
     });
     tester.press_control('z');
-    wait_for_prompt(tester, "~ ✘ 146\n");
+    wait_for_prompt(tester, "~ exit 146\n");
     tester.run("near-alias");
     assert_eq!(calls(tester, "runs"), Vec::<String>::new());
     continue_the_stopped_program(tester);
@@ -734,7 +738,7 @@ fn stop_the_patient_program(tester: &PaneTester, call: &str) {
     tester.enter(call);
     tester.wait_for_output("patient waits");
     tester.press_control('z');
-    wait_for_prompt(tester, "~ ✘ 145\n");
+    wait_for_prompt(tester, "~ exit 145\n");
 }
 
 fn name_of_the_stopped_program(shell: &str) -> &'static str {
@@ -763,7 +767,7 @@ fn a_stopped_program_keeps_its_name_and_its_status(shell: &str) {
 fn expect_the_status_of_the_patient_program(tester: &PaneTester) {
     continue_the_stopped_program(tester);
     tester.press_named(NamedKey::Enter);
-    wait_for_prompt(tester, "~ ✘ 6\n");
+    wait_for_prompt(tester, "~ exit 6\n");
 }
 
 fn wait_for_the_closed_pane(tester: &PaneTester) {
@@ -936,7 +940,7 @@ fn a_shell_without_hooks_becomes_a_plain_terminal_with_a_line(shell: &str) {
     assert!(tester.has_output_colour(UNSUPPORTED, "foreground"));
     assert!(tester.snapshot().command_line.is_none());
     tester.enter("exit 6");
-    wait_for_prompt(&tester, "~ ✘ 6\n");
+    wait_for_prompt(&tester, "~ exit 6\n");
 }
 
 fn an_unsupported_shell_on_a_server_stays_silent(shell: &str) {
@@ -1000,7 +1004,7 @@ fn another_user_can_not_speak_for_the_earlier_one(shell: &str) {
 }
 
 fn options(uses_sudo_command_line: bool) -> SessionOptions {
-    let mut settings = Settings::default();
+    let mut settings = usual_settings();
     settings.general.sudo_command_line = uses_sudo_command_line;
     SessionOptions::new(&settings, None)
 }
@@ -1016,7 +1020,7 @@ fn run_a_plain_shell(tester: &PaneTester, call: &str) {
 }
 
 fn the_setting_applies_to_the_next_call(shell: &str) {
-    let mut settings = Settings::default();
+    let mut settings = usual_settings();
     settings.general.sudo_command_line = false;
     let tester = Mine {
         settings,
@@ -1073,10 +1077,10 @@ fn run_a_plain_shell_in_the_background_of(tester: &PaneTester) {
         calls(tester, "runs").last().unwrap() == "sudo -s"
     });
     tester.enter("exit 8");
-    wait_for_prompt(tester, "~ ✘ 8\n");
+    wait_for_prompt(tester, "~ exit 8\n");
     begin(tester, "command sudo -s");
     tester.enter("exit 9");
-    wait_for_prompt(tester, "~ ✘ 9\n");
+    wait_for_prompt(tester, "~ exit 9\n");
     assert_eq!(start_folders(tester), Vec::<PathBuf>::new());
 }
 

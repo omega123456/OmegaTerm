@@ -9,18 +9,24 @@ use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourChanges};
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::problems::SettingsProblem;
+use omegaterm_engine::contract::prompt::{
+    FolderStyle, PromptColour, PromptLines, PromptOrder, PromptPart, PromptSettings, PromptSymbol,
+};
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::settings::{
-    CursorShape, LookSettings, MouseSettings, RightClick, Settings, ThemeName, UndoStep,
+    CursorShape, GeneralSettings, LookSettings, MouseSettings, RightClick, Settings, ThemeName,
+    UndoStep,
 };
 
 use crate::sample_window::sample_window;
-use crate::support::{Screen, assert_matches_accepted, press_in_window};
+use crate::support::{Screen, assert_matches_accepted, bring_to_the_front, press_in_window};
 
 const FONTS_OF_PICTURES: [&str; 4] = ["Wingdings", "Wingdings 2", "Wingdings 3", "Webdings"];
 const CONTROLS_UP_TO_THE_SAVED_LINES: usize = 13;
-const CONTROLS_UP_TO_THE_COMMAND_COLOUR: usize = 24;
-const CONTROLS_UP_TO_THE_IMPORT_OF_FISH_COLOURS: usize = 45;
+const CONTROLS_UP_TO_THE_COMMAND_COLOUR: usize = 25;
+const CONTROLS_UP_TO_THE_IMPORT_OF_FISH_COLOURS: usize = 46;
+const CONTROLS_UP_TO_THE_COLOUR_OF_THE_FOLDER: usize = 15;
+const CONTROLS_UP_TO_THE_SECONDS: usize = 36;
 const PART_OF_THE_ARRIVAL: Duration = Duration::from_millis(25);
 
 fn assert_page_matches(name: &str, page: SettingsPage, settings: Settings) {
@@ -181,7 +187,7 @@ fn resetting_the_look_page_asks_first() {
         ChangedPage {
             page: SettingsPage::Look,
             settings: changed_look(),
-            controls_up_to_the_reset: 66,
+            controls_up_to_the_reset: 67,
         },
     );
 }
@@ -202,7 +208,7 @@ fn resetting_the_mouse_page_asks_first() {
         ChangedPage {
             page: SettingsPage::Mouse,
             settings,
-            controls_up_to_the_reset: 15,
+            controls_up_to_the_reset: 16,
         },
     );
 }
@@ -293,6 +299,108 @@ fn the_look_page_in_a_light_theme_looks_as_accepted() {
         ..Settings::default()
     };
     assert_page_matches("settings_look_light", SettingsPage::Look, settings);
+}
+
+#[test]
+fn the_prompt_page_looks_as_accepted() {
+    assert_page_matches("settings_prompt", SettingsPage::Prompt, Settings::default());
+}
+
+fn changed_prompt() -> PromptSettings {
+    PromptSettings {
+        parts: PromptOrder::default().with_part_at(PromptPart::Clock, 0),
+        hidden: [PromptPart::Username].into(),
+        lines: PromptLines::One,
+        symbol: PromptSymbol::try_from("$".to_owned()).unwrap(),
+        empty_line: true,
+        folder: FolderStyle::Name,
+        time_from_seconds: 10,
+        colors: [(PromptPart::Folder, PromptColour::Magenta)].into(),
+    }
+}
+
+#[test]
+fn a_changed_prompt_page_shows_the_ways_back() {
+    let settings = Settings {
+        prompt: changed_prompt(),
+        ..Settings::default()
+    };
+    assert_page_matches("settings_prompt_changed", SettingsPage::Prompt, settings);
+}
+
+#[test]
+fn the_prompt_page_in_a_light_theme_looks_as_accepted() {
+    let settings = Settings {
+        look: LookSettings {
+            theme: ThemeName::Paper,
+            ..LookSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_page_matches("settings_prompt_light", SettingsPage::Prompt, settings);
+}
+
+#[test]
+fn the_prompt_page_is_dimmed_while_the_shell_shows_its_own_prompt() {
+    let settings = Settings {
+        general: GeneralSettings {
+            shell_prompt: true,
+            ..GeneralSettings::default()
+        },
+        prompt: changed_prompt(),
+        ..Settings::default()
+    };
+    assert_page_matches("settings_prompt_dimmed", SettingsPage::Prompt, settings);
+}
+
+#[test]
+fn the_prompt_page_fits_at_200_percent() {
+    let settings = Settings {
+        look: LookSettings {
+            app_zoom: 200,
+            ..LookSettings::default()
+        },
+        ..Settings::default()
+    };
+    assert_page_matches("settings_prompt_at_200", SettingsPage::Prompt, settings);
+}
+
+#[test]
+fn the_colours_of_a_part_open_below_it() {
+    let mut screen = Screen::new();
+    let application = screen.update(|cx| sample_window(Settings::default(), cx));
+
+    let screenshot = screen.show_main_window(&application, |cx| {
+        application.update(cx, |application, cx| {
+            application.open_settings(SettingsPage::Prompt, cx);
+        });
+        bring_to_the_front(cx);
+        for _ in 0..CONTROLS_UP_TO_THE_COLOUR_OF_THE_FOLDER {
+            press_in_window("tab", cx);
+        }
+        press_in_window("enter", cx);
+    });
+
+    assert_matches_accepted("settings_prompt_colours", &screenshot);
+}
+
+#[test]
+fn a_refused_number_of_seconds_is_explained_at_the_end_of_the_prompt_page() {
+    let mut screen = Screen::new();
+    let application = screen.update(|cx| sample_window(Settings::default(), cx));
+
+    let screenshot = screen.show_main_window(&application, |cx| {
+        application.update(cx, |application, cx| {
+            application.open_settings(SettingsPage::Prompt, cx);
+        });
+        bring_to_the_front(cx);
+        for _ in 0..CONTROLS_UP_TO_THE_SECONDS {
+            press_in_window("tab", cx);
+        }
+        press_in_window("cmd-a 9 9 9 9 enter", cx);
+    });
+
+    assert_matches_accepted("settings_prompt_refused_number", &screenshot);
 }
 
 #[test]

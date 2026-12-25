@@ -3,6 +3,10 @@ use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourChanges};
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::layout::{ColourOwner, OwnColours};
+use omegaterm_engine::contract::prompt::{
+    FolderStyle, PromptLines, PromptOrder, PromptPart, PromptPartShown, PromptSettings,
+    PromptSymbol,
+};
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::settings::{
     AlertSettings, AlertSound, CursorShape, GeneralSettings, LookSettings, MouseSettings,
@@ -138,7 +142,7 @@ fn look_resets() -> [Reset; 12] {
     ]
 }
 
-fn general_resets() -> [Reset; 7] {
+fn general_resets() -> [Reset; 6] {
     let page = SettingsPage::General;
     [
         reset(
@@ -147,12 +151,6 @@ fn general_resets() -> [Reset; 7] {
             SettingChange::DefaultShell(ShellId::Zsh),
         )
         .going_on_to("Opens in new tabs and splits"),
-        reset(
-            page,
-            "Reset the shell's own prompt to off",
-            SettingChange::ShellPrompt(false),
-        )
-        .going_on_to("Show my shell's own prompt"),
         reset(
             page,
             "Reset the command line over SSH to on",
@@ -184,6 +182,74 @@ fn general_resets() -> [Reset; 7] {
         )
         .going_on_to("Check for updates"),
     ]
+}
+
+fn prompt_resets() -> [Reset; 7] {
+    let page = SettingsPage::Prompt;
+    let hidden_username = PromptPartShown {
+        part: PromptPart::Username,
+        is_shown: true,
+    };
+    [
+        reset(
+            page,
+            "Reset the order of the parts to the usual one",
+            SettingChange::PromptParts(PromptOrder::default()),
+        )
+        .going_on_to("Move Clock"),
+        reset(
+            page,
+            "Reset Username to on",
+            SettingChange::PromptPartShown(hidden_username),
+        )
+        .going_on_to("Colour of Username"),
+        reset(
+            page,
+            "Reset the layout to Two lines",
+            SettingChange::PromptLines(PromptLines::Two),
+        )
+        .going_on_to("Two lines"),
+        reset(
+            page,
+            "Reset the empty line to off",
+            SettingChange::PromptEmptyLine(false),
+        )
+        .going_on_to("Empty line between commands"),
+        reset(
+            page,
+            "Reset the symbol to ❯",
+            SettingChange::PromptSymbol(PromptSymbol::default()),
+        )
+        .going_on_to("Symbol where you type"),
+        reset(
+            page,
+            "Reset the folder to Shorten when there's no room",
+            SettingChange::PromptFolder(FolderStyle::WhenNeeded),
+        )
+        .going_on_to("Folder"),
+        reset(
+            page,
+            "Reset the time limit to 3 seconds",
+            SettingChange::PromptTimeFrom(3),
+        )
+        .going_on_to("Times from, in seconds"),
+    ]
+}
+
+fn changed_prompt() -> Settings {
+    Settings {
+        prompt: PromptSettings {
+            parts: PromptOrder::default().with_part_at(PromptPart::Clock, 0),
+            hidden: [PromptPart::Username, PromptPart::Clock].into(),
+            lines: PromptLines::One,
+            symbol: PromptSymbol::try_from("$".to_owned()).unwrap(),
+            empty_line: true,
+            folder: FolderStyle::Name,
+            time_from_seconds: 10,
+            ..PromptSettings::default()
+        },
+        ..Settings::default()
+    }
 }
 
 fn mouse_and_alert_resets() -> [Reset; 5] {
@@ -228,6 +294,10 @@ fn assert_goes_back_with_the_keyboard(
 ) {
     let mut window = PanelTester::open(SettingsPage::Look, cx);
     window.use_settings(everything_changed());
+    assert_each_goes_back(resets, &mut window);
+}
+
+fn assert_each_goes_back(resets: impl IntoIterator<Item = Reset>, window: &mut PanelTester<'_>) {
     for reset in resets {
         window.change(|application, cx| application.open_settings(reset.page, cx));
         window.use_control(reset.label, "enter");
@@ -254,6 +324,24 @@ fn the_other_changed_settings_of_the_look_page_name_and_use_their_defaults(
 ) {
     let other_resets = look_resets().into_iter().skip(HALF_OF_THE_LOOK_PAGE);
     assert_goes_back_with_the_keyboard(other_resets, cx);
+}
+
+#[gpui::test]
+fn every_changed_setting_of_the_prompt_page_names_and_uses_its_default(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Prompt, cx);
+    window.use_settings(changed_prompt());
+    assert_each_goes_back(prompt_resets(), &mut window);
+}
+
+#[gpui::test]
+fn the_shells_own_prompt_goes_back_to_off(cx: &mut TestAppContext) {
+    let reset = reset(
+        SettingsPage::Prompt,
+        "Reset the shell's own prompt to off",
+        SettingChange::ShellPrompt(false),
+    );
+    let reset = reset.going_on_to("Show my shell's own prompt");
+    assert_goes_back_with_the_keyboard([reset], cx);
 }
 
 #[gpui::test]

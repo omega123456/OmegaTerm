@@ -1,9 +1,12 @@
 pub mod agents;
 pub mod command_line;
 pub mod contract;
+pub mod elapsed;
 pub mod engine;
 pub mod folders;
+pub mod git;
 pub mod git_branch;
+pub mod git_changes;
 pub mod logging;
 pub mod project;
 pub mod settings;

@@ -1,4 +1,6 @@
+use std::collections::BTreeSet;
 use std::io;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::PaneSession;
@@ -11,11 +13,12 @@ use crate::command_line::completions::remote_files;
 use crate::command_line::completions::{FoundCompletions, TypedText};
 use crate::command_line::echo::TypedLine;
 use crate::command_line::history_names;
-use crate::command_line::prompt::short_folder_elsewhere;
+use crate::command_line::prompt::{PromptUser, short_folder_elsewhere};
 use crate::contract::activity::ExitStatus;
 use crate::contract::events::PaneEvent;
 use crate::contract::remote::ShownFolder;
 use crate::contract::shells::CommandLineKind;
+use crate::git_changes::GitChanges;
 use crate::project::{PlaceElsewhere, ProjectFacts, ReportedWorkingCopy};
 use crate::shells::adapter::{CompletionQuestion, EchoEnd};
 use crate::shells::names::{NamesInParts, NamesPart};
@@ -29,6 +32,23 @@ use crate::terminal::messages::Message;
 
 const LINE_BREAK: char = '\n';
 const ENTER: &str = "\r";
+const LONGEST_WAIT_FOR_ANSWERS: Duration = Duration::from_secs(3);
+const LONGEST_WAIT_FOR_CHANGES: Duration = Duration::from_millis(300);
+
+#[derive(Clone, Copy, Debug)]
+pub struct Patience {
+    pub for_answers: Duration,
+    pub for_changes: Duration,
+}
+
+impl Default for Patience {
+    fn default() -> Self {
+        Self {
+            for_answers: LONGEST_WAIT_FOR_ANSWERS,
+            for_changes: LONGEST_WAIT_FOR_CHANGES,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Arrival {
@@ -37,16 +57,24 @@ enum Arrival {
     HooksArrived(Instant),
 }
 
+#[derive(Clone, Debug)]
+enum Subject {
+    Setting,
+    Completions(u64),
+    Changes { repository: PathBuf },
+}
+
 #[derive(Debug)]
 struct NextQuestion {
-    completions: Option<u64>,
+    subject: Subject,
     typed: Vec<u8>,
 }
 
 #[derive(Debug)]
 struct OpenQuestion {
     number: u64,
-    completions: Option<u64>,
+    subject: Subject,
+    asked: Instant,
     echoed_line: Option<TypedLine>,
     is_answered: bool,
     held_output: Vec<u8>,
@@ -96,18 +124,20 @@ impl Attention {
 
 #[derive(Debug)]
 pub struct ShellElsewhere {
-    patience: Duration,
+    patience: Patience,
     arrival: Arrival,
     attention: Attention,
     names: NamesInParts,
     working_copy: ReportedWorkingCopy,
     markers: Markers,
     wanted_completions: Option<u64>,
+    wanted_changes: Option<PathBuf>,
+    slow_repositories: BTreeSet<PathBuf>,
     last_question: u64,
 }
 
 impl ShellElsewhere {
-    pub fn starting(patience: Duration) -> Self {
+    pub fn starting(patience: Patience) -> Self {
         Self {
             patience,
             arrival: Arrival::NotAnnounced,
@@ -116,6 +146,8 @@ impl ShellElsewhere {
             working_copy: ReportedWorkingCopy::default(),
             markers: ShellChoices::default().markers(),
             wanted_completions: None,
+            wanted_changes: None,
+            slow_repositories: BTreeSet::new(),
             last_question: 0,
         }
     }
@@ -138,13 +170,13 @@ impl ShellElsewhere {
     fn expect_names(&mut self) {
         let is_asked = matches!(self.attention, Attention::Asked(_));
         if !is_asked {
-            let until = Instant::now() + self.patience;
+            let until = Instant::now() + self.patience.for_answers;
             self.attention = Attention::ReportingNames { until };
         }
     }
 
     pub fn expect_confirmation(&mut self) {
-        let until = Instant::now() + self.patience;
+        let until = Instant::now() + self.patience.for_answers;
         self.attention = Attention::Submitted { until };
     }
 
@@ -160,18 +192,21 @@ impl ShellElsewhere {
         self.last_question
     }
 
-    fn wait_for_answer(&mut self, completions: Option<u64>, echoed_line: Option<TypedLine>) {
+    fn wait_for_answer(&mut self, subject: Subject, echoed_line: Option<TypedLine>) {
+        let now = Instant::now();
         self.attention = Attention::Asked(OpenQuestion {
             number: self.last_question,
-            completions,
+            subject,
+            asked: now,
             echoed_line,
             is_answered: false,
             held_output: Vec::new(),
-            given_up: Instant::now() + self.patience,
+            given_up: now + self.patience.for_answers,
         });
     }
 
-    fn note_answer(&mut self, number: u64) -> Option<u64> {
+    fn note_answer(&mut self, number: u64) -> Option<Subject> {
+        self.note_slow_repository();
         let Attention::Asked(question) = &mut self.attention else {
             return None;
         };
@@ -179,7 +214,20 @@ impl ShellElsewhere {
             return None;
         }
         question.is_answered = true;
-        question.completions
+        Some(question.subject.clone())
+    }
+
+    fn note_slow_repository(&mut self) {
+        let Attention::Asked(question) = &self.attention else {
+            return;
+        };
+        let is_slow = !question.is_answered && question.asked.elapsed() > self.patience.for_changes;
+        let Subject::Changes { repository } = &question.subject else {
+            return;
+        };
+        if is_slow {
+            self.slow_repositories.insert(repository.clone());
+        }
     }
 
     const fn is_waiting_for_answer(&self) -> bool {
@@ -224,8 +272,8 @@ impl ShellLevel {
     }
 
     fn history_of_other_user_here(&self) -> Option<String> {
-        let is_other_user = self.identity.switched_user.is_some();
-        is_other_user.then(|| history_names::OF_THIS_COMPUTER.into())
+        let is_switched_user = self.identity.is_switched_user;
+        is_switched_user.then(|| history_names::OF_THIS_COMPUTER.into())
     }
 
     pub fn hold_while_asking(&mut self, bytes: Vec<u8>) -> Vec<u8> {
@@ -288,11 +336,12 @@ impl ShellLevel {
     fn next_question(&mut self, choices: ShellChoices) -> Option<Vec<u8>> {
         let question = self
             .question_about_setting(choices)
-            .or_else(|| self.question_about_completions())?;
+            .or_else(|| self.question_about_completions())
+            .or_else(|| self.question_about_changes())?;
         let echoed_line = self.echo.echoed_line(&question.typed);
         self.elsewhere
             .as_mut()?
-            .wait_for_answer(question.completions, echoed_line);
+            .wait_for_answer(question.subject, echoed_line);
         Some(question.typed)
     }
 
@@ -303,7 +352,7 @@ impl ShellLevel {
             number: shell.next_question_number(),
         };
         Some(NextQuestion {
-            completions: None,
+            subject: Subject::Setting,
             typed: self.adapter.ask(&Question::SwitchMarker(change))?,
         })
     }
@@ -318,8 +367,29 @@ impl ShellLevel {
             cursor: text.cursor,
         };
         Some(NextQuestion {
-            completions: Some(completions),
+            subject: Subject::Completions(completions),
             typed: self.adapter.ask_for_completions(question)?,
+        })
+    }
+
+    pub fn want_changes_elsewhere(&mut self, repository: PathBuf) {
+        let Some(shell) = &mut self.elsewhere else {
+            return;
+        };
+        if shell.slow_repositories.contains(&repository) {
+            self.know_changes(repository, None);
+            return;
+        }
+        shell.wanted_changes = Some(repository);
+    }
+
+    fn question_about_changes(&mut self) -> Option<NextQuestion> {
+        let shell = self.elsewhere.as_mut()?;
+        let repository = shell.wanted_changes.take()?;
+        let number = shell.next_question_number();
+        Some(NextQuestion {
+            subject: Subject::Changes { repository },
+            typed: self.adapter.ask(&Question::ReadChanges { number })?,
         })
     }
 
@@ -342,12 +412,15 @@ impl ShellLevel {
             .elsewhere
             .as_mut()
             .and_then(|shell| shell.note_answer(answer.number));
-        let Some(completions) = answered else {
-            return;
-        };
-        self.open_menu(completions, |typed| {
-            remote_files::from_files(&typed.before_cursor(), answer.files)
-        });
+        match answered {
+            Some(Subject::Completions(completions)) => self.open_menu(completions, |typed| {
+                remote_files::from_files(&typed.before_cursor(), answer.words)
+            }),
+            Some(Subject::Changes { repository }) => {
+                self.know_changes(repository, GitChanges::in_answer(&answer.words));
+            }
+            Some(Subject::Setting) | None => {}
+        }
     }
 }
 
@@ -367,7 +440,10 @@ impl PaneSession {
             "ready" => self.shell_elsewhere_is_ready(message),
             "listening" => self.shell_listens(),
             "names" => level.take_names(message),
-            "answer" => level.take_answer_elsewhere(message),
+            "answer" => {
+                level.take_answer_elsewhere(message);
+                self.redraw_prompt();
+            }
             "entered" => level.echo.entered(Instant::now()),
             "running" => self.shell_is_running(),
             "unfinished" => self.shell_is_unfinished(),
@@ -387,6 +463,7 @@ impl PaneSession {
             .accept_instead(&message.secret, announcement.secret.clone());
         let level = self.levels.current_mut();
         level.identity.secret = announcement.secret;
+        level.identity.user = PromptUser::at_home(announcement.user);
         level.facts.home.clone_from(&announcement.home);
         let login_shell = announcement.login_shell;
         level.use_adapter(adapter_elsewhere(login_shell, announcement.home));
@@ -541,6 +618,7 @@ impl PaneSession {
             self.begin_running();
             return;
         }
+        shell.note_slow_repository();
         let held_output = shell.turn_to(Attention::Listening);
         self.show_output(&held_output);
         self.go_on_asking();

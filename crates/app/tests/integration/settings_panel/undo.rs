@@ -6,6 +6,9 @@ use omegaterm_engine::contract::colours::{Colour, ColourChanges};
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::identifiers::TabId;
 use omegaterm_engine::contract::layout::{ColourOwner, OwnColours};
+use omegaterm_engine::contract::prompt::{
+    PromptColour, PromptOrder, PromptPart, PromptSettings, PromptSymbol,
+};
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::settings::{
     LookSettings, Settings, SettingsRequest, ShortcutChange, ShortcutKeys, ThemeName, UndoStep,
@@ -48,6 +51,13 @@ fn back_to_the_defaults() -> UndoStep {
 fn with_look(look: LookSettings) -> Settings {
     Settings {
         look,
+        ..Settings::default()
+    }
+}
+
+fn with_prompt(prompt: PromptSettings) -> Settings {
+    Settings {
+        prompt,
         ..Settings::default()
     }
 }
@@ -129,6 +139,40 @@ fn undo_names_colours_and_shortcuts(cx: &mut TestAppContext) {
         ..Settings::default()
     });
     takes_back(back_to_the_defaults(), "2 colours", &mut window);
+}
+
+#[gpui::test]
+fn undo_names_the_parts_of_the_prompt(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Prompt, cx);
+    let mut prompt = PromptSettings {
+        hidden: [PromptPart::Username, PromptPart::Clock].into(),
+        ..PromptSettings::default()
+    };
+    window.use_settings(with_prompt(prompt.clone()));
+    takes_back(back_to_the_defaults(), "Username off", &mut window);
+
+    prompt = PromptSettings {
+        colors: [(PromptPart::Folder, PromptColour::Blue)].into(),
+        ..PromptSettings::default()
+    };
+    let blue_folder = UndoStep::Settings(Arc::new(with_prompt(prompt.clone())));
+    window.use_settings(with_prompt(prompt));
+    takes_back(back_to_the_defaults(), "Folder blue", &mut window);
+    window.use_settings(Settings::default());
+    takes_back(blue_folder, "Folder its own colour", &mut window);
+
+    window.use_settings(with_prompt(PromptSettings {
+        parts: PromptOrder::default().with_part_at(PromptPart::Clock, 0),
+        ..PromptSettings::default()
+    }));
+    let text = "the order of the parts changed";
+    takes_back(back_to_the_defaults(), text, &mut window);
+
+    window.use_settings(with_prompt(PromptSettings {
+        symbol: PromptSymbol::try_from(String::new()).unwrap(),
+        ..PromptSettings::default()
+    }));
+    takes_back(back_to_the_defaults(), "the symbol none", &mut window);
 }
 
 #[gpui::test]

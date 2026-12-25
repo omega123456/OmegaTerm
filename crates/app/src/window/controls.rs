@@ -217,10 +217,20 @@ pub fn switched_off_checkbox(name: CheckboxName, is_checked: bool) -> Checkbox {
 }
 
 fn resting_checkbox(name: CheckboxName, is_checked: bool) -> Checkbox {
-    let CheckboxName { id, label } = name;
+    let label = name.label;
+    checkbox_without_label(name.id, is_checked).label(label)
+}
+
+pub fn quiet_checkbox(name: CheckboxName, is_checked: bool, colours: &WindowColours) -> Checkbox {
+    checkbox_without_label(name.id, is_checked)
+        .reacts_to_clicks(ClickLook::button_without_border(colours))
+        .accessibility_label(name.label)
+        .child(div().text_color(colours.quiet).child(name.label))
+}
+
+fn checkbox_without_label(id: &'static str, is_checked: bool) -> Checkbox {
     Checkbox::new(id)
         .debug_selector(move || id.into())
-        .label(label)
         .checked(is_checked)
         .text_size(sized(SMALL_TEXT_SIZE))
         .p(sized(ROOM_AROUND_CHECKBOX))

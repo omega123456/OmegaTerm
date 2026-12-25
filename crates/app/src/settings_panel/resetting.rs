@@ -53,6 +53,13 @@ fn go_to_control_after(event: &ClickEvent, window: &mut Window, cx: &mut App) {
     }
 }
 
+fn default_text(default: &SettingChange) -> String {
+    match default {
+        SettingChange::PromptParts(_) => "Default order".into(),
+        _ => format!("Default: {}", value_text(default)),
+    }
+}
+
 pub(super) struct SettingTitle {
     pub setting: SettingName,
     pub label: &'static str,
@@ -89,6 +96,7 @@ impl SettingTitle {
 
 pub(super) struct Resetting<'drawing> {
     pub application: &'drawing Entity<Application>,
+    pub is_usable: bool,
     pub cx: &'drawing App,
 }
 
@@ -106,9 +114,7 @@ impl Resetting<'_> {
 
     pub fn title(&self, title: SettingTitle) -> Div {
         let default = self.change_to_default(title.setting);
-        let default_text = default
-            .as_ref()
-            .map(|default| format!("Default: {}", value_text(default)));
+        let default_text = default.as_ref().map(default_text);
         let quiet = self.colours().quiet;
         div()
             .flex()
@@ -150,7 +156,8 @@ impl Resetting<'_> {
     }
 
     fn reset_of(&self, setting: SettingName, move_keyboard: MoveKeyboard) -> Div {
-        let Some(default) = self.change_to_default(setting) else {
+        let default = self.change_to_default(setting);
+        let Some(default) = default.filter(|_| self.is_usable) else {
             return space_for_reset(None::<Div>);
         };
         let look = ResetLook {

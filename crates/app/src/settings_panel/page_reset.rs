@@ -3,6 +3,7 @@ use gpui::{
     ParentElement as _, Render, ScrollHandle, StatefulInteractiveElement as _, Styled as _,
     Subscription, Window, div,
 };
+use omegaterm_engine::contract::prompt::PromptPart;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::settings::{
     SettingChange, SettingName, SettingsRequest, ShortcutChange, ShortcutKeys,
@@ -17,6 +18,7 @@ use super::controls::{question_frame, wide_button};
 use super::keys_page::name_of_system;
 use super::page_view::PageParts;
 use super::resetting::{go_to_control_before, with_new_value};
+use super::setting_texts::part_with_new_values;
 use super::undo_text::shortcuts_on;
 
 const GAP: f32 = 8.0;
@@ -28,7 +30,6 @@ const fn settings_on(page: SettingsPage) -> &'static [SettingName] {
     match page {
         SettingsPage::General => &[
             SettingName::DefaultShell,
-            SettingName::ShellPrompt,
             SettingName::SshCommandLine,
             SettingName::SudoCommandLine,
             SettingName::ScrollbackLines,
@@ -49,6 +50,15 @@ const fn settings_on(page: SettingsPage) -> &'static [SettingName] {
             SettingName::Cursor,
             SettingName::TabRows,
         ],
+        SettingsPage::Prompt => &[
+            SettingName::ShellPrompt,
+            SettingName::PromptParts,
+            SettingName::PromptLines,
+            SettingName::PromptEmptyLine,
+            SettingName::PromptSymbol,
+            SettingName::PromptFolder,
+            SettingName::PromptTimeFrom,
+        ],
         SettingsPage::Keys => &[],
         SettingsPage::Mouse => &[
             SettingName::CopyOnSelect,
@@ -62,7 +72,7 @@ const fn settings_on(page: SettingsPage) -> &'static [SettingName] {
 
 struct SettingReset {
     text: String,
-    change: SettingChange,
+    changes: Vec<SettingChange>,
 }
 
 impl SettingReset {
@@ -72,8 +82,38 @@ impl SettingReset {
             .change_to_default(setting, application.platform())?;
         Some(Self {
             text: with_new_value(setting, &default),
-            change: default,
+            changes: vec![default],
         })
+    }
+
+    fn of_part(part: PromptPart, application: &Application) -> Option<Self> {
+        let changes = application.settings().changes_to_default_part(part);
+        (!changes.is_empty()).then(|| Self {
+            text: part_with_new_values(part, &changes),
+            changes,
+        })
+    }
+
+    fn of_theme_colours(application: &Application) -> Option<Self> {
+        let changes = application.settings().changes_to_theme_colours();
+        Some(Self {
+            text: text_of_colours(changes.len())?,
+            changes,
+        })
+    }
+
+    fn all_on(page: SettingsPage, application: &Application) -> Vec<Self> {
+        let settings = settings_on(page).iter();
+        let resets = settings.filter_map(|setting| Self::of(*setting, application));
+        match page {
+            SettingsPage::Look => resets.chain(Self::of_theme_colours(application)).collect(),
+            SettingsPage::Prompt => {
+                let parts = PromptPart::ALL.iter();
+                let parts = parts.filter_map(|part| Self::of_part(*part, application));
+                resets.chain(parts).collect()
+            }
+            _ => resets.collect(),
+        }
     }
 }
 
@@ -89,27 +129,21 @@ impl WayBack {
             SettingsPage::Keys => Self::of_shortcuts(application),
             SettingsPage::General
             | SettingsPage::Look
+            | SettingsPage::Prompt
             | SettingsPage::Mouse
             | SettingsPage::Alerts => Self::of_settings(page, application),
         }
     }
 
     fn of_settings(page: SettingsPage, application: &Application) -> Self {
-        let resets: Vec<SettingReset> = settings_on(page)
-            .iter()
-            .filter_map(|setting| SettingReset::of(*setting, application))
-            .collect();
+        let resets = SettingReset::all_on(page, application);
         let has_colours = page == SettingsPage::Look;
-        let colours = match has_colours {
-            true => application.settings().changes_to_theme_colours(),
-            false => Vec::new(),
-        };
-        let texts = resets.iter().map(|reset| reset.text.clone());
-        let changes = resets.iter().map(|reset| reset.change.clone());
         Self {
-            texts: texts.chain(text_of_colours(colours.len())).collect(),
+            texts: resets.iter().map(|reset| reset.text.clone()).collect(),
             what_stays: has_colours.then(|| COLOURS_STAY.into()),
-            request: SettingsRequest::ChangeInOneStep(changes.chain(colours).collect()),
+            request: SettingsRequest::ChangeInOneStep(
+                resets.into_iter().flat_map(|reset| reset.changes).collect(),
+            ),
         }
     }
 
@@ -129,9 +163,14 @@ impl WayBack {
     }
 
     fn spoken(&self) -> String {
-        let changes = self.texts.join(", ");
-        let what_stays = self.what_stays.as_deref().unwrap_or_default();
-        format!("{QUESTION} {changes}. {what_stays} {UNDO_HINT}")
+        let changes = format!("{}.", self.texts.join(", "));
+        let what_stays = self.what_stays.as_deref();
+        let sentences = [Some(QUESTION), Some(&changes), what_stays, Some(UNDO_HINT)];
+        sentences
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 }
 

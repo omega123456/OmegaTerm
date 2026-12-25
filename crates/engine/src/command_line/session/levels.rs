@@ -1,10 +1,12 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crossbeam_channel::Sender;
+use jiff::civil::Time;
 
 use super::PaneInput;
+use super::change_reading::RepositoryChanges;
 use super::completing::{AnsweredCompletions, CompletionState};
 use super::connections::{Connection, LevelsSetAside};
 use super::fish_side::FishRestarts;
@@ -15,6 +17,7 @@ use super::windows_names::{NumberedNames, WindowsNamesState};
 use crate::command_line::echo::EchoFilter;
 use crate::command_line::hidden_fish::HiddenFish;
 use crate::command_line::outbox::FishMessage;
+use crate::command_line::prompt::PromptUser;
 use crate::contract::activity::ExitStatus;
 use crate::contract::remote::{ServerName, ShownFolder};
 use crate::contract::shells::ShellId;
@@ -71,7 +74,8 @@ impl ShellLocation {
 pub struct LevelIdentity {
     pub number: LevelNumber,
     pub location: ShellLocation,
-    pub switched_user: Option<String>,
+    pub user: PromptUser,
+    pub is_switched_user: bool,
     pub secret: String,
     pub messages: PathBuf,
 }
@@ -82,8 +86,11 @@ pub struct ShellFacts {
     pub home: PathBuf,
     pub shown_folder: Option<ShownFolder>,
     pub place: ProjectFacts,
+    pub changes: Option<RepositoryChanges>,
     pub shell_prompt: String,
     pub last_status: Option<ExitStatus>,
+    pub last_duration: Option<Duration>,
+    pub prompt_appeared: Option<Time>,
 }
 
 impl ShellFacts {
@@ -210,7 +217,7 @@ impl ShellLevel {
     }
 
     pub fn is_asked_through_the_terminal(&self) -> bool {
-        self.has_files_elsewhere() || self.identity.switched_user.is_some()
+        self.has_files_elsewhere() || self.identity.is_switched_user
     }
 
     pub fn questions_answered_from(&self) -> Option<Instant> {
@@ -238,6 +245,10 @@ impl ShellLevel {
         }
     }
 
+    pub const fn is_fish_waiting(&self) -> bool {
+        self.fish.is_some() && matches!(self.stage, Stage::Typing)
+    }
+
     pub fn is_fish_showing_prompt(&self) -> bool {
         let is_ready = |fish: &HiddenFish| fish.has_current_prompt() && fish.is_settled();
         matches!(self.stage, Stage::Typing) && self.fish.as_ref().is_some_and(is_ready)
@@ -257,6 +268,10 @@ impl ShellLevels {
             first,
             above: Vec::new(),
         }
+    }
+
+    pub const fn first(&self) -> &ShellLevel {
+        &self.first
     }
 
     pub fn current(&self) -> &ShellLevel {

@@ -7,11 +7,13 @@ mod look_page;
 mod mouse_page;
 mod page_reset;
 mod page_view;
+mod prompt_page;
 mod resetting;
 mod saved_lines_field;
 mod select_row;
 mod setting_texts;
 mod typed_field;
+mod typed_row;
 mod undo_text;
 
 use gpui::{
@@ -70,6 +72,7 @@ const fn label_of(page: SettingsPage) -> &'static str {
     match page {
         SettingsPage::General => "General",
         SettingsPage::Look => "Look",
+        SettingsPage::Prompt => "Prompt",
         SettingsPage::Keys => "Keys",
         SettingsPage::Mouse => "Mouse",
         SettingsPage::Alerts => "Alerts",

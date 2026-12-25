@@ -63,7 +63,7 @@ fn shift_and_alt_with_enter_add_a_line() {
     tester.ask_text("echo two");
     tester.press(named(NamedKey::Enter, alt));
     tester.ask_text("echo three");
-    tester.wait_for_typed("echo one\necho two\necho three\n");
+    tester.wait_for_typed("❯ echo one\n  echo two\n  echo three\n");
     assert_eq!(tester.activity(), PaneActivity::WaitingForCommand);
     tester.press_named(NamedKey::Enter);
     tester.wait_for_output("one\ntwo\nthree\n");
@@ -76,7 +76,7 @@ fn pasted_lines_wait_for_enter() {
         text: "echo pasted\r\necho \x1b[31mlines\n".into(),
         style: PasteStyle::KeepLines,
     }));
-    tester.wait_for_typed("echo pasted\necho [31mlines\n");
+    tester.wait_for_typed("❯ echo pasted\n  echo [31mlines\n");
     assert!(tester.finished_commands().is_empty());
 }
 
@@ -219,7 +219,7 @@ fn going_back_a_folder_moves_the_real_shell() {
         },
     ));
     tester.wait_until("the folder is home again", |tester| {
-        tester.command_line().trim() == "~"
+        tester.command_line().trim() == "~\n❯"
     });
     tester.run("pwd");
     let home = tester.home.display().to_string();

@@ -80,7 +80,7 @@ impl Render for Gallery {
 
 #[test]
 fn every_icon_and_status_mark_and_the_bundled_font_can_be_drawn() {
-    let screenshot = Screen::new().show(size(px(620.0), px(340.0)), |_window, cx| {
+    let screenshot = Screen::new().show(size(px(664.0), px(340.0)), |_window, cx| {
         cx.new(|_cx| Gallery {
             colours: ColourPalette::default(),
         })

@@ -4,7 +4,6 @@ use omegaterm_engine::contract::activity::{ExitStatus, PaneActivity};
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::requests::Request;
-use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSize;
 
@@ -12,7 +11,7 @@ use super::checks::{start, start_with};
 use super::checks_elsewhere::private_folder_of;
 use super::commands::{LINUX, first_distribution};
 use super::live_checks;
-use crate::engine::pane_tester::{PaneTester, Plan};
+use crate::engine::pane_tester::{PaneTester, Plan, usual_settings};
 
 const LINUX_ONLY_FOLDER: &str = "/usr/lib";
 
@@ -95,7 +94,7 @@ fn returns_an_editable_prompt_after_the_noop_command() {
 
 #[test]
 fn shows_its_own_prompt() {
-    let mut settings = Settings::default();
+    let mut settings = usual_settings();
     settings.general.shell_prompt = true;
     let plan = Plan {
         settings,

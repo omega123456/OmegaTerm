@@ -142,11 +142,24 @@ impl<Value: Clone + PartialEq + 'static> SelectRow<Value> {
     }
 
     pub fn drawn(&self) -> Div {
-        div().mb(sized(ROW_BOTTOM)).child(SelectField {
+        div().mb(sized(ROW_BOTTOM)).child(self.field())
+    }
+
+    pub fn switched_off(&self) -> Div {
+        let field = SelectField {
+            is_usable: false,
+            ..self.field()
+        };
+        div().mb(sized(ROW_BOTTOM)).child(field)
+    }
+
+    fn field(&self) -> SelectField<Value> {
+        SelectField {
             state: self.state.clone(),
             content: self.shown.clone(),
             width: Rc::clone(&self.field_width),
-        })
+            is_usable: true,
+        }
     }
 }
 
@@ -155,6 +168,7 @@ struct SelectField<Value: Clone + PartialEq + 'static> {
     state: Entity<SelectState<Vec<SelectItem<Value>>>>,
     content: SelectContent<Value>,
     width: Rc<Cell<Pixels>>,
+    is_usable: bool,
 }
 
 impl<Value: Clone + PartialEq + 'static> SelectField<Value> {
@@ -193,7 +207,8 @@ impl<Value: Clone + PartialEq + 'static> RenderOnce for SelectField<Value> {
             .accessibility_label(label)
             .small()
             .w_full()
-            .menu_width(list_width);
+            .menu_width(list_width)
+            .disabled(!self.is_usable);
         div()
             .id(label)
             .debug_selector(move || label.into())

@@ -12,6 +12,8 @@ pub enum Section {
     Terminal,
     Mouse,
     Alerts,
+    Prompt,
+    PromptColours,
     Shortcuts(Platform),
     Colours,
 }
@@ -42,6 +44,8 @@ impl Section {
             Self::Terminal => &["terminal"],
             Self::Mouse => &["mouse"],
             Self::Alerts => &["alerts"],
+            Self::Prompt => &["prompt"],
+            Self::PromptColours => &["prompt", "colors"],
             Self::Shortcuts(Platform::Mac) => &["shortcuts", "mac"],
             Self::Shortcuts(Platform::Windows) => &["shortcuts", "windows"],
             Self::Colours => &["colors"],
@@ -79,6 +83,8 @@ pub fn entries_of(settings: &Settings) -> Vec<Entry> {
         Section::Terminal.entries(&settings.terminal),
         Section::Mouse.entries(&settings.mouse),
         Section::Alerts.entries(&settings.alerts),
+        Section::Prompt.entries(&settings.prompt),
+        prompt_colour_entries(settings),
         shortcut_entries(&settings.shortcuts, Platform::Mac),
         shortcut_entries(&settings.shortcuts, Platform::Windows),
         colour_entries(settings),
@@ -93,6 +99,15 @@ fn shortcut_entries(changes: &ShortcutChanges, platform: Platform) -> Vec<Entry>
             let text = keys.map_or_else(String::new, |keys| keys.text(platform));
             Section::Shortcuts(platform).entry(action.name(), text.into())
         })
+        .collect()
+}
+
+fn prompt_colour_entries(settings: &Settings) -> Vec<Entry> {
+    settings
+        .prompt
+        .colors
+        .iter()
+        .map(|(part, colour)| Section::PromptColours.entry(part.name(), colour.name().into()))
         .collect()
 }
 

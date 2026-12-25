@@ -7,6 +7,9 @@ const MARK_RED: u8 = 0x39;
 const MARK_GREEN: u8 = 0xc7;
 const FIRST_MARK_BLUE: usize = 0x55;
 
+pub const ROLE_OF_PROMPT_SYMBOL: ColourRole = ColourRole::FishColorNormal;
+pub const ROLE_OF_PROMPT_SYMBOL_AFTER_FAILURE: ColourRole = ColourRole::Red;
+
 const ANSI_ROLES: [ColourRole; 16] = [
     ColourRole::Black,
     ColourRole::Red,
@@ -51,6 +54,13 @@ pub fn role_marked_by(colour: Rgb) -> Option<ColourRole> {
     }
     let position = usize::from(colour.b).checked_sub(FIRST_MARK_BLUE)?;
     ColourRole::ALL.get(position).copied()
+}
+
+pub fn marks_prompt_symbol(colour: Rgb) -> bool {
+    let role = role_marked_by(colour);
+    [ROLE_OF_PROMPT_SYMBOL, ROLE_OF_PROMPT_SYMBOL_AFTER_FAILURE]
+        .iter()
+        .any(|symbol_role| role == Some(*symbol_role))
 }
 
 pub fn ansi_role(number: u8) -> Option<ColourRole> {

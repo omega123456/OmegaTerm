@@ -1,12 +1,16 @@
 mod agents;
 mod command_line;
 mod contract;
+mod elapsed;
 mod engine;
 mod folders;
+mod git;
 mod git_branch;
+mod git_changes;
 mod logging;
 mod project;
 mod read_only_file;
+mod real_repository;
 mod settings;
 mod shells;
 mod terminal;
