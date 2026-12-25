@@ -49,6 +49,7 @@ impl AcceptedValues {
             "option_key" => names_of!(OptionKey),
             "right_click" => names_of!(RightClick),
             "sound" => names_of!(AlertSound),
+            "commands_from_seconds" => Self::WholeNumber(NumberLimits::COMMAND_ALERTS_FROM_SECONDS),
             "shell_mac" => Self::Shell(Platform::Mac),
             "shell_windows" => Self::Shell(Platform::Windows),
             "font_family" => Self::Text,

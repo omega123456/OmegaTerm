@@ -68,7 +68,11 @@ const fn settings_on(page: SettingsPage) -> &'static [SettingName] {
             SettingName::WarnBeforePasting,
             SettingName::CtrlCCopies,
         ],
-        SettingsPage::Alerts => &[SettingName::Sound],
+        SettingsPage::Alerts => &[
+            SettingName::CommandAlerts,
+            SettingName::CommandAlertsFrom,
+            SettingName::Sound,
+        ],
     }
 }
 

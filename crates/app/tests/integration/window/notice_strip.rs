@@ -13,8 +13,8 @@ use crate::support::sample_events::home;
 use crate::support::window_tester::WindowTester;
 
 const PROBLEM: &str = "settings.toml, line 3: There is no setting called \"fontsize\". And 1 more.";
-const QUESTION: &str =
-    "Get a notice when an agent needs you or finishes while omegaTerm is in the background.";
+const QUESTION: &str = "Get a notice when an agent needs you, or when an agent or a long command \
+     finishes, while omegaTerm is in the background.";
 const UPDATE: &str = "Version 0.4.0 is available.";
 
 fn version() -> String {

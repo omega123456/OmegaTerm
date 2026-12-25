@@ -8,7 +8,7 @@ use gpui::{
     SystemNotificationResponse, Task, WeakEntity, Window, div, ease_out_quint, px,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::contract::notices::{Notice, NoticeEvent};
+use omegaterm_engine::contract::notices::NoticeEvent;
 
 use crate::app_zoom::sized;
 use crate::application::events::ApplicationEvent;
@@ -20,8 +20,8 @@ use crate::window::floating::FloatsOverWindow as _;
 use crate::window::in_window::InWindow;
 use crate::window::staying::{ReasonsToStay, TouchOfMessage};
 
-use super::notice_list::{headline, place_text};
 use super::notice_row::notice_button;
+use super::shown_notice::ShownNotice;
 use super::sound::Tune;
 
 const MOST_POPUPS: usize = 2;
@@ -42,7 +42,7 @@ pub struct AlertCentre {
 }
 
 struct Popup {
-    notice: Notice,
+    notice: ShownNotice,
     focus: FocusHandle,
     reasons_to_stay: ReasonsToStay,
     _hiding: Option<Task<()>>,
@@ -71,7 +71,7 @@ impl TouchedPopup {
 }
 
 impl Popup {
-    fn new(notice: Notice, place: InWindow<'_, '_, AlertCentre>) -> Self {
+    fn new(notice: ShownNotice, place: InWindow<'_, '_, AlertCentre>) -> Self {
         let InWindow { window, cx } = place;
         let pane = notice.pane;
         let focus = cx.focus_handle().tab_stop(true);
@@ -147,16 +147,24 @@ impl AlertCentre {
     fn receive_notice(&mut self, event: &NoticeEvent, place: InWindow<'_, '_, Self>) {
         let InWindow { window, cx } = place;
         match event {
-            NoticeEvent::Created(notice) => self.announce(notice, InWindow { window, cx }),
+            NoticeEvent::Created(notice) => {
+                self.announce(&notice.into(), InWindow { window, cx });
+            }
+            NoticeEvent::CommandEnded(notice) => {
+                self.announce(&notice.into(), InWindow { window, cx });
+            }
             NoticeEvent::Read(pane) | NoticeEvent::Removed(pane) => self.take_back(*pane, cx),
             NoticeEvent::AllRead => self.take_all_back(cx),
         }
     }
 
-    fn announce(&mut self, notice: &Notice, place: InWindow<'_, '_, Self>) {
+    fn announce(&mut self, notice: &ShownNotice, place: InWindow<'_, '_, Self>) {
         let InWindow { window, cx } = place;
-        self.application
-            .update(cx, |application, cx| application.say(headline(notice), cx));
+        let is_spoken_already = notice.is_about_command();
+        if !is_spoken_already {
+            self.application
+                .update(cx, |application, cx| application.say(notice.headline(), cx));
+        }
         if !notice.kind.asks_for_attention() {
             return;
         }
@@ -173,14 +181,14 @@ impl AlertCentre {
         }
     }
 
-    fn play_tune_for(&self, notice: &Notice, cx: &App) {
+    fn play_tune_for(&self, notice: &ShownNotice, cx: &App) {
         let wanted = self.application.read(cx).settings().alerts.sound;
         if let Some(tune) = Tune::for_notice(notice.kind, wanted) {
             self.system.play(tune);
         }
     }
 
-    fn show_popup(&mut self, notice: Notice, place: InWindow<'_, '_, Self>) {
+    fn show_popup(&mut self, notice: ShownNotice, place: InWindow<'_, '_, Self>) {
         let InWindow { window, cx } = place;
         let pane = notice.pane;
         self.newest_first.retain(|popup| popup.notice.pane != pane);
@@ -291,11 +299,11 @@ pub fn tag_of(pane: PaneId) -> String {
     format!("{this_run}-{}", pane.number())
 }
 
-fn notification_about(notice: &Notice) -> SystemNotification {
+fn notification_about(notice: &ShownNotice) -> SystemNotification {
     SystemNotification {
         tag: tag_of(notice.pane).into(),
-        title: headline(notice).into(),
-        body: place_text(notice).into(),
+        title: notice.headline().into(),
+        body: notice.place_text().into(),
         actions: Vec::new(),
     }
 }

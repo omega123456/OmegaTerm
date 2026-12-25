@@ -7,10 +7,11 @@ use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, unbounded};
 
 use super::agent_hooks::AgentHooks;
 use super::agent_rules::AgentRules;
-use super::{EngineState, SessionPlaces, collect_facts};
+use super::{EngineState, SessionPlaces, collect_facts, lock};
 use crate::agents::resumable::{AgentLogin, ConversationPlaces};
 use crate::agents::rules::RuleLibrary;
 use crate::agents::tracker::{AgentTracker, Moment, PaneReport};
+use crate::contract::activity::FinishedCommand;
 use crate::contract::agents::{PaneFacts, PanePlace, PaneVisibility};
 use crate::contract::events::{Event, EventReceiver, PaneEvent};
 use crate::contract::identifiers::PaneId;
@@ -25,6 +26,10 @@ const TIME_FOR_A_PANE_TO_END: Duration = Duration::from_millis(100);
 pub(super) enum WatchMessage {
     FactsChanged,
     OutputArrived(PaneId),
+    CommandFinished {
+        pane: PaneId,
+        finished: FinishedCommand,
+    },
     PaneClosed,
     VisiblePanes(VisiblePanes),
     TabNames(TabNames),
@@ -116,7 +121,7 @@ impl Drop for AgentWatch {
     }
 }
 
-const fn message_about(event: &Event) -> Option<WatchMessage> {
+fn message_about(event: &Event) -> Option<WatchMessage> {
     let Event::Pane { pane, event } = event else {
         return None;
     };
@@ -125,8 +130,11 @@ const fn message_about(event: &Event) -> Option<WatchMessage> {
         | PaneEvent::TitleChanged(_)
         | PaneEvent::ProgressChanged(_) => Some(WatchMessage::OutputArrived(*pane)),
         PaneEvent::Closed => Some(WatchMessage::PaneClosed),
+        PaneEvent::CommandFinished(finished) => Some(WatchMessage::CommandFinished {
+            pane: *pane,
+            finished: finished.clone(),
+        }),
         PaneEvent::ActivityChanged(_)
-        | PaneEvent::CommandFinished(_)
         | PaneEvent::ProjectChanged(_)
         | PaneEvent::BranchChanged(_) => Some(WatchMessage::FactsChanged),
         PaneEvent::FolderChanged(_)
@@ -220,6 +228,9 @@ impl Watcher {
         match message {
             WatchMessage::FactsChanged => self.update_within(Duration::ZERO),
             WatchMessage::OutputArrived(pane) => self.read_soon_if_an_agent_runs_in(pane),
+            WatchMessage::CommandFinished { pane, finished } => {
+                self.note_finished_command(pane, finished);
+            }
             WatchMessage::PaneClosed => self.update_within(TIME_FOR_A_PANE_TO_END),
             WatchMessage::VisiblePanes(visible) => {
                 self.visible = visible;
@@ -238,6 +249,14 @@ impl Watcher {
             }
             WatchMessage::Stop => self.is_stopped = true,
         }
+    }
+
+    fn note_finished_command(&mut self, pane: PaneId, finished: FinishedCommand) {
+        let is_told = lock(&self.state).settings.alerts.tells_about(&finished);
+        if is_told {
+            self.tracker.note_finished_command(pane, finished);
+        }
+        self.update_within(Duration::ZERO);
     }
 
     fn read_soon_if_an_agent_runs_in(&mut self, pane: PaneId) {

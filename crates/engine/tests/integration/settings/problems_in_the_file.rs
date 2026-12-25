@@ -160,6 +160,15 @@ fn sections_with_a_wrong_name_or_place_are_reported() {
 }
 
 #[test]
+fn a_time_limit_for_command_alerts_outside_its_range_is_refused() {
+    let refusal = "\"commands_from_seconds\" can be a whole number from 1 to 3600. It stays 30.";
+    for seconds in [0, 3601] {
+        let text = format!("[alerts]\ncommands_from_seconds = {seconds}\n");
+        assert_eq!(messages_of(&text), [format!("2: {refusal}")]);
+    }
+}
+
+#[test]
 fn mistakes_in_the_prompt_name_what_is_possible() {
     let parts = "username, folder, branch, changes, exit, time, clock";
     let usual_order = r#"["username", "folder", "branch", "changes", "exit", "time", "clock"]"#;

@@ -25,7 +25,7 @@ use crate::support::{Screen, assert_matches_accepted, bring_to_the_front, press_
 
 const FONTS_OF_PICTURES: [&str; 4] = ["Wingdings", "Wingdings 2", "Wingdings 3", "Webdings"];
 const CONTROLS_UP_TO_THE_SAVED_LINES: usize = 13;
-const CONTROLS_UP_TO_THE_UPDATE_BUTTON: usize = 19;
+const CONTROLS_UP_TO_THE_UPDATE_BUTTON: usize = 20;
 const CONTROLS_UP_TO_THE_COMMAND_COLOUR: usize = 25;
 const CONTROLS_UP_TO_THE_IMPORT_OF_FISH_COLOURS: usize = 46;
 const CONTROLS_UP_TO_THE_COLOUR_OF_THE_FOLDER: usize = 15;

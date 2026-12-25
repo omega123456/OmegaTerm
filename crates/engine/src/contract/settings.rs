@@ -1,8 +1,10 @@
 use std::ops::RangeInclusive;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use super::activity::FinishedCommand;
 use super::colour_roles::ColourRole;
 use super::colours::{Colour, ColourChanges};
 use super::layout::OwnColours;
@@ -21,6 +23,7 @@ const DEFAULT_OPACITY: u8 = 100;
 const DEFAULT_PANE_PADDING: u8 = 12;
 const DEFAULT_APP_ZOOM: u16 = 100;
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
+const DEFAULT_COMMANDS_FROM_SECONDS: u16 = 30;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NumberLimits {
@@ -48,6 +51,11 @@ impl NumberLimits {
     pub const OPACITY: Self = Self {
         minimum: 40.0,
         maximum: 100.0,
+        step: 1.0,
+    };
+    pub const COMMAND_ALERTS_FROM_SECONDS: Self = Self {
+        minimum: 1.0,
+        maximum: 3600.0,
         step: 1.0,
     };
     pub const PROMPT_TIME_FROM_SECONDS: Self = Self {
@@ -264,10 +272,29 @@ impl Default for MouseSettings {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub struct AlertSettings {
+    pub commands: bool,
+    pub commands_from_seconds: u16,
     pub sound: AlertSound,
+}
+
+impl AlertSettings {
+    pub fn tells_about(&self, finished: &FinishedCommand) -> bool {
+        let shortest_told = Duration::from_secs(self.commands_from_seconds.into());
+        self.commands && finished.duration >= shortest_told
+    }
+}
+
+impl Default for AlertSettings {
+    fn default() -> Self {
+        Self {
+            commands: true,
+            commands_from_seconds: DEFAULT_COMMANDS_FROM_SECONDS,
+            sound: AlertSound::default(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -311,6 +338,8 @@ named_choices! {
         RightClick => "right_click",
         CtrlCCopies => "ctrl_c_copies",
         WarnBeforePasting => "warn_before_pasting",
+        CommandAlerts => "commands",
+        CommandAlertsFrom => "commands_from_seconds",
         Sound => "sound",
         PromptParts => "parts",
         PromptLines => "lines",
@@ -350,6 +379,8 @@ pub enum SettingChange {
     RightClick(RightClick),
     CtrlCCopies(bool),
     WarnBeforePasting(bool),
+    CommandAlerts(bool),
+    CommandAlertsFrom(u16),
     Sound(AlertSound),
     PromptParts(PromptOrder),
     PromptLines(PromptLines),

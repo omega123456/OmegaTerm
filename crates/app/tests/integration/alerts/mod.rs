@@ -1,6 +1,7 @@
 mod announcements;
 mod badge_picture;
 mod bell_list;
+mod command_notices;
 mod next_waiting;
 mod notification_permission;
 mod popups;

@@ -5,7 +5,6 @@ use gpui::{
     Render, ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, Subscription,
     Window, div, prelude::FluentBuilder as _,
 };
-use omegaterm_engine::contract::notices::Notice;
 
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
@@ -18,6 +17,7 @@ use crate::window::floating_list::{ListFrame, ListSide, scrolling_rows};
 
 use super::notice_list::NoticeFilter;
 use super::notice_row::notice_button;
+use super::shown_notice::ShownNotice;
 
 const PADDING: f32 = 12.0;
 const SMALL_PADDING: f32 = 8.0;
@@ -93,7 +93,7 @@ impl BellList {
             .into_any_element()
     }
 
-    fn row(&self, notice: &Notice, colours: &WindowColours) -> AnyElement {
+    fn row(&self, notice: &ShownNotice, colours: &WindowColours) -> AnyElement {
         let application = self.application.clone();
         let pane = notice.pane;
         notice_button("notice", notice, colours)

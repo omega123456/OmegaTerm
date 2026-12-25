@@ -41,6 +41,8 @@ pub(super) const fn name_of(setting: SettingName) -> &'static str {
         SettingName::RightClick => "right-click",
         SettingName::CtrlCCopies => "copying with Ctrl+C",
         SettingName::WarnBeforePasting => "warning before pasting",
+        SettingName::CommandAlerts => "command alerts",
+        SettingName::CommandAlertsFrom => "the time limit for command alerts",
         SettingName::Sound => "sound",
         SettingName::PromptParts => "the order of the parts",
         SettingName::PromptLines => "the layout",
@@ -65,6 +67,7 @@ pub(super) fn value_text(change: &SettingChange) -> String {
         | SettingChange::CopyOnSelect(is_on)
         | SettingChange::CtrlCCopies(is_on)
         | SettingChange::WarnBeforePasting(is_on)
+        | SettingChange::CommandAlerts(is_on)
         | SettingChange::PromptEmptyLine(is_on) => on_or_off(*is_on).into(),
         SettingChange::FontSize(number) | SettingChange::LineHeight(number) => number.to_string(),
         SettingChange::PanePadding(padding) => padding.to_string(),
@@ -85,7 +88,9 @@ pub(super) fn value_text(change: &SettingChange) -> String {
         SettingChange::PromptLines(lines) => prompt_lines_text(*lines).into(),
         SettingChange::PromptSymbol(symbol) => symbol_text(symbol),
         SettingChange::PromptFolder(style) => folder_style_text(*style).into(),
-        SettingChange::PromptTimeFrom(seconds) => seconds_text(*seconds),
+        SettingChange::PromptTimeFrom(seconds) | SettingChange::CommandAlertsFrom(seconds) => {
+            seconds_text(*seconds)
+        }
         SettingChange::PromptPartShown(change) => on_or_off(change.is_shown).into(),
         SettingChange::PromptPartColour(change) => change
             .colour

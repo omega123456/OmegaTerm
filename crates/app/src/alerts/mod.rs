@@ -6,6 +6,7 @@ mod mac;
 pub mod notice_list;
 mod notice_row;
 pub mod permission;
+pub mod shown_notice;
 pub mod sound;
 pub mod this_computer;
 #[cfg(windows)]

@@ -42,7 +42,7 @@ impl PageView {
             SettingsPage::Look => cx.new(|cx| LookPage::new(parts, window, cx)).into(),
             SettingsPage::Prompt => cx.new(|cx| PromptPage::new(application, window, cx)).into(),
             SettingsPage::Mouse => cx.new(|cx| MousePage::new(application, cx)).into(),
-            SettingsPage::Alerts => cx.new(|cx| AlertsPage::new(application, cx)).into(),
+            SettingsPage::Alerts => cx.new(|cx| AlertsPage::new(application, window, cx)).into(),
             SettingsPage::Keys => {
                 let keys_page = cx.new(|cx| KeysPage::new(application, window, cx));
                 return Self {

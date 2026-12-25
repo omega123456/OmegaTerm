@@ -1,4 +1,5 @@
 pub mod catalogue;
+pub mod command_name;
 pub mod command_words;
 pub mod conversations;
 pub mod hooks;

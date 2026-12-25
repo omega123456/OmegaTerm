@@ -91,7 +91,7 @@ impl Application {
                 self.say_result(&CommandResult { pane, finished }, cx);
             }
             PaneEvent::AgentChanged(_) => {
-                self.offer_notifications_when_an_agent_runs(cx);
+                self.offer_notifications_when_useful(cx);
                 cx.notify();
             }
             PaneEvent::ResumableAgentChanged(agent) => {

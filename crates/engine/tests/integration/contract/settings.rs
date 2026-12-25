@@ -1,3 +1,6 @@
+use std::time::Duration;
+
+use omegaterm_engine::contract::activity::{ExitStatus, FinishedCommand};
 use omegaterm_engine::contract::settings::{
     AlertSettings, AlertSound, CursorShape, GeneralSettings, LookSettings, MouseSettings,
     NumberLimits, OptionKey, RightClick, Settings, TabRows, TerminalSettings, ThemeName,
@@ -42,6 +45,11 @@ ctrl_c_copies = true
 warn_before_pasting = true
 "#;
 
+const DEFAULT_ALERTS: &str = r#"commands = true
+commands_from_seconds = 30
+sound = "off"
+"#;
+
 fn as_toml(section: &impl Serialize) -> String {
     toml_edit::ser::to_string(section).unwrap()
 }
@@ -54,7 +62,7 @@ fn every_default_has_the_name_and_value_of_the_settings_table() {
     assert_eq!(as_toml(&settings.general), DEFAULT_GENERAL);
     assert_eq!(as_toml(&settings.terminal), DEFAULT_TERMINAL);
     assert_eq!(as_toml(&settings.mouse), DEFAULT_MOUSE);
-    assert_eq!(as_toml(&settings.alerts), "sound = \"off\"\n");
+    assert_eq!(as_toml(&settings.alerts), DEFAULT_ALERTS);
     assert!(
         settings
             .shortcuts
@@ -62,6 +70,31 @@ fn every_default_has_the_name_and_value_of_the_settings_table() {
             .all(|changes| changes.is_empty())
     );
     assert!(settings.colors.is_empty());
+}
+
+fn command_that_took(duration: Duration) -> FinishedCommand {
+    FinishedCommand {
+        text: None,
+        exit_status: ExitStatus::SUCCESS,
+        is_exit_status_known: true,
+        duration,
+    }
+}
+
+#[test]
+fn only_commands_that_reach_the_time_limit_are_told_about() {
+    let limit = Duration::from_secs(30);
+    let just_too_short = command_that_took(limit - Duration::from_millis(1));
+    let long_enough = command_that_took(limit);
+    let alerts = AlertSettings::default();
+    let switched_off = AlertSettings {
+        commands: false,
+        ..AlertSettings::default()
+    };
+
+    assert!(!alerts.tells_about(&just_too_short));
+    assert!(alerts.tells_about(&long_enough));
+    assert!(!switched_off.tells_about(&long_enough));
 }
 
 #[test]

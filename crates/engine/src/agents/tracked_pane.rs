@@ -2,10 +2,11 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use super::catalogue::Catalogue;
-use super::pane_watch::PaneWatch;
+use super::pane_watch::{PaneWatch, was_control_c_just_pressed};
 use super::programs::{ProgramSource, RunningProgram};
 use super::resumable::{AgentLogin, AgentSight, ResumableMemory};
 use super::rules::RuleLibrary;
+use crate::contract::activity::FinishedCommand;
 use crate::contract::agents::{AgentDescription, AgentReport, PaneFacts};
 
 pub(super) struct Scene<'a> {
@@ -24,6 +25,8 @@ pub(super) struct TrackedPane {
     watch: Option<PaneWatch>,
     last_report: Option<AgentReport>,
     pub(super) resumable: ResumableMemory,
+    agent_last_seen: Option<Instant>,
+    finished_command: Option<FinishedCommand>,
 }
 
 impl TrackedPane {
@@ -46,6 +49,7 @@ impl TrackedPane {
             self.watch = watch_before.and_then(PaneWatch::after_missed_pass);
             return;
         };
+        self.agent_last_seen = Some(search.now);
         let same_agent = watch_before
             .filter(|watch| watch.is_watching(&found.agent))
             .map(|watch| watch.after_finding_program(found.program().id, search.programs));
@@ -68,6 +72,26 @@ impl TrackedPane {
             report,
             has_new_status,
         })
+    }
+
+    pub(super) fn note_finished_command(&mut self, finished: FinishedCommand) {
+        self.finished_command = Some(finished);
+    }
+
+    pub(super) fn take_command_to_tell_about(
+        &mut self,
+        facts: &PaneFacts,
+        now: Instant,
+    ) -> Option<FinishedCommand> {
+        let finished = self.finished_command.take()?;
+        let is_known_already =
+            was_control_c_just_pressed(facts, now) || self.had_agent_during(&finished, now);
+        (!is_known_already).then_some(finished)
+    }
+
+    fn had_agent_during(&self, finished: &FinishedCommand, now: Instant) -> bool {
+        self.agent_last_seen
+            .is_some_and(|seen| now.saturating_duration_since(seen) <= finished.duration)
     }
 
     pub(super) fn next_update(&self, facts: &PaneFacts) -> Option<Instant> {

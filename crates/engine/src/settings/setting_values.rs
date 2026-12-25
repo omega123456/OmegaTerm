@@ -4,15 +4,9 @@ use crate::contract::shells::Platform;
 
 impl Settings {
     pub fn change_to_value_of(&self, name: SettingName, platform: Platform) -> SettingChange {
-        let Self {
-            look,
-            general,
-            terminal,
-            mouse,
-            alerts,
-            prompt,
-            ..
-        } = self;
+        let look = &self.look;
+        let general = &self.general;
+        let prompt = &self.prompt;
         match name {
             SettingName::Theme => SettingChange::Theme(look.theme),
             SettingName::FollowSystem => SettingChange::FollowSystem(look.follow_system),
@@ -43,19 +37,23 @@ impl Settings {
             }
             SettingName::ResumeAgents => SettingChange::ResumeAgents(general.resume_agents),
             SettingName::ScrollbackLines => {
-                SettingChange::ScrollbackLines(terminal.scrollback_lines)
+                SettingChange::ScrollbackLines(self.terminal.scrollback_lines)
             }
-            SettingName::OptionKey => SettingChange::OptionKey(terminal.option_key),
+            SettingName::OptionKey => SettingChange::OptionKey(self.terminal.option_key),
             SettingName::DailyAgentRules => {
-                SettingChange::DailyAgentRules(terminal.daily_agent_rules)
+                SettingChange::DailyAgentRules(self.terminal.daily_agent_rules)
             }
-            SettingName::CopyOnSelect => SettingChange::CopyOnSelect(mouse.copy_on_select),
-            SettingName::RightClick => SettingChange::RightClick(mouse.right_click),
-            SettingName::CtrlCCopies => SettingChange::CtrlCCopies(mouse.ctrl_c_copies),
+            SettingName::CopyOnSelect => SettingChange::CopyOnSelect(self.mouse.copy_on_select),
+            SettingName::RightClick => SettingChange::RightClick(self.mouse.right_click),
+            SettingName::CtrlCCopies => SettingChange::CtrlCCopies(self.mouse.ctrl_c_copies),
             SettingName::WarnBeforePasting => {
-                SettingChange::WarnBeforePasting(mouse.warn_before_pasting)
+                SettingChange::WarnBeforePasting(self.mouse.warn_before_pasting)
             }
-            SettingName::Sound => SettingChange::Sound(alerts.sound),
+            SettingName::CommandAlerts => SettingChange::CommandAlerts(self.alerts.commands),
+            SettingName::CommandAlertsFrom => {
+                SettingChange::CommandAlertsFrom(self.alerts.commands_from_seconds)
+            }
+            SettingName::Sound => SettingChange::Sound(self.alerts.sound),
             SettingName::PromptParts => SettingChange::PromptParts(prompt.parts.clone()),
             SettingName::PromptLines => SettingChange::PromptLines(prompt.lines),
             SettingName::PromptSymbol => SettingChange::PromptSymbol(prompt.symbol.clone()),

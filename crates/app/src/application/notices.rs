@@ -37,6 +37,7 @@ impl Application {
 
     pub(super) fn receive_notice(&mut self, event: NoticeEvent, cx: &mut Context<Self>) {
         self.notices = self.notices.after(&event);
+        self.offer_notifications_when_useful(cx);
         cx.emit(ApplicationEvent::NoticeReceived(event));
         cx.notify();
     }
@@ -90,14 +91,15 @@ impl Application {
             log::info!("system notifications: {permission:?}");
         }
         self.permission = permission;
-        self.offer_notifications_when_an_agent_runs(cx);
+        self.offer_notifications_when_useful(cx);
         cx.notify();
     }
 
-    pub(super) fn offer_notifications_when_an_agent_runs(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn offer_notifications_when_useful(&mut self, cx: &mut Context<Self>) {
         let has_agent = self.panes.values().any(PaneState::has_agent);
+        let has_something_to_tell = has_agent || self.notices.has_command();
         let can_ask = self.permission == NotificationPermission::NotAsked;
-        if has_agent && can_ask && !self.strip.asks_about_notifications {
+        if has_something_to_tell && can_ask && !self.strip.asks_about_notifications {
             self.ask_about_notifications(true, cx);
         }
     }

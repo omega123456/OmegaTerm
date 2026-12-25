@@ -1,8 +1,8 @@
 use crate::contract::colours::ColourChanges;
 use crate::contract::prompt::{PromptColours, PromptPartColour, PromptPartShown, PromptSettings};
 use crate::contract::settings::{
-    ColourChange, LookSettings, NumberLimits, SettingChange, Settings, ShortcutChange,
-    ShortcutKeys, ThemeName,
+    AlertSettings, ColourChange, LookSettings, NumberLimits, SettingChange, Settings,
+    ShortcutChange, ShortcutKeys, ThemeName,
 };
 use crate::contract::shells::{Platform, ShellId};
 
@@ -51,7 +51,9 @@ impl Settings {
             SettingChange::RightClick(action) => self.mouse.right_click = action,
             SettingChange::CtrlCCopies(copies) => self.mouse.ctrl_c_copies = copies,
             SettingChange::WarnBeforePasting(warns) => self.mouse.warn_before_pasting = warns,
-            SettingChange::Sound(sound) => self.alerts.sound = sound,
+            SettingChange::CommandAlerts(_)
+            | SettingChange::CommandAlertsFrom(_)
+            | SettingChange::Sound(_) => self.alerts = self.alerts.with_change(&change),
             SettingChange::PromptParts(_)
             | SettingChange::PromptLines(_)
             | SettingChange::PromptSymbol(_)
@@ -96,6 +98,25 @@ impl Settings {
     fn with_shortcut_change(mut self, change: ShortcutChange) -> Self {
         if can_be_used(change.keys) {
             self.shortcuts = with_shortcut(self.shortcuts, change);
+        }
+        self
+    }
+}
+
+impl AlertSettings {
+    fn with_change(mut self, change: &SettingChange) -> Self {
+        match change {
+            SettingChange::CommandAlerts(are_on) => self.commands = *are_on,
+            SettingChange::CommandAlertsFrom(seconds) => self = self.with_commands_from(*seconds),
+            SettingChange::Sound(sound) => self.sound = *sound,
+            _ => {}
+        }
+        self
+    }
+
+    fn with_commands_from(mut self, seconds: u16) -> Self {
+        if NumberLimits::COMMAND_ALERTS_FROM_SECONDS.allows(seconds.into()) {
+            self.commands_from_seconds = seconds;
         }
         self
     }

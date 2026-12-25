@@ -22,7 +22,10 @@ fn tunes_with(sound: AlertSound, cx: &mut TestAppContext) -> Vec<Tune> {
     let hidden_pane = window.focused_pane();
     window.change(|application, cx| application.open_default_tab(cx));
     window.receive(Event::SettingsChanged(Arc::new(Settings {
-        alerts: AlertSettings { sound },
+        alerts: AlertSettings {
+            sound,
+            ..AlertSettings::default()
+        },
         ..Settings::default()
     })));
     for kind in EVERY_KIND {

@@ -1,6 +1,7 @@
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
+use super::activity::ExitStatus;
 use super::agents::{AgentDescription, AgentStatus, PanePlace};
 use super::identifiers::PaneId;
 
@@ -39,8 +40,29 @@ pub struct Notice {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CommandNotice {
+    pub pane: PaneId,
+    pub program: Option<String>,
+    pub exit_status: Option<ExitStatus>,
+    pub duration: Duration,
+    pub place: PanePlace,
+    pub created: SystemTime,
+}
+
+impl CommandNotice {
+    pub fn kind(&self) -> NoticeKind {
+        let has_failed = self.exit_status.is_some_and(|status| !status.is_success());
+        match has_failed {
+            true => NoticeKind::Failed,
+            false => NoticeKind::Done,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum NoticeEvent {
     Created(Notice),
+    CommandEnded(CommandNotice),
     Read(PaneId),
     AllRead,
     Removed(PaneId),

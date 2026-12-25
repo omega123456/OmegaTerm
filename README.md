@@ -126,6 +126,12 @@ What to know:
 - **Agents on a server or in WSL** are not started again, because omegaTerm can't see their programs.
 - **Kiro** needs version 3 of its command line tool for the hook.
 
+### Alerts
+
+omegaTerm tells you when an agent needs you or finishes, and when a command that ran for 30 seconds or longer ends, such as `cargo has failed after 2m 8s`. You get an alert only for a pane that you can't see: as a popup while omegaTerm is in front, and as a system notification while it is in the background. An alert names only the program, never what you typed after it, because the system keeps its notifications. If the name isn't clear, it says "The command".
+
+In Settings, Alerts, you can change the time, turn the alerts for commands off, and choose a sound. The same settings are in the `[alerts]` section of `~/.omegaterm/settings.toml`.
+
 ### WSL and servers
 
 omegaTerm's command line also works in WSL and on servers, if your login shell there is bash, zsh or sh.
