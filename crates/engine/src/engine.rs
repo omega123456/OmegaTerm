@@ -1,5 +1,7 @@
+mod agent_hooks;
 mod agent_rules;
 mod agent_watch;
+mod resuming;
 mod saved_files;
 mod worktrees;
 
@@ -9,13 +11,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::{Sender, bounded, unbounded};
+use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
 
+use crate::agents::catalogue::Catalogue;
 use crate::agents::rule_updates::Publisher;
 use crate::command_line::history_import::{self, HistoryPlaces};
 use crate::command_line::session::{
     PaneInput, PaneSession, SessionLinks, SessionOptions, SessionPlaces, SessionSetup,
 };
+use crate::contract::agent_hooks::AgentHookRequest;
 use crate::contract::agents::PaneFacts;
 use crate::contract::colours::ColourPalette;
 use crate::contract::events::{Event, EventReceiver, PaneEvent};
@@ -31,8 +35,10 @@ use crate::settings::themes::palette_with_changes;
 use crate::shells::catalogue::PlacesToLook;
 use crate::shells::remote::linux_folder::WantedFolder;
 
+use agent_hooks::{AgentHooks, HookPlaces};
 use agent_rules::{RefreshSetup, RuleRefresh};
 use agent_watch::{AgentWatch, WatchMessage, WatchSetup, tab_names_in};
+use resuming::{ClosingPanes, PaneEnd, Resuming};
 use saved_files::SavedFiles;
 pub use saved_files::SavedState;
 use worktrees::{WorktreeDesk, wait_for_end_of_creation};
@@ -66,6 +72,8 @@ pub struct Engine {
     agent_watch: Option<AgentWatch>,
     rule_refresh: Option<RuleRefresh>,
     worktree_desk: WorktreeDesk,
+    catalogue: Option<Arc<Catalogue>>,
+    agent_hooks: Option<Arc<AgentHooks>>,
 }
 
 struct EngineState {
@@ -77,6 +85,8 @@ struct EngineState {
 struct OpenPane {
     inputs: Sender<PaneInput>,
     thread: JoinHandle<()>,
+    end: Receiver<PaneEnd>,
+    is_closing: bool,
 }
 
 impl EngineState {
@@ -122,6 +132,24 @@ impl EngineState {
         closing
     }
 
+    fn close(&mut self, pane: PaneId) {
+        if let Some(pane) = self.panes.get_mut(&pane) {
+            pane.is_closing = true;
+            let _ = pane.inputs.send(PaneInput::Close);
+        }
+    }
+
+    fn closing_panes_before(&self, launch: &PaneLaunch) -> ClosingPanes {
+        let must_wait = launch.resumed_agent.is_some();
+        let closing = self
+            .panes
+            .values()
+            .filter(|pane| must_wait && pane.is_closing);
+        ClosingPanes {
+            ends: closing.map(|pane| pane.end.clone()).collect(),
+        }
+    }
+
     fn forget_finished_panes(&mut self) {
         self.panes.retain(|_, pane| !pane.thread.is_finished());
     }
@@ -130,6 +158,7 @@ impl EngineState {
 impl Engine {
     pub fn start(setup: EngineSetup) -> io::Result<Self> {
         setup.folders.remove_all_pane_messages()?;
+        setup.folders.remove_all_conversations()?;
         setup.folders.create()?;
         setup.bundled.make_runtime_libraries_findable()?;
         let home = setup.folders.home();
@@ -149,6 +178,8 @@ impl Engine {
             agent_watch: None,
             rule_refresh: None,
             worktree_desk: WorktreeDesk::default(),
+            catalogue: None,
+            agent_hooks: None,
         })
     }
 
@@ -171,10 +202,16 @@ impl Engine {
     }
 
     fn watch_agents(&mut self, publisher: Option<Publisher>) {
+        self.catalogue = Catalogue::load(&self.places.bundled.agents())
+            .inspect_err(|error| log::warn!("agents can't be resumed: {error}"))
+            .ok()
+            .map(Arc::new);
+        self.agent_hooks = self.opened_hooks();
         let watch = AgentWatch::start(WatchSetup {
             places: self.places.clone(),
             state: Arc::clone(&self.state),
             send_event: Arc::clone(&self.send_event),
+            hooks: self.agent_hooks.clone(),
         });
         self.send_event = watch.receiver_that_also_tells_the_watch(Arc::clone(&self.send_event));
         self.rule_refresh = publisher.map(|publisher| {
@@ -186,6 +223,26 @@ impl Engine {
             })
         });
         self.agent_watch = Some(watch);
+    }
+
+    fn opened_hooks(&self) -> Option<Arc<AgentHooks>> {
+        let places = HookPlaces {
+            home: self.places.home.clone(),
+            templates: self.places.bundled.agent_hooks(),
+            remembered: self.saved_files.as_ref()?.remembered(),
+        };
+        let catalogue = Arc::clone(self.catalogue.as_ref()?);
+        let hooks = AgentHooks::new(places, catalogue, Arc::clone(&self.send_event));
+        let hooks = Arc::new(hooks);
+        let starting_hooks = Arc::clone(&hooks);
+        thread::spawn(move || starting_hooks.start());
+        Some(hooks)
+    }
+
+    fn change_agent_hooks(&self, request: AgentHookRequest) {
+        if let Some(hooks) = self.agent_hooks.clone() {
+            thread::spawn(move || hooks.answer(request));
+        }
     }
 
     fn tell_agent_watch(&self, message: WatchMessage) {
@@ -206,7 +263,7 @@ impl Engine {
     pub fn request(&self, request: Request) {
         match request {
             Request::OpenPane { launch, size } => self.open_pane(launch, size),
-            Request::ClosePane(pane) => self.tell(pane, PaneInput::Close),
+            Request::ClosePane(pane) => self.state().close(pane),
             Request::StopAllPanes => self.stop_all_panes(),
             Request::Pane { pane, request } => self.tell(pane, PaneInput::Request(request)),
             Request::UseKeyboardLayout(layout) => self.use_keyboard_layout(layout),
@@ -229,6 +286,7 @@ impl Engine {
             Request::ReportVisiblePanes(visible) => {
                 self.tell_agent_watch(WatchMessage::VisiblePanes(visible));
             }
+            Request::AgentHooks(request) => self.change_agent_hooks(request),
             Request::Notices(request) => self.tell_agent_watch(WatchMessage::Notices(request)),
             Request::Worktrees(request) => self.use_worktrees(request),
         }
@@ -268,8 +326,16 @@ impl Engine {
     fn open_pane(&self, launch: PaneLaunch, size: PaneSize) {
         let (inputs, waiting_inputs) = unbounded();
         let (outputs, waiting_outputs) = bounded(WAITING_OUTPUTS);
+        let (is_open, end) = bounded(0);
         let mut state = self.state();
         state.forget_finished_panes();
+        let launch = Resuming {
+            catalogue: self.catalogue.as_ref(),
+            is_wanted: state.settings.general.resume_agents,
+            send_event: &self.send_event,
+        }
+        .prepare(launch);
+        let closing_panes = state.closing_panes_before(&launch);
         let plan = PanePlan {
             pane: launch.pane,
             launch,
@@ -288,10 +354,18 @@ impl Engine {
         };
         let pane = plan.pane;
         let thread = thread::spawn(move || {
+            let _ends_with_this_thread: Sender<PaneEnd> = is_open;
+            closing_panes.wait_until_ended();
             let run = |session: PaneSession| session.run(&waiting_inputs, waiting_outputs);
             let _ = plan.start().map(run);
         });
-        state.panes.insert(pane, OpenPane { inputs, thread });
+        let open_pane = OpenPane {
+            inputs,
+            thread,
+            end,
+            is_closing: false,
+        };
+        state.panes.insert(pane, open_pane);
     }
 
     fn stop_all_panes(&self) {

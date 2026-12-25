@@ -8,27 +8,55 @@ mod pane_members;
 
 use std::ffi::OsStr;
 use std::fmt::Debug;
+use std::iter;
 
 use sysinfo::{Pid, Process, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 
+use super::login::Variables;
 use crate::contract::activity::ExitStatus;
 use crate::contract::agents::PaneProcesses;
+use crate::shells::program_environment::read_environment;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct RunningProgram {
     pub id: u32,
     pub name: String,
     pub arguments: Vec<String>,
+    pub parent: Option<u32>,
+    pub started: u64,
 }
 
 pub trait ProgramSource: Send {
     fn programs_in(&mut self, panes: &[PaneProcesses]) -> Vec<Vec<RunningProgram>>;
 
     fn follow(&self, program: u32) -> Option<Box<dyn FollowedProgram>>;
+
+    fn variables_of(&self, program: u32) -> Option<Variables>;
 }
 
 pub trait FollowedProgram: Debug + Send {
     fn exit_status(&self) -> Option<ExitStatus>;
+}
+
+const MOST_PROGRAMS_ABOVE: usize = 32;
+
+pub fn programs_above(program: u32) -> Vec<RunningProgram> {
+    let Ok(mut system) = System::new() else {
+        return Vec::new();
+    };
+    let mut read = |program: Pid| {
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[program]),
+            false,
+            ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+        );
+        system.process(program).map(RunningProgram::from)
+    };
+    let first = read(Pid::from_u32(program));
+    iter::successors(first, |program| read(Pid::from_u32(program.parent?)))
+        .skip(1)
+        .take(MOST_PROGRAMS_ABOVE)
+        .collect()
 }
 
 pub struct SystemPrograms {
@@ -91,6 +119,10 @@ impl ProgramSource for SystemPrograms {
     fn follow(&self, program: u32) -> Option<Box<dyn FollowedProgram>> {
         pane_members::follow(program)
     }
+
+    fn variables_of(&self, program: u32) -> Option<Variables> {
+        read_environment(program)
+    }
 }
 
 struct PaneMembers {
@@ -115,6 +147,8 @@ impl From<&Process> for RunningProgram {
                 .iter()
                 .map(|argument| to_text(argument))
                 .collect(),
+            parent: process.parent().map(Pid::as_u32),
+            started: process.start_time(),
         }
     }
 }

@@ -15,6 +15,7 @@ fn saved_pane(number: u64, folder: PathBuf) -> SplitTree {
         id: PaneId::from_number(number),
         shell: ShellId::Bash,
         folder,
+        agent: None,
     })
 }
 
@@ -161,6 +162,7 @@ fn a_folder_in_linux_is_never_called_gone() {
             id: PaneId::from_number(1),
             shell: ShellId::Wsl("Ubuntu".into()),
             folder: "/home/someone".into(),
+            agent: None,
         }),
     )];
     assert!(layout.missing_folders().is_empty());

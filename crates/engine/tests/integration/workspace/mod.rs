@@ -5,6 +5,7 @@ mod comparing;
 mod groups;
 mod layout_file;
 mod loading;
+mod pane_agents;
 mod reopening;
 mod restoring;
 mod shares;

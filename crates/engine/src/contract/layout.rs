@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use super::agents::AgentId;
 use super::colours::{Colour, ColourChanges};
 use super::identifiers::{GroupId, PaneId, TabId};
 use super::shells::ShellId;
@@ -145,6 +146,16 @@ pub struct LayoutPane {
     pub id: PaneId,
     pub shell: ShellId,
     pub folder: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<PaneAgent>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct PaneAgent {
+    pub agent: AgentId,
+    pub launcher: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

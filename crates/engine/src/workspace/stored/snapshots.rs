@@ -100,7 +100,7 @@ impl SnapshotShelf {
         self.daily.add(Snapshot {
             id: id_of_day(now),
             taken: now,
-            layout: layout.without_origin(),
+            layout: layout.ready_to_store(),
         })
     }
 
@@ -109,11 +109,15 @@ impl SnapshotShelf {
         self.manual.add(Snapshot {
             id,
             taken: now,
-            layout: layout.without_origin(),
+            layout: layout.ready_to_store(),
         })
     }
 
     fn keep_way_back(&mut self, way_back: WayBack) -> io::Result<()> {
+        let way_back = WayBack {
+            layout: way_back.layout.without_agents(),
+            ..way_back
+        };
         let written = write_file(&self.way_back_file, &way_back);
         self.way_back = Some(way_back);
         written

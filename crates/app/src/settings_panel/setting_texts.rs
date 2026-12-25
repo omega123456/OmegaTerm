@@ -33,6 +33,7 @@ pub(super) const fn name_of(setting: SettingName) -> &'static str {
         SettingName::AskBeforeStopping => "asking before stopping",
         SettingName::UpdateChecks => "checking for updates",
         SettingName::WorktreeFolder => "the worktree folder",
+        SettingName::ResumeAgents => "resuming agents",
         SettingName::ScrollbackLines => "saved lines",
         SettingName::OptionKey => "Option key",
         SettingName::DailyAgentRules => "daily agent rules",
@@ -58,6 +59,7 @@ pub(super) fn value_text(change: &SettingChange) -> String {
         | SettingChange::ShellPrompt(is_on)
         | SettingChange::SshCommandLine(is_on)
         | SettingChange::SudoCommandLine(is_on)
+        | SettingChange::ResumeAgents(is_on)
         | SettingChange::AskBeforeStopping(is_on)
         | SettingChange::DailyAgentRules(is_on)
         | SettingChange::CopyOnSelect(is_on)

@@ -119,6 +119,7 @@ fn open_second_pane(tester: &PaneTester, folder: &str) -> PaneId {
             shell: (LINUX.shell)(),
             folder: folder.into(),
             first_command: None,
+            resumed_agent: None,
         },
         size: PaneSize::default(),
     });

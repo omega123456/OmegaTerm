@@ -34,6 +34,7 @@ impl Application {
                 self.request(Request::Remember(RememberRequest::NotificationsDeclined));
             }
             StripAnswer::DismissFolderNotice => self.dismiss_folder_notice(cx),
+            StripAnswer::ChangeHook(request) => self.change_agent_hook(request),
             StripAnswer::Update(request) => self.answer_update(request, cx),
         }
     }

@@ -1,0 +1,211 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Instant;
+
+use super::catalogue::Catalogue;
+use super::command_words::{CommandSyntax, parts_of};
+use super::conversations::hook_reports::HookReports;
+use super::conversations::{
+    AgentProgram, ConversationSource, KnownConversation, OwnRecords, is_usable,
+};
+use super::launcher::{Launcher, TypedCommand};
+use super::login::Login;
+use super::program_family::ProgramFamily;
+use super::resume_rules::ResumeRules;
+use super::tracked_pane::{FoundAgent, Search};
+use crate::contract::agents::{AgentId, PaneFacts};
+use crate::contract::layout::PaneAgent;
+
+pub struct ConversationPlaces {
+    pub home: PathBuf,
+    pub reports: PathBuf,
+}
+
+pub struct ResumableAgents {
+    catalogue: Arc<Catalogue>,
+    home: PathBuf,
+    own_records: OwnRecords,
+    hook_reports: HookReports,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AgentLogin {
+    pub agent: AgentId,
+    pub login: Login,
+}
+
+#[derive(Debug)]
+struct AgentStart {
+    program: u32,
+    command_started: Option<Instant>,
+    login: Option<Login>,
+    launcher: Option<String>,
+    named_conversation: Option<String>,
+}
+
+impl ResumableAgents {
+    pub fn new(catalogue: Arc<Catalogue>, places: ConversationPlaces) -> Self {
+        Self {
+            catalogue,
+            home: places.home,
+            own_records: OwnRecords,
+            hook_reports: HookReports::in_folder(places.reports),
+        }
+    }
+
+    fn start_of(&self, found: &FoundAgent, search: &Search<'_>) -> Option<AgentStart> {
+        let rules = self.catalogue.resume_rules(&found.agent.id)?;
+        let program = found.program();
+        let login = search
+            .programs
+            .variables_of(program.id)
+            .map(|variables| rules.login.login_with(&variables, &self.home));
+        let typed = typed_command(search.facts).filter(|_| {
+            ProgramFamily::of(search.running, search.facts.processes.shell)
+                .is_started_by_shell(program)
+        });
+        let launcher = typed.map_or(Launcher::Unclear, |typed| {
+            self.catalogue.launcher_in(&found.agent.id, typed)
+        });
+        Some(AgentStart {
+            program: program.id,
+            command_started: search.facts.command.running_since,
+            launcher: match launcher {
+                Launcher::Command(command) => Some(command),
+                Launcher::NotRemembered => None,
+                Launcher::Unclear => self.usual_launcher(&found.agent.id, login.as_ref()),
+            },
+            login,
+            named_conversation: typed.and_then(|typed| conversation_named_in(typed, rules)),
+        })
+    }
+
+    fn usual_launcher(&self, agent: &AgentId, login: Option<&Login>) -> Option<String> {
+        login
+            .filter(|login| login.is_default)
+            .and_then(|_| self.catalogue.program_to_resume(agent))
+    }
+
+    fn agent_now(&self, found: &FoundAgent, start: &AgentStart) -> Option<PaneAgent> {
+        let launcher = start.launcher.clone()?;
+        let source = self.source_for(&found.agent.id);
+        let known = found
+            .programs()
+            .map(|program| {
+                source.conversation_of(AgentProgram {
+                    agent: &found.agent.id,
+                    program,
+                    login: start.login.as_ref(),
+                })
+            })
+            .find(|known| *known != KnownConversation::NothingRecorded);
+        let conversation = match known {
+            Some(KnownConversation::Used(conversation)) => Some(conversation),
+            Some(KnownConversation::NotUsedYet) => None,
+            Some(KnownConversation::NothingRecorded) | None => start.named_conversation.clone(),
+        };
+        Some(PaneAgent {
+            agent: found.agent.id.clone(),
+            launcher,
+            conversation,
+        })
+    }
+
+    fn source_for(&self, agent: &AgentId) -> &dyn ConversationSource {
+        let keeps_own_records = self
+            .catalogue
+            .resume_rules(agent)
+            .is_some_and(|rules| rules.keeps_own_records);
+        if keeps_own_records {
+            return &self.own_records;
+        }
+        &self.hook_reports
+    }
+}
+
+fn typed_command(facts: &PaneFacts) -> Option<TypedCommand<'_>> {
+    Some(TypedCommand {
+        text: facts.command.text.as_deref()?,
+        syntax: CommandSyntax::of(facts.shell.as_ref()?),
+    })
+}
+
+fn conversation_named_in(typed: TypedCommand<'_>, rules: &ResumeRules) -> Option<String> {
+    let parts = parts_of(typed.text, typed.syntax)?;
+    let words: Vec<String> = parts
+        .last()?
+        .words
+        .iter()
+        .map(|word| word.meaning.clone())
+        .collect();
+    rules
+        .conversation_named_in(&words)
+        .filter(|conversation| is_usable(conversation))
+}
+
+#[derive(Debug, Default)]
+pub(super) struct ResumableMemory {
+    start: Option<AgentStart>,
+    agent: Option<PaneAgent>,
+    has_run_something: bool,
+    last_report: Option<ResumableReport>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(super) struct ResumableReport {
+    pub(super) agent: Option<PaneAgent>,
+}
+
+impl ResumableMemory {
+    pub(super) fn check_command(&mut self, facts: &PaneFacts) {
+        let running_since = facts.command.running_since;
+        self.has_run_something |= running_since.is_some();
+        let belongs_to_earlier_command = self
+            .start
+            .as_ref()
+            .is_some_and(|start| start.command_started != running_since);
+        if belongs_to_earlier_command {
+            self.start = None;
+            self.agent = None;
+        }
+    }
+
+    pub(super) fn check_agent(&mut self, sight: &AgentSight<'_>) -> Option<AgentLogin> {
+        let agents = sight.agents?;
+        let found = sight.found?;
+        let is_new = self
+            .start
+            .as_ref()
+            .is_none_or(|start| start.program != found.program().id);
+        if is_new {
+            self.start = agents.start_of(found, &sight.search);
+        }
+        let start = self.start.as_ref()?;
+        self.agent = agents.agent_now(found, start);
+        let login = start.login.clone().filter(|_| is_new)?;
+        Some(AgentLogin {
+            agent: found.agent.id.clone(),
+            login,
+        })
+    }
+
+    pub(super) fn new_report(&mut self, facts: &PaneFacts) -> Option<ResumableReport> {
+        let has_ended = self.has_run_something && facts.command.running_since.is_none();
+        let is_known = self.start.is_some() || has_ended;
+        let report = ResumableReport {
+            agent: self.agent.clone(),
+        };
+        let is_news = is_known && self.last_report.as_ref() != Some(&report);
+        if !is_news {
+            return None;
+        }
+        self.last_report = Some(report.clone());
+        Some(report)
+    }
+}
+
+pub(super) struct AgentSight<'pass> {
+    pub(super) agents: Option<&'pass ResumableAgents>,
+    pub(super) found: Option<&'pass FoundAgent>,
+    pub(super) search: Search<'pass>,
+}

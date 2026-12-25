@@ -1,5 +1,8 @@
+use std::collections::BTreeMap;
 use std::fs;
 
+use omegaterm_engine::contract::agent_hooks::{HookAnswer, RememberedHook};
+use omegaterm_engine::contract::agents::AgentId;
 use omegaterm_engine::contract::remembered_state::{
     RememberRequest, RememberedState, SettingsPage,
 };
@@ -19,6 +22,12 @@ fn everything_remembered_is_there_after_a_restart() {
         .unwrap();
     file.remember(RememberRequest::LastSettingsPage(SettingsPage::Keys))
         .unwrap();
+    let codex = AgentId("codex".into());
+    let hook = RememberedHook {
+        answer: Some(HookAnswer::Added),
+        login_folders: ["/home/.codex".into()].into(),
+    };
+    file.remember_hook(&codex, hook.clone()).unwrap();
 
     assert_eq!(
         *RememberedStateFile::open(&home.folders).state(),
@@ -27,6 +36,7 @@ fn everything_remembered_is_there_after_a_restart() {
             tips_shown: true,
             notifications_declined: true,
             last_settings_page: SettingsPage::Keys,
+            agent_hooks: BTreeMap::from([(codex, hook)]),
         }
     );
 }

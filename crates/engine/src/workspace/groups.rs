@@ -93,7 +93,7 @@ impl Workspace {
             .map(|tab| Tab {
                 id: TabId::unique(),
                 group: Some(copy.id),
-                ..tab.with_fresh_panes(&self.new_panes)
+                ..tab.with_new_panes(&|pane| self.new_panes.fresh_copy_of(pane))
             })
             .collect();
         let panes_to_start = copied_tabs.iter().flat_map(Tab::launches).collect();

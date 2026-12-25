@@ -1,0 +1,11 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Tell omegaTerm which conversation to continue",
+      "trigger": "SessionStart",
+      "action": { "type": "command", "command": {{command}} },
+      "timeout": 10
+    }
+  ]
+}

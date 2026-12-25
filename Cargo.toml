@@ -32,6 +32,7 @@ gpui_platform_apple = "~0.3.0"
 image = { version = "~0.25.10", default-features = false, features = ["png"] }
 insta = "~1.49.0"
 jiff = { version = "~1.1.1", features = ["serde"] }
+jsonc-parser = { version = "~0.34.2", features = ["cst", "serde_json"] }
 libc = "~0.2.192"
 log = "~0.4.35"
 minisign = "~0.7.9"

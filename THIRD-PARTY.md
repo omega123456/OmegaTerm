@@ -22,7 +22,7 @@ omegaTerm also contains these files:
 
 | Files | Licence |
 |---|---|
-| Rules that recognise AI agents, from [herdr](https://github.com/herdrdev/herdr), in `agents/rules/`. [agents/NOTICE](agents/NOTICE) says which version | [Apache-2.0](agents/LICENSE) |
+| Rules that recognise AI agents, from [herdr](https://github.com/herdrdev/herdr), in `agents/rules/`, and facts about their names and hooks, in `agents/catalogue.toml`. [agents/NOTICE](agents/NOTICE) says which version | [Apache-2.0](agents/LICENSE) |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), in `assets/fonts/` | [OFL-1.1](assets/fonts/OFL.txt) |
 | [Hack](https://github.com/source-foundry/Hack), in `assets/fonts/` | [MIT and Bitstream Vera](packaging/licences/Hack.txt) |
 | Icons in the style of [Lucide](https://lucide.dev), in `assets/icons/` | [ISC](assets/icons/LICENSE) |

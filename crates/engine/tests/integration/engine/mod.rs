@@ -1,3 +1,4 @@
+mod agent_hooks;
 mod command_line;
 mod heavy_output;
 mod history;
@@ -19,6 +20,8 @@ mod programs;
 mod project_names;
 #[cfg(unix)]
 pub mod remote_shells;
+#[cfg(unix)]
+mod resumed_agents;
 mod saved_files;
 #[cfg(unix)]
 mod scripted_agents;

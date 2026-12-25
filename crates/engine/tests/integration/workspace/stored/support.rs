@@ -6,8 +6,9 @@ use std::time::Duration;
 use crossbeam_channel::{Receiver, unbounded};
 use jiff::ZonedDateTime;
 use jiff::civil::DateTime;
+use omegaterm_engine::contract::agents::AgentId;
 use omegaterm_engine::contract::events::Event;
-use omegaterm_engine::contract::layout::Layout;
+use omegaterm_engine::contract::layout::{Layout, PaneAgent};
 use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::stored_layouts::{
     LayoutsRequest, NamedLayout, SavedLayout, Snapshots, SnapshotsRequest, StoredLayoutId,
@@ -16,7 +17,7 @@ use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::workspace::stored::{StoredLayouts, StoredLayoutsSetup};
 use tempfile::TempDir;
 
-use crate::workspace::support::with_named_tabs;
+use crate::workspace::support::{focused, with_named_tabs};
 
 const LONGEST_WAIT: Duration = Duration::from_millis(1900);
 const FIRST_MOMENT: DateTime = jiff::civil::datetime(2026, 12, 1, 9, 30, 0, 0);
@@ -116,6 +117,27 @@ impl OpenStore {
 
 pub fn layout_called(name: &str) -> Layout {
     with_named_tabs(&[name]).layout().clone()
+}
+
+pub fn layout_with_an_agent() -> Layout {
+    let workspace = with_named_tabs(&["agent"]);
+    let agent = PaneAgent {
+        agent: AgentId("claude".into()),
+        launcher: "claude-personal".into(),
+        conversation: Some("one".into()),
+    };
+    workspace
+        .with_pane_agent(focused(&workspace), Some(agent))
+        .layout()
+        .clone()
+}
+
+pub fn has_an_agent(layout: &Layout) -> bool {
+    layout
+        .tabs
+        .iter()
+        .flat_map(|tab| tab.splits.panes())
+        .any(|pane| pane.agent.is_some())
 }
 
 pub fn id(name: &str) -> StoredLayoutId {

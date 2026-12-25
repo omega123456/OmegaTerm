@@ -78,6 +78,7 @@ fn everything_changed() -> Settings {
             worktree_folder: WorktreeFolder::try_from("~/copies".to_owned()).unwrap(),
             ask_before_stopping: false,
             update_checks: UpdateChecks::Off,
+            resume_agents: false,
         },
         terminal: TerminalSettings {
             scrollback_lines: 5000,
@@ -144,7 +145,7 @@ fn look_resets() -> [Reset; 12] {
     ]
 }
 
-fn general_resets() -> [Reset; 6] {
+fn general_resets() -> [Reset; 7] {
     let page = SettingsPage::General;
     [
         reset(
@@ -165,6 +166,12 @@ fn general_resets() -> [Reset; 6] {
             SettingChange::SudoCommandLine(true),
         )
         .going_on_to("Use the command line after sudo and su"),
+        reset(
+            page,
+            "Reset resuming agents to on",
+            SettingChange::ResumeAgents(true),
+        )
+        .going_on_to("Resume agents after a restart"),
         reset(
             page,
             "Reset saved lines to 10,000",

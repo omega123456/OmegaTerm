@@ -1,3 +1,4 @@
+use omegaterm_engine::contract::agent_hooks::{AgentHook, AgentHookRequest, HookState};
 use omegaterm_engine::contract::agents::Percentage;
 use omegaterm_engine::contract::problems::SettingsProblem;
 
@@ -14,12 +15,13 @@ const UP_TO_DATE: &str = "You have the newest version.";
 const NOT_REACHED: &str = "GitHub can't be reached to look for a new version.";
 const UPDATE_FAILED: &str = "Update failed. Your current version still works.";
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum StripAnswer {
     OpenSettingsFile,
     TurnOnNotifications,
     DeclineNotifications,
     DismissFolderNotice,
+    ChangeHook(AgentHookRequest),
     Update(UpdateRequest),
 }
 
@@ -42,6 +44,7 @@ impl StripNotice {
         settings_notice(&application.settings_problems())
             .or_else(|| folder_notice(application))
             .or_else(|| notification_question(application))
+            .or_else(|| hook_question(application))
             .or_else(|| update_notice(&application.strip().update))
     }
 }
@@ -98,6 +101,42 @@ fn notification_question(application: &Application) -> Option<StripNotice> {
             },
         ],
     })
+}
+
+fn hook_question(application: &Application) -> Option<StripNotice> {
+    let resumes_agents = application.settings().general.resume_agents;
+    let is_open = |hook: &&AgentHook| hook.has_run && hook.state == HookState::NotAnswered;
+    let hook = application
+        .agent_hooks()
+        .iter()
+        .filter(|_| resumes_agents)
+        .find(is_open)?;
+    Some(StripNotice {
+        icon: ControlIcon::Sliders,
+        text: hook_question_text(hook),
+        downloaded: None,
+        buttons: vec![
+            StripButton {
+                label: "Add hook",
+                answer: StripAnswer::ChangeHook(AgentHookRequest::Add(hook.agent.clone())),
+            },
+            StripButton {
+                label: "Not now",
+                answer: StripAnswer::ChangeHook(AgentHookRequest::Decline(hook.agent.clone())),
+            },
+        ],
+    })
+}
+
+fn hook_question_text(hook: &AgentHook) -> String {
+    let name = &hook.name;
+    let question = format!(
+        "Let omegaTerm resume {name} after a restart? This adds a small hook to {name}'s settings."
+    );
+    if hook.asks_for_approval {
+        return format!("{question} {name} may then ask you to approve it.");
+    }
+    question
 }
 
 pub fn update_text(stage: &UpdateStage) -> String {

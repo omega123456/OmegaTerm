@@ -2,6 +2,7 @@
 mod named_choices;
 
 pub mod activity;
+pub mod agent_hooks;
 pub mod agents;
 pub mod colour_roles;
 pub mod colours;

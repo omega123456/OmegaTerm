@@ -194,6 +194,7 @@ pub struct GeneralSettings {
     pub ask_before_stopping: bool,
     pub update_checks: UpdateChecks,
     pub worktree_folder: WorktreeFolder,
+    pub resume_agents: bool,
 }
 
 impl GeneralSettings {
@@ -216,6 +217,7 @@ impl Default for GeneralSettings {
             ask_before_stopping: true,
             update_checks: UpdateChecks::default(),
             worktree_folder: WorktreeFolder::default(),
+            resume_agents: true,
         }
     }
 }
@@ -301,6 +303,7 @@ named_choices! {
         AskBeforeStopping => "ask_before_stopping",
         UpdateChecks => "update_checks",
         WorktreeFolder => "worktree_folder",
+        ResumeAgents => "resume_agents",
         ScrollbackLines => "scrollback_lines",
         OptionKey => "option_key",
         DailyAgentRules => "daily_agent_rules",
@@ -339,6 +342,7 @@ pub enum SettingChange {
     AskBeforeStopping(bool),
     UpdateChecks(UpdateChecks),
     WorktreeFolder(WorktreeFolder),
+    ResumeAgents(bool),
     ScrollbackLines(usize),
     OptionKey(OptionKey),
     DailyAgentRules(bool),

@@ -24,6 +24,7 @@ pub struct ShellSetup {
     pub folder: PathBuf,
     pub home: PathBuf,
     pub messages: PathBuf,
+    pub conversations: PathBuf,
     pub scripts: PathBuf,
     pub secret: String,
     pub receive_link: LinkReceiver,

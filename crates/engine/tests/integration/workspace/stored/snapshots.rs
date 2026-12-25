@@ -10,7 +10,9 @@ use omegaterm_engine::workspace::state::{NewPaneDefaults, Workspace};
 
 use crate::workspace::support::new_panes;
 
-use super::support::{Home, OpenStore, file_count, id, layout_called};
+use super::support::{
+    Home, OpenStore, file_count, has_an_agent, id, layout_called, layout_with_an_agent,
+};
 
 const HOURS_IN_A_DAY: i64 = 24;
 const DAYS: usize = 12;
@@ -229,4 +231,22 @@ fn a_snapshot_that_cannot_be_written_is_reported() {
 
     assert!(matches!(open.problem(), Problem::SnapshotNotKept { .. }));
     assert!(open.snapshots().manual.is_empty());
+}
+
+#[test]
+fn snapshots_and_the_way_back_hold_no_agents() {
+    let home = Home::new();
+    let open = home.open().started();
+    pass_on(&open, &layout_with_an_agent());
+    open.snapshots();
+    open.snapshots_after(SnapshotsRequest::Take(layout_with_an_agent()));
+
+    let snapshots = open.snapshots_after(SnapshotsRequest::KeepWayBack(WayBack {
+        replacement: Replacement::Restored,
+        layout: layout_with_an_agent(),
+    }));
+
+    assert!(!has_an_agent(&snapshots.daily[0].layout));
+    assert!(!has_an_agent(&snapshots.manual[0].layout));
+    assert!(!has_an_agent(&snapshots.way_back.unwrap().layout));
 }

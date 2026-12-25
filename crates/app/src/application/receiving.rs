@@ -59,6 +59,10 @@ impl Application {
                 self.next_undo = next_undo;
                 cx.notify();
             }
+            Event::AgentHooksChanged(hooks) => {
+                self.agent_hooks = hooks;
+                cx.notify();
+            }
             Event::ProblemFound(problem) => self.receive_problem(problem, cx),
             Event::LayoutsChanged(layouts) => self.use_saved_layouts(layouts, cx),
             Event::SnapshotsChanged(snapshots) => self.use_snapshots(snapshots, cx),
@@ -89,6 +93,10 @@ impl Application {
             PaneEvent::AgentChanged(_) => {
                 self.offer_notifications_when_an_agent_runs(cx);
                 cx.notify();
+            }
+            PaneEvent::ResumableAgentChanged(agent) => {
+                let next = self.workspace.with_pane_agent(pane, agent.clone());
+                self.change_workspace(next, cx);
             }
             PaneEvent::Closed => self.close_ended_pane(pane, cx),
             PaneEvent::ScreenChanged(_) | PaneEvent::LinkFound(_) | PaneEvent::BellRang => {}
@@ -186,6 +194,9 @@ impl Application {
             }
             Problem::SnapshotNotKept { reason } => {
                 self.show_note(format!("The snapshot wasn't kept: {reason}"), cx);
+            }
+            Problem::AgentHookNotChanged { reason } => {
+                self.show_note(format!("The hook wasn't changed: {reason}"), cx);
             }
         }
     }

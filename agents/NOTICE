@@ -9,4 +9,8 @@ from herdr and are copied without changes.
 The program names in catalogue.toml, and most of its package paths, follow
 src/detect/mod.rs of the same project and are under the same licence.
 
+For many agents, where a hook goes, what it is called and how it names the
+conversation follows src/integration/ of the same project. This is in the
+[agents.resume.hook] tables of catalogue.toml. The files in hooks/ are our own.
+
 omegaTerm reads the rules with its own engine and contains no code from herdr.

@@ -43,6 +43,7 @@ impl Settings {
             SettingChange::AskBeforeStopping(asks) => self.general.ask_before_stopping = asks,
             SettingChange::UpdateChecks(checks) => self.general.update_checks = checks,
             SettingChange::WorktreeFolder(folder) => self.general.worktree_folder = folder,
+            SettingChange::ResumeAgents(resumes) => self.general.resume_agents = resumes,
             SettingChange::ScrollbackLines(lines) => self.terminal.scrollback_lines = lines,
             SettingChange::OptionKey(option_key) => self.terminal.option_key = option_key,
             SettingChange::DailyAgentRules(are_on) => self.terminal.daily_agent_rules = are_on,

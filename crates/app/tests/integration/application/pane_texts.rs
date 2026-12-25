@@ -26,6 +26,7 @@ fn texts_of(shell: ShellId, project: Option<&str>, events: &[fn(PaneId) -> Event
         shell,
         folder: PathBuf::from(PROJECT),
         first_command: None,
+        resumed_agent: None,
     };
     let mut pane = PaneState::starting(&launch, Path::new("home"));
     pane.receive(&PaneEvent::ProjectChanged(project.map(String::from)));

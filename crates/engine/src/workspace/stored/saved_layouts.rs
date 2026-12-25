@@ -104,7 +104,7 @@ impl NamedLayout {
             id: self.id,
             name: self.name,
             last_used: now,
-            layout: self.layout.without_origin(),
+            layout: self.layout.ready_to_store(),
         }
     }
 }
@@ -121,10 +121,10 @@ impl From<StoredFile<SavedLayoutFile>> for SavedLayout {
 }
 
 impl Layout {
-    pub(super) fn without_origin(self) -> Self {
+    pub(super) fn ready_to_store(self) -> Self {
         Self {
             loaded_from: None,
-            ..self
+            ..self.without_agents()
         }
     }
 }

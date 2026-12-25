@@ -78,5 +78,6 @@ fn comparable_pane(pane: &LayoutPane, folders: Folders) -> LayoutPane {
         id: PaneId::from_number(0),
         shell: pane.shell.clone(),
         folder,
+        agent: None,
     }
 }

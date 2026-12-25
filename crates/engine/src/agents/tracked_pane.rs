@@ -1,8 +1,10 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use super::catalogue::Catalogue;
 use super::pane_watch::PaneWatch;
-use super::programs::ProgramSource;
+use super::programs::{ProgramSource, RunningProgram};
+use super::resumable::{AgentLogin, AgentSight, ResumableMemory};
 use super::rules::RuleLibrary;
 use crate::contract::agents::{AgentDescription, AgentReport, PaneFacts};
 
@@ -21,6 +23,7 @@ pub(super) struct NewReport {
 pub(super) struct TrackedPane {
     watch: Option<PaneWatch>,
     last_report: Option<AgentReport>,
+    pub(super) resumable: ResumableMemory,
 }
 
 impl TrackedPane {
@@ -29,9 +32,15 @@ impl TrackedPane {
             .watch
             .take()
             .and_then(|watch| watch.after_command_facts(facts, now));
+        self.resumable.check_command(facts);
     }
 
-    pub(super) fn check_agent(&mut self, found: Option<FoundAgent>, search: &Search<'_>) {
+    pub(super) fn look_at(&mut self, sight: &AgentSight<'_>) -> Option<AgentLogin> {
+        self.check_agent(sight.found, &sight.search);
+        self.resumable.check_agent(sight)
+    }
+
+    fn check_agent(&mut self, found: Option<&FoundAgent>, search: &Search<'_>) {
         let watch_before = self.watch.take();
         let Some(found) = found else {
             self.watch = watch_before.and_then(PaneWatch::after_missed_pass);
@@ -39,7 +48,7 @@ impl TrackedPane {
         };
         let same_agent = watch_before
             .filter(|watch| watch.is_watching(&found.agent))
-            .map(|watch| watch.after_finding_program(found.program, search.programs));
+            .map(|watch| watch.after_finding_program(found.program().id, search.programs));
         let watch = same_agent.unwrap_or_else(|| PaneWatch::starting(found, search));
         self.watch = Some(watch);
     }
@@ -68,11 +77,40 @@ impl TrackedPane {
 
 pub(super) struct FoundAgent {
     pub(super) agent: Arc<AgentDescription>,
-    pub(super) program: u32,
+    first_program: RunningProgram,
+    further_programs: Vec<RunningProgram>,
+}
+
+impl FoundAgent {
+    pub(super) fn among(programs: &[RunningProgram], catalogue: &Catalogue) -> Option<Self> {
+        let agent = programs
+            .iter()
+            .find_map(|program| catalogue.agent_running_as(program))?;
+        let mut own_programs = programs
+            .iter()
+            .filter(|program| catalogue.agent_running_as(program).as_ref() == Some(&agent))
+            .cloned();
+        Some(Self {
+            first_program: own_programs.next()?,
+            further_programs: own_programs.collect(),
+            agent,
+        })
+    }
+
+    pub(super) const fn program(&self) -> &RunningProgram {
+        &self.first_program
+    }
+
+    pub(super) fn programs(&self) -> impl Iterator<Item = &RunningProgram> {
+        [&self.first_program]
+            .into_iter()
+            .chain(&self.further_programs)
+    }
 }
 
 pub(super) struct Search<'a> {
     pub(super) programs: &'a dyn ProgramSource,
     pub(super) facts: &'a PaneFacts,
+    pub(super) running: &'a [RunningProgram],
     pub(super) now: Instant,
 }

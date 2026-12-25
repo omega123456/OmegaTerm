@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use omegaterm_app::settings_panel::fonts::{has_letters_and_digits, monospace_fonts};
 use omegaterm_app::window::update_stage::UpdateStage;
+use omegaterm_engine::contract::agent_hooks::{AgentHook, HookState};
+use omegaterm_engine::contract::agents::AgentId;
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourChanges};
 use omegaterm_engine::contract::events::Event;
@@ -23,6 +25,7 @@ use crate::support::{Screen, assert_matches_accepted, bring_to_the_front, press_
 
 const FONTS_OF_PICTURES: [&str; 4] = ["Wingdings", "Wingdings 2", "Wingdings 3", "Webdings"];
 const CONTROLS_UP_TO_THE_SAVED_LINES: usize = 13;
+const CONTROLS_UP_TO_THE_UPDATE_BUTTON: usize = 19;
 const CONTROLS_UP_TO_THE_COMMAND_COLOUR: usize = 25;
 const CONTROLS_UP_TO_THE_IMPORT_OF_FISH_COLOURS: usize = 46;
 const CONTROLS_UP_TO_THE_COLOUR_OF_THE_FOLDER: usize = 15;
@@ -61,6 +64,64 @@ fn the_general_page_looks_as_accepted() {
     });
 
     assert_matches_accepted("settings_general", &screenshot);
+}
+
+fn agent_hook(name: &str, state: HookState) -> AgentHook {
+    AgentHook {
+        agent: AgentId(name.to_lowercase()),
+        name: name.into(),
+        state,
+        asks_for_approval: name == "Codex",
+        has_run: name == "Codex",
+        problem: None,
+    }
+}
+
+fn agent_hooks() -> Vec<AgentHook> {
+    let damaged = "~/.gemini/settings.json has a mistake in it, so it was left as it is";
+    vec![
+        agent_hook("Claude Code", HookState::NotNeeded),
+        agent_hook("Codex", HookState::NotAnswered),
+        AgentHook {
+            problem: Some(damaged.into()),
+            ..agent_hook("Gemini", HookState::Declined)
+        },
+        agent_hook("Pi", HookState::Added),
+    ]
+}
+
+fn assert_agent_hooks_match(name: &str, theme: ThemeName) {
+    let look = LookSettings {
+        theme,
+        ..LookSettings::default()
+    };
+    let settings = Settings {
+        look,
+        ..Settings::default()
+    };
+    let mut screen = Screen::new();
+    let application = screen.update(|cx| sample_window(settings, cx));
+
+    let screenshot = screen.show_main_window(&application, |cx| {
+        application.update(cx, |application, cx| {
+            application.open_settings(SettingsPage::General, cx);
+            application.receive(Event::AgentHooksChanged(agent_hooks()), cx);
+        });
+        cx.windows()[0]
+            .update(cx, |_, window, _| window.activate_window())
+            .unwrap();
+        for _ in 0..CONTROLS_UP_TO_THE_UPDATE_BUTTON {
+            press_in_window("tab", cx);
+        }
+    });
+
+    assert_matches_accepted(name, &screenshot);
+}
+
+#[test]
+fn the_hooks_of_agents_and_the_question_about_one_look_as_accepted() {
+    assert_agent_hooks_match("settings_agent_hooks", ThemeName::TokyoNight);
+    assert_agent_hooks_match("settings_agent_hooks_light", ThemeName::Paper);
 }
 
 fn assert_refused_number_matches(name: &str, app_zoom: u16) {

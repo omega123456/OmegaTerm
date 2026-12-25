@@ -18,4 +18,5 @@ pub enum Problem {
     DamagedStoredLayoutKept { kept_as: PathBuf },
     SavedLayoutNotChanged { reason: String },
     SnapshotNotKept { reason: String },
+    AgentHookNotChanged { reason: String },
 }

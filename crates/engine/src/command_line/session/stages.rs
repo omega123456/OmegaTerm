@@ -14,6 +14,7 @@ use crate::shells::adapter::{CommandPainter, ShellCommand};
 
 pub const INTERRUPT: &[u8] = b"\x03";
 const TIME_TO_CANCEL: Duration = Duration::from_millis(250);
+const TIME_FOR_A_PLAIN_PROMPT: Duration = Duration::from_millis(200);
 const LEAVING_COMMANDS: [&str; 3] = ["exit", "logout", "bye"];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -108,6 +109,13 @@ impl Stage {
     pub const fn running_since(&self) -> Option<Instant> {
         match self {
             Self::Running(command) => Some(command.started),
+            _ => None,
+        }
+    }
+
+    pub fn running_text(&self) -> Option<&str> {
+        match self {
+            Self::Running(command) => command.text.as_deref(),
             _ => None,
         }
     }
@@ -500,6 +508,22 @@ impl PaneSession {
             return String::new();
         }
         self.levels.current().facts.shell_prompt.clone()
+    }
+
+    pub(super) fn plain_first_command_due(&self) -> Option<Instant> {
+        let is_waiting = self.setup.launch.first_command.is_some() && !self.has_hidden_fish();
+        let last_output = self.facts.last_output.filter(|_| is_waiting)?;
+        Some(last_output + TIME_FOR_A_PLAIN_PROMPT)
+    }
+
+    pub(super) fn write_plain_first_command(&mut self, now: Instant) {
+        let is_due = self.plain_first_command_due().is_some_and(|due| due <= now);
+        if !is_due {
+            return;
+        }
+        if let Some(command) = self.setup.launch.first_command.take() {
+            self.shell.write(format!("{command}\r"));
+        }
     }
 
     fn type_first_command(&mut self) {

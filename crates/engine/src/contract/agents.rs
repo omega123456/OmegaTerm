@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::activity::ExitStatus;
 use super::identifiers::PaneId;
+use super::shells::ShellId;
 
 const FULL_PERCENTAGE: u8 = 100;
 
@@ -38,7 +39,7 @@ impl AgentStatus {
     }
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(transparent)]
 pub struct AgentId(pub String);
 
@@ -121,6 +122,7 @@ pub struct PaneProcesses {
 pub struct CommandFacts {
     pub running_since: Option<Instant>,
     pub last_exit_status: Option<ExitStatus>,
+    pub text: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -142,6 +144,7 @@ pub struct PaneFacts {
     pub last_interrupt_key: Option<Instant>,
     pub last_control_c: Option<Instant>,
     pub visibility: PaneVisibility,
+    pub shell: Option<ShellId>,
 }
 
 impl PaneFacts {
@@ -155,6 +158,7 @@ impl PaneFacts {
             last_interrupt_key: None,
             last_control_c: None,
             visibility: PaneVisibility::default(),
+            shell: None,
         }
     }
 }

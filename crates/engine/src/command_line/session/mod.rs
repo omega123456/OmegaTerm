@@ -176,7 +176,7 @@ impl PaneSession {
         Ok(session)
     }
 
-    fn has_hidden_fish(&self) -> bool {
+    pub(super) fn has_hidden_fish(&self) -> bool {
         self.setup.shell.id.command_line() == CommandLineKind::HiddenFish
     }
 
@@ -335,6 +335,7 @@ impl PaneSession {
             self.cancel_again_due(),
             level.command_beginning.interrupt_due(),
             self.facts.next_program_check(),
+            self.plain_first_command_due(),
         ]
         .into_iter()
         .flatten()
@@ -352,6 +353,7 @@ impl PaneSession {
         self.cancel_again_when_ignored(now);
         self.send_early_interrupt(now);
         self.check_programs(now);
+        self.write_plain_first_command(now);
         self.search_again_when_due(now);
         self.draw_when_due(now);
     }

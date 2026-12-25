@@ -4,6 +4,7 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 use gpui::{Context, EventEmitter, SharedString};
+use omegaterm_engine::contract::agent_hooks::{AgentHook, AgentHookRequest};
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::colours::ColourPalette;
 use omegaterm_engine::contract::identifiers::{PaneId, TabId};
@@ -70,6 +71,7 @@ pub struct Application {
     pub(super) version: &'static str,
     pub(super) shells: ShellChoice,
     pub(super) remembered: RememberedState,
+    pub(super) agent_hooks: Vec<AgentHook>,
     pub(super) appearance: Appearance,
     pub(super) system_look: SystemLook,
     pub(super) question: Option<Question>,
@@ -135,6 +137,7 @@ impl Application {
             next_undo: None,
             shells,
             remembered,
+            agent_hooks: Vec::new(),
             system_look,
             question: None,
             feedback: None,
@@ -176,6 +179,14 @@ impl Application {
 
     pub fn change_settings(&self, request: SettingsRequest) {
         self.request(Request::Settings(request));
+    }
+
+    pub fn change_agent_hook(&self, request: AgentHookRequest) {
+        self.request(Request::AgentHooks(request));
+    }
+
+    pub fn agent_hooks(&self) -> &[AgentHook] {
+        &self.agent_hooks
     }
 
     pub const fn workspace(&self) -> &Workspace {

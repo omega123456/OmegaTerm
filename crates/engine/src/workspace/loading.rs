@@ -4,6 +4,7 @@ use crate::contract::identifiers::{GroupId, TabId};
 use crate::contract::layout::{Group, Layout, Tab};
 use crate::contract::stored_layouts::StoredLayoutId;
 
+use super::pane_agents::ResumeOrder;
 use super::state::{NewPaneDefaults, Workspace, WorkspaceStep};
 
 pub(super) struct FreshCopy {
@@ -30,6 +31,7 @@ impl FreshCopy {
             id: new_group(group.id).unwrap_or_else(GroupId::unique),
             ..group.clone()
         });
+        let order = ResumeOrder::of(&saved.tabs);
         let tabs: Vec<Tab> = saved
             .tabs
             .iter()
@@ -37,7 +39,7 @@ impl FreshCopy {
                 id: TabId::unique(),
                 name_origin: Some(tab.name_origin()),
                 group: tab.group.and_then(new_group),
-                ..tab.with_fresh_panes(new_panes)
+                ..tab.with_new_panes(&|pane| order.resumed_copy_of(pane, new_panes))
             })
             .collect();
         let active_position = saved
@@ -57,7 +59,7 @@ impl Workspace {
         let layout = Layout {
             window: self.layout.window,
             tab_bar: self.layout.tab_bar,
-            ..saved.clone()
+            ..saved.without_agents()
         };
         WorkspaceStep {
             panes_to_stop: self.all_panes(),
@@ -66,7 +68,7 @@ impl Workspace {
     }
 
     pub fn with_tabs_added(&self, saved: &Layout) -> WorkspaceStep {
-        let copy = FreshCopy::of(saved, &self.new_panes);
+        let copy = FreshCopy::of(&saved.without_agents(), &self.new_panes);
         let Some(first_added) = copy.tabs.first().map(|tab| tab.id) else {
             return self.clone().into();
         };

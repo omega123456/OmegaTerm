@@ -2,9 +2,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::activity::{FinishedCommand, PaneActivity};
+use super::agent_hooks::AgentHook;
 use super::agents::{AgentReport, Progress};
 use super::identifiers::PaneId;
-use super::layout::OwnColours;
+use super::layout::{OwnColours, PaneAgent};
 use super::notices::NoticeEvent;
 use super::problems::{Problem, SettingsProblem};
 use super::remembered_state::RememberedState;
@@ -33,6 +34,7 @@ pub enum Event {
     LayoutsChanged(Vec<SavedLayout>),
     SnapshotsChanged(Snapshots),
     Worktrees(WorktreeEvent),
+    AgentHooksChanged(Vec<AgentHook>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -54,4 +56,5 @@ pub enum PaneEvent {
     ShownFolderChanged(Option<ShownFolder>),
     CommandLineChanged(CommandLineKind),
     Closed,
+    ResumableAgentChanged(Option<PaneAgent>),
 }

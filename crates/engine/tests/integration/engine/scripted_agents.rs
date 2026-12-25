@@ -88,6 +88,7 @@ impl AgentTester {
             shell: ShellId::Zsh,
             folder,
             first_command: Some(START_AS_CLAUDE.into()),
+            resumed_agent: None,
         };
         let tab = Tab {
             name: plan.tab_name.into(),
@@ -176,6 +177,7 @@ fn tab_with(launch: &PaneLaunch) -> Tab {
         id: launch.pane,
         shell: launch.shell.clone(),
         folder: launch.folder.clone(),
+        agent: None,
     };
     Tab {
         id: TabId::unique(),

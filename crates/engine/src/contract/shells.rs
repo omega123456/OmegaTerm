@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::identifiers::PaneId;
+use super::layout::PaneAgent;
 
 const WSL_PREFIX: &str = "wsl:";
 const WSL_LABEL_ENDING: &str = " (WSL)";
@@ -168,4 +169,5 @@ pub struct PaneLaunch {
     pub shell: ShellId,
     pub folder: PathBuf,
     pub first_command: Option<String>,
+    pub resumed_agent: Option<PaneAgent>,
 }

@@ -100,6 +100,7 @@ impl PaneState {
             | PaneEvent::BellRang
             | PaneEvent::SelectionCopied(_)
             | PaneEvent::LinkFound(_)
+            | PaneEvent::ResumableAgentChanged(_)
             | PaneEvent::Closed => {}
         }
     }

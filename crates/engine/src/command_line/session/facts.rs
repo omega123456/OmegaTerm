@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::PaneSession;
+use super::levels::LevelNumber;
 use super::stages::Stage;
 use crate::contract::activity::ExitStatus;
 use crate::contract::agents::{
@@ -82,6 +83,7 @@ impl PaneSession {
             command: CommandFacts {
                 running_since: level.stage.running_since(),
                 last_exit_status: level.facts.last_status,
+                text: self.typed_command_here(),
             },
             screen: ScreenFacts {
                 live_bottom: Arc::new(ScreenText {
@@ -95,7 +97,18 @@ impl PaneSession {
             last_interrupt_key: self.facts.last_interrupt_key,
             last_control_c: self.facts.last_control_c,
             visibility: PaneVisibility::default(),
+            shell: Some(self.setup.shell.id.clone()),
         }
+    }
+
+    fn typed_command_here(&self) -> Option<String> {
+        let level = self.levels.shown();
+        let is_the_panes_own_shell = level.identity.number == LevelNumber::FIRST;
+        level
+            .stage
+            .running_text()
+            .filter(|_| is_the_panes_own_shell)
+            .map(str::to_owned)
     }
 
     pub(super) fn use_title(&mut self, title: String) {

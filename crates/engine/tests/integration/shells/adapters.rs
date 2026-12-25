@@ -29,6 +29,7 @@ pub fn setup_for(shell: ShellId, scripts: &Path) -> ShellSetup {
         folder: "/start".into(),
         home: "/home".into(),
         messages: "/messages".into(),
+        conversations: "/conversations".into(),
         scripts: scripts.into(),
         secret: SECRET.into(),
         receive_link: Arc::new(|_| {}),

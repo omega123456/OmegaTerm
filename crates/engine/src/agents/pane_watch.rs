@@ -107,11 +107,11 @@ pub(super) struct PaneWatch {
 }
 
 impl PaneWatch {
-    pub(super) fn starting(found: FoundAgent, search: &Search<'_>) -> Self {
+    pub(super) fn starting(found: &FoundAgent, search: &Search<'_>) -> Self {
         let now = search.now;
         Self {
-            agent: found.agent,
-            program: WatchedProgram::new(found.program, search.programs),
+            agent: Arc::clone(&found.agent),
+            program: WatchedProgram::new(found.program().id, search.programs),
             command_started: search.facts.command.running_since,
             presence: Presence::Running { missed_passes: 0 },
             schedule: ScreenSchedule::starting(now),

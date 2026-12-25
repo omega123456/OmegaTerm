@@ -25,7 +25,7 @@ pub(super) struct SavedFiles {
     settings: SettingsStore,
     layout: LayoutStore,
     stored_layouts: StoredLayouts,
-    remembered: Mutex<RememberedStateFile>,
+    remembered: Arc<Mutex<RememberedStateFile>>,
     send_event: EventReceiver,
 }
 
@@ -58,10 +58,14 @@ impl SavedFiles {
             settings,
             layout: layout.store,
             stored_layouts,
-            remembered: Mutex::new(remembered),
+            remembered: Arc::new(Mutex::new(remembered)),
             send_event,
         };
         Ok(OpenedFiles { files, state })
+    }
+
+    pub fn remembered(&self) -> Arc<Mutex<RememberedStateFile>> {
+        Arc::clone(&self.remembered)
     }
 
     pub fn change_settings(&self, request: SettingsRequest) {

@@ -34,6 +34,7 @@ const fn settings_on(page: SettingsPage) -> &'static [SettingName] {
             SettingName::SudoCommandLine,
             SettingName::ScrollbackLines,
             SettingName::WorktreeFolder,
+            SettingName::ResumeAgents,
             SettingName::AskBeforeStopping,
             SettingName::UpdateChecks,
         ],

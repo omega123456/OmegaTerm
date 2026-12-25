@@ -107,6 +107,7 @@ fn a_change_of_every_plain_setting() -> Vec<SettingChange> {
         SettingChange::WorktreeFolder(
             WorktreeFolder::try_from(".claude/worktrees".to_owned()).unwrap(),
         ),
+        SettingChange::ResumeAgents(false),
         SettingChange::ScrollbackLines(5000),
         SettingChange::OptionKey(OptionKey::Characters),
         SettingChange::DailyAgentRules(false),

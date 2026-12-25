@@ -4,7 +4,9 @@ use omegaterm_engine::contract::layout::Layout;
 use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::stored_layouts::{LayoutsRequest, NamedLayout, SavedLayout};
 
-use super::support::{Home, file_count, id, layout_called, save};
+use super::support::{
+    Home, file_count, has_an_agent, id, layout_called, layout_with_an_agent, save,
+};
 
 const MANY: usize = 30;
 
@@ -176,4 +178,18 @@ fn a_layout_that_cannot_be_written_is_reported_and_not_listed() {
         Problem::SavedLayoutNotChanged { .. }
     ));
     assert!(open.layouts().is_empty());
+}
+
+#[test]
+fn a_saved_layout_holds_no_agents() {
+    let home = Home::new();
+    let open = home.open().started();
+
+    let layouts = open.layouts_after(LayoutsRequest::Save(NamedLayout {
+        id: id("review"),
+        name: "review".into(),
+        layout: layout_with_an_agent(),
+    }));
+
+    assert!(!has_an_agent(&layouts[0].layout));
 }
