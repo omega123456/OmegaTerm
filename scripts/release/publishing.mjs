@@ -1,6 +1,6 @@
 import { checkNotes, checkRepository, checkVersion } from './checks.mjs'
 import { approveFrom, settleFindings } from './findings.mjs'
-import { releaseRunAddress } from './github.mjs'
+import { RELEASE_RUNS_ADDRESS } from './github.mjs'
 import { wasInterrupted } from './interruption.mjs'
 import {
   RELEASE_FILES,
@@ -78,7 +78,6 @@ async function repeatChecks(release) {
   ]
   console.log('\nChecking again before publishing:')
   await settleFindings(findings, approveFrom(approvals))
-  return repository
 }
 
 async function takeSteps(steps) {
@@ -121,7 +120,7 @@ ${undoAdvice(release, isBranchPushed)}`
 }
 
 export async function publishRelease(release) {
-  const repository = await repeatChecks(release)
+  await repeatChecks(release)
   const steps = publishingSteps(release)
   const doneSteps = await takeSteps(steps)
   if (doneSteps.length === 0) {
@@ -133,5 +132,5 @@ export async function publishRelease(release) {
     throw new Error(unfinishedMessage(release, { steps, doneSteps }))
   }
   console.log(`\nPUBLISHED ${tagOf(release.version)}. GitHub builds and publishes it now:`)
-  console.log(await releaseRunAddress(release.version, repository))
+  console.log(RELEASE_RUNS_ADDRESS)
 }

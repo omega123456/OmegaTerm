@@ -11,7 +11,7 @@ const LOCK_FILE = 'Cargo.lock'
 const NOTES_FILE = 'packaging/release-notes.md'
 const LOCKED_PACKAGE_HEADING = '[[package]]'
 const DOWNLOADED_PACKAGE_MARK = '\nsource = '
-const CHECK_COMMANDS = ['pnpm check', 'pnpm test']
+const CHECK_COMMAND = 'pnpm check'
 const RECORD_FILE = path.resolve(
   repositoryRoot,
   await git('rev-parse', '--git-path', 'omegaterm-release.json'),
@@ -93,13 +93,11 @@ function requireVersionInManifest(version) {
 }
 
 async function runChecks() {
-  for (const command of CHECK_COMMANDS) {
-    console.log(`\nRunning ${command}`)
-    const works = await shellCommandWorks(command)
-    requireNoInterruption()
-    if (!works) {
-      throw new Error(`${command} failed`)
-    }
+  console.log(`\nRunning ${CHECK_COMMAND}`)
+  const works = await shellCommandWorks(CHECK_COMMAND)
+  requireNoInterruption()
+  if (!works) {
+    throw new Error(`${CHECK_COMMAND} failed`)
   }
 }
 

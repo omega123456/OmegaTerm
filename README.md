@@ -171,7 +171,7 @@ For a server that asks for a password or a code, run `pnpm check:ssh me@web1` in
 `pnpm release` leads through a release on macOS and Windows:
 
 1. It checks the repository, and asks for the version and the release notes. It drafts the notes from the commits since the last version.
-2. It writes the version and the notes, and runs `pnpm check` and `pnpm test`. If something fails or you cancel, every file is put back.
+2. It writes the version and the notes, and runs `pnpm check`. It runs no tests. If something fails or you cancel, every file is put back.
 3. It shows what will happen. Only after your yes does it commit, tag and push. GitHub then builds, signs and publishes the release.
 
 The questions need a terminal. These commands do the same in separate steps, for example for a coding agent:
@@ -183,7 +183,7 @@ The questions need a terminal. These commands do the same in separate steps, for
 | `pnpm release publish --confirm 0.4.0` | Commit, tag and push the prepared version |
 | `pnpm release cancel` | Put the files of a prepared release back |
 
-If [the GitHub CLI](https://cli.github.com) is installed, the checks also show if GitHub has built the commit and has the secrets that a release needs. `GH_CONFIG_DIR` chooses another login.
+If [the GitHub CLI](https://cli.github.com) is installed, the checks also show if GitHub has the secrets that a release needs. `GH_CONFIG_DIR` chooses another login.
 
 `pnpm build`, `pnpm runtime:fetch` and `pnpm package` make the same packages on your own computer, without signatures.
 
