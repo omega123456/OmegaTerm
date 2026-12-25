@@ -55,6 +55,24 @@ In Settings, Prompt, you can hide, move and recolour every part, put everything 
 
 The same settings are in the `[prompt]` section of `~/.omegaterm/settings.toml`.
 
+### Agents after a restart
+
+When you start omegaTerm again, each pane starts its agent again, with the login and the conversation it had. The same happens when you reopen a closed tab or pane. omegaTerm remembers the command you started the agent with, such as `claude-personal --model opus`, but never your prompt. To switch this off, clear "Resume agents after a restart" in Settings, General.
+
+Claude Code needs no setup. Every other agent must tell omegaTerm which conversation it has. The first time such an agent runs, omegaTerm asks whether it may add a small hook to that agent's settings. One yes covers every login of that agent. In Settings, General, you can add or remove each hook later. omegaTerm changes only its own entry, and leaves a settings file that it can't read as it is.
+
+What to know:
+
+- **A hook works from the agent's next start.** Codex and Muse may ask you to approve it first.
+- **An answer in progress** when omegaTerm quits is cut off. The conversation goes on from its last saved point.
+- **Without a known conversation,** the agent starts with a new one. omegaTerm never guesses from the folder.
+- **A plain shell opens instead** if the folder is gone, if another pane already continues the same conversation, or if omegaTerm can't tell which login the agent used.
+- **Some commands are not remembered:** one that starts with a space, one that contains a key, token or password, and one for a single answer, such as `claude -p`.
+- **A login that you choose on an earlier line,** for example with `export CLAUDE_CONFIG_DIR=...`, is not set again after a restart. Put it on the same line as the agent, or in a function or alias.
+- **Copies and splits** of a pane start without its agent, because two panes can't share one conversation.
+- **Agents on a server or in WSL** are not started again, because omegaTerm can't see their programs.
+- **Kiro** needs version 3 of its command line tool for the hook.
+
 ### WSL and servers
 
 omegaTerm's command line also works in WSL and on servers, if your login shell there is bash, zsh or sh.
@@ -112,7 +130,7 @@ What to know:
 
 ### Removing it
 
-On a Mac, quit omegaTerm and move it to the Trash. On Windows, remove it in Settings, Apps. Your settings, layout and history stay in the `.omegaterm` folder in your home folder. Delete that folder too if you don't want to keep them. omegaTerm's own log is in `.omegaterm/data/logs`. It never contains text from the terminal.
+If you added hooks to agents, remove them first in Settings, General. A hook that stays behind does nothing. On a Mac, quit omegaTerm and move it to the Trash. On Windows, remove it in Settings, Apps. Your settings, layout and history stay in the `.omegaterm` folder in your home folder. Delete that folder too if you don't want to keep them. omegaTerm's own log is in `.omegaterm/data/logs`. It never contains text from the terminal.
 
 ## Building it
 

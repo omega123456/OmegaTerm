@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use crate::contract::shells::Platform;
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HookRules {
@@ -14,6 +16,10 @@ pub struct HookRules {
     #[serde(default)]
     pub asks_for_approval: bool,
     #[serde(default)]
+    pub drops_variables: bool,
+    #[serde(default)]
+    pub main_conversation: Option<MainConversation>,
+    #[serde(default)]
     pub files: Vec<OwnFileRules>,
     #[serde(default)]
     pub entries: Vec<EntryRules>,
@@ -21,9 +27,24 @@ pub struct HookRules {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct MainConversation {
+    pub called: String,
+    pub belongs_to: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OwnFileRules {
     pub file: String,
     pub template: String,
+    #[serde(default)]
+    pub only_on: Option<Platform>,
+}
+
+impl OwnFileRules {
+    pub fn belongs_on(&self, platform: Platform) -> bool {
+        self.only_on.is_none_or(|only| only == platform)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -34,4 +55,6 @@ pub struct EntryRules {
     pub entry: String,
     #[serde(default)]
     pub not_created_beside: Option<String>,
+    #[serde(default)]
+    pub new_file: String,
 }

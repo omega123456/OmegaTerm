@@ -10,9 +10,12 @@ use super::rules::{EntryRules, HookRules, OwnFileRules};
 pub use super::settings_list::HookChange;
 use super::settings_list::{ListChange, ListProblem};
 use super::toml_settings::changed_toml;
+use super::yaml_settings::changed_yaml;
+use crate::contract::shells::Platform;
 use crate::settings::replace_file::replace_file;
 
 const TOML_EXTENSION: &str = "toml";
+const YAML_EXTENSION: &str = "yaml";
 const OWN_FOLDER_PREFIX: &str = "omegaterm";
 
 #[derive(Debug, Error)]
@@ -37,49 +40,57 @@ struct FileEdit {
     after: Option<String>,
 }
 
+#[derive(Default)]
+struct PlannedEdits {
+    edits: Vec<FileEdit>,
+}
+
+impl PlannedEdits {
+    fn edit_of(&mut self, file: PathBuf) -> Result<&mut FileEdit, HookProblem> {
+        let known = self.edits.iter().position(|edit| edit.file == file);
+        let position = known.unwrap_or(self.edits.len());
+        if known.is_none() {
+            let text = text_of(&file)?;
+            self.edits.push(FileEdit {
+                file,
+                before: text.clone(),
+                after: text,
+            });
+        }
+        Ok(&mut self.edits[position])
+    }
+}
+
+struct ChangeInLogin<'hook> {
+    installer: &'hook HookInstaller<'hook>,
+    login_folder: &'hook Path,
+    change: HookChange,
+}
+
 impl HookInstaller<'_> {
     pub fn change_in(&self, login_folder: &Path, change: HookChange) -> Result<(), HookProblem> {
         if !login_folder.is_dir() {
             return Ok(());
         }
-        let place = Place {
+        let work = ChangeInLogin {
+            installer: self,
             login_folder,
             change,
         };
-        let own_files = self
-            .rules
-            .files
-            .iter()
-            .map(|rules| self.own_file(rules, &place));
-        let entries = self
-            .rules
-            .entries
-            .iter()
-            .map(|rules| self.entry(rules, &place));
-        let edits: Vec<FileEdit> = own_files.chain(entries).collect::<Result<_, _>>()?;
-        edits.iter().try_for_each(FileEdit::carry_out)
-    }
-
-    fn own_file(&self, rules: &OwnFileRules, place: &Place<'_>) -> Result<FileEdit, HookProblem> {
-        let file = place.login_folder.join(&rules.file);
-        let before = text_of(&file)?;
-        let is_foreign = before.as_ref().is_some_and(|text| !self.text.is_in(text));
-        if is_foreign {
-            return Err(HookProblem::UnexpectedFile(file));
+        let mut planned = PlannedEdits::default();
+        let files = self.rules.files.iter();
+        for rules in files.filter(|rules| rules.belongs_on(Platform::current())) {
+            let edit = planned.edit_of(login_folder.join(&rules.file))?;
+            edit.after = work.own_file_after(edit, rules)?;
         }
-        let is_wanted = match place.change {
-            HookChange::Add => true,
-            HookChange::Update => before.is_some(),
-            HookChange::Remove => false,
-        };
-        let after = is_wanted
-            .then(|| self.filled_template(&rules.template))
-            .transpose()?;
-        Ok(FileEdit {
-            file,
-            before,
-            after,
-        })
+        for rules in &self.rules.entries {
+            let edit = planned.edit_of(login_folder.join(&rules.file))?;
+            edit.after = work.settings_after(edit, rules)?;
+        }
+        planned
+            .edits
+            .iter()
+            .try_for_each(|edit| edit.carry_out(login_folder))
     }
 
     fn filled_template(&self, name: &str) -> Result<String, HookProblem> {
@@ -88,59 +99,91 @@ impl HookInstaller<'_> {
             fs::read_to_string(&file).map_err(|reason| HookProblem::NotSaved { file, reason })?;
         Ok(self.text.fill(&template))
     }
+}
 
-    fn entry(&self, rules: &EntryRules, place: &Place<'_>) -> Result<FileEdit, HookProblem> {
-        let file = place.login_folder.join(&rules.file);
-        let before = text_of(&file)?;
+impl ChangeInLogin<'_> {
+    fn own_file_after(
+        &self,
+        edit: &FileEdit,
+        rules: &OwnFileRules,
+    ) -> Result<Option<String>, HookProblem> {
+        let is_foreign = edit
+            .before
+            .as_ref()
+            .is_some_and(|text| !self.installer.text.is_in(text));
+        if is_foreign {
+            return Err(HookProblem::UnexpectedFile(edit.file.clone()));
+        }
+        let is_wanted = match self.change {
+            HookChange::Add => true,
+            HookChange::Update => edit.before.is_some(),
+            HookChange::Remove => false,
+        };
+        is_wanted
+            .then(|| self.installer.filled_template(&rules.template))
+            .transpose()
+    }
+
+    fn settings_after(
+        &self,
+        edit: &FileEdit,
+        rules: &EntryRules,
+    ) -> Result<Option<String>, HookProblem> {
         let is_waiting = rules
             .not_created_beside
             .as_ref()
-            .is_some_and(|other| place.login_folder.join(other).exists());
-        let may_create = place.change == HookChange::Add && !is_waiting;
-        if before.is_none() && !may_create {
-            return Ok(FileEdit {
-                file,
-                before: None,
-                after: None,
-            });
+            .is_some_and(|other| self.login_folder.join(other).exists());
+        let may_create = self.change == HookChange::Add && !is_waiting;
+        if edit.after.is_none() && !may_create {
+            return Ok(None);
         }
-        let entry = serde_json::from_str(&self.text.fill(&rules.entry))
-            .map_err(|_| HookProblem::UnexpectedFile(file.clone()))?;
+        let entry = serde_json::from_str(&self.installer.text.fill(&rules.entry))
+            .map_err(|_| HookProblem::UnexpectedFile(edit.file.clone()))?;
         let change = ListChange {
             list: &rules.list,
             entry: &entry,
-            text: self.text,
-            change: place.change,
+            text: self.installer.text,
+            change: self.change,
         };
-        let after = changed_settings(&file, before.as_deref().unwrap_or_default(), &change)
-            .map_err(|problem| problem_with(&file, problem))?;
-        Ok(FileEdit {
-            file,
-            before,
-            after: Some(after),
-        })
+        let text = edit.after.as_deref().unwrap_or(&rules.new_file);
+        changed_settings(&edit.file, text, &change)
+            .map(Some)
+            .map_err(|problem| problem_with(&edit.file, problem))
     }
 }
 
-struct Place<'hook> {
-    login_folder: &'hook Path,
-    change: HookChange,
-}
-
 impl FileEdit {
-    fn carry_out(&self) -> Result<(), HookProblem> {
+    fn carry_out(&self, login_folder: &Path) -> Result<(), HookProblem> {
         if self.before == self.after {
             return Ok(());
         }
         let done = self
             .after
             .as_ref()
-            .map_or_else(|| remove(&self.file), |text| write(&self.file, text));
+            .map_or_else(|| self.remove(login_folder), |text| write(&self.file, text));
         done.map_err(|reason| HookProblem::NotSaved {
             file: self.file.clone(),
             reason,
         })
     }
+
+    fn remove(&self, login_folder: &Path) -> io::Result<()> {
+        fs::remove_file(&self.file)?;
+        self.file
+            .ancestors()
+            .skip(1)
+            .take_while(|folder| is_inside_own_folder(folder, login_folder))
+            .take_while(|folder| fs::remove_dir(folder).is_ok())
+            .for_each(drop);
+        Ok(())
+    }
+}
+
+fn is_inside_own_folder(folder: &Path, login_folder: &Path) -> bool {
+    let inside_login = folder.strip_prefix(login_folder).unwrap_or(Path::new(""));
+    inside_login
+        .iter()
+        .any(|name| name.to_string_lossy().starts_with(OWN_FOLDER_PREFIX))
 }
 
 fn changed_settings(
@@ -148,13 +191,12 @@ fn changed_settings(
     text: &str,
     change: &ListChange<'_>,
 ) -> Result<String, ListProblem> {
-    let is_toml = file
-        .extension()
-        .is_some_and(|extension| extension == TOML_EXTENSION);
-    if is_toml {
-        return changed_toml(text, change);
+    let extension = file.extension().unwrap_or_default();
+    match extension.to_string_lossy().as_ref() {
+        TOML_EXTENSION => changed_toml(text, change),
+        YAML_EXTENSION => changed_yaml(text, change),
+        _ => changed_json(text, change),
     }
-    changed_json(text, change)
 }
 
 fn problem_with(file: &Path, problem: ListProblem) -> HookProblem {
@@ -182,13 +224,4 @@ fn write(file: &Path, text: &str) -> io::Result<()> {
         fs::create_dir_all(folder)?;
     }
     replace_file(file, text)
-}
-
-fn remove(file: &Path) -> io::Result<()> {
-    fs::remove_file(file)?;
-    let own_folder = file.parent().filter(|folder| {
-        let name = folder.file_name().unwrap_or_default();
-        name.to_string_lossy().starts_with(OWN_FOLDER_PREFIX)
-    });
-    own_folder.map_or(Ok(()), fs::remove_dir)
 }

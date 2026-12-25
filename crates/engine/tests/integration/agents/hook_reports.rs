@@ -76,6 +76,77 @@ fn each_agent_names_its_conversation_in_its_own_way() {
     assert_eq!(found("grok", subagent), None);
 }
 
+struct RecordedInput {
+    agent: &'static str,
+    input: &'static str,
+    conversation: Option<&'static str>,
+}
+
+const fn recorded(
+    agent: &'static str,
+    input: &'static str,
+    conversation: Option<&'static str>,
+) -> RecordedInput {
+    RecordedInput {
+        agent,
+        input,
+        conversation,
+    }
+}
+
+const RECORDED_INPUTS: [RecordedInput; 13] = [
+    recorded(
+        "cline",
+        r#"{"taskId":"a","sessionContext":{"rootSessionId":"b"}}"#,
+        Some("b"),
+    ),
+    recorded("cline", r#"{"taskId":"a","parent_agent_id":"c"}"#, None),
+    recorded(
+        "cursor",
+        r#"{"session_id":"a","hook_event_name":"sessionStart"}"#,
+        Some("a"),
+    ),
+    recorded("devin", r#"{"hook_event_name":"Stop"}"#, None),
+    recorded(
+        "droid",
+        r#"{"session_id":"a","prompt":"private"}"#,
+        Some("a"),
+    ),
+    recorded(
+        "gemini",
+        r#"{"session_id":"a","prompt":"private"}"#,
+        Some("a"),
+    ),
+    recorded("copilot", r#"{"sessionId":"a"}"#, Some("a")),
+    recorded("kimi", r#"{"session_id":"session_a"}"#, Some("session_a")),
+    recorded(
+        "letta",
+        r#"{"conversation_id":"conv-a","agent_id":"agent-b"}"#,
+        Some("conv-a"),
+    ),
+    recorded(
+        "letta",
+        r#"{"conversation_id":"default","agent_id":"agent-b"}"#,
+        Some("default:agent-b"),
+    ),
+    recorded("letta", r#"{"conversation_id":"default"}"#, None),
+    recorded("muse", r#"{"session_id":"a"}"#, Some("a")),
+    recorded("qwen", r#"{"session_id":"a"}"#, Some("a")),
+];
+
+#[test]
+fn recorded_inputs_of_other_agents_are_understood() {
+    for RecordedInput {
+        agent,
+        input,
+        conversation,
+    } in RECORDED_INPUTS
+    {
+        let found = conversation_from(agent, input);
+        assert_eq!(found.as_deref(), conversation, "{agent}: {input}");
+    }
+}
+
 #[test]
 fn an_unknown_or_unusable_conversation_is_not_reported() {
     for input in [

@@ -89,6 +89,15 @@ impl Login {
     }
 }
 
+fn agents_with_a_hook() -> Vec<String> {
+    let catalogue = built_in_catalogue();
+    let agents = catalogue.descriptions().map(|agent| &agent.id);
+    agents
+        .filter(|agent| catalogue.hook_rules(agent).is_some())
+        .map(|agent| agent.0.clone())
+        .collect()
+}
+
 fn hooks_naming(settings: &Value, program: &str) -> usize {
     settings.to_string().matches(program).count()
 }
@@ -148,8 +157,8 @@ fn a_moved_program_is_updated_in_its_place() {
 
 #[test]
 fn an_update_never_brings_back_a_hook_that_the_person_removed() {
-    for agent in ["codex", "grok", "agy", "pi", "opencode"] {
-        let login = Login::of(agent);
+    for agent in agents_with_a_hook() {
+        let login = Login::of(&agent);
         login.write("tui.jsonc", "{}");
         login.change(HookChange::Update, "/apps/omegaterm");
         assert_eq!(login.all_files(), ["tui.jsonc"], "{agent}");
@@ -157,21 +166,85 @@ fn an_update_never_brings_back_a_hook_that_the_person_removed() {
     }
 }
 
+fn text_of_all_files(folder: &Path) -> String {
+    let mut text = String::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        text += &match path.is_dir() {
+            true => text_of_all_files(&path),
+            false => fs::read_to_string(&path).unwrap(),
+        };
+    }
+    text
+}
+
+#[test]
+fn every_agent_but_claude_gets_a_hook() {
+    let without_a_hook: Vec<String> = built_in_catalogue()
+        .descriptions()
+        .map(|description| description.id.clone())
+        .filter(|agent| built_in_catalogue().hook_rules(agent).is_none())
+        .map(|agent| agent.0)
+        .collect();
+    assert_eq!(without_a_hook, ["claude"]);
+}
+
+#[test]
+fn every_hook_names_the_program_once_added_and_stays_the_same_when_added_again() {
+    for agent in agents_with_a_hook() {
+        let login = Login::of(&agent);
+        login.change(HookChange::Add, "/apps/omegaterm");
+        let once = text_of_all_files(login.folder.path());
+        assert!(once.contains("/apps/omegaterm"), "{agent}");
+        assert!(
+            once.contains(&format!("report-conversation {agent}")),
+            "{agent}"
+        );
+        assert!(!once.contains("{{"), "{agent}: {once}");
+
+        login.change(HookChange::Add, "/apps/omegaterm");
+        assert_eq!(text_of_all_files(login.folder.path()), once, "{agent}");
+
+        login.change(HookChange::Update, "/new/omegaterm");
+        let updated = text_of_all_files(login.folder.path());
+        assert!(!updated.contains("/apps/omegaterm"), "{agent}");
+    }
+}
+
 #[test]
 fn removing_a_hook_leaves_nothing_of_it_behind() {
-    for agent in ["codex", "grok", "agy", "pi", "opencode"] {
-        let login = Login::of(agent);
+    for agent in agents_with_a_hook() {
+        let login = Login::of(&agent);
         login.change(HookChange::Add, "/apps/omegaterm");
         login.change(HookChange::Remove, "/apps/omegaterm");
-        for name in login.all_files() {
-            let file = login.file(&name);
-            let is_empty = match file.is_dir() {
-                true => fs::read_dir(&file).unwrap().next().is_none(),
-                false => login.json(&name) == json!({}),
-            };
-            assert!(is_empty, "{agent}: {name}");
-        }
+        let left = text_of_all_files(login.folder.path());
+        assert!(!left.contains("omegaterm"), "{agent}: {left}");
     }
+    let maki = Login::of("maki");
+    maki.change(HookChange::Add, "/apps/omegaterm");
+    maki.change(HookChange::Remove, "/apps/omegaterm");
+    assert!(maki.file("site/pack").exists());
+    assert!(!maki.file("site/pack/omegaterm").exists());
+}
+
+#[test]
+fn a_new_settings_file_starts_as_the_agent_expects() {
+    let cursor = Login::of("cursor");
+    cursor.change(HookChange::Add, "/apps/omegaterm");
+    assert_eq!(cursor.json("hooks.json")["version"], 1);
+
+    let muse = Login::of("muse");
+    muse.change(HookChange::Add, "/apps/omegaterm");
+    assert_eq!(muse.json("settings.json")["schema_version"], 1);
+}
+
+#[test]
+fn several_entries_in_one_file_are_all_added() {
+    let devin = Login::of("devin");
+    devin.change(HookChange::Add, "/apps/omegaterm");
+    let hooks = &devin.json("config.json")["hooks"];
+    assert_eq!(hooks["UserPromptSubmit"].as_array().unwrap().len(), 1);
+    assert_eq!(hooks["Stop"].as_array().unwrap().len(), 1);
 }
 
 #[test]
@@ -304,6 +377,79 @@ fn a_hook_in_a_toml_file_keeps_everything_else() {
                 .is_err()
         );
         assert_eq!(login.text("config.toml"), text);
+    }
+}
+
+struct YamlCase {
+    before: &'static str,
+    added: &'static str,
+}
+
+const YAML_CASES: [YamlCase; 6] = [
+    YamlCase {
+        before: "model: fast # mine\n",
+        added: "model: fast # mine\nplugins:\n  enabled:\n    - omegaterm-conversation\n",
+    },
+    YamlCase {
+        before: "plugins:\n  enabled:\n    - other # keep\nmodel: fast\n",
+        added: "plugins:\n  enabled:\n    - omegaterm-conversation\n    - other # keep\nmodel: fast\n",
+    },
+    YamlCase {
+        before: "plugins:\n  enabled:\n  - other\n  disabled:\n  - third\n",
+        added: "plugins:\n  enabled:\n  - omegaterm-conversation\n  - other\n  disabled:\n  - third\n",
+    },
+    YamlCase {
+        before: "plugins:\n    enabled: []\n",
+        added: "plugins:\n    enabled:\n      - omegaterm-conversation\n",
+    },
+    YamlCase {
+        before: "plugins:\n  # none yet\n  disabled:\n    - third\n",
+        added: "plugins:\n  enabled:\n    - omegaterm-conversation\n  # none yet\n  disabled:\n    - third\n",
+    },
+    YamlCase {
+        before: "a: 1\nplugins:\nb: 2",
+        added: "a: 1\nplugins:\n  enabled:\n    - omegaterm-conversation\nb: 2",
+    },
+];
+
+#[test]
+fn a_plugin_is_enabled_in_a_yaml_file_that_keeps_everything_else() {
+    for YamlCase { before, added } in YAML_CASES {
+        let login = Login::of("hermes");
+        login.write("config.yaml", before);
+        login.change(HookChange::Add, "/apps/omegaterm");
+        assert_eq!(login.text("config.yaml"), added);
+        login.change(HookChange::Add, "/apps/omegaterm");
+        assert_eq!(login.text("config.yaml"), added);
+
+        login.change(HookChange::Remove, "/apps/omegaterm");
+        let removed = login.text("config.yaml");
+        assert!(!removed.contains("omegaterm"), "{removed}");
+        let kept = before.lines().filter(|line| !line.contains("enabled"));
+        for line in kept {
+            assert!(removed.contains(line), "{line} is missing in {removed}");
+        }
+    }
+}
+
+#[test]
+fn a_yaml_file_that_is_written_another_way_is_left_as_it_is() {
+    for text in [
+        "plugins: { enabled: [other] }\n",
+        "plugins:\n  enabled: [other]\n",
+        "plugins:\n  - other\n",
+        "{ plugins: {} }\n",
+    ] {
+        let login = Login::of("hermes");
+        login.write("config.yaml", text);
+        assert!(
+            login
+                .try_change(HookChange::Add, "/apps/omegaterm")
+                .is_err(),
+            "{text}"
+        );
+        assert_eq!(login.all_files(), ["config.yaml"]);
+        assert_eq!(login.text("config.yaml"), text);
     }
 }
 

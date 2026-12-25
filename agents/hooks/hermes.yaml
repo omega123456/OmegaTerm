@@ -1,0 +1,4 @@
+# omegaterm report-conversation hermes
+name: omegaterm-conversation
+version: "1.0"
+description: Tells omegaTerm which conversation to continue after a restart

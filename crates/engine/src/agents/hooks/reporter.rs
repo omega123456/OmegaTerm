@@ -12,7 +12,7 @@ use crate::agents::conversations::hook_reports::{ConversationReport, HookReports
 use crate::agents::conversations::is_usable;
 use crate::agents::programs::{RunningProgram, programs_above};
 use crate::contract::agents::AgentId;
-use crate::folders::BundledFolders;
+use crate::folders::{BundledFolders, PersonalFolders};
 
 pub const REPORT_WORD: &str = "report-conversation";
 pub const REPORTS_VARIABLE: &str = "OMEGATERM_CONVERSATIONS";
@@ -59,8 +59,7 @@ impl ReportCall {
         let Some(rules) = catalogue.hook_rules(&self.agent) else {
             return NO_ANSWER;
         };
-        let reports = env::var_os(REPORTS_VARIABLE).map(PathBuf::from);
-        if let Some(reports) = reports.filter(|folder| folder.is_dir()) {
+        if let Some(reports) = reports_folder(rules).filter(|folder| folder.is_dir()) {
             let report = self.report(ReportScene {
                 rules,
                 catalogue: &catalogue,
@@ -106,6 +105,18 @@ impl ReportCall {
     }
 }
 
+fn reports_folder(rules: &HookRules) -> Option<PathBuf> {
+    let named = env::var_os(REPORTS_VARIABLE).map(PathBuf::from);
+    if !rules.drops_variables {
+        return named;
+    }
+    named.or_else(|| {
+        let program = env::current_exe().ok()?;
+        let folders = PersonalFolders::for_program(&program, &env::home_dir()?);
+        Some(folders.conversations())
+    })
+}
+
 fn conversation_in(rules: &HookRules, input: &mut dyn Read) -> Option<String> {
     let mut text = Vec::new();
     input.take(LONGEST_INPUT).read_to_end(&mut text).ok()?;
@@ -116,10 +127,19 @@ fn conversation_in(rules: &HookRules, input: &mut dyn Read) -> Option<String> {
     if lacks_something || is_about_another_agent {
         return None;
     }
-    rules
+    let conversation = rules
         .conversation
         .iter()
-        .find_map(|name| text_at(&payload, name))
+        .find_map(|name| text_at(&payload, name))?;
+    let main_conversation = rules
+        .main_conversation
+        .as_ref()
+        .filter(|main| main.called == conversation);
+    let Some(main) = main_conversation else {
+        return Some(conversation);
+    };
+    let owner = text_at(&payload, &main.belongs_to)?;
+    Some(format!("{conversation}:{owner}"))
 }
 
 fn text_at(payload: &Value, name: &str) -> Option<String> {

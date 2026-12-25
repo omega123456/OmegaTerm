@@ -8,6 +8,7 @@ use crate::contract::agents::AgentId;
 
 const PROGRAM_PLACE: &str = "{{program}}";
 const COMMAND_PLACE: &str = "{{command}}";
+const SCRIPT_PLACE: &str = "{{script}}";
 const EMPTY_ANSWER: &str = "{}";
 
 #[derive(Clone, Debug)]
@@ -42,6 +43,7 @@ impl HookText {
         template
             .replace(PROGRAM_PLACE, &as_json(&self.program))
             .replace(COMMAND_PLACE, &as_json(&self.command))
+            .replace(SCRIPT_PLACE, &self.command)
     }
 
     pub(super) fn is_in(&self, text: &str) -> bool {
