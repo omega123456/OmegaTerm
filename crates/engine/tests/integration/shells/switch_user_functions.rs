@@ -384,7 +384,7 @@ const LINES_THAT_MAY_OPEN_A_SHELL: Lines<'_> = Lines {
 const DECISIONS_ABOUT_LINES: &str = r#"
 source "$1/hooks.zsh"; preexec_functions=()
 omegaterm_tell() { told=$1; }
-while IFS= read -r line; do
+while IFS= read -r -d '' line; do
     told=
     omegaterm_running "$line" "$line" "$line"
     echo "$told: $(whence -w sudo su | sed 's/.*: //' | paste -s -d ' ' -)"
@@ -396,7 +396,7 @@ done <"$1/cases"
 fn expect_functions_during(lines: &Lines<'_>, options: &str) {
     let Lines { typed, expected } = lines;
     let trial = Trial::prepared();
-    fs::write(trial.file("cases"), typed.join("\n") + "\n").unwrap();
+    fs::write(trial.file("cases"), typed.join("\0") + "\0").unwrap();
     let answers = trial.answers(&Script {
         shell: Path::new("/bin/zsh"),
         person_shell: MY_SHELL,
@@ -416,6 +416,71 @@ fn zsh_runs_the_real_programs_for_a_line_that_opens_no_shell() {
 #[test]
 fn zsh_runs_the_functions_for_a_line_that_may_open_a_shell() {
     expect_functions_during(&LINES_THAT_MAY_OPEN_A_SHELL, "");
+}
+
+const MOST_CALLS_TO_CHECK: usize = 20;
+const WORDS_IN_A_LONG_HERE_DOCUMENT: usize = 200;
+
+fn line_with_calls_of_sudo(count: usize) -> String {
+    vec!["sudo ls"; count].join("; ")
+}
+
+fn here_document_with_calls_of_sudo(count: usize) -> String {
+    let calls = "sudo ls\n".repeat(count);
+    format!("cat <<END\n{calls}END")
+}
+
+#[test]
+fn zsh_runs_the_real_programs_for_a_line_with_as_many_calls_as_it_checks() {
+    let line = line_with_calls_of_sudo(MOST_CALLS_TO_CHECK);
+    let lines = Lines {
+        typed: &[&line],
+        expected: "running: command command",
+    };
+    expect_functions_during(&lines, "");
+}
+
+#[test]
+fn zsh_runs_the_functions_for_a_line_with_more_calls_than_it_checks() {
+    let one_call_too_many = line_with_calls_of_sudo(MOST_CALLS_TO_CHECK + 1);
+    let long_here_document = here_document_with_calls_of_sudo(WORDS_IN_A_LONG_HERE_DOCUMENT);
+    let calls = line_with_calls_of_sudo(MOST_CALLS_TO_CHECK);
+    let shell_after_the_calls = format!("{calls}; sudo -s");
+    let lines = Lines {
+        typed: &[
+            &one_call_too_many,
+            &long_here_document,
+            &shell_after_the_calls,
+        ],
+        expected: "running: function function",
+    };
+    expect_functions_during(&lines, "");
+}
+
+const VARIABLES_LEFT_AFTER_A_CHECK: &str = r#"
+source "$1/hooks.zsh"; preexec_functions=()
+omegaterm_tell() { :; }
+REPLY= line= name=
+separators=$IFS
+before=() after=()
+before=(${(k)parameters})
+for line in 'sudo -u bob -g staff -p x bash -l' 'sudo su - bob' 'su -s /bin/sh bob' 'sudo -s'; do
+    omegaterm_running "$line" "$line" "$line"
+    omegaterm_bring_back_functions
+done
+after=(${(k)parameters})
+for name in ${after:|before}; do echo "$name"; done
+[[ $IFS == "$separators" && -z $REPLY ]] && echo unchanged
+"#;
+
+#[test]
+fn zsh_keeps_no_variable_of_the_check_of_a_line() {
+    let answers = Trial::prepared().answers(&Script {
+        shell: Path::new("/bin/zsh"),
+        person_shell: MY_SHELL,
+        lines: VARIABLES_LEFT_AFTER_A_CHECK,
+    });
+    assert_eq!(answers, ["unchanged"]);
 }
 
 macro_rules! zsh_with_options_of_other_shells {

@@ -52,9 +52,9 @@ omegaterm_hide_prompt() {
     POSTEDIT=$REPLY
 }
 
-omegaterm_would_open_a_shell() (
-    omegaterm_read_call "$@"
-)
+omegaterm_would_open_a_shell() {
+    omegaterm_with_a_fresh_call omegaterm_read_call "$@"
+}
 
 omegaterm_may_open_a_shell() {
     local filled_in_later='(*[$`]*|[~=]*)' option_that_opens_a_shell=-s
@@ -63,12 +63,21 @@ omegaterm_may_open_a_shell() {
     omegaterm_would_open_a_shell "${(@)@/#%$~filled_in_later/$option_that_opens_a_shell}"
 }
 
+omegaterm_most_calls_to_check=20
+
+omegaterm_has_too_many_calls_to_check() {
+    local -a calls
+    calls=(${(M)@:#(sudo|su)})
+    (( $#calls > omegaterm_most_calls_to_check ))
+}
+
 omegaterm_only_runs_other_programs_as_a_user() {
     emulate -L zsh
     local start other_program='' end_of_call='([0-9]|)[<>]*|[;|&(){}]*'
     local -a written_words words call
     written_words=(${(z)1})
     words=("${(@Q)written_words}")
+    omegaterm_has_too_many_calls_to_check "${(@)words}" && return 1
     while start=${words[(I)(sudo|su)]} && (( start )); do
         call=("${(@)words[start,-1]}")
         call=("${(@)call[1,${call[(i)$~end_of_call]}-1]}")

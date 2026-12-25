@@ -173,6 +173,7 @@ What to know:
 - **Without the command line:** `command sudo -s` leaves it out once. To switch it off, use "Use the command line after sudo and su" in Settings, General. Your own function called `sudo` or `su` is left alone.
 - **Exact rules:** some computers allow only one exact command, such as `sudo su - bob`. omegaTerm asks `sudo` first whether its own version of the call is allowed. If it isn't, your call runs as you typed it, and you get a plain terminal.
 - **Hidden calls in zsh:** if `eval` or your own function runs `sudo -s`, and an ordinary call such as `sudo ls` stands on the same line, that shell is a plain terminal.
+- **Long lines in zsh:** if a line has more than 20 words `sudo` or `su`, a stopped program such as `sudo vim` shows no failure mark after `fg`, even if it failed.
 - **A second password:** if `sudo` never remembers your password, the first `sudo su` or `sudo bash` in a shell asks for it twice. If the other user can't run omegaTerm's start script, omegaTerm says so and starts the shell again without it. You may have to type the password again.
 - **Login files** run twice after `sudo -i`, `su -` and `sudo su -`. If they print something, you see it twice.
 - **`jobs` in newer bash:** a stopped program such as `sudo vim` appears in the list with omegaTerm's own wording, `command "$@"`, instead of the text you typed.

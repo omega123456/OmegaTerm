@@ -420,13 +420,16 @@ omegaterm_switch_user() {
     omegaterm_run_plainly "$@"
 }
 
-omegaterm_run_sudo_or_su() {
-    [ -z "${ZSH_VERSION-}" ] || emulate -L zsh
+omegaterm_with_a_fresh_call() {
     local REPLY='' IFS=' ' omegaterm_number='' omegaterm_status=0 omegaterm_answer_of_sudo=allowed
     local omegaterm_wanted_user='' omegaterm_wanted_group='' omegaterm_start_kind=no-login
     local omegaterm_opened_shell='' omegaterm_named_shell='' omegaterm_su='' omegaterm_names_user=''
     local omegaterm_waiting_option='' omegaterm_has_only_a_command_left='' omegaterm_asks_sudo_first=''
     local -a omegaterm_call omegaterm_command omegaterm_question
+    "$@"
+}
+
+omegaterm_follow_sudo_or_su() {
     if ! omegaterm_prepare_switch "$@"; then
         omegaterm_run_plainly "$@"
         return
@@ -437,6 +440,11 @@ omegaterm_run_sudo_or_su() {
         refused) omegaterm_run_plainly "$@" ;;
         failed) return $omegaterm_status ;;
     esac
+}
+
+omegaterm_run_sudo_or_su() {
+    [ -z "${ZSH_VERSION-}" ] || emulate -L zsh
+    omegaterm_with_a_fresh_call omegaterm_follow_sudo_or_su "$@"
 }
 
 if ! declare -f sudo >/dev/null; then
