@@ -187,7 +187,9 @@ impl Application {
 
     pub fn reopen_closed(&mut self, cx: &mut Context<Self>) {
         self.hide_feedback(cx);
+        let missing_folders = self.workspace.missing_folders_of_closed();
         self.take_step_and_type(self.workspace.reopen_closed(), cx);
+        self.note_missing_folders(missing_folders, cx);
     }
 
     pub fn switch_tab_bar(&mut self, cx: &mut Context<Self>) {

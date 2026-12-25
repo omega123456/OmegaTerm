@@ -313,7 +313,7 @@ fn the_field_and_its_explanation_come_into_view_with_the_keyboard(cx: &mut TestA
         let panel = window.place_of("settings-panel");
         let pages = window.place_of("Settings page: General");
         let field = window.place_of("saved-lines");
-        let row = window.place_of("saved-lines-row");
+        let row = window.place_of("scrollback_lines-row");
         let has_room_for_the_row = row.size.height < panel.bottom() - pages.bottom();
         assert!(field.top() >= pages.bottom(), "{height}");
         assert!(field.bottom() <= panel.bottom(), "{height}");

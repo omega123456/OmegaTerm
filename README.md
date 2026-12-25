@@ -76,6 +76,38 @@ Programs that were stopped don't start again. If a folder no longer exists, its 
 
 You can set keys for all of this in Settings, Keys. The files are in `layouts` and `snapshots` in `~/.omegaterm`.
 
+### Worktrees
+
+A git worktree is a second folder of the same repository, with its own branch. Several agents can then work at once without changing each other's files. omegaTerm makes the worktree and opens a new shell in it.
+
+- **New worktree** is in the menu next to the plus and in the menu of a tab. Type a branch name, or press Enter to use the suggested one. A new branch starts from the commit that your pane is on. Uncommitted changes stay where they are.
+- **Split right in a new worktree** and **Split down in a new worktree** are in the menu of a pane. The new pane runs the same shell as the pane you split.
+- **An existing name** works too. For a branch, omegaTerm makes a worktree of that branch. For a worktree, it opens the one you have.
+- **Closing** a tab or a pane never deletes its worktree.
+- **Close and remove worktree** deletes the folder. omegaTerm asks first and lists the uncommitted files that would be lost. The branch stays, unless you tick the box and git finds that its work is merged.
+- **Clean up worktrees**, in the menu next to the plus, lists every worktree of the repository, also those that you or an agent made in another way.
+
+New worktrees go in `~/worktrees`, in a folder for each project. You can change this in Settings, General. A folder without `~` or `/` at the start, such as `.claude/worktrees`, is inside the repository, and omegaTerm keeps it out of `git status`.
+
+A new worktree has no `.env`, `node_modules` or other files that git ignores. omegaTerm copies nothing, but git runs the repository's `post-checkout` hook, which can prepare the folder. This one copies `.env` and installs the packages:
+
+```sh
+#!/bin/sh
+this_copy="$(git rev-parse --path-format=absolute --git-dir)"
+repository="$(git rev-parse --path-format=absolute --git-common-dir)"
+[ "$this_copy" = "$repository" ] && exit 0
+main_folder="$(dirname "$repository")"
+[ -f .env ] || cp "$main_folder/.env" .env
+[ -d node_modules ] || pnpm install
+```
+
+What to know:
+
+- **Only on this computer.** Worktrees can't be made in WSL, on servers or as another user.
+- **Branches on a remote:** omegaTerm never fetches. Make a local branch in a shell first, for example with `git fetch` and `git branch fix-login origin/fix-login`.
+- **A worktree that git has locked** stays until you unlock it in a shell with `git worktree unlock`.
+- **On Windows**, a program that the hook leaves running in the background stops when the hook ends.
+
 ### WSL and servers
 
 omegaTerm's command line also works in WSL and on servers, if your login shell there is bash, zsh or sh.

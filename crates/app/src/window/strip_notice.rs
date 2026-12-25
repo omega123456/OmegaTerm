@@ -19,6 +19,7 @@ pub enum StripAnswer {
     OpenSettingsFile,
     TurnOnNotifications,
     DeclineNotifications,
+    DismissFolderNotice,
     Update(UpdateRequest),
 }
 
@@ -39,6 +40,7 @@ pub struct StripNotice {
 impl StripNotice {
     pub fn current(application: &Application) -> Option<Self> {
         settings_notice(&application.settings_problems())
+            .or_else(|| folder_notice(application))
             .or_else(|| notification_question(application))
             .or_else(|| update_notice(&application.strip().update))
     }
@@ -61,6 +63,19 @@ fn settings_notice(problems: &[SettingsProblem]) -> Option<StripNotice> {
         buttons: vec![StripButton {
             label: "Open the file",
             answer: StripAnswer::OpenSettingsFile,
+        }],
+    })
+}
+
+fn folder_notice(application: &Application) -> Option<StripNotice> {
+    let notice = application.strip().folder_notice.as_ref()?;
+    Some(StripNotice {
+        icon: ControlIcon::Branch,
+        text: notice.text(application.home()),
+        downloaded: None,
+        buttons: vec![StripButton {
+            label: "OK",
+            answer: StripAnswer::DismissFolderNotice,
         }],
     })
 }

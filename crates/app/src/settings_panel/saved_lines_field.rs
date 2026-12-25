@@ -1,21 +1,15 @@
-use gpui::{
-    AnyElement, Entity, InteractiveElement as _, IntoElement as _, ParentElement as _, Styled as _,
-    div,
-};
-use gpui_component::ElementExt as _;
+use gpui::{AnyElement, Entity};
 use omegaterm_engine::contract::settings::{SettingChange, SettingName, TerminalSettings};
 
-use crate::app_zoom::sized;
 use crate::application::settings_view::PanelChange;
 use crate::application::state::Application;
 
-use super::controls::{Explanation, explanation};
-use super::resetting::{Resetting, SettingTitle};
+use super::resetting::Resetting;
 use super::setting_texts::with_separators;
 use super::typed_field::{InUse, TypedField, TypedFieldLook, TypedSetting};
+use super::typed_row::TypedRow;
 
 const LABEL: &str = "Lines each pane keeps";
-const FIELD_BOTTOM: f32 = 8.0;
 const FIELD_WIDTH: f32 = 96.0;
 
 #[derive(Clone, PartialEq)]
@@ -58,27 +52,13 @@ pub(super) fn saved_lines_row(
     entity: &Entity<TypedField<SavedLines>>,
     resetting: &Resetting<'_>,
 ) -> AnyElement {
-    let field = entity.read(resetting.cx);
-    let is_refused = field.is_refused();
-    let text = match is_refused {
-        true => refusal(field.in_use().value),
-        false => description(),
+    let row = TypedRow {
+        setting: SettingName::ScrollbackLines,
+        label: LABEL,
+        explanation: description(),
+        refusal: |lines: &usize| refusal(*lines),
     };
-    let explained = Explanation {
-        id: "saved-lines-explanation".into(),
-        text: text.into(),
-        is_refusal: is_refused,
-    };
-    let field_and_explanation = div()
-        .debug_selector(|| "saved-lines-row".into())
-        .on_prepaint(field.notes_place())
-        .child(div().mb(sized(FIELD_BOTTOM)).child(entity.clone()))
-        .child(explanation(explained, resetting.colours()));
-    let title = SettingTitle::label(SettingName::ScrollbackLines, LABEL);
-    div()
-        .child(resetting.title(title))
-        .child(field_and_explanation)
-        .into_any_element()
+    row.drawn_below_its_label(entity, resetting)
 }
 
 fn description() -> String {

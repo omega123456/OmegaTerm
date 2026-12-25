@@ -1,3 +1,4 @@
+pub mod folder_notice;
 pub mod list;
 pub mod making;
 pub mod name_answer;
@@ -58,6 +59,7 @@ impl Application {
                 self.show_note(problem_text(problem), cx);
             }
             WorktreeEvent::Created { wanted, worktree } if self.is_making_worktree(&wanted) => {
+                self.note_failed_hook(&worktree, cx);
                 self.open_and_finish(&worktree.folder, cx);
             }
             WorktreeEvent::Created { wanted, .. } => {

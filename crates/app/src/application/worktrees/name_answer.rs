@@ -47,9 +47,9 @@ impl NameAnswer {
             },
             NameCheck::ExistingWorktree(worktree) => to_worktree(&worktree, application),
             NameCheck::MainCheckout => to_main_checkout(name, overview, application),
-            NameCheck::OnlyOnARemote => {
-                refused("This branch is only on the remote. Fetch it in a shell, then try again.")
-            }
+            NameCheck::OnlyOnARemote => refused(format!(
+                "This branch is only on the remote. Make a local one in a shell first: git branch {name} origin/{name}"
+            )),
             NameCheck::DiffersInCapitals(branch) => refused(format!(
                 "There is a branch {branch}. Names can't differ only in capitals."
             )),

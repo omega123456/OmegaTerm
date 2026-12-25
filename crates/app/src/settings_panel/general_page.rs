@@ -24,6 +24,9 @@ use super::saved_lines_field::{SavedLines, saved_lines_in_use, saved_lines_row};
 use super::select_row::{SelectContent, SelectItem, SelectRow};
 use super::setting_texts::update_checks_text;
 use super::typed_field::TypedField;
+use super::worktree_folder_field::{
+    WorktreeFolderText, worktree_folder_in_use, worktree_folder_row,
+};
 
 const SHELL_LABEL: &str = "Opens in new tabs and splits";
 const SHELL_HINT: &str = "For another shell in one tab, use the arrow next to the plus.";
@@ -39,6 +42,7 @@ pub(super) struct GeneralPage {
     shell: SelectRow<ShellId>,
     update_checks: SelectRow<UpdateChecks>,
     saved_lines: Entity<TypedField<SavedLines>>,
+    worktree_folder: Entity<TypedField<WorktreeFolderText>>,
     _application_changed: Subscription,
 }
 
@@ -59,11 +63,14 @@ impl GeneralPage {
         });
         let lines_in_use = saved_lines_in_use(application.read(place.cx));
         let saved_lines = TypedField::new(lines_in_use, application, place);
+        let folder_in_use = worktree_folder_in_use(application.read(place.cx));
+        let worktree_folder = TypedField::new(folder_in_use, application, place);
         Self {
             application: application.clone(),
             shell,
             update_checks,
             saved_lines,
+            worktree_folder,
             _application_changed: cx.observe_in(application, window, |page, _, window, cx| {
                 page.follow_application(InWindow { window, cx });
             }),
@@ -75,9 +82,11 @@ impl GeneralPage {
         let shells = shells_to_choose(application);
         let update_checks = update_checks_to_choose(application);
         let lines_in_use = saved_lines_in_use(application);
+        let folder_in_use = worktree_folder_in_use(application);
         self.shell.show(shells, &mut place);
         self.update_checks.show(update_checks, &mut place);
         TypedField::follow(&self.saved_lines, lines_in_use, &mut place);
+        TypedField::follow(&self.worktree_folder, folder_in_use, &mut place);
         place.cx.notify();
     }
 
@@ -301,6 +310,8 @@ impl Render for GeneralPage {
             .child(self.command_line(&resetting, cx))
             .child(heading("Output"))
             .child(saved_lines_row(&self.saved_lines, &resetting))
+            .child(heading("Worktrees"))
+            .child(worktree_folder_row(&self.worktree_folder, &resetting))
             .child(heading("Closing"))
             .child(resetting.beside(SettingName::AskBeforeStopping, ask_before_stopping))
             .child(hint(CLOSING_HINT, &colours))
