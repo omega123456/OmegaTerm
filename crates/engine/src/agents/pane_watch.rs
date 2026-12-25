@@ -309,7 +309,7 @@ pub(super) fn has_something_running(facts: &PaneFacts) -> bool {
     facts.command.running_since.is_some() || has_foreground_program
 }
 
-fn was_control_c_just_pressed(facts: &PaneFacts, now: Instant) -> bool {
+pub(super) fn was_control_c_just_pressed(facts: &PaneFacts, now: Instant) -> bool {
     facts.last_control_c.is_some_and(|pressed| {
         now.saturating_duration_since(pressed) <= TIME_TO_END_AFTER_CONTROL_C
     })

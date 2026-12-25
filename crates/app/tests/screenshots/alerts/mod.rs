@@ -1,11 +1,13 @@
 use gpui::App;
 use omegaterm_app::application::state::Application;
+use omegaterm_engine::contract::activity::ExitStatus;
+use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::notices::NoticeKind;
 use omegaterm_engine::contract::requests::VisiblePanes;
 use omegaterm_engine::contract::settings::Settings;
 
-use crate::sample_events::notice_event;
+use crate::sample_events::{command_notice_event, notice_event};
 use crate::sample_window::sample_window;
 use crate::support::{Screen, assert_matches_accepted};
 
@@ -25,13 +27,13 @@ pub fn receive_notices(application: &gpui::Entity<Application>, cx: &mut App) {
             panes: application.workspace().visible_panes(),
             is_app_in_front: true,
         });
-        let kinds = [
-            NoticeKind::MayBeWaiting,
-            NoticeKind::Done,
-            NoticeKind::NeedsYou,
+        let events: [fn(PaneId) -> Event; 3] = [
+            |pane| notice_event(pane, NoticeKind::MayBeWaiting),
+            |pane| command_notice_event(pane, Some(ExitStatus(101))),
+            |pane| notice_event(pane, NoticeKind::NeedsYou),
         ];
-        for (pane, kind) in hidden_panes(application).into_iter().zip(kinds) {
-            application.receive(notice_event(pane, kind), cx);
+        for (pane, event) in hidden_panes(application).into_iter().zip(events) {
+            application.receive(event(pane), cx);
         }
     });
 }

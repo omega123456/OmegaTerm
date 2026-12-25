@@ -1,38 +1,107 @@
 use gpui::{
-    AnyElement, App, Context, Entity, IntoElement, ParentElement as _, Render,
+    AnyElement, App, Context, Div, Entity, IntoElement, ParentElement as _, Render,
     StatefulInteractiveElement as _, Subscription, Window, div,
 };
 use omegaterm_engine::contract::settings::{
-    AlertSound, SettingChange, SettingName, SettingsRequest,
+    AlertSettings, AlertSound, NumberLimits, SettingChange, SettingName, SettingsRequest,
 };
 
 use crate::alerts::permission::NotificationPermission;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 
+use crate::window::controls::{CheckboxName, checkbox};
+use crate::window::in_window::InWindow;
+
 use super::controls::{SegmentedLook, choices_of, heading, hint, segmented, wide_button};
 use super::resetting::{Resetting, SettingTitle};
+use super::seconds_field::{SecondsSetting, seconds_row};
 use super::setting_texts::sound_text;
+use super::typed_field::{InUse, TypedField};
 
 const SOUND_HINT: &str = "Plays when a pane you can't see needs you, or finishes.";
 
+const COMMAND_ALERTS: CheckboxName = CheckboxName {
+    id: "command-alerts",
+    label: "Alert when a long command finishes",
+};
+
+#[derive(Clone, PartialEq)]
+struct CommandAlertsFrom;
+
+impl SecondsSetting for CommandAlertsFrom {
+    const NAME: SettingName = SettingName::CommandAlertsFrom;
+    const LABEL: &'static str = "Alert from, in seconds";
+    const SELECTOR: &'static str = "command-alerts-from";
+    const LIMITS: NumberLimits = NumberLimits::COMMAND_ALERTS_FROM_SECONDS;
+
+    fn change_to(seconds: u16) -> SettingChange {
+        SettingChange::CommandAlertsFrom(seconds)
+    }
+}
+
+const fn commands_from_in_use(alerts: &AlertSettings) -> InUse<CommandAlertsFrom> {
+    InUse {
+        setting: CommandAlertsFrom,
+        value: alerts.commands_from_seconds,
+    }
+}
+
 pub(super) struct AlertsPage {
     application: Entity<Application>,
+    commands_from: Entity<TypedField<CommandAlertsFrom>>,
     _application_changed: Subscription,
 }
 
 impl AlertsPage {
-    pub fn new(application: &Entity<Application>, cx: &mut Context<Self>) -> Self {
-        Self {
+    pub fn new(
+        application: &Entity<Application>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let commands_from = commands_from_in_use(&application.read(cx).settings().alerts);
+        let place = &mut InWindow { window, cx };
+        let commands_from = TypedField::new(commands_from, application, place);
+        let mut page = Self {
             application: application.clone(),
-            _application_changed: cx.observe(application, |_, _, cx| cx.notify()),
-        }
+            commands_from,
+            _application_changed: cx.observe_in(application, window, |page, _, window, cx| {
+                page.follow_application(InWindow { window, cx });
+            }),
+        };
+        page.follow_application(InWindow { window, cx });
+        page
     }
 
-    fn choose_sound(&self, sound: AlertSound, cx: &App) {
+    fn follow_application(&mut self, mut place: InWindow<'_, '_, Self>) {
+        let alerts = &self.application.read(place.cx).settings().alerts;
+        let is_usable = alerts.commands;
+        let commands_from = commands_from_in_use(alerts);
+        TypedField::follow(&self.commands_from, commands_from, &mut place);
+        TypedField::switch(&self.commands_from, is_usable, place.cx);
+        place.cx.notify();
+    }
+
+    fn change(&self, change: SettingChange, cx: &App) {
         self.application
             .read(cx)
-            .change_settings(SettingsRequest::Change(SettingChange::Sound(sound)));
+            .change_settings(SettingsRequest::Change(change));
+    }
+
+    fn commands(&self, resetting: &Resetting<'_>, cx: &Context<Self>) -> Div {
+        let are_on = self.application.read(cx).settings().alerts.commands;
+        let commands = checkbox(COMMAND_ALERTS, are_on, resetting.colours()).on_click(cx.listener(
+            |page, are_on: &bool, _, cx| page.change(SettingChange::CommandAlerts(*are_on), cx),
+        ));
+        let limits = CommandAlertsFrom::LIMITS;
+        let explanation = format!(
+            "From {} to {}. Only for panes that you can't see.",
+            limits.minimum, limits.maximum
+        );
+        div()
+            .child(heading("Commands"))
+            .child(resetting.beside(SettingName::CommandAlerts, commands))
+            .child(seconds_row(&self.commands_from, explanation, resetting))
     }
 
     fn permission_button(
@@ -74,7 +143,7 @@ impl Render for AlertsPage {
         };
         let choices = choices_of(AlertSound::ALL, sound, sound_text);
         let sounds = segmented(&look, choices, |chosen| {
-            cx.listener(move |page, _, _, cx| page.choose_sound(chosen, cx))
+            cx.listener(move |page, _, _, cx| page.change(SettingChange::Sound(chosen), cx))
         });
         let resetting = Resetting {
             application: &self.application,
@@ -85,6 +154,7 @@ impl Render for AlertsPage {
             .child(heading("System notifications"))
             .child(hint(permission.explanation(), &colours))
             .children(self.permission_button(permission, &colours))
+            .child(self.commands(&resetting, cx))
             .child(resetting.title(SettingTitle::heading(SettingName::Sound, "Sound")))
             .child(sounds)
             .child(hint(SOUND_HINT, &colours))

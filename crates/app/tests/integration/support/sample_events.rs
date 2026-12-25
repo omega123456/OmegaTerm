@@ -2,16 +2,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
-use omegaterm_engine::contract::activity::{PaneActivity, RunningCommand};
+use omegaterm_engine::contract::activity::{ExitStatus, PaneActivity, RunningCommand};
 use omegaterm_engine::contract::agents::{
     AgentDescription, AgentId, AgentReport, AgentStatus, PanePlace,
 };
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::contract::notices::{Notice, NoticeEvent, NoticeKind};
+use omegaterm_engine::contract::notices::{CommandNotice, Notice, NoticeEvent, NoticeKind};
 use omegaterm_engine::contract::remote::{ServerName, ShownFolder};
 use omegaterm_engine::contract::shells::CommandLineKind;
 
+const TIME_BUILDING: Duration = Duration::from_secs(128);
 const TIME_SINCE_START: Duration = Duration::from_millis(107_500);
 
 pub fn home() -> PathBuf {
@@ -58,14 +59,29 @@ pub fn notice_event(pane: PaneId, kind: NoticeKind) -> Event {
         pane,
         kind,
         agent: Arc::new(claude()),
-        place: PanePlace {
-            tab_name: "Resize bug".into(),
-            project: None,
-            branch: Some("main".into()),
-        },
+        place: sample_place(),
         created: SystemTime::now() - TIME_SINCE_START,
         is_read: !kind.asks_for_attention(),
     }))
+}
+
+pub fn command_notice_event(pane: PaneId, exit_status: Option<ExitStatus>) -> Event {
+    Event::Notice(NoticeEvent::CommandEnded(CommandNotice {
+        pane,
+        program: exit_status.map(|_| "cargo".into()),
+        exit_status,
+        duration: TIME_BUILDING,
+        place: sample_place(),
+        created: SystemTime::now() - TIME_SINCE_START,
+    }))
+}
+
+fn sample_place() -> PanePlace {
+    PanePlace {
+        tab_name: "Resize bug".into(),
+        project: None,
+        branch: Some("main".into()),
+    }
 }
 
 pub fn project_event(pane: PaneId, project: &str) -> Event {

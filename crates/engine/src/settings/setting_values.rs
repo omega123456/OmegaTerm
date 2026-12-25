@@ -51,6 +51,10 @@ impl Settings {
             SettingName::WarnBeforePasting => {
                 SettingChange::WarnBeforePasting(mouse.warn_before_pasting)
             }
+            SettingName::CommandAlerts => SettingChange::CommandAlerts(alerts.commands),
+            SettingName::CommandAlertsFrom => {
+                SettingChange::CommandAlertsFrom(alerts.commands_from_seconds)
+            }
             SettingName::Sound => SettingChange::Sound(alerts.sound),
             SettingName::PromptParts => SettingChange::PromptParts(prompt.parts.clone()),
             SettingName::PromptLines => SettingChange::PromptLines(prompt.lines),

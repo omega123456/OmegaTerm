@@ -1,4 +1,5 @@
 pub mod catalogue;
+pub mod command_name;
 pub mod programs;
 pub mod rule_updates;
 pub mod rules;

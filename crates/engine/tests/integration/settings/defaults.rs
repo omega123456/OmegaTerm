@@ -45,6 +45,8 @@ ctrl_c_copies = false
 warn_before_pasting = false
 
 [alerts]
+commands = false
+commands_from_seconds = 60
 sound = "all"
 
 [prompt]

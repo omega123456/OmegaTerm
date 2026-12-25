@@ -10,6 +10,7 @@ mod page_view;
 mod prompt_page;
 mod resetting;
 mod saved_lines_field;
+mod seconds_field;
 mod select_row;
 mod setting_texts;
 mod typed_field;

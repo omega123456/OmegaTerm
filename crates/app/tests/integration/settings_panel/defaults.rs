@@ -88,6 +88,8 @@ fn everything_changed() -> Settings {
             warn_before_pasting: false,
         },
         alerts: AlertSettings {
+            commands: false,
+            commands_from_seconds: 60,
             sound: AlertSound::All,
         },
         ..Settings::default()
@@ -252,7 +254,7 @@ fn changed_prompt() -> Settings {
     }
 }
 
-fn mouse_and_alert_resets() -> [Reset; 5] {
+fn mouse_and_alert_resets() -> [Reset; 7] {
     let page = SettingsPage::Mouse;
     [
         reset(
@@ -279,6 +281,18 @@ fn mouse_and_alert_resets() -> [Reset; 5] {
             SettingChange::CtrlCCopies(true),
         )
         .going_on_to("Copies if text is selected, otherwise stops the command"),
+        reset(
+            SettingsPage::Alerts,
+            "Reset command alerts to on",
+            SettingChange::CommandAlerts(true),
+        )
+        .going_on_to("Alert when a long command finishes"),
+        reset(
+            SettingsPage::Alerts,
+            "Reset the time limit for command alerts to 30 seconds",
+            SettingChange::CommandAlertsFrom(30),
+        )
+        .going_on_to("Alert from, in seconds"),
         reset(
             SettingsPage::Alerts,
             "Reset sound to Off",

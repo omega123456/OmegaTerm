@@ -3,14 +3,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use super::catalogue::Catalogue;
+use super::command_name::program_name;
 use super::notice_board::NoticeBoard;
 use super::pane_watch::has_something_running;
 use super::programs::{ProgramSource, RunningProgram};
 use super::rules::RuleLibrary;
 use super::tracked_pane::{FoundAgent, Scene, Search, TrackedPane};
+use crate::contract::activity::FinishedCommand;
 use crate::contract::agents::{AgentReport, PaneFacts, PaneProcesses};
 use crate::contract::identifiers::PaneId;
-use crate::contract::notices::{Notice, NoticeEvent, NoticeKind, NoticeRequest};
+use crate::contract::notices::{CommandNotice, Notice, NoticeEvent, NoticeKind, NoticeRequest};
 
 const TIME_BETWEEN_PASSES: Duration = Duration::from_secs(1);
 
@@ -76,6 +78,10 @@ impl AgentTracker {
 
     pub fn answer(&mut self, request: NoticeRequest) -> Option<NoticeEvent> {
         self.notices.answer(request)
+    }
+
+    pub fn note_finished_command(&mut self, pane: PaneId, finished: FinishedCommand) {
+        self.tracked(pane).note_finished_command(finished);
     }
 
     pub fn update(&mut self, panes: &[PaneFacts], moment: Moment) -> TrackerUpdate {
@@ -161,18 +167,27 @@ impl AgentTracker {
             must_read_again: self.must_read_all_screens,
             now: moment.instant,
         };
-        let new_report = self
-            .panes
-            .entry(facts.pane)
-            .or_default()
-            .update(facts, &scene);
-        let new_notice = new_report
+        let tracked = self.panes.entry(facts.pane).or_default();
+        let new_report = tracked.update(facts, &scene);
+        let finished = tracked.take_command_to_tell_about(facts, moment.instant);
+        let about_agent = new_report
             .as_ref()
             .filter(|new_report| new_report.has_new_status)
             .and_then(|new_report| new_report.report.as_ref())
             .and_then(|report| notice_about(report, facts, moment.clock));
+        let news = PaneNews {
+            about_agent,
+            about_command: finished.map(|finished| CommandNotice {
+                pane: facts.pane,
+                program: finished.text.as_deref().and_then(program_name),
+                exit_status: finished.known_exit_status(),
+                duration: finished.duration,
+                place: facts.place.clone(),
+                created: moment.clock,
+            }),
+        };
         PaneChange {
-            notice: self.update_notices(new_notice, facts),
+            notice: self.update_notices(news, facts),
             report: new_report.map(|new_report| PaneReport {
                 pane: facts.pane,
                 report: new_report.report,
@@ -180,15 +195,15 @@ impl AgentTracker {
         }
     }
 
-    fn update_notices(
-        &mut self,
-        new_notice: Option<Notice>,
-        facts: &PaneFacts,
-    ) -> Option<NoticeEvent> {
+    fn update_notices(&mut self, news: PaneNews, facts: &PaneFacts) -> Option<NoticeEvent> {
         if facts.visibility.can_person_see_it() {
             return self.notices.mark_read(facts.pane);
         }
-        new_notice.map(|notice| self.notices.add(notice))
+        if let Some(notice) = news.about_agent {
+            return Some(self.notices.add(notice));
+        }
+        news.about_command
+            .map(|notice| self.notices.add_command(notice))
     }
 
     fn next_update(&self, panes: &[PaneFacts]) -> Option<Instant> {
@@ -204,6 +219,11 @@ impl AgentTracker {
             .chain(next_pass)
             .min()
     }
+}
+
+struct PaneNews {
+    about_agent: Option<Notice>,
+    about_command: Option<CommandNotice>,
 }
 
 struct PaneChange {

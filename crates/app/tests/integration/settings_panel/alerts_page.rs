@@ -1,11 +1,13 @@
 use gpui::TestAppContext;
 use omegaterm_app::alerts::permission::NotificationPermission;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
-use omegaterm_engine::contract::settings::{AlertSound, SettingChange};
+use omegaterm_engine::contract::settings::{AlertSettings, AlertSound, SettingChange, Settings};
 
 use crate::support::sample_application::SampleSetup;
 
 use super::panel_tester::PanelTester;
+
+const TIME_LIMIT: &str = "Alert from, in seconds";
 
 fn open_with(permission: NotificationPermission, cx: &mut TestAppContext) -> PanelTester<'_> {
     let setup = SampleSetup {
@@ -24,6 +26,53 @@ fn the_sound_can_be_chosen(cx: &mut TestAppContext) {
 
     window.assert_changed(&SettingChange::Sound(AlertSound::NeedsYou));
     window.assert_changed(&SettingChange::Sound(AlertSound::All));
+}
+
+#[gpui::test]
+fn alerts_for_commands_can_be_switched_off(cx: &mut TestAppContext) {
+    let mut window = open_with(NotificationPermission::Allowed, cx);
+
+    window.click("command-alerts");
+
+    window.assert_changed(&SettingChange::CommandAlerts(false));
+}
+
+#[gpui::test]
+fn the_time_limit_for_commands_is_typed(cx: &mut TestAppContext) {
+    let mut window = open_with(NotificationPermission::Allowed, cx);
+
+    window.go_to_with_tab_key(TIME_LIMIT);
+    window.type_instead("120");
+    window.press("enter");
+
+    window.assert_changed(&SettingChange::CommandAlertsFrom(120));
+}
+
+#[gpui::test]
+fn a_refused_time_limit_is_explained(cx: &mut TestAppContext) {
+    let mut window = open_with(NotificationPermission::Allowed, cx);
+
+    window.go_to_with_tab_key(TIME_LIMIT);
+    window.type_instead("0");
+    window.press("enter");
+
+    let refusal = "Not saved. Type a whole number from 1 to 3600. The number is still 30.";
+    assert!(window.accessible("Status", refusal).is_some());
+}
+
+#[gpui::test]
+fn the_time_limit_follows_the_settings_file(cx: &mut TestAppContext) {
+    let mut window = open_with(NotificationPermission::Allowed, cx);
+
+    window.use_settings(Settings {
+        alerts: AlertSettings {
+            commands_from_seconds: 45,
+            ..AlertSettings::default()
+        },
+        ..Settings::default()
+    });
+
+    assert_eq!(window.text_in_field(TIME_LIMIT), "45");
 }
 
 #[gpui::test]

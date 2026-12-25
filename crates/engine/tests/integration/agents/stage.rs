@@ -8,7 +8,7 @@ use omegaterm_engine::agents::catalogue::Catalogue;
 use omegaterm_engine::agents::programs::{FollowedProgram, ProgramSource, RunningProgram};
 use omegaterm_engine::agents::rules::{RuleFolders, RuleLibrary};
 use omegaterm_engine::agents::tracker::{AgentKnowledge, AgentTracker, Moment, TrackerUpdate};
-use omegaterm_engine::contract::activity::ExitStatus;
+use omegaterm_engine::contract::activity::{ExitStatus, FinishedCommand};
 use omegaterm_engine::contract::agents::{
     AgentReport, AgentStatus, PaneFacts, PaneProcesses, PaneVisibility, ScreenText,
 };
@@ -164,6 +164,15 @@ impl Stage {
         self.end_program();
         self.facts.command.running_since = None;
         self.facts.command.last_exit_status = None;
+        self.update();
+    }
+
+    pub fn finish_command(&mut self, finished: FinishedCommand) {
+        self.end_program();
+        self.facts.command.running_since = None;
+        self.facts.command.last_exit_status = finished.known_exit_status();
+        self.tracker
+            .note_finished_command(self.facts.pane, finished);
         self.update();
     }
 

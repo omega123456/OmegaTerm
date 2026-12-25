@@ -1,13 +1,14 @@
 use gpui::TestAppContext;
 use omegaterm_app::alerts::permission::NotificationPermission;
+use omegaterm_engine::contract::activity::ExitStatus;
 use omegaterm_engine::contract::agents::AgentStatus;
 
 use crate::support::sample_application::SampleSetup;
-use crate::support::sample_events::agent_event;
+use crate::support::sample_events::{agent_event, command_notice_event};
 use crate::support::window_tester::WindowTester;
 
-const QUESTION: &str =
-    "Get a notice when an agent needs you or finishes while omegaTerm is in the background.";
+const QUESTION: &str = "Get a notice when an agent needs you, or when an agent or a long command \
+     finishes, while omegaTerm is in the background.";
 
 fn open_with(permission: NotificationPermission, cx: &mut TestAppContext) -> WindowTester<'_> {
     let setup = SampleSetup {
@@ -35,6 +36,16 @@ fn the_strip_offers_notifications_when_the_first_agent_starts(cx: &mut TestAppCo
 
     assert!(is_offered(&mut window));
     assert_eq!(window.system.questions(), 0);
+}
+
+#[gpui::test]
+fn the_strip_offers_notifications_after_the_first_long_command(cx: &mut TestAppContext) {
+    let mut window = open_with(NotificationPermission::NotAsked, cx);
+    let pane = window.focused_pane();
+
+    window.receive(command_notice_event(pane, Some(ExitStatus::SUCCESS)));
+
+    assert!(is_offered(&mut window));
 }
 
 #[gpui::test]

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::contract::identifiers::PaneId;
-use crate::contract::notices::{Notice, NoticeEvent, NoticeRequest};
+use crate::contract::notices::{CommandNotice, Notice, NoticeEvent, NoticeRequest};
 
 #[derive(Debug, Default)]
 pub(super) struct NoticeBoard {
@@ -12,6 +12,11 @@ impl NoticeBoard {
     pub(super) fn add(&mut self, notice: Notice) -> NoticeEvent {
         self.unread_by_pane.insert(notice.pane, !notice.is_read);
         NoticeEvent::Created(notice)
+    }
+
+    pub(super) fn add_command(&mut self, notice: CommandNotice) -> NoticeEvent {
+        self.unread_by_pane.insert(notice.pane, true);
+        NoticeEvent::CommandEnded(notice)
     }
 
     pub(super) fn remove(&mut self, pane: PaneId) -> Option<NoticeEvent> {

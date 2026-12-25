@@ -6,8 +6,8 @@ use crate::icons::ControlIcon;
 
 use super::update_stage::{UpdateRequest, UpdateStage};
 
-const NOTIFICATION_QUESTION: &str =
-    "Get a notice when an agent needs you or finishes while omegaTerm is in the background.";
+const NOTIFICATION_QUESTION: &str = "Get a notice when an agent needs you, or when an agent or a \
+     long command finishes, while omegaTerm is in the background.";
 const NOT_CHECKED_YET: &str = "It hasn't looked for a new version yet.";
 const CHECKING: &str = "Looking for a new version\u{2026}";
 const UP_TO_DATE: &str = "You have the newest version.";

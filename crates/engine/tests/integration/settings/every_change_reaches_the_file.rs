@@ -110,6 +110,8 @@ fn a_change_of_every_plain_setting() -> Vec<SettingChange> {
         SettingChange::RightClick(RightClick::Paste),
         SettingChange::CtrlCCopies(false),
         SettingChange::WarnBeforePasting(false),
+        SettingChange::CommandAlerts(false),
+        SettingChange::CommandAlertsFrom(60),
         SettingChange::Sound(AlertSound::NeedsYou),
         SettingChange::PromptLines(PromptLines::One),
         SettingChange::PromptSymbol(PromptSymbol::try_from("λ".to_owned()).unwrap()),

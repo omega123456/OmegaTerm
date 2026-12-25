@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use crossbeam_channel::{Receiver, unbounded};
 use omegaterm_engine::agents::rule_updates::Publisher;
+use omegaterm_engine::contract::activity::ExitStatus;
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::{PaneId, TabId};
@@ -11,6 +12,7 @@ use omegaterm_engine::contract::input::Modifiers;
 use omegaterm_engine::contract::layout::{Layout, LayoutPane, NameOrigin, SplitTree, Tab};
 use omegaterm_engine::contract::notices::{NoticeEvent, NoticeKind, NoticeRequest};
 use omegaterm_engine::contract::requests::{PaneRequest, Request, VisiblePanes};
+use omegaterm_engine::contract::settings::{SettingChange, Settings};
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSize;
 use omegaterm_engine::engine::{Engine, EnginePlaces};
@@ -25,6 +27,7 @@ const TAB_NAME: &str = "Resize bug";
 const ASKING_SCREEN: &str = include_str!("../agents/screens/claude-asking.txt");
 const PRETEND_CLAUDE: &str = "cat screen.txt\nread answer\nexit 3\n";
 const START_AS_CLAUDE: &str = "(exec -a claude /bin/sh pretend-claude)";
+const LONG_COMMAND: &str = "TOKEN=hunter2 sh -c 'sleep 1; exit 3'";
 const ROOM_FOR_THE_SCREEN: PaneSize = PaneSize {
     columns: 120,
     rows: 40,
@@ -36,6 +39,7 @@ struct AgentPlan {
     rule_publisher: Option<Publisher>,
     tab_name: &'static str,
     name_origin: NameOrigin,
+    first_command: &'static str,
 }
 
 impl Default for AgentPlan {
@@ -44,6 +48,7 @@ impl Default for AgentPlan {
             rule_publisher: None,
             tab_name: TAB_NAME,
             name_origin: NameOrigin::Person,
+            first_command: START_AS_CLAUDE,
         }
     }
 }
@@ -81,7 +86,7 @@ impl AgentTester {
             pane,
             shell: ShellId::Zsh,
             folder,
-            first_command: Some(START_AS_CLAUDE.into()),
+            first_command: Some(plan.first_command.into()),
         };
         let tab = Tab {
             name: plan.tab_name.into(),
@@ -200,6 +205,26 @@ fn a_question_in_a_hidden_pane_becomes_a_notice_until_the_pane_is_seen() {
     agent.show_pane();
     let seen = agent.wait_for_notice("the read notice");
     assert_eq!(seen, NoticeEvent::Read(agent.pane));
+}
+
+#[test]
+fn a_long_command_in_a_hidden_pane_becomes_a_notice_without_its_arguments() {
+    let tester = AgentTester::start(AgentPlan {
+        first_command: LONG_COMMAND,
+        ..AgentPlan::default()
+    });
+    tester
+        .engine
+        .use_settings(Settings::default().with_change(SettingChange::CommandAlertsFrom(1)));
+
+    let NoticeEvent::CommandEnded(notice) = tester.wait_for_notice("the end") else {
+        panic!("the first notice event must tell about the command");
+    };
+
+    assert_eq!(notice.program.as_deref(), Some("sh"));
+    assert_eq!(notice.exit_status, Some(ExitStatus(3)));
+    assert_eq!(notice.place.tab_name, TAB_NAME);
+    assert!(!format!("{notice:?}").contains("hunter2"));
 }
 
 #[test]

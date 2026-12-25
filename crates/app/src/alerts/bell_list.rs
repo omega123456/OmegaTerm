@@ -4,7 +4,6 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, relative,
 };
-use omegaterm_engine::contract::notices::Notice;
 
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
@@ -20,6 +19,7 @@ use crate::window::revealing::RevealFocusedControl;
 
 use super::notice_list::NoticeFilter;
 use super::notice_row::notice_button;
+use super::shown_notice::ShownNotice;
 
 const WIDTH: f32 = 320.0;
 const LEFT: f32 = 8.0;
@@ -128,7 +128,7 @@ impl BellList {
             .into_any_element()
     }
 
-    fn row(&self, notice: &Notice, colours: &WindowColours) -> AnyElement {
+    fn row(&self, notice: &ShownNotice, colours: &WindowColours) -> AnyElement {
         let application = self.application.clone();
         let pane = notice.pane;
         notice_button("notice", notice, colours)

@@ -1,4 +1,6 @@
 mod catalogue;
+mod command_name;
+mod command_notices;
 mod notices;
 mod rule_checks;
 mod rule_files;
