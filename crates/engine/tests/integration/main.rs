@@ -11,7 +11,11 @@ mod logging;
 mod project;
 mod read_only_file;
 mod real_repository;
+#[cfg(unix)]
+mod scripts_to_run;
 mod settings;
+#[cfg(unix)]
+mod shell_checks;
 mod shells;
 mod terminal;
 mod workspace;

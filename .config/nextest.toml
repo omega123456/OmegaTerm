@@ -1,11 +1,12 @@
 [profile.default]
+default-filter = "not (test(engine::live_checks::) | test(newer_bash))"
 fail-fast = false
 final-status-level = "slow"
 slow-timeout = { period = "2s", terminate-after = 5 }
 
 [test-groups]
 windows-shells = { max-threads = 4 }
-shells-elsewhere = { max-threads = 8 }
+shells-elsewhere = { max-threads = 12 }
 
 [[profile.default.overrides]]
 platform = "cfg(windows)"

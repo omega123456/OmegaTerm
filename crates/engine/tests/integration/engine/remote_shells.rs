@@ -2,7 +2,6 @@ mod sh_commands;
 
 use std::env;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -22,8 +21,8 @@ use tempfile::TempDir;
 use super::pane_tester::{PaneTester, usual_settings};
 use super::project_names::{latest_branch, wait_for_project, write_repository};
 use super::stand_in::{self, RecordedOutput, StandIn};
+use crate::scripts_to_run::write_program;
 
-const RUNNABLE: u32 = 0o700;
 const BASH: &str = "/bin/bash";
 const ZSH: &str = "/bin/zsh";
 pub const SH: &str = "/bin/sh";
@@ -85,82 +84,83 @@ pub const READY_WITHOUT_LINE_FEED: &str = concat!(
     r#"bind -x '"\C-m": omegaterm_answer_without_line_feed'"#,
 );
 
-macro_rules! in_every_shell {
-    ($($check:ident),+ $(,)?) => {
-        mod in_bash {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check(super::BASH);
-                }
-            )+
-        }
-
-        mod in_zsh {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check(super::ZSH);
-                }
-            )+
-        }
-
-        mod in_sh {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check(super::SH);
-                }
-            )+
-        }
-
-        mod in_dash {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check(super::DASH);
-                }
-            )+
-        }
-
-        mod in_newer_bash {
-            $(
-                #[test]
-                fn $check() {
-                    super::newer_bash().iter().for_each(|bash| super::$check(bash));
-                }
-            )+
+macro_rules! checks_that_depend_on_the_shell {
+    ($shells:expr) => {
+        shell_checks! {
+            $shells =>
+            commands_run_once_and_report_their_exit_status,
+            names_of_the_other_side_are_commands,
+            an_unfinished_command_goes_on_in_the_command_line,
+            tab_completes_files_and_folders,
+            the_shells_own_prompt_is_shown_from_the_start,
+            the_shell_replaces_the_start_script,
+            nothing_is_left_behind_after_exit,
+            printed_messages_change_nothing,
+            strict_shell_options_do_no_harm,
         }
     };
 }
 
-in_every_shell! {
-    commands_run_once_and_report_their_exit_status,
-    names_of_the_other_side_are_commands,
-    an_unfinished_command_goes_on_in_the_command_line,
-    tab_completes_files_and_folders,
-    tab_completes_programs_and_git,
-    tab_offers_nothing_of_this_computer,
-    folder_project_and_branch_follow_the_shell,
-    the_shells_own_prompt_is_shown_from_the_start,
-    the_shells_own_prompt_can_be_switched_while_the_pane_is_open,
-    the_shell_replaces_the_start_script,
-    nothing_is_left_behind_after_exit,
-    nothing_is_left_behind_after_the_pane_was_closed,
-    printed_messages_change_nothing,
-    text_typed_during_the_start_arrives_once_and_in_order,
-    text_that_the_start_script_caught_arrives_first,
-    output_is_shown_when_a_question_is_never_answered,
-    a_changed_setting_types_nothing_into_a_program,
-    a_missing_start_folder_leads_to_the_home_folder,
-    a_linux_folder_with_an_odd_name_is_found_again,
-    strict_shell_options_do_no_harm,
-    output_that_comes_during_a_question_is_not_lost,
-    a_command_submitted_during_a_question_runs_after_the_answer,
-    names_come_in_small_parts_and_only_when_they_changed,
-    a_shell_that_was_stopped_starts_again_with_its_command_line,
-    changes_of_a_repository_are_shown,
-    a_slow_repository_is_asked_only_once,
+mod in_bash {
+    use crate::shell_checks::shell_checks;
+
+    shell_checks! {
+        [super::BASH] =>
+        commands_run_once_and_report_their_exit_status,
+        names_of_the_other_side_are_commands,
+        an_unfinished_command_goes_on_in_the_command_line,
+        tab_completes_files_and_folders,
+        tab_completes_programs_and_git,
+        tab_offers_nothing_of_this_computer,
+        folder_project_and_branch_follow_the_shell,
+        the_shells_own_prompt_is_shown_from_the_start,
+        the_shells_own_prompt_can_be_switched_while_the_pane_is_open,
+        the_shell_replaces_the_start_script,
+        nothing_is_left_behind_after_exit,
+        nothing_is_left_behind_after_the_pane_was_closed,
+        printed_messages_change_nothing,
+        text_typed_during_the_start_arrives_once_and_in_order,
+        text_that_the_start_script_caught_arrives_first,
+        output_is_shown_when_a_question_is_never_answered,
+        a_changed_setting_types_nothing_into_a_program,
+        a_missing_start_folder_leads_to_the_home_folder,
+        a_linux_folder_with_an_odd_name_is_found_again,
+        strict_shell_options_do_no_harm,
+        output_that_comes_during_a_question_is_not_lost,
+        a_command_submitted_during_a_question_runs_after_the_answer,
+        names_come_in_small_parts_and_only_when_they_changed,
+        a_shell_that_was_stopped_starts_again_with_its_command_line,
+        changes_of_a_repository_are_shown,
+        a_slow_repository_is_asked_only_once,
+    }
+}
+
+mod in_zsh {
+    use crate::shell_checks::shell_checks;
+
+    checks_that_depend_on_the_shell!([super::ZSH]);
+}
+
+mod in_dash {
+    use crate::shell_checks::shell_checks;
+
+    checks_that_depend_on_the_shell!([super::DASH]);
+}
+
+mod in_newer_bash {
+    use crate::shell_checks::shell_checks;
+
+    checks_that_depend_on_the_shell!(super::newer_bash());
+}
+
+mod in_sh {
+    use crate::shell_checks::shell_checks;
+
+    shell_checks! {
+        [super::SH] =>
+        commands_run_once_and_report_their_exit_status,
+        the_shell_replaces_the_start_script,
+    }
 }
 
 pub fn newer_bash() -> Option<String> {
@@ -260,8 +260,7 @@ fn prepare_linux(home: &Path) {
         fs::write(linux.join(file), "").unwrap();
     }
     let program = linux.join("bin/far-program");
-    fs::write(&program, "#!/bin/sh\necho far\n").unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(RUNNABLE)).unwrap();
+    write_program(&program, "#!/bin/sh\necho far\n");
 }
 
 fn waiting_in(login_shell: &str) -> PaneTester {
@@ -951,8 +950,7 @@ fn waiting_beside_a_repository(linux: &Linux) -> PaneTester {
     let tester = linux.waiting();
     let linux = tester.home.join("linux");
     let git = linux.join("bin/git");
-    fs::write(&git, SCRIPTED_GIT).unwrap();
-    fs::set_permissions(&git, fs::Permissions::from_mode(RUNNABLE)).unwrap();
+    write_program(&git, SCRIPTED_GIT);
     fs::write(linux.join("git-status"), STATUS_WITH_EVERYTHING).unwrap();
     write_repository(&linux.join("shop"), "main");
     tester

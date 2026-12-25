@@ -255,10 +255,14 @@ fn the_resets_of_changed_settings_show_that_they_can_be_clicked(cx: &mut TestApp
         cx.simulate_click(reset_page, Modifiers::default());
     });
 
-    assert!(window.is_on_screen("reset-font_size"));
     assert_eq!(added.len(), 2);
-    let clickables = Clickable::all_in_window(window.cx);
-    assert_all_show_that_they_can_be_clicked(&clickables, window.cx);
+    assert_all_show_that_they_can_be_clicked(&added, window.cx);
+    let resets: Vec<Clickable> = Clickable::all_in_window(window.cx)
+        .into_iter()
+        .filter(|clickable| clickable.selector().starts_with("reset-"))
+        .collect();
+    assert!(resets.len() >= 2, "{resets:?}");
+    assert_all_show_that_they_can_be_clicked(&resets, window.cx);
 }
 
 #[gpui::test]

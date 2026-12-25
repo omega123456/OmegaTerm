@@ -19,12 +19,13 @@ use super::remote_shells::{
     type_and_press_tab,
 };
 use super::ssh_sessions::{last_status, wait_until_coloured};
-use super::ssh_stand_in::{self, Server, add_server, server_home, wait_for_server, write_program};
+use super::ssh_stand_in::{self, Server, add_server, server_home, wait_for_server};
 use super::stand_in::{self, RecordedOutput, StandIn};
 use super::user_stand_ins::{
     TidyTester, User, add_user, calls, choose, home_of, install, noted_start_folders,
     private_folders_of, start_folders, write_start_files,
 };
+use crate::scripts_to_run::write_program;
 
 const BASH: &str = "/bin/bash";
 const ZSH: &str = "/bin/zsh";
@@ -41,81 +42,83 @@ const CLEAR: &str = r"printf '\033[H\033[2J'";
 const FAILS: &str = "#!/bin/sh\nexit 1\n";
 const NOT_REALLY_SH: &str = "#!/bin/sh\nexec /bin/ksh \"$@\"\n";
 
-macro_rules! from_every_shell {
-    ($($check:ident),+ $(,)?) => {
-        mod from_bash {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check(super::BASH);
-                }
-            )+
-        }
-
-        mod from_zsh {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check(super::ZSH);
-                }
-            )+
-        }
-
-        mod from_newer_bash {
-            $(
-                #[test]
-                fn $check() {
-                    super::newer_bash().iter().for_each(|bash| super::$check(bash));
-                }
-            )+
+macro_rules! checks_that_depend_on_the_shell {
+    ($shells:expr) => {
+        shell_checks! {
+            $shells =>
+            sudo_with_its_own_options_brings_the_command_line,
+            su_brings_the_command_line,
+            after_exit_everything_belongs_to_the_earlier_user_again,
+            a_suspended_shell_returns,
+            control_c_at_the_password_leaves_nothing_behind,
+            nothing_is_left_behind_after_exit,
+            another_user_can_not_speak_for_the_earlier_one,
+            strict_shell_options_do_no_harm,
         }
     };
 }
 
-from_every_shell! {
-    sudo_with_its_own_options_brings_the_command_line,
-    sudo_for_a_named_user_brings_the_command_line,
-    sudo_su_brings_the_command_line,
-    sudo_keeps_its_options_for_the_environment,
-    sudo_with_a_named_shell_brings_the_command_line,
-    su_brings_the_command_line,
-    su_without_session_command_brings_the_command_line,
-    prompt_project_names_and_tab_belong_to_the_other_user,
-    after_exit_everything_belongs_to_the_earlier_user_again,
-    another_user_shares_the_history_of_this_computer,
-    a_command_after_sudo_belongs_to_the_earlier_user,
-    the_shell_loads_the_files_of_its_kind_of_start,
-    a_wrong_password_leads_to_one_call,
-    a_password_is_asked_once_where_sudo_remembers_it,
-    an_exact_rule_runs_the_command_as_typed,
-    a_sudo_that_forgets_the_password_asks_twice_only_once,
-    a_start_script_that_can_not_run_is_replaced_and_remembered,
-    a_user_without_a_private_folder_gets_a_plain_shell,
-    typed_text_is_shown_in_a_plain_shell_after_a_refused_start,
-    a_su_that_takes_the_terminal_away_is_replaced,
-    a_suspended_shell_returns,
-    a_call_stopped_at_the_password_goes_on,
-    sudo_su_stopped_at_the_first_question_goes_on,
-    sudo_with_a_named_shell_stopped_at_the_first_question_goes_on,
-    a_call_with_an_exact_rule_goes_on_as_typed_after_a_stop,
-    a_wrong_password_after_a_stop_starts_nothing,
-    a_stopped_program_keeps_its_name_and_its_status,
-    control_c_at_the_password_leaves_nothing_behind,
-    control_c_at_the_first_question_starts_nothing,
-    nothing_is_left_behind_after_exit,
-    nothing_is_left_behind_after_the_pane_was_closed_at_the_first_question,
-    nothing_is_left_behind_after_the_pane_was_closed_at_a_prompt,
-    nothing_is_left_behind_after_the_pane_was_closed_during_a_command,
-    users_can_be_switched_on_a_server,
-    links_and_the_saved_folder_belong_to_this_computer,
-    a_shell_without_hooks_becomes_a_plain_terminal_with_a_line,
-    an_unsupported_shell_on_a_server_stays_silent,
-    an_unusable_sh_stays_silent,
-    another_user_can_not_speak_for_the_earlier_one,
-    the_setting_applies_to_the_next_call,
-    other_uses_run_untouched,
-    a_function_of_the_person_stays_and_aliases_lead_on,
-    strict_shell_options_do_no_harm,
+mod from_zsh {
+    use crate::shell_checks::shell_checks;
+
+    shell_checks! {
+        [super::ZSH] =>
+        sudo_with_its_own_options_brings_the_command_line,
+        sudo_for_a_named_user_brings_the_command_line,
+        sudo_su_brings_the_command_line,
+        sudo_keeps_its_options_for_the_environment,
+        sudo_with_a_named_shell_brings_the_command_line,
+        su_brings_the_command_line,
+        su_without_session_command_brings_the_command_line,
+        prompt_project_names_and_tab_belong_to_the_other_user,
+        after_exit_everything_belongs_to_the_earlier_user_again,
+        another_user_shares_the_history_of_this_computer,
+        a_command_after_sudo_belongs_to_the_earlier_user,
+        the_shell_loads_the_files_of_its_kind_of_start,
+        a_wrong_password_leads_to_one_call,
+        a_password_is_asked_once_where_sudo_remembers_it,
+        an_exact_rule_runs_the_command_as_typed,
+        a_sudo_that_forgets_the_password_asks_twice_only_once,
+        a_start_script_that_can_not_run_is_replaced_and_remembered,
+        a_user_without_a_private_folder_gets_a_plain_shell,
+        typed_text_is_shown_in_a_plain_shell_after_a_refused_start,
+        a_su_that_takes_the_terminal_away_is_replaced,
+        a_suspended_shell_returns,
+        a_call_stopped_at_the_password_goes_on,
+        sudo_su_stopped_at_the_first_question_goes_on,
+        sudo_with_a_named_shell_stopped_at_the_first_question_goes_on,
+        a_call_with_an_exact_rule_goes_on_as_typed_after_a_stop,
+        a_wrong_password_after_a_stop_starts_nothing,
+        a_stopped_program_keeps_its_name_and_its_status,
+        control_c_at_the_password_leaves_nothing_behind,
+        control_c_at_the_first_question_starts_nothing,
+        nothing_is_left_behind_after_exit,
+        nothing_is_left_behind_after_the_pane_was_closed_at_the_first_question,
+        nothing_is_left_behind_after_the_pane_was_closed_at_a_prompt,
+        nothing_is_left_behind_after_the_pane_was_closed_during_a_command,
+        users_can_be_switched_on_a_server,
+        links_and_the_saved_folder_belong_to_this_computer,
+        a_shell_without_hooks_becomes_a_plain_terminal_with_a_line,
+        an_unsupported_shell_on_a_server_stays_silent,
+        an_unusable_sh_stays_silent,
+        another_user_can_not_speak_for_the_earlier_one,
+        the_setting_applies_to_the_next_call,
+        other_uses_run_untouched,
+        a_function_of_the_person_stays_and_aliases_lead_on,
+        strict_shell_options_do_no_harm,
+    }
+}
+
+mod from_bash {
+    use crate::shell_checks::shell_checks;
+
+    checks_that_depend_on_the_shell!([super::BASH]);
+}
+
+mod from_newer_bash {
+    use crate::shell_checks::shell_checks;
+
+    checks_that_depend_on_the_shell!(super::newer_bash());
 }
 
 #[derive(Clone)]

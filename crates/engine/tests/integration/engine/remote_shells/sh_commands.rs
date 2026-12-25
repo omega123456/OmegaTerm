@@ -49,42 +49,35 @@ os.close(terminal)
 sys.exit(os.waitstatus_to_exitcode(os.waitpid(shell, 0)[1]))
 "#;
 
-macro_rules! in_every_sh {
-    ($($check:ident),+ $(,)?) => {
-        mod in_sh {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check(super::SH);
-                }
-            )+
-        }
+mod in_dash {
+    use crate::shell_checks::shell_checks;
 
-        mod in_dash {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check(super::DASH);
-                }
-            )+
-        }
-    };
+    shell_checks! {
+        [super::DASH] =>
+        a_command_of_several_lines_runs_once_and_reports_its_status,
+        a_loop_can_be_typed_line_by_line,
+        a_here_document_arrives_unchanged,
+        a_long_command_runs_once_and_reports_its_status,
+        an_unfinished_long_command_goes_on_in_the_command_line,
+        an_unfinished_command_with_accents_goes_on_in_the_command_line,
+        text_with_accents_can_be_typed_line_by_line,
+        a_mistake_is_explained_once,
+        tab_changes_no_status,
+        nothing_that_omegaterm_types_is_ever_shown,
+        the_startup_files_of_sh_are_loaded,
+        a_child_shell_loads_the_file_of_the_person_and_no_hooks,
+        a_temporary_folder_that_can_not_be_written_is_replaced,
+    }
 }
 
-in_every_sh! {
-    a_command_of_several_lines_runs_once_and_reports_its_status,
-    a_loop_can_be_typed_line_by_line,
-    a_here_document_arrives_unchanged,
-    a_long_command_runs_once_and_reports_its_status,
-    an_unfinished_long_command_goes_on_in_the_command_line,
-    an_unfinished_command_with_accents_goes_on_in_the_command_line,
-    text_with_accents_can_be_typed_line_by_line,
-    a_mistake_is_explained_once,
-    tab_changes_no_status,
-    nothing_that_omegaterm_types_is_ever_shown,
-    the_startup_files_of_sh_are_loaded,
-    a_child_shell_loads_the_file_of_the_person_and_no_hooks,
-    a_temporary_folder_that_can_not_be_written_is_replaced,
+mod in_sh {
+    use crate::shell_checks::shell_checks;
+
+    shell_checks! {
+        [super::SH] =>
+        nothing_that_omegaterm_types_is_ever_shown,
+        the_startup_files_of_sh_are_loaded,
+    }
 }
 
 fn count_of_rows(tester: &PaneTester, wanted: &str) -> usize {

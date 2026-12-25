@@ -1,5 +1,4 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -21,8 +20,8 @@ use omegaterm_engine::terminal::pseudo_terminal::TerminalOutput;
 use tempfile::TempDir;
 
 use super::pane_tester::{PaneTester, Seen, usual_settings};
+use crate::scripts_to_run::write_program;
 
-const RUNNABLE: u32 = 0o700;
 const LONG_PATIENCE_FOR_CHANGES: Duration = Duration::from_secs(60);
 
 pub type RecordedOutput = Arc<Mutex<Vec<u8>>>;
@@ -96,8 +95,7 @@ pub fn start(stand_in: StandIn<'_>) -> PaneTester {
 pub fn start_in(files: TempDir, stand_in: StandIn<'_>) -> PaneTester {
     let home = fs::canonicalize(files.path()).unwrap();
     let program = home.join("stand-in");
-    fs::write(&program, stand_in.script).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(RUNNABLE)).unwrap();
+    write_program(&program, stand_in.script);
     (stand_in.prepare_home)(&home);
     let seen = Arc::new(Mutex::new(Seen::default()));
     let receiver = Arc::clone(&seen);

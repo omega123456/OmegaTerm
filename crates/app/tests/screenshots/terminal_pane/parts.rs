@@ -59,20 +59,7 @@ fn the_four_cursor_shapes() {
     ]
     .map(|shape| PanePicture::new(px(44.0), with_cursor(shape)).take());
 
-    assert_matches_accepted("pane-cursor-shapes", &below_each_other(&pictures));
-}
-
-#[test]
-fn a_selection_over_several_rows() {
-    let mut snapshot = output(&OUTPUT);
-    snapshot.selection = Some(CellRange {
-        first: range(0, 7, 7).first,
-        last: range(2, 7, 7).last,
-    });
-
-    let picture = PanePicture::new(px(102.0), snapshot).take();
-
-    assert_matches_accepted("pane-selection", &picture);
+    assert_matches_accepted("pane_cursor_shapes", &below_each_other(&pictures));
 }
 
 #[test]
@@ -94,7 +81,7 @@ fn found_matches_and_the_find_bar() {
         .after(|pane, window, cx| pane.update(cx, |pane, cx| pane.find(window, cx)))
         .take();
 
-    assert_matches_accepted("pane-find", &picture);
+    assert_matches_accepted("pane_find", &picture);
 }
 
 fn completion(text: &str, description: &str) -> Completion {
@@ -119,7 +106,7 @@ fn the_tab_list() {
 
     let picture = PanePicture::new(px(168.0), snapshot).take();
 
-    assert_matches_accepted("pane-tab-list", &picture);
+    assert_matches_accepted("pane_tab_list", &picture);
 }
 
 #[test]
@@ -136,5 +123,5 @@ fn the_tips_of_the_first_start() {
         .after(move |pane, _window, cx| pane.update(cx, |pane, cx| pane.show_tips(&facts, cx)))
         .take();
 
-    assert_matches_accepted("pane-first-start-tips", &picture);
+    assert_matches_accepted("pane_first_start_tips", &picture);
 }

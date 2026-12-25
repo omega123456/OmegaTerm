@@ -1,5 +1,4 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -7,8 +6,8 @@ use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::input::NamedKey;
 
 use super::pane_tester::PaneTester;
+use crate::scripts_to_run::write_program;
 
-const RUNNABLE: u32 = 0o700;
 const PROGRAMS: &str = "programs";
 const SERVERS: &str = "servers";
 const CONNECTIONS: &str = "connections";
@@ -217,11 +216,6 @@ impl<'server> Server<'server> {
             password: "",
         }
     }
-}
-
-pub fn write_program(path: &Path, script: &str) {
-    fs::write(path, script).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(RUNNABLE)).unwrap();
 }
 
 pub fn write_start_files(home: &Path, stand_in: &Path, more: &str) {

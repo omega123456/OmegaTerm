@@ -4,4 +4,4 @@ mod folder_notices;
 mod menus;
 mod opening;
 mod removing;
-mod support;
+pub mod support;

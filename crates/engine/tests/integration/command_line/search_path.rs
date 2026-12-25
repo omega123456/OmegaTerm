@@ -1,14 +1,11 @@
-use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
-
 use omegaterm_engine::command_line::session::search_path::SearchPath;
 use tempfile::TempDir;
 
+use crate::scripts_to_run::write_program;
 fn folders_told_by_fish(script: &str) -> Option<String> {
     let files = TempDir::new().unwrap();
     let fish = files.path().join("fish");
-    fs::write(&fish, format!("#!/bin/sh\n{script}\n")).unwrap();
-    fs::set_permissions(&fish, fs::Permissions::from_mode(0o700)).unwrap();
+    write_program(&fish, &format!("#!/bin/sh\n{script}\n"));
     let folders = SearchPath::AskFish(fish).find();
     folders.map(|folders| folders.into_string().unwrap())
 }

@@ -12,10 +12,11 @@ use omegaterm_engine::contract::settings::{LookSettings, Settings, TabRows};
 use omegaterm_engine::contract::shells::{CommandLineKind, Platform, ShellId};
 use omegaterm_engine::workspace::state::{NARROWEST_TAB_BAR, WIDEST_TAB_BAR};
 
+use crate::support::events_elsewhere::{command_line_event, events_in_a_project_on};
 use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::{
-    agent_event, branch_event, command_line_event, events_in_a_project_on, project_event,
-    running_event, server_event, shown_folder_event, waiting_event,
+    agent_event, branch_event, project_event, running_event, server_event, shown_folder_event,
+    waiting_event,
 };
 use crate::support::window_tester::WindowTester;
 

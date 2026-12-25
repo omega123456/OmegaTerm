@@ -1,15 +1,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 use std::{env, fs};
 
 use gpui::{
-    AnyWindowHandle, App, Entity, HeadlessAppContext, InputEvent as _, KeyUpEvent, Keystroke,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Render, Size,
-    TextSystem, Window, px, size,
+    AnyWindowHandle, App, Bounds, Entity, HeadlessAppContext, InputEvent as _, KeyUpEvent,
+    Keystroke, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Render,
+    Size, TextSystem, Window, px, size,
 };
 use gpui_platform_apple::AppleTextSystem;
-use image::{Rgba, RgbaImage};
+use image::{Rgba, RgbaImage, imageops};
 use omegaterm_app::application;
 use omegaterm_app::application::state::Application;
 use omegaterm_app::bundled_assets::BundledAssets;
@@ -20,12 +19,16 @@ const NOTICEABLE_CHANNEL_DIFFERENCE: u8 = 48;
 const ALLOWED_PIXELS_PER_THOUSAND: usize = 2;
 const THOUSAND: usize = 1000;
 pub const USUAL_SCALE_FACTOR: f32 = 2.0;
-const MAIN_WINDOW_SIZE: Size<Pixels> = size(px(1100.0), px(660.0));
+pub const MAIN_WINDOW_SIZE: Size<Pixels> = size(px(1100.0), px(660.0));
 
 pub struct Screen {
     cx: HeadlessAppContext,
-    wait_before_picture: Duration,
     scale_factor: f32,
+}
+
+pub struct ShownApplication {
+    pub application: Entity<Application>,
+    pub window_size: Size<Pixels>,
 }
 
 impl Screen {
@@ -41,13 +44,8 @@ impl Screen {
         });
         Self {
             cx,
-            wait_before_picture: Duration::ZERO,
             scale_factor: USUAL_SCALE_FACTOR,
         }
-    }
-
-    pub const fn wait_before_picture(&mut self, time: Duration) {
-        self.wait_before_picture = time;
     }
 
     pub const fn use_scale_factor(&mut self, scale_factor: f32) {
@@ -70,10 +68,22 @@ impl Screen {
         application: &Entity<Application>,
         after_opening: impl FnOnce(&mut App),
     ) -> RgbaImage {
+        let shown = ShownApplication {
+            application: application.clone(),
+            window_size: MAIN_WINDOW_SIZE,
+        };
+        self.show_application(shown, after_opening)
+    }
+
+    pub fn show_application(
+        &mut self,
+        shown: ShownApplication,
+        after_opening: impl FnOnce(&mut App),
+    ) -> RgbaImage {
         let window = self
             .cx
-            .open_window(MAIN_WINDOW_SIZE, |window, cx| {
-                window_content(application, window, cx)
+            .open_window(shown.window_size, |window, cx| {
+                window_content(&shown.application, window, cx)
             })
             .unwrap();
         self.cx.run_until_parked();
@@ -95,7 +105,6 @@ impl Screen {
 
     fn capture(&mut self, window: AnyWindowHandle) -> RgbaImage {
         self.cx.run_until_parked();
-        self.cx.advance_clock(self.wait_before_picture);
         self.cx
             .update_window(window, |_, window, _| window.refresh())
             .unwrap();
@@ -137,7 +146,7 @@ pub fn point_at(position: Point<Pixels>, cx: &mut App) {
     send_to_window(movement.to_platform_input(), cx);
 }
 
-pub fn press_mouse_at(position: Point<Pixels>, cx: &mut App) {
+pub fn click_at(position: Point<Pixels>, cx: &mut App) {
     point_at(position, cx);
     let press = MouseDownEvent {
         position,
@@ -145,10 +154,6 @@ pub fn press_mouse_at(position: Point<Pixels>, cx: &mut App) {
         ..MouseDownEvent::default()
     };
     send_to_window(press.to_platform_input(), cx);
-}
-
-pub fn click_at(position: Point<Pixels>, cx: &mut App) {
-    press_mouse_at(position, cx);
     let release = MouseUpEvent {
         position,
         click_count: 1,
@@ -167,6 +172,21 @@ fn send_to_window(event: PlatformInput, cx: &mut App) {
         .unwrap();
 }
 
+pub fn part_of(screenshot: &RgbaImage, area: Bounds<Pixels>) -> RgbaImage {
+    let left = device_pixels(area.left());
+    let top = device_pixels(area.top());
+    let width = device_pixels(area.size.width);
+    let height = device_pixels(area.size.height);
+    let is_inside = left + width <= screenshot.width() && top + height <= screenshot.height();
+    assert!(is_inside, "{area:?} is not inside of the screenshot");
+    imageops::crop_imm(screenshot, left, top, width, height).to_image()
+}
+
+pub fn device_pixels(length: Pixels) -> u32 {
+    let pixels = (length * USUAL_SCALE_FACTOR).round();
+    u32::try_from(usize::from(pixels)).unwrap()
+}
+
 pub fn assert_matches_accepted(name: &str, screenshot: &RgbaImage) {
     let file_name = format!("{name}.png");
     let accepted_file = repository_file("crates/app/tests/screenshots/accepted").join(&file_name);
@@ -174,16 +194,25 @@ pub fn assert_matches_accepted(name: &str, screenshot: &RgbaImage) {
         save(screenshot, &accepted_file);
         return;
     }
+    if is_accepted(screenshot, &accepted_file) {
+        return;
+    }
     let latest_file = repository_file("test-results/screenshots").join(&file_name);
     save(screenshot, &latest_file);
-    let accepted = image::open(&accepted_file).unwrap().into_rgba8();
-    assert_eq!(accepted.dimensions(), screenshot.dimensions());
-    let different_pixels = count_different_pixels(&accepted, screenshot);
+    panic!("{latest_file:?} does not look like {accepted_file:?}");
+}
+
+fn is_accepted(screenshot: &RgbaImage, accepted_file: &Path) -> bool {
+    let Ok(accepted) = image::open(accepted_file) else {
+        return false;
+    };
+    let accepted = accepted.into_rgba8();
+    if accepted == *screenshot {
+        return true;
+    }
     let allowed_pixels = accepted.pixels().len() * ALLOWED_PIXELS_PER_THOUSAND / THOUSAND;
-    assert!(
-        different_pixels <= allowed_pixels,
-        "{different_pixels} pixels differ from {accepted_file:?}, compare it with {latest_file:?}"
-    );
+    accepted.dimensions() == screenshot.dimensions()
+        && count_different_pixels(&accepted, screenshot) <= allowed_pixels
 }
 
 fn repository_file(relative_path: &str) -> PathBuf {

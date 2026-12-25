@@ -197,7 +197,6 @@ fn a_repository_without_commits_answers_with_its_problem() {
 #[cfg(unix)]
 mod hooks {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
 
     use omegaterm_engine::contract::shells::ShellId;
     use omegaterm_engine::folders::PersonalFolders;
@@ -205,20 +204,20 @@ mod hooks {
 
     use super::super::privacy::text_of_files_in;
     use super::*;
+    use crate::scripts_to_run::write_program;
 
     const MARK: &str = "hook-has-started";
     const HOOK: &str = "shop/.git/hooks/post-checkout";
 
-    fn write_program(file: &Path, script: &str) {
+    fn write_script(file: &Path, script: &str) {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, format!("#!/bin/sh\n{script}\n")).unwrap();
-        fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
+        write_program(file, &format!("#!/bin/sh\n{script}\n"));
     }
 
     fn write_hook(home: &Path, script: &str) {
         let shop = home.join("shop");
         create_repository(&shop);
-        write_program(&home.join(HOOK), script);
+        write_script(&home.join(HOOK), script);
         let hooks = home.join(HOOK);
         let hooks = hooks.parent().unwrap().to_string_lossy();
         git(&shop, &["config", "core.hooksPath", &hooks]);
@@ -228,7 +227,7 @@ mod hooks {
         let tester = PaneTester::start(Plan {
             prepare_home: |home| {
                 write_hook(home, "set-up-for-omegaterm");
-                write_program(
+                write_script(
                     &home.join("programs/set-up-for-omegaterm"),
                     "echo ready > set-up",
                 );
@@ -258,13 +257,12 @@ mod hooks {
 
     fn start_an_endless_creation() -> PaneTester {
         let tester = pane_in_a_repository(|home| {
-            let mark = home.join(MARK);
-            write_hook(home, &format!("touch '{}'; exec sleep 60", mark.display()));
+            write_hook(home, &format!("touch {MARK}; exec sleep 60"));
         });
         let request = WorktreeRequest::Create(wanted(&tester));
         tester.engine.request(Request::Worktrees(request));
         tester.wait_until("the hook has started", |tester| {
-            tester.home.join(MARK).exists()
+            worktree_folder(tester).join(MARK).exists()
         });
         tester
     }

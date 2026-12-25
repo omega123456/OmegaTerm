@@ -10,7 +10,6 @@ use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::notices::{CommandNotice, Notice, NoticeEvent, NoticeKind};
 use omegaterm_engine::contract::remote::{ServerName, ShownFolder};
-use omegaterm_engine::contract::shells::CommandLineKind;
 
 const TIME_BUILDING: Duration = Duration::from_secs(128);
 const TIME_SINCE_START: Duration = Duration::from_millis(107_500);
@@ -110,22 +109,6 @@ pub fn shown_folder_event(pane: PaneId, folder: Option<&str>) -> Event {
         pane,
         event: PaneEvent::ShownFolderChanged(folder.map(ShownFolder::new)),
     }
-}
-
-pub const fn command_line_event(pane: PaneId, command_line: CommandLineKind) -> Event {
-    Event::Pane {
-        pane,
-        event: PaneEvent::CommandLineChanged(command_line),
-    }
-}
-
-pub fn events_in_a_project_on(server: &str, pane: PaneId) -> [Event; 4] {
-    [
-        server_event(pane, Some(server)),
-        shown_folder_event(pane, Some("~/api")),
-        project_event(pane, "api"),
-        branch_event(pane, "main"),
-    ]
 }
 
 pub const fn waiting_event(pane: PaneId) -> Event {

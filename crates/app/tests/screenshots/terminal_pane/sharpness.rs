@@ -59,21 +59,12 @@ fn every_kind_of_content() -> PaneSnapshot {
     }
 }
 
-fn assert_content_matches(name: &str, scale_factor: f32) {
-    let picture = PanePicture::new(px(170.0), every_kind_of_content())
-        .with_look(look_at(115))
-        .at_scale_factor(scale_factor)
-        .take();
-
-    assert_matches_accepted(name, &picture);
-}
-
-#[test]
-fn everything_stays_in_its_column_between_two_whole_font_sizes() {
-    assert_content_matches("pane-at-115-percent", USUAL_SCALE_FACTOR);
-}
-
 #[test]
 fn everything_stays_in_its_column_on_an_ordinary_screen() {
-    assert_content_matches("pane-on-an-ordinary-screen", ORDINARY_SCREEN);
+    let picture = PanePicture::new(px(170.0), every_kind_of_content())
+        .with_look(look_at(115))
+        .at_scale_factor(ORDINARY_SCREEN)
+        .take();
+
+    assert_matches_accepted("pane_on_an_ordinary_screen", &picture);
 }

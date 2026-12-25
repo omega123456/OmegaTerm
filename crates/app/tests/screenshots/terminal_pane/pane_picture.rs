@@ -43,10 +43,6 @@ impl MeasuredPicture {
         let top = self.padding + row * self.cell_height;
         imageops::crop_imm(&self.picture, left, top, self.cell_width, self.cell_height).to_image()
     }
-
-    pub const fn picture(&self) -> &RgbaImage {
-        &self.picture
-    }
 }
 
 fn whole_number(length: Pixels) -> u32 {

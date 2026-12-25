@@ -19,70 +19,71 @@ use super::remote_shells::{
 };
 use super::ssh_stand_in::{
     ROUTER, Server, add_router, add_server, connections, cut_connection, install, latest_server,
-    name_the_account, private_folders_on, server_home, suspend_ssh, wait_for_server, write_program,
+    name_the_account, private_folders_on, server_home, suspend_ssh, wait_for_server,
 };
 use super::stand_in::{self, RecordedOutput, StandIn};
+use crate::scripts_to_run::write_program;
 
 const BASH: &str = "/bin/bash";
 const ZSH: &str = "/bin/zsh";
 const LONG_PATIENCE: Duration = Duration::from_secs(60);
 const LONGEST_STOP: Duration = Duration::from_millis(600);
 
-macro_rules! from_every_shell {
-    ($($check:ident),+ $(,)?) => {
-        mod from_bash {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check(super::BASH);
-                }
-            )+
-        }
-
-        mod from_zsh {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check(super::ZSH);
-                }
-            )+
-        }
-
-        mod from_newer_bash {
-            $(
-                #[test]
-                fn $check() {
-                    super::newer_bash().iter().for_each(|bash| super::$check(bash));
-                }
-            )+
+macro_rules! checks_that_depend_on_the_shell {
+    ($shells:expr) => {
+        shell_checks! {
+            $shells =>
+            a_login_with_a_password_brings_the_command_line,
+            after_exit_everything_belongs_to_this_computer_again,
+            a_lost_connection_is_shown,
+            a_server_can_not_speak_for_this_computer,
+            a_suspended_connection_leaves_a_command_line_and_returns,
+            strict_shell_options_do_no_harm,
         }
     };
 }
 
-from_every_shell! {
-    a_login_with_a_password_brings_the_command_line,
-    prompt_project_names_and_tab_belong_to_the_server,
-    each_server_has_a_history_of_its_own,
-    after_exit_everything_belongs_to_this_computer_again,
-    a_command_after_ssh_runs_on_this_computer,
-    a_lost_connection_is_shown,
-    a_connection_lost_in_a_full_screen_program_leaves_a_usable_terminal,
-    text_for_a_lost_server_never_runs_on_this_computer,
-    text_typed_right_after_the_login_arrives_once,
-    a_router_becomes_a_plain_terminal_and_is_remembered,
-    another_login_shell_makes_a_plain_terminal,
-    sh_as_the_login_shell_brings_the_command_line,
-    ssh_typed_in_dash_runs_untouched,
-    a_second_server_can_be_reached_from_the_first,
-    a_connection_from_server_to_server_can_be_lost,
-    a_server_can_not_speak_for_this_computer,
-    no_script_is_sent_when_the_setting_is_off,
-    a_suspended_connection_leaves_a_command_line_and_returns,
-    control_c_at_the_password_leaves_nothing_behind,
-    text_typed_while_ssh_ends_goes_to_the_shell_here,
-    aliases_and_variables_lead_to_the_server,
-    a_function_of_the_person_stays,
-    strict_shell_options_do_no_harm,
+mod from_zsh {
+    use crate::shell_checks::shell_checks;
+
+    shell_checks! {
+        [super::ZSH] =>
+        a_login_with_a_password_brings_the_command_line,
+        prompt_project_names_and_tab_belong_to_the_server,
+        each_server_has_a_history_of_its_own,
+        after_exit_everything_belongs_to_this_computer_again,
+        a_command_after_ssh_runs_on_this_computer,
+        a_lost_connection_is_shown,
+        a_connection_lost_in_a_full_screen_program_leaves_a_usable_terminal,
+        text_for_a_lost_server_never_runs_on_this_computer,
+        text_typed_right_after_the_login_arrives_once,
+        a_router_becomes_a_plain_terminal_and_is_remembered,
+        another_login_shell_makes_a_plain_terminal,
+        sh_as_the_login_shell_brings_the_command_line,
+        ssh_typed_in_dash_runs_untouched,
+        a_second_server_can_be_reached_from_the_first,
+        a_connection_from_server_to_server_can_be_lost,
+        a_server_can_not_speak_for_this_computer,
+        no_script_is_sent_when_the_setting_is_off,
+        a_suspended_connection_leaves_a_command_line_and_returns,
+        control_c_at_the_password_leaves_nothing_behind,
+        text_typed_while_ssh_ends_goes_to_the_shell_here,
+        aliases_and_variables_lead_to_the_server,
+        a_function_of_the_person_stays,
+        strict_shell_options_do_no_harm,
+    }
+}
+
+mod from_bash {
+    use crate::shell_checks::shell_checks;
+
+    checks_that_depend_on_the_shell!([super::BASH]);
+}
+
+mod from_newer_bash {
+    use crate::shell_checks::shell_checks;
+
+    checks_that_depend_on_the_shell!(super::newer_bash());
 }
 
 #[derive(Clone)]
@@ -504,7 +505,7 @@ fn ssh_typed_in_dash_runs_untouched(shell: &str) {
 }
 
 #[test]
-fn an_empty_enter_brings_the_prompt_back_without_a_line_feed() {
+fn an_empty_enter_in_a_newer_bash_brings_the_prompt_back_without_a_line_feed() {
     let Some(bash) = newer_bash() else {
         return;
     };

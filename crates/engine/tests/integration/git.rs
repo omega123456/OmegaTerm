@@ -38,16 +38,15 @@ fn a_failure_of_git_gives_nothing() {
 #[cfg(unix)]
 #[test]
 fn a_slow_git_is_stopped() {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::time::Instant;
 
     use tempfile::TempDir;
 
+    use crate::scripts_to_run::write_program;
+
     let files = TempDir::new().unwrap();
     let slow_git = files.path().join("slow-git");
-    fs::write(&slow_git, "#!/bin/sh\nexec /bin/sleep 60\n").unwrap();
-    fs::set_permissions(&slow_git, fs::Permissions::from_mode(0o700)).unwrap();
+    write_program(&slow_git, "#!/bin/sh\nexec /bin/sleep 60\n");
 
     let started = Instant::now();
     let answer = call(Duration::from_millis(20)).answer_of(Command::new(slow_git));

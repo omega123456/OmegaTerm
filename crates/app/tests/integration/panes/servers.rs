@@ -12,10 +12,10 @@ use omegaterm_engine::contract::settings::{LookSettings, Settings};
 use omegaterm_engine::contract::shells::{CommandLineKind, Platform, ShellId};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
+use crate::support::events_elsewhere::{command_line_event, events_in_a_project_on};
 use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::{
-    command_line_event, events_in_a_project_on, project_event, running_event, server_event,
-    shown_folder_event, waiting_event,
+    project_event, running_event, server_event, shown_folder_event, waiting_event,
 };
 use crate::support::window_tester::WindowTester;
 

@@ -8,8 +8,8 @@ use tempfile::TempDir;
 
 use super::ssh_function::answers_of;
 use crate::engine::remote_shells::newer_bash;
-use crate::engine::ssh_stand_in::write_program;
 use crate::engine::user_stand_ins::link_harmless_programs;
+use crate::scripts_to_run::write_program;
 
 const CASES: &str = include_str!("switch_user_cases.txt");
 const MY_SHELL: &str = "/my/shell";
@@ -228,51 +228,43 @@ fn only_a_call_of_su_that_opens_a_shell_is_followed(shell: &str) {
     expect_every_decision(shell, |case| !case.is_of_sudo());
 }
 
-macro_rules! in_every_shell {
-    ($($check:ident),+ $(,)?) => {
-        mod in_bash {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check("/bin/bash");
-                }
-            )+
-        }
-
-        mod in_zsh {
-            $(
-                #[test]
-                fn $check() {
-                    super::$check("/bin/zsh");
-                }
-            )+
-        }
-
-        mod in_newer_bash {
-            $(
-                #[test]
-                fn $check() {
-                    super::newer_bash().iter().for_each(|bash| super::$check(bash));
-                }
-            )+
+macro_rules! checks_of_the_functions {
+    ($shells:expr) => {
+        shell_checks! {
+            $shells =>
+            a_call_of_sudo_with_an_option_for_a_shell_is_followed,
+            a_call_of_sudo_with_a_program_that_is_a_shell_is_followed,
+            any_other_call_of_sudo_runs_untouched,
+            only_a_call_of_su_that_opens_a_shell_is_followed,
+            the_start_file_is_readable_for_all_and_changed_only_by_the_person,
+            a_link_in_place_of_the_start_file_is_never_used,
+            a_link_in_place_of_the_start_folder_is_never_used,
+            a_start_file_that_can_not_be_written_is_never_used,
+            an_old_start_file_is_refreshed_before_each_use,
+            a_start_file_replaced_during_the_password_is_not_used,
+            every_file_descriptor_of_the_person_reaches_su,
+            sudo_is_asked_with_the_options_for_user_group_and_prompt,
+            the_shell_of_the_account_is_used_if_the_variable_names_none,
         }
     };
 }
 
-in_every_shell! {
-    a_call_of_sudo_with_an_option_for_a_shell_is_followed,
-    a_call_of_sudo_with_a_program_that_is_a_shell_is_followed,
-    any_other_call_of_sudo_runs_untouched,
-    only_a_call_of_su_that_opens_a_shell_is_followed,
-    the_start_file_is_readable_for_all_and_changed_only_by_the_person,
-    a_link_in_place_of_the_start_file_is_never_used,
-    a_link_in_place_of_the_start_folder_is_never_used,
-    a_start_file_that_can_not_be_written_is_never_used,
-    an_old_start_file_is_refreshed_before_each_use,
-    a_start_file_replaced_during_the_password_is_not_used,
-    every_file_descriptor_of_the_person_reaches_su,
-    sudo_is_asked_with_the_options_for_user_group_and_prompt,
-    the_shell_of_the_account_is_used_if_the_variable_names_none,
+mod in_bash {
+    use crate::shell_checks::shell_checks;
+
+    checks_of_the_functions!(["/bin/bash"]);
+}
+
+mod in_zsh {
+    use crate::shell_checks::shell_checks;
+
+    checks_of_the_functions!(["/bin/zsh"]);
+}
+
+mod in_newer_bash {
+    use crate::shell_checks::shell_checks;
+
+    checks_of_the_functions!(super::newer_bash());
 }
 
 const CALLS_WITH_OPTIONS: &str = r#"

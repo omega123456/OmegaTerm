@@ -11,7 +11,6 @@ use omegaterm_engine::settings::themes::theme_palette;
 use omegaterm_engine::terminal::emulator::{Emulator, EmulatorSetup};
 
 use super::pane_picture::{MeasuredPicture, PanePicture};
-use crate::support::assert_matches_accepted;
 
 const THEME: ThemeName = ThemeName::Graphite;
 const COLUMNS: u8 = 32;
@@ -160,5 +159,4 @@ fn the_colours_of_a_program_reach_the_screen_unchanged() {
         };
         assert_filled(&picture, &place, exact_colour(column));
     }
-    assert_matches_accepted("pane-program-colours", picture.picture());
 }

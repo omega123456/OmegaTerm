@@ -1,4 +1,4 @@
-use gpui::{App, Context, Entity, Hsla, Pixels, px};
+use gpui::{App, Bounds, Context, Entity, Hsla, Pixels, point, px, size};
 use image::{Rgba, RgbaImage};
 use omegaterm_app::appearance::{WindowColours, exact_colour};
 use omegaterm_app::application::state::Application;
@@ -12,19 +12,22 @@ use omegaterm_engine::contract::settings::{LookSettings, Settings, ThemeName};
 
 use crate::sample_events::{agent_event, branch_event, project_event};
 use crate::sample_window::{SampleWindow, six_panes, two_panes};
-use crate::support::{Screen, USUAL_SCALE_FACTOR, assert_matches_accepted, bring_to_the_front};
+use crate::support::{Screen, assert_matches_accepted, bring_to_the_front, device_pixels, part_of};
 
 const FIFTH: usize = 4;
 const HALF: f64 = 0.5;
-const NARROW_SHARE: f64 = 0.25;
-const HEADERS_TOP: f32 = 40.0;
-const HEADERS_BOTTOM: f32 = 72.0;
-const MIDDLE_OF_THE_HEADERS: f32 = 56.0;
+const LOWER_HEADERS: Bounds<Pixels> = Bounds {
+    origin: point(px(246.0), px(345.0)),
+    size: size(px(854.0), px(90.0)),
+};
+const HEADERS_TOP: Pixels = px(40.0);
+const HEADERS_BOTTOM: Pixels = px(72.0);
+const MIDDLE_OF_THE_HEADERS: Pixels = px(56.0);
 const INSIDE_THE_MARK: u32 = 1;
 const BESIDE_THE_MARK: u32 = 6;
-const SUBTAB_MARK_COLUMN: f32 = 25.0;
-const FIRST_SUBTAB_CENTER: f32 = 208.0;
-const SECOND_SUBTAB_CENTER: f32 = 236.0;
+const SUBTAB_MARK_COLUMN: Pixels = px(25.0);
+const FIRST_SUBTAB_CENTER: Pixels = px(208.0);
+const SECOND_SUBTAB_CENTER: Pixels = px(236.0);
 const OWN_TEXT_COLOUR: Colour = Colour::from_hex(0xF0_60_A0);
 
 struct PanesPicture {
@@ -81,13 +84,6 @@ impl PanesPicture {
         self.focus(position);
     }
 
-    fn zoom(&mut self, position: usize) {
-        let pane = self.panes[position];
-        self.change(|application, cx| {
-            application.change_with(|workspace| workspace.with_zoom_switched(pane), cx);
-        });
-    }
-
     fn focus(&mut self, position: usize) {
         let pane = self.panes[position];
         self.change(|application, cx| application.focus_pane(pane, cx));
@@ -123,13 +119,8 @@ impl PanesPicture {
             let application = self.application.read(cx);
             application.workspace().layout().tab_bar.width
         });
-        device_pixels(Pixels::from(width).as_f32())
+        device_pixels(width.into())
     }
-}
-
-fn device_pixels(length: f32) -> u32 {
-    let pixels = px((length * USUAL_SCALE_FACTOR).round());
-    u32::try_from(usize::from(pixels)).unwrap()
 }
 
 fn pixel_of(colour: Hsla) -> Rgba<u8> {
@@ -146,54 +137,19 @@ fn different_spots(before: &RgbaImage, after: &RgbaImage) -> Vec<Spot> {
 }
 
 #[test]
-fn the_fifth_of_six_panes_is_active() {
-    let mut picture = PanesPicture::new(six_panes());
-    picture.work_in(FIFTH);
+fn the_header_of_the_active_pane_looks_as_accepted() {
+    let pictures = [
+        ("active_pane", ThemeName::DARK_SYSTEM),
+        ("active_pane_light", ThemeName::LIGHT_SYSTEM),
+    ];
+    for (name, theme) in pictures {
+        let mut picture = PanesPicture::with_theme(six_panes(), theme);
+        picture.work_in(FIFTH);
 
-    let screenshot = picture.take(bring_to_the_front);
+        let screenshot = picture.take(bring_to_the_front);
 
-    assert_matches_accepted("active_pane_of_six", &screenshot);
-}
-
-#[test]
-fn the_fifth_of_six_panes_is_active_in_a_light_theme() {
-    let mut picture = PanesPicture::with_theme(six_panes(), ThemeName::LIGHT_SYSTEM);
-    picture.work_in(FIFTH);
-
-    let screenshot = picture.take(bring_to_the_front);
-
-    assert_matches_accepted("active_pane_of_six_light", &screenshot);
-}
-
-#[test]
-fn the_mark_is_grey_while_the_window_is_in_the_background() {
-    let mut picture = PanesPicture::new(six_panes());
-    picture.work_in(FIFTH);
-
-    let screenshot = picture.take(|_| {});
-
-    assert_matches_accepted("active_pane_in_background", &screenshot);
-}
-
-#[test]
-fn a_narrow_active_pane_keeps_its_mark_without_buttons() {
-    let mut picture = PanesPicture::new(two_panes(NARROW_SHARE));
-    picture.work_in(0);
-
-    let screenshot = picture.take(bring_to_the_front);
-
-    assert_matches_accepted("active_pane_narrow", &screenshot);
-}
-
-#[test]
-fn a_zoomed_active_pane_keeps_its_mark() {
-    let mut picture = PanesPicture::new(six_panes());
-    picture.work_in(FIFTH);
-    picture.zoom(FIFTH);
-
-    let screenshot = picture.take(bring_to_the_front);
-
-    assert_matches_accepted("active_pane_zoomed", &screenshot);
+        assert_matches_accepted(name, &part_of(&screenshot, LOWER_HEADERS));
+    }
 }
 
 #[test]

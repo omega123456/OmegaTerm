@@ -455,10 +455,11 @@ fn a_yaml_file_that_is_written_another_way_is_left_as_it_is() {
 
 #[cfg(unix)]
 mod on_a_mac {
-    use std::os::unix::fs::{PermissionsExt as _, symlink};
+    use std::os::unix::fs::symlink;
     use std::process::Command;
 
     use super::*;
+    use crate::scripts_to_run::write_program;
 
     #[test]
     fn a_linked_settings_file_stays_a_link() {
@@ -517,8 +518,7 @@ mod on_a_mac {
     fn a_hook_starts_the_program_with_the_name_of_the_agent() {
         let codex = Login::of("codex");
         let program = codex.file("it's a program");
-        fs::write(&program, "#!/bin/sh\necho \"$@\"\n").unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        write_program(&program, "#!/bin/sh\necho \"$@\"\n");
         codex.change(HookChange::Add, program.to_str().unwrap());
 
         let shown = run_hook(

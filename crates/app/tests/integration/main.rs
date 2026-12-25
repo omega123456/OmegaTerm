@@ -6,6 +6,9 @@ mod bundled_assets;
 mod icons;
 mod main_window;
 mod panes;
+#[cfg(unix)]
+#[path = "../../../engine/tests/integration/scripts_to_run.rs"]
+mod scripts_to_run;
 mod settings_panel;
 mod stored_layouts;
 mod support;

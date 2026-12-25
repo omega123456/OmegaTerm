@@ -1,14 +1,12 @@
-use gpui::{App, Context, Entity, Pixels, Size, px, size};
-use image::RgbaImage;
+use gpui::{App, Bounds, Entity, Pixels, Size, point, px, size};
 use omegaterm_app::application::state::Application;
-use omegaterm_app::main_window::window_content;
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::{
     Layout, Split, SplitDirection, SplitTree, Tab, TabBarMode, TabIcon,
 };
-use omegaterm_engine::contract::settings::{LookSettings, Settings, TabRows, ThemeName};
+use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{Platform, ShellId};
 
 use crate::sample_events::{
@@ -16,11 +14,18 @@ use crate::sample_events::{
     shown_folder_event, waiting_event,
 };
 use crate::sample_window::{SampleApplication, group, pane_with, screen_event, tab, tab_in};
-use crate::support::{Screen, assert_matches_accepted};
+use crate::scene::Scene;
 
 const WINDOW_SIZE: Size<Pixels> = size(px(1200.0), px(900.0));
 const TAB_BAR_WIDTH: f64 = 300.0;
-const THEMES: [(ThemeName, &str); 2] = [(ThemeName::TokyoNight, ""), (ThemeName::Paper, "_light")];
+const TAB_BAR: Bounds<Pixels> = Bounds {
+    origin: point(px(0.0), px(40.0)),
+    size: size(px(302.0), px(860.0)),
+};
+const TAB_BAR_OF_ICONS: Bounds<Pixels> = Bounds {
+    origin: point(px(0.0), px(40.0)),
+    size: size(px(54.0), px(720.0)),
+};
 
 fn container(name: &str) -> ShellId {
     ShellId::Wsl(name.into())
@@ -139,7 +144,7 @@ fn events(application: &Application) -> Vec<Event> {
         .collect()
 }
 
-fn open(settings: Settings, cx: &mut App) -> Entity<Application> {
+fn windows_window(settings: Settings, cx: &mut App) -> Entity<Application> {
     let application = SampleApplication {
         platform: Platform::Windows,
         shells: windows_shells(),
@@ -153,103 +158,41 @@ fn open(settings: Settings, cx: &mut App) -> Entity<Application> {
     application
 }
 
-#[derive(Clone, Copy)]
-struct Scene {
-    name: &'static str,
-    tab_rows: TabRows,
-    mode: TabBarMode,
-    shown_tab: &'static str,
+fn scene_of(name: &'static str, area: Bounds<Pixels>) -> Scene {
+    Scene {
+        window_size: WINDOW_SIZE,
+        open: windows_window,
+        ..Scene::of(name, area)
+    }
 }
 
-const TWO_LINES: Scene = Scene {
-    name: "shell_marks",
-    tab_rows: TabRows::TwoLines,
-    mode: TabBarMode::Open,
-    shown_tab: "shop",
-};
-
-impl Scene {
-    fn assert_matches(self) {
-        for (theme, ending) in THEMES {
-            let screenshot = self.screenshot_in(theme);
-            assert_matches_accepted(&format!("{}{ending}", self.name), &screenshot);
-        }
-    }
-
-    fn screenshot_in(self, theme: ThemeName) -> RgbaImage {
-        let look = LookSettings {
-            theme,
-            tab_rows: self.tab_rows,
-            ..LookSettings::default()
-        };
-        let settings = Settings {
-            look,
-            ..Settings::default()
-        };
-        let mut screen = Screen::new();
-        let application = screen.update(|cx| open(settings, cx));
-        screen.update(|cx| application.update(cx, |application, cx| self.show(application, cx)));
-        screen.show(WINDOW_SIZE, |window, cx| {
-            window_content(&application, window, cx)
-        })
-    }
-
-    fn show(self, application: &mut Application, cx: &mut Context<Application>) {
-        let pane = *panes_of(self.shown_tab, application).last().unwrap();
+fn show_tab_bar(mode: TabBarMode, application: &Entity<Application>, cx: &mut App) {
+    application.update(cx, |application, cx| {
+        let pane = *panes_of("shop", application).last().unwrap();
         application.focus_pane(pane, cx);
         application.change_with(
             |workspace| {
                 workspace
                     .with_tab_bar_width(TAB_BAR_WIDTH)
-                    .with_tab_bar_mode(self.mode)
+                    .with_tab_bar_mode(mode)
             },
             cx,
         );
-    }
+    });
 }
 
 #[test]
-fn every_shell_and_place_has_its_own_mark_in_rows_of_two_lines() {
-    TWO_LINES.assert_matches();
-}
-
-#[test]
-fn every_shell_and_place_has_its_own_mark_in_rows_of_one_line() {
-    Scene {
-        name: "shell_marks_one_line",
-        tab_rows: TabRows::OneLine,
-        ..TWO_LINES
-    }
-    .assert_matches();
+fn every_shell_and_place_has_its_own_mark_in_the_tab_bar() {
+    let scene = scene_of("shell_marks", TAB_BAR);
+    scene.assert_matches_in_both_themes(|application, cx| {
+        show_tab_bar(TabBarMode::Open, application, cx);
+    });
 }
 
 #[test]
 fn every_shell_and_place_has_its_own_mark_in_a_tab_bar_of_icons() {
-    Scene {
-        name: "shell_marks_icons",
-        mode: TabBarMode::Icons,
-        ..TWO_LINES
-    }
-    .assert_matches();
-}
-
-#[test]
-fn every_shell_and_place_has_its_own_mark_in_a_low_tab_bar_of_icons() {
-    Scene {
-        name: "shell_marks_icons_one_line",
-        tab_rows: TabRows::OneLine,
-        mode: TabBarMode::Icons,
-        ..TWO_LINES
-    }
-    .assert_matches();
-}
-
-#[test]
-fn the_title_of_the_window_says_where_a_single_pane_runs() {
-    Scene {
-        name: "shell_marks_window_title",
-        shown_tab: "billing",
-        ..TWO_LINES
-    }
-    .assert_matches();
+    let scene = scene_of("shell_marks_icons", TAB_BAR_OF_ICONS);
+    scene.assert_matches_in_both_themes(|application, cx| {
+        show_tab_bar(TabBarMode::Icons, application, cx);
+    });
 }

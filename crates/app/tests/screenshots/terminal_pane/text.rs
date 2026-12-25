@@ -132,7 +132,7 @@ fn colours_and_styles() {
 
     let picture = PanePicture::new(px(168.0), screen_of(rows)).take();
 
-    assert_matches_accepted("pane-colours-and-styles", &picture);
+    assert_matches_accepted("pane_colours_and_styles", &picture);
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn box_characters_join() {
 
     let picture = PanePicture::new(px(224.0), snapshot).take();
 
-    assert_matches_accepted("pane-box-characters", &picture);
+    assert_matches_accepted("pane_box_characters", &picture);
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn wide_characters_and_emoji_keep_the_columns() {
 
     let picture = PanePicture::new(px(146.0), snapshot).take();
 
-    assert_matches_accepted("pane-wide-characters", &picture);
+    assert_matches_accepted("pane_wide_characters", &picture);
 }
 
 #[test]
@@ -193,5 +193,5 @@ fn an_input_method_shows_its_text_at_the_cursor() {
         })
         .take();
 
-    assert_matches_accepted("pane-input-method", &picture);
+    assert_matches_accepted("pane_input_method", &picture);
 }

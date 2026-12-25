@@ -111,13 +111,12 @@ impl SampleRepository {
 
     #[cfg(unix)]
     pub fn write_hook(&self, script: &str) {
-        use std::os::unix::fs::PermissionsExt as _;
+        use crate::scripts_to_run::write_program;
 
         let hooks = self.folder.join(".git/hooks");
         fs::create_dir_all(&hooks).unwrap();
         let hook = hooks.join("post-checkout");
-        fs::write(&hook, format!("#!/bin/sh\n{script}\n")).unwrap();
-        fs::set_permissions(hook, fs::Permissions::from_mode(0o700)).unwrap();
+        write_program(&hook, &format!("#!/bin/sh\n{script}\n"));
         self.git(&["config", "core.hooksPath", &hooks.to_string_lossy()]);
     }
 

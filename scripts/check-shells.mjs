@@ -15,9 +15,10 @@ const LIVE_CHECKS = [
   '--no-fail-fast',
   '--color=never',
   '--success-output=immediate',
-  'engine::live_checks::',
+  '--ignore-default-filter',
+  '--filterset=test(engine::live_checks::) | test(newer_bash)',
 ]
-const RESULT_LINE = /^\s*(PASS|FAIL|TIMEOUT|ABORT)\s.*engine::live_checks::(\w+)::(\w+)$/
+const RESULT_LINE = /^\s*(PASS|FAIL|TIMEOUT|ABORT)\s.*::integration (?:engine::live_checks::)?(.+)::(\w+)$/
 const REMARK_LINE = /^\s*(left out|remark): (.+)$/
 const LEFT_OUT = 'left out'
 const PASSED = 'passed'
@@ -43,7 +44,7 @@ class CheckResults {
   }
 
   start([, outcome, shell, name]) {
-    const title = `${shell}: ${name.replaceAll('_', ' ')}`
+    const title = `${shell.replaceAll('_', ' ')}: ${name.replaceAll('_', ' ')}`
     const status = outcome === 'PASS' ? PASSED : FAILED
     const remarks = this.checks.get(title)?.remarks ?? []
     this.current = { title, status, remarks }

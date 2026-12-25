@@ -1,6 +1,5 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use gpui::TestAppContext;
 use omegaterm_app::application::state::Application;
@@ -11,6 +10,7 @@ use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
 use super::live_app::{LiveApp, full_path};
+use crate::scripts_to_run::write_program;
 
 const PROMPT: &str = "a-private-prompt";
 const START_FILE: &str = "path=($HOME/bin $path)\nunset CLAUDE_CONFIG_DIR\n";
@@ -36,7 +36,7 @@ impl Stage {
         fs::create_dir(home.join("bin")).unwrap();
         fs::write(home.join(".zshrc"), START_FILE).unwrap();
         fs::write(home.join("pretend-claude"), PRETEND_CLAUDE).unwrap();
-        write_program(&home.join("bin/claude"));
+        write_program(&home.join("bin/claude"), &start_of_pretend_claude());
         Self {
             home,
             _files: files,
@@ -53,14 +53,12 @@ impl Stage {
     }
 }
 
-fn write_program(program: &Path) {
+fn start_of_pretend_claude() -> String {
     let fish = BundledFolders::of_current_program().unwrap().fish_program();
-    let text = format!(
+    format!(
         "#!/bin/bash\nexec -a claude '{}' --no-config \"$HOME/pretend-claude\" \"$@\"\n",
         fish.display()
-    );
-    fs::write(program, text).unwrap();
-    fs::set_permissions(program, fs::Permissions::from_mode(0o755)).unwrap();
+    )
 }
 
 fn claude() -> PaneAgent {

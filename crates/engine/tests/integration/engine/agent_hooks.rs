@@ -146,13 +146,13 @@ fn a_hook_that_cannot_be_added_says_why() {
 
 #[cfg(unix)]
 mod of_running_agents {
-    use std::os::unix::fs::PermissionsExt as _;
 
     use omegaterm_engine::contract::identifiers::PaneId;
     use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
     use omegaterm_engine::contract::snapshot::PaneSize;
 
     use super::*;
+    use crate::scripts_to_run::write_program;
 
     const START_FILE: &str = "path=($HOME/bin $path)\n";
 
@@ -165,8 +165,7 @@ mod of_running_agents {
         );
         fs::create_dir(home.join("bin")).unwrap();
         fs::write(home.join(".zshrc"), START_FILE).unwrap();
-        fs::write(&program, text).unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        write_program(&program, &text);
     }
 
     #[test]

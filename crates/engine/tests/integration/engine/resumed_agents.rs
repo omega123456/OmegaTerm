@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,6 +17,7 @@ use omegaterm_engine::engine::{Engine, EnginePlaces};
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
+use crate::scripts_to_run::write_program;
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
 const PROMPT: &str = "a-private-prompt";
 const START_FILE: &str = "path=($HOME/bin $path)
@@ -64,8 +64,7 @@ fn prepared_home() -> TempDir {
         "#!/bin/bash\nexec -a claude '{}' --no-config \"$HOME/pretend-claude\" \"$@\"\n",
         fish.display()
     );
-    fs::write(&program, start).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    write_program(&program, &start);
     home
 }
 

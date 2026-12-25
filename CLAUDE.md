@@ -67,11 +67,17 @@ Lints are clean everywhere, with no warnings and no suppressions. This includes 
 - Each test takes less than two seconds. Wait for a condition, never for a fixed time.
 - Tests never touch the person's real shell files, settings or notifications, or anything else that belongs to the whole computer. Use a temporary home folder with `PersonalFolders::in_home`.
 - Name test files and tests after the behaviour they check.
+- **Write a program for a test only with `write_program`** from `scripts_to_run.rs`, and keep its text free of temporary paths. macOS scans every new program for about 200 ms, one at a time, which once took most of the test time.
+- A check of a shell runs in full in one shell: zsh for this computer, bash for servers and WSL. Other shells get only the checks that depend on the shell, listed once in `checks_that_depend_on_the_shell`. Checks of a newer bash and the live checks run with `pnpm check:shells`, not with `pnpm test`.
+- **Keep screenshots few and small.** They are for looks only, and everything else is an ordinary test:
+  - Each component has at most one scene, in a dark theme and, where colours matter, a light one. At most two scenes show the whole window.
+  - Every other scene is cut to its component with the `area` of `Scene`.
+  - A new state joins the existing scene of its component. If it can't, check it with an ordinary test. This includes other zoom steps, pointed at, pressed, empty and refused states.
 - **Look at every new or changed screenshot** before accepting it. Never raise the allowed difference to get a test through.
 
 ## Checks run locally
 
-The GitHub build only compiles the release app on both systems, which keeps the build cache warm for releases. It runs no tests, lints or licence checks. Run `pnpm check` and `pnpm test` on your own computer before every push, and say which system you ran them on. A green GitHub build shows only that the code compiles there.
+The GitHub build only compiles the release app on both systems, which keeps the build cache warm for releases. It runs no tests, lints or licence checks. Run `pnpm check` and `pnpm test` on your own computer before every push, and say which system you ran them on. Run `pnpm check:shells` as well after a change to `shell/` or to how the engine talks to shells. A release always runs it. A green GitHub build shows only that the code compiles there.
 
 ## Commands
 
@@ -84,7 +90,7 @@ The GitHub build only compiles the release app on both systems, which keeps the 
 | `pnpm test` | All tests, with the engine's coverage limits |
 | `pnpm test:engine`, `pnpm test:app` | The tests of one package |
 | `pnpm test:fast` | All tests without coverage |
-| `pnpm check:shells` | Live checks against every shell on this computer, listed by name |
+| `pnpm check:shells` | Live checks against every shell on this computer, and the checks of a newer bash, listed by name |
 | `pnpm screenshots:accept` | Replace the accepted screenshots with new ones |
 | `pnpm format:fix` | Format the Rust code |
 | `pnpm build` | Release build. On a Mac it needs full Xcode |

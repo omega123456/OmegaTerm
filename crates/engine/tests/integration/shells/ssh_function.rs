@@ -84,12 +84,10 @@ fn expect_every_decision(decisions: &[String]) {
 
 #[cfg(unix)]
 mod in_posix_shells {
-    use std::os::unix::fs::PermissionsExt;
-
     use super::*;
     use crate::engine::remote_shells::newer_bash;
+    use crate::scripts_to_run::write_program;
 
-    const RUNNABLE: u32 = 0o700;
     const SSH: &str = r#"#!/bin/sh
 case $2 in 'cat '*) eval "$2"; exit ;; esac
 { for argument; do printf '<%s>' "$argument"; done; echo; } >>"$SSH_LOG"
@@ -159,8 +157,7 @@ tail -n 1 "$SSH_LOG"
     fn answers_in(shell: &Path, script: &str) -> Vec<String> {
         let folder = TempDir::new().unwrap();
         let file = |name: &str| folder.path().join(name);
-        fs::write(file("ssh"), SSH).unwrap();
-        fs::set_permissions(file("ssh"), fs::Permissions::from_mode(RUNNABLE)).unwrap();
+        write_program(&file("ssh"), SSH);
         fs::write(file("cases"), CASES).unwrap();
         fs::write(file("ssh-start"), "exec sh -c 'ESCAPE NUMBER BELL'\n").unwrap();
         fs::write(file("script"), script).unwrap();

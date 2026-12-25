@@ -4,7 +4,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use super::pane_tester::PaneTester;
-use super::ssh_stand_in::write_program;
+use crate::scripts_to_run::write_program;
 
 const PROGRAMS: &str = "programs";
 const STAND_IN_FOR_ALL: &str = "stand-in-for-all";

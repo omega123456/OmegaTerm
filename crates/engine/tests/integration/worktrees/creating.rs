@@ -177,7 +177,6 @@ fn a_folder_that_git_ignores_already_is_not_excluded_again() {
 #[cfg(unix)]
 mod hooks {
     use std::ffi::OsString;
-    use std::os::unix::fs::PermissionsExt as _;
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -185,6 +184,7 @@ mod hooks {
     use omegaterm_engine::worktrees::listing::worktrees_of;
 
     use super::*;
+    use crate::scripts_to_run::write_program;
 
     const LONGEST_WAIT: Duration = Duration::from_secs(5);
 
@@ -219,8 +219,7 @@ mod hooks {
         let programs = shop.home.join("programs");
         fs::create_dir(&programs).unwrap();
         let program = programs.join("set-up-for-omegaterm");
-        fs::write(&program, "#!/bin/sh\necho ready > set-up\n").unwrap();
-        fs::set_permissions(program, fs::Permissions::from_mode(0o700)).unwrap();
+        write_program(&program, "#!/bin/sh\necho ready > set-up\n");
         shop.write_hook("set-up-for-omegaterm");
         let mut search_path: OsString = programs.into();
         search_path.push(":/usr/bin:/bin");

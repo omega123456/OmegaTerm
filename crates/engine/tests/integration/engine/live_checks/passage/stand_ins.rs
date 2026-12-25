@@ -1,6 +1,4 @@
 use std::env;
-use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,8 +12,8 @@ use tempfile::TempDir;
 
 use super::trial::{self, Interruption, Patience, Route, script};
 use super::{SERVER_VARIABLE, route};
+use crate::scripts_to_run::write_program;
 
-const RUNNABLE: u32 = 0o700;
 const SHORT_PATIENCE: Patience = Patience {
     login: Some(Duration::from_millis(200)),
     answer: Duration::from_millis(200),
@@ -130,8 +128,7 @@ impl PersonsTerminal {
     fn with_started_trial() -> Self {
         let files = TempDir::new().unwrap();
         let ssh = files.path().join("ssh");
-        fs::write(&ssh, ASKS_FOR_A_PASSWORD).unwrap();
-        fs::set_permissions(&ssh, fs::Permissions::from_mode(RUNNABLE)).unwrap();
+        write_program(&ssh, ASKS_FOR_A_PASSWORD);
         let usual_folders = env::var_os("PATH").unwrap_or_default();
         let folders = [files.path().into()]
             .into_iter()
