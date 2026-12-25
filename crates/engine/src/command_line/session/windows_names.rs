@@ -27,6 +27,10 @@ impl WindowsNamesState {
         self.reported.clone().unwrap_or_default().program_folders()
     }
 
+    pub fn reported_program_folders(&self) -> Option<Vec<PathBuf>> {
+        self.reported.as_ref().map(WindowsNames::program_folders)
+    }
+
     fn module_path(&self) -> Option<&str> {
         self.reported.as_ref()?.module_path()
     }

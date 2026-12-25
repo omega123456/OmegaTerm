@@ -32,6 +32,7 @@ ssh_command_line = false
 sudo_command_line = false
 ask_before_stopping = false
 update_checks = "off"
+worktree_folder = "~/copies/$project"
 
 [terminal]
 scrollback_lines = 5000

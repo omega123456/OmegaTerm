@@ -9,6 +9,7 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::remote::{ServerName, ShownFolder};
 use omegaterm_engine::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSnapshot;
+use omegaterm_engine::contract::worktrees::RepositoryPlace;
 use omegaterm_engine::project::{HOME_MARK, ProjectFacts};
 use omegaterm_engine::workspace::closing::PaneWork;
 
@@ -23,6 +24,7 @@ pub struct PaneState {
     pub shell: ShellId,
     pub folder: PathBuf,
     pub project: Option<String>,
+    pub repository: Option<RepositoryPlace>,
     pub branch: Option<String>,
     pub server: Option<ServerName>,
     pub shown_folder: Option<ShownFolder>,
@@ -62,6 +64,7 @@ impl PaneState {
             project: ProjectFacts::expected_at_start(launch, home).project,
             shell: launch.shell.clone(),
             folder: launch.folder.clone(),
+            repository: None,
             branch: None,
             server: None,
             shown_folder: None,
@@ -82,6 +85,7 @@ impl PaneState {
             }
             PaneEvent::FolderChanged(folder) => self.folder.clone_from(folder),
             PaneEvent::ProjectChanged(project) => self.project.clone_from(project),
+            PaneEvent::RepositoryChanged(repository) => self.repository.clone_from(repository),
             PaneEvent::BranchChanged(branch) => self.branch.clone_from(branch),
             PaneEvent::ServerChanged(server) => self.server.clone_from(server),
             PaneEvent::ShownFolderChanged(folder) => self.shown_folder.clone_from(folder),
@@ -231,7 +235,11 @@ impl PaneState {
 
     pub fn name_for_a_tab(&self) -> String {
         let Some(server) = &self.server else {
-            return self.project.clone().unwrap_or_else(|| self.shell.label());
+            return self
+                .worktree()
+                .or(self.project.as_ref())
+                .cloned()
+                .unwrap_or_else(|| self.shell.label());
         };
         let project = self
             .project
@@ -242,6 +250,10 @@ impl PaneState {
             .flatten()
             .collect::<Vec<_>>()
             .join(PART_SEPARATOR)
+    }
+
+    fn worktree(&self) -> Option<&String> {
+        self.repository.as_ref()?.worktree.as_ref()
     }
 
     fn agent_name(&self) -> Option<String> {

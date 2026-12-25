@@ -10,6 +10,7 @@ use super::settings::SettingsRequest;
 use super::shells::PaneLaunch;
 use super::snapshot::{GridPoint, PaneSize};
 use super::stored_layouts::{LayoutsRequest, SnapshotsRequest};
+use super::worktrees::WorktreeRequest;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
@@ -27,6 +28,7 @@ pub enum Request {
     SaveLayout(Layout),
     Layouts(LayoutsRequest),
     Snapshots(SnapshotsRequest),
+    Worktrees(WorktreeRequest),
 }
 
 #[derive(Clone, Debug, PartialEq)]

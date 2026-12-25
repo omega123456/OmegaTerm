@@ -10,6 +10,7 @@ pub mod levels;
 mod pointing;
 mod project_reading;
 mod remote_shell;
+pub mod search_path;
 mod servers;
 mod shell_side;
 mod stages;
@@ -31,6 +32,7 @@ use self::facts::KnownFacts;
 use self::levels::{Answer, LevelAnswer, LevelNumber, ShellLevels};
 use self::project_reading::{ProjectReader, start_project_reader};
 pub use self::remote_shell::Patience;
+use self::search_path::SearchPath;
 use self::shell_side::ShellSide;
 use self::typing::HeldInput;
 use super::outbox::FishMessage;
@@ -127,6 +129,7 @@ pub enum PaneInput {
     Answer(LevelAnswer),
     MergeHistory,
     ReportFacts(Sender<PaneFacts>),
+    ReportSearchPath(Sender<SearchPath>),
     Close,
 }
 
@@ -217,6 +220,9 @@ impl PaneSession {
             PaneInput::MergeHistory => self.merge_history(),
             PaneInput::ReportFacts(receiver) => {
                 let _ = receiver.send(self.pane_facts());
+            }
+            PaneInput::ReportSearchPath(receiver) => {
+                let _ = receiver.send(self.search_path());
             }
             PaneInput::Close => self.is_closed = true,
         }

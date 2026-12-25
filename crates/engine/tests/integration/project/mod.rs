@@ -4,7 +4,10 @@ use std::path::Path;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
 use omegaterm_engine::project::{PlaceElsewhere, ProjectFacts, ReportedWorkingCopy};
+use omegaterm_engine::worktrees::folder::real_folder;
 use tempfile::TempDir;
+
+use crate::real_repository::{create_repository, git};
 
 const HOME: &str = "/people/someone";
 
@@ -58,7 +61,7 @@ fn a_folder_inside_a_repository_belongs_to_the_folder_that_holds_it() {
 }
 
 #[test]
-fn a_worktree_has_the_name_of_its_own_folder() {
+fn a_worktree_has_the_name_of_its_main_repository() {
     let files = TempDir::new().unwrap();
     let worktree = files.path().join("omegaTerm/worktrees/sharper-text");
     let its_repository = files.path().join("omegaTerm/.git/worktrees/sharper-text");
@@ -66,13 +69,70 @@ fn a_worktree_has_the_name_of_its_own_folder() {
     fs::create_dir_all(&its_repository).unwrap();
     write_repository(&files.path().join("omegaTerm"), "main");
     fs::write(its_repository.join("HEAD"), "ref: refs/heads/sharp\n").unwrap();
+    fs::write(its_repository.join("commondir"), "../..\n").unwrap();
     let pointer = format!("gitdir: {}\n", its_repository.display());
     fs::write(worktree.join(".git"), pointer).unwrap();
 
     let facts = ProjectFacts::read(&worktree, Path::new(HOME));
 
-    assert_eq!(facts.project.as_deref(), Some("sharper-text"));
+    assert_eq!(facts.project.as_deref(), Some("omegaTerm"));
     assert_eq!(facts.branch.as_deref(), Some("sharp"));
+    let place = facts.place.unwrap();
+    assert_eq!(place.project, "omegaTerm");
+    assert_eq!(place.worktree.as_deref(), Some("sharp"));
+    assert_eq!(place.folder, real_folder(&worktree));
+    let main_folder = files.path().join("omegaTerm");
+    assert_eq!(place.main_folder, real_folder(&main_folder));
+}
+
+#[test]
+fn a_repository_without_worktrees_is_its_own_place() {
+    let files = TempDir::new().unwrap();
+    let folder = files.path().join("omegaTerm");
+    fs::create_dir(&folder).unwrap();
+    write_repository(&folder, "main");
+
+    let place = ProjectFacts::read(&folder, Path::new(HOME)).place.unwrap();
+
+    assert_eq!(place.worktree, None);
+    assert_eq!(place.folder, place.main_folder);
+}
+
+#[test]
+fn a_submodule_is_not_a_worktree() {
+    let files = TempDir::new().unwrap();
+    let main = files.path().join("omegaTerm");
+    let submodule = main.join("themes");
+    create_repository(&files.path().join("themes"));
+    create_repository(&main);
+    let original = files.path().join("themes");
+    git(
+        &main,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "--quiet",
+            "add",
+            &original.to_string_lossy(),
+            "themes",
+        ],
+    );
+
+    let facts = ProjectFacts::read(&submodule, Path::new(HOME));
+
+    assert_eq!(facts.project.as_deref(), Some("themes"));
+    assert_eq!(facts.place.unwrap().worktree, None);
+}
+
+#[test]
+fn a_shell_elsewhere_has_no_place_on_this_computer() {
+    let shop = ReportedWorkingCopy {
+        repository: Some("/people/someone/shop".into()),
+        branch: Some("main".into()),
+    };
+
+    assert_eq!(project_elsewhere("/people/someone/shop", shop).place, None);
 }
 
 #[test]

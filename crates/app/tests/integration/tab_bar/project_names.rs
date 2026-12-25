@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::PathBuf;
 
 use gpui::TestAppContext;
 use omegaterm_app::application::state::Application;
@@ -10,11 +11,25 @@ use omegaterm_engine::contract::layout::{Layout, NameOrigin};
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::shells::{Platform, ShellId};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
+use omegaterm_engine::contract::worktrees::RepositoryPlace;
 use tempfile::TempDir;
 
 use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::{agent_event, project_event};
 use crate::support::window_tester::WindowTester;
+
+fn worktree_event(pane: PaneId, worktree: &str) -> Event {
+    let main_folder = PathBuf::from("/code/omegaTerm");
+    Event::Pane {
+        pane,
+        event: PaneEvent::RepositoryChanged(Some(RepositoryPlace {
+            project: "omegaTerm".into(),
+            folder: PathBuf::from("/worktrees/omegaTerm").join(worktree),
+            main_folder,
+            worktree: Some(worktree.into()),
+        })),
+    }
+}
 
 fn rows_found_by(filter: &str, window: &WindowTester<'_>) -> Vec<TabRow> {
     let rows = window.application.read_with(window.cx, |application, _| {
@@ -59,6 +74,22 @@ fn a_tab_is_named_after_the_project_of_its_focused_pane(cx: &mut TestAppContext)
 
     window.receive(project_event(left, "shop"));
     assert_eq!(window.tab_names(), ["shop"]);
+}
+
+#[gpui::test]
+fn a_tab_in_a_worktree_is_named_after_its_branch(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+
+    window.receive(worktree_event(pane, "quiet-otter"));
+    window.receive(project_event(pane, "omegaTerm"));
+    assert_eq!(window.tab_names(), ["quiet-otter"]);
+
+    window.receive(Event::Pane {
+        pane,
+        event: PaneEvent::RepositoryChanged(None),
+    });
+    assert_eq!(window.tab_names(), ["omegaTerm"]);
 }
 
 #[gpui::test]

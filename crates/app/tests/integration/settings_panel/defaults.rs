@@ -14,6 +14,7 @@ use omegaterm_engine::contract::settings::{
     UpdateChecks,
 };
 use omegaterm_engine::contract::shells::{Platform, ShellId};
+use omegaterm_engine::contract::worktrees::WorktreeFolder;
 
 use crate::support::sample_application::SampleSetup;
 
@@ -74,6 +75,7 @@ fn everything_changed() -> Settings {
             shell_prompt: true,
             ssh_command_line: false,
             sudo_command_line: false,
+            worktree_folder: WorktreeFolder::try_from("~/copies".to_owned()).unwrap(),
             ask_before_stopping: false,
             update_checks: UpdateChecks::Off,
         },

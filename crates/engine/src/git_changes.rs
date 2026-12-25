@@ -4,10 +4,7 @@ use std::time::Duration;
 use crate::git::GitCall;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(5);
-const STATUS: [&str; 7] = [
-    "--no-optional-locks",
-    "-c",
-    "core.fsmonitor=false",
+const STATUS: [&str; 4] = [
     "status",
     "--porcelain=v2",
     "--branch",

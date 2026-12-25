@@ -13,6 +13,7 @@ use super::settings::{Settings, UndoStep};
 use super::shells::{CommandLineKind, ShellDescription};
 use super::snapshot::{Link, PaneSnapshot};
 use super::stored_layouts::{SavedLayout, Snapshots};
+use super::worktrees::{RepositoryPlace, WorktreeEvent};
 
 pub type EventReceiver = Arc<dyn Fn(Event) + Send + Sync>;
 
@@ -31,6 +32,7 @@ pub enum Event {
     ProblemFound(Problem),
     LayoutsChanged(Vec<SavedLayout>),
     SnapshotsChanged(Snapshots),
+    Worktrees(WorktreeEvent),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -40,6 +42,7 @@ pub enum PaneEvent {
     FolderChanged(PathBuf),
     BranchChanged(Option<String>),
     ProjectChanged(Option<String>),
+    RepositoryChanged(Option<RepositoryPlace>),
     ActivityChanged(PaneActivity),
     CommandFinished(FinishedCommand),
     ProgressChanged(Option<Progress>),

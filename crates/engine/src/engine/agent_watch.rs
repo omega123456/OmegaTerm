@@ -128,6 +128,7 @@ const fn message_about(event: &Event) -> Option<WatchMessage> {
         | PaneEvent::LinkFound(_)
         | PaneEvent::ServerChanged(_)
         | PaneEvent::ShownFolderChanged(_)
+        | PaneEvent::RepositoryChanged(_)
         | PaneEvent::CommandLineChanged(_) => None,
     }
 }

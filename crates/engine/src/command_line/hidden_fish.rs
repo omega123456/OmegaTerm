@@ -407,6 +407,10 @@ impl HiddenFish {
         self.send_next_names();
     }
 
+    pub fn known_variable(&self, name: &str) -> Option<&String> {
+        self.names.variable(name)
+    }
+
     fn send_next_names(&mut self) {
         let Some(script) = self.names.next_script() else {
             return;

@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-use omegaterm_engine::git::GitCall;
+use omegaterm_engine::git::{GitCall, GitProblem};
 
 const LONG: Duration = Duration::from_secs(5);
 
@@ -22,7 +22,7 @@ fn the_output_of_git_is_returned() {
 #[test]
 fn a_missing_git_gives_nothing() {
     let missing = Command::new("omegaterm-has-no-such-program");
-    assert_eq!(call(LONG).output_of(missing), None);
+    assert_eq!(call(LONG).answer_of(missing), Err(GitProblem::Missing));
 }
 
 #[test]
@@ -31,6 +31,7 @@ fn a_failure_of_git_gives_nothing() {
         arguments: &["no-such-command"],
         ..call(LONG)
     };
+    assert_eq!(refused.answer(), Err(GitProblem::Refused));
     assert_eq!(refused.output(), None);
 }
 
@@ -49,7 +50,7 @@ fn a_slow_git_is_stopped() {
     fs::set_permissions(&slow_git, fs::Permissions::from_mode(0o700)).unwrap();
 
     let started = Instant::now();
-    let answer = call(Duration::from_millis(20)).output_of(Command::new(slow_git));
-    assert_eq!(answer, None);
+    let answer = call(Duration::from_millis(20)).answer_of(Command::new(slow_git));
+    assert_eq!(answer, Err(GitProblem::NoAnswer));
     assert!(started.elapsed() < LONG);
 }

@@ -12,6 +12,7 @@ use super::prompt::{
 };
 use super::shells::{Platform, ShellId};
 use super::shortcuts::{KeyCombination, ShortcutAction, ShortcutChanges};
+use super::worktrees::WorktreeFolder;
 
 const DEFAULT_FONT_FAMILY: &str = "JetBrains Mono";
 const DEFAULT_FONT_SIZE: f64 = 13.0;
@@ -192,6 +193,7 @@ pub struct GeneralSettings {
     pub sudo_command_line: bool,
     pub ask_before_stopping: bool,
     pub update_checks: UpdateChecks,
+    pub worktree_folder: WorktreeFolder,
 }
 
 impl GeneralSettings {
@@ -213,6 +215,7 @@ impl Default for GeneralSettings {
             sudo_command_line: true,
             ask_before_stopping: true,
             update_checks: UpdateChecks::default(),
+            worktree_folder: WorktreeFolder::default(),
         }
     }
 }
@@ -297,6 +300,7 @@ named_choices! {
         SudoCommandLine => "sudo_command_line",
         AskBeforeStopping => "ask_before_stopping",
         UpdateChecks => "update_checks",
+        WorktreeFolder => "worktree_folder",
         ScrollbackLines => "scrollback_lines",
         OptionKey => "option_key",
         DailyAgentRules => "daily_agent_rules",
@@ -334,6 +338,7 @@ pub enum SettingChange {
     SudoCommandLine(bool),
     AskBeforeStopping(bool),
     UpdateChecks(UpdateChecks),
+    WorktreeFolder(WorktreeFolder),
     ScrollbackLines(usize),
     OptionKey(OptionKey),
     DailyAgentRules(bool),

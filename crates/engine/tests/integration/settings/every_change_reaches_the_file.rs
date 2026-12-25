@@ -13,6 +13,7 @@ use omegaterm_engine::contract::settings::{
 };
 use omegaterm_engine::contract::shells::{Platform, ShellId};
 use omegaterm_engine::contract::shortcuts::{KeyCombination, ShortcutAction};
+use omegaterm_engine::contract::worktrees::WorktreeFolder;
 use omegaterm_engine::settings::entries::entries_of;
 
 use super::support::{Home, read};
@@ -103,6 +104,9 @@ fn a_change_of_every_plain_setting() -> Vec<SettingChange> {
         SettingChange::SudoCommandLine(false),
         SettingChange::AskBeforeStopping(true),
         SettingChange::UpdateChecks(UpdateChecks::FiveHours),
+        SettingChange::WorktreeFolder(
+            WorktreeFolder::try_from(".claude/worktrees".to_owned()).unwrap(),
+        ),
         SettingChange::ScrollbackLines(5000),
         SettingChange::OptionKey(OptionKey::Characters),
         SettingChange::DailyAgentRules(false),

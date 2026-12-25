@@ -62,6 +62,7 @@ impl Application {
             Event::ProblemFound(problem) => self.receive_problem(problem, cx),
             Event::LayoutsChanged(layouts) => self.use_saved_layouts(layouts, cx),
             Event::SnapshotsChanged(snapshots) => self.use_snapshots(snapshots, cx),
+            Event::Worktrees(_) => {}
         }
     }
 
@@ -76,7 +77,9 @@ impl Application {
                 let next = self.workspace.with_pane_folder(pane, folder.clone());
                 self.change_workspace(next, cx);
             }
-            PaneEvent::ProjectChanged(_) | PaneEvent::ServerChanged(_) => {
+            PaneEvent::ProjectChanged(_)
+            | PaneEvent::RepositoryChanged(_)
+            | PaneEvent::ServerChanged(_) => {
                 self.change_workspace(self.workspace.clone(), cx);
             }
             PaneEvent::SelectionCopied(_) => self.show_note(COPIED_NOTE, cx),
