@@ -18,7 +18,7 @@ use crate::window::controls::{
     FocusOutline as _, KeepsPressFromRow as _, SMALL_TEXT_SIZE, ToolName, chevron, tool_frame,
 };
 use crate::window::in_window::InWindow;
-use crate::window::marks::{Mark, agent_mark};
+use crate::window::marks::{Mark, agent_mark, branch_mark};
 use crate::window::picture::{Picture, PicturePlace};
 use crate::window::shown_line::shown_line;
 use crate::window::title_line::{TitleLine, TitleLinePlace};
@@ -186,7 +186,7 @@ impl TabBar {
         };
         let tooltip = match is_icon_only {
             true => row.name_with_place(),
-            false => row.whereabouts.full_name(),
+            false => row.place_beside_the_name(),
         };
         let shows_badge = is_icon_only && row.is_busy();
         let badge_look = badge_look(&row.picture, self.has_one_line(cx));
@@ -222,11 +222,15 @@ impl TabBar {
             let selector = format!("agent-beside-{}", agent.id.0);
             agent_mark(agent, AGENT_BESIDE_SIZE, &colours).debug_selector(move || selector)
         });
+        let branch_mark = row.worktree.as_ref().map(|_| {
+            branch_mark(&colours).debug_selector(move || format!("tab-branch-{}", tab.number()))
+        });
         let first_line = div()
             .flex()
             .items_center()
             .gap(sized(AGENT_BESIDE_GAP))
             .min_w_0()
+            .children(branch_mark)
             .child(name)
             .children(agents);
         div()

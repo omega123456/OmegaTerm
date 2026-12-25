@@ -7,3 +7,4 @@ mod row_buttons;
 mod rows;
 mod servers;
 mod tabs;
+mod worktrees;

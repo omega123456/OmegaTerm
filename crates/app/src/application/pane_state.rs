@@ -9,13 +9,14 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::remote::{ServerName, ShownFolder};
 use omegaterm_engine::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSnapshot;
-use omegaterm_engine::contract::worktrees::RepositoryPlace;
+use omegaterm_engine::contract::worktrees::{RepositoryPlace, shown_branch_name};
 use omegaterm_engine::project::{HOME_MARK, ProjectFacts};
 use omegaterm_engine::workspace::closing::PaneWork;
 
 use crate::window::shell_letters::letters_of;
 
 use super::whereabouts::Whereabouts;
+use super::worktrees::shown::ShownWorktree;
 
 pub const PART_SEPARATOR: &str = " · ";
 
@@ -40,6 +41,7 @@ pub struct PaneState {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PaneTitle {
     Project(String),
+    Worktree(String),
     Name(String),
 }
 
@@ -53,7 +55,7 @@ pub struct PaneText {
 impl PaneTitle {
     pub const fn text(&self) -> &String {
         match self {
-            Self::Project(text) | Self::Name(text) => text,
+            Self::Project(text) | Self::Worktree(text) | Self::Name(text) => text,
         }
     }
 }
@@ -166,21 +168,21 @@ impl PaneState {
     pub fn text_in_a_row(&self) -> PaneText {
         if let Some(agent) = self.agent_name() {
             return PaneText {
-                title: self.project_or(agent),
+                title: self.place_or(agent),
                 quiet: Some(Whereabouts::of(self).short_name()),
                 branch: None,
             };
         }
         if self.is_idle_off_a_server() {
             return PaneText {
-                title: self.project_or(self.shell.label()),
+                title: self.place_or(self.shell.label()),
                 quiet: None,
                 branch: None,
             };
         }
         PaneText {
             title: PaneTitle::Name(self.title()),
-            quiet: self.project.clone(),
+            quiet: self.worktree().or(self.project.as_ref()).cloned(),
             branch: None,
         }
     }
@@ -188,19 +190,32 @@ impl PaneState {
     pub fn text_in_a_header(&self) -> PaneText {
         if self.is_named_by_its_picture() {
             return PaneText {
-                title: self.project_or(self.shell.label()),
-                quiet: None,
-                branch: self.branch.clone(),
+                title: self.place_or(self.shell.label()),
+                quiet: self.shown_worktree().map(|worktree| worktree.project),
+                branch: self.branch_beside_the_worktree(),
             };
         }
         PaneText {
             title: PaneTitle::Name(self.title()),
             quiet: self.quiet_text_in_a_header(),
-            branch: self.branch.clone(),
+            branch: self.branch_beside_the_worktree(),
         }
     }
 
-    fn project_or(&self, name: String) -> PaneTitle {
+    fn branch_beside_the_worktree(&self) -> Option<String> {
+        let is_told_by_the_worktree = |branch: &String| {
+            let name = self.worktree().map(String::as_str);
+            name == Some(shown_branch_name(branch))
+        };
+        self.branch
+            .clone()
+            .filter(|branch| !is_told_by_the_worktree(branch))
+    }
+
+    fn place_or(&self, name: String) -> PaneTitle {
+        if let Some(worktree) = self.worktree() {
+            return PaneTitle::Worktree(worktree.clone());
+        }
         self.project
             .clone()
             .map_or(PaneTitle::Name(name), PaneTitle::Project)
@@ -212,6 +227,7 @@ impl PaneState {
             .map(|whereabouts| whereabouts.short_name());
         let parts: Vec<String> = place_of_agent
             .into_iter()
+            .chain(self.worktree().cloned())
             .chain(self.project.clone())
             .collect();
         (!parts.is_empty()).then(|| parts.join(PART_SEPARATOR))
@@ -254,6 +270,20 @@ impl PaneState {
 
     pub fn worktree(&self) -> Option<&String> {
         self.repository.as_ref()?.worktree.as_ref()
+    }
+
+    pub fn shown_worktree(&self) -> Option<ShownWorktree> {
+        let place = self.repository.as_ref()?;
+        Some(ShownWorktree {
+            name: place.worktree.clone()?,
+            project: place.project.clone(),
+        })
+    }
+
+    pub fn spoken_project(&self) -> Option<String> {
+        self.shown_worktree()
+            .map(|worktree| worktree.spoken())
+            .or_else(|| self.project.clone())
     }
 
     fn agent_name(&self) -> Option<String> {

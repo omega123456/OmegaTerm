@@ -1,5 +1,4 @@
 use std::fs;
-use std::path::PathBuf;
 
 use gpui::TestAppContext;
 use omegaterm_app::application::state::Application;
@@ -11,25 +10,12 @@ use omegaterm_engine::contract::layout::{Layout, NameOrigin};
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::shells::{Platform, ShellId};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
-use omegaterm_engine::contract::worktrees::RepositoryPlace;
 use tempfile::TempDir;
 
 use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::{agent_event, project_event};
 use crate::support::window_tester::WindowTester;
-
-fn worktree_event(pane: PaneId, worktree: &str) -> Event {
-    let main_folder = PathBuf::from("/code/omegaTerm");
-    Event::Pane {
-        pane,
-        event: PaneEvent::RepositoryChanged(Some(RepositoryPlace {
-            project: "omegaTerm".into(),
-            folder: PathBuf::from("/worktrees/omegaTerm").join(worktree),
-            main_folder,
-            worktree: Some(worktree.into()),
-        })),
-    }
-}
+use crate::support::worktrees::worktree_event;
 
 fn rows_found_by(filter: &str, window: &WindowTester<'_>) -> Vec<TabRow> {
     let rows = window.application.read_with(window.cx, |application, _| {

@@ -123,11 +123,11 @@ pub fn shown_worktree_name(branch: Option<&str>, folder: &Path) -> String {
     let folder_name = || folder.file_name().unwrap_or(folder.as_os_str());
     branch.map_or_else(
         || folder_name().to_string_lossy().into_owned(),
-        |branch| without_known_prefix(branch).into(),
+        |branch| shown_branch_name(branch).into(),
     )
 }
 
-fn without_known_prefix(branch: &str) -> &str {
+pub fn shown_branch_name(branch: &str) -> &str {
     branch
         .strip_prefix(PREFIX_OF_CLAUDE_CODE)
         .filter(|name| !name.is_empty())

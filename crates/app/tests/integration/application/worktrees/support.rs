@@ -2,45 +2,22 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::TestAppContext;
-use omegaterm_engine::contract::events::{Event, PaneEvent};
-use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::worktrees::{
-    CreatedWorktree, RepositoryPlace, StartingPoint, WantedWorktree, WorktreeEntry, WorktreeEvent,
-    WorktreeOverview, WorktreeRequest,
+    CreatedWorktree, StartingPoint, WantedWorktree, WorktreeEntry, WorktreeEvent, WorktreeOverview,
+    WorktreeRequest,
 };
 
 use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::home;
 use crate::support::window_tester::WindowTester;
+pub use crate::support::worktrees::{
+    main_checkout, main_folder, place_in_worktree, repository_event, worktree_folder,
+};
 
 pub const SUGGESTED_NAME: &str = "quiet-otter";
 pub const MAIN_BUTTON: &str = "make-worktree";
-
-pub fn main_folder() -> PathBuf {
-    home().join("code").join("omegaTerm")
-}
-
-pub fn worktree_folder(name: &str) -> PathBuf {
-    home().join("worktrees").join("omegaTerm").join(name)
-}
-
-pub fn main_checkout() -> RepositoryPlace {
-    RepositoryPlace {
-        project: "omegaTerm".into(),
-        main_folder: main_folder(),
-        folder: main_folder(),
-        worktree: None,
-    }
-}
-
-pub fn place_in_worktree(name: &str) -> RepositoryPlace {
-    RepositoryPlace {
-        folder: worktree_folder(name),
-        worktree: Some(name.into()),
-        ..main_checkout()
-    }
-}
 
 pub fn worktree(name: &str) -> WorktreeEntry {
     WorktreeEntry {
@@ -78,13 +55,6 @@ pub fn overview() -> WorktreeOverview {
         new_folders_in: home().join("worktrees").join("omegaTerm"),
         taken_folder_names: names(&["command-alerts", "taken"]),
         suggested_name: SUGGESTED_NAME.into(),
-    }
-}
-
-pub fn repository_event(pane: PaneId, place: RepositoryPlace) -> Event {
-    Event::Pane {
-        pane,
-        event: PaneEvent::RepositoryChanged(Some(place)),
     }
 }
 

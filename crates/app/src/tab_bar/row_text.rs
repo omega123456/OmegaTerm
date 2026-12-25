@@ -11,7 +11,10 @@ const PART_SEPARATOR: &str = " · ";
 pub fn status_text(pane: &PaneState, application: &Application) -> String {
     let status = pane.status();
     if status == AgentStatus::Idle {
-        return pane.place(application.home());
+        return pane.shown_worktree().map_or_else(
+            || pane.place(application.home()),
+            |worktree| worktree.note(),
+        );
     }
     [
         Some(status_label(pane)),

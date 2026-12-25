@@ -6,7 +6,10 @@ use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
 
-use crate::support::sample_events::{agent_event, running_event, server_event};
+use crate::support::sample_events::{
+    agent_event, branch_event, project_event, running_event, server_event,
+};
+use crate::support::worktrees::worktree_event;
 
 const PROJECT: &str = "shop";
 const BRANCH: &str = "main";
@@ -152,4 +155,64 @@ fn without_a_project_the_name_of_the_shell_or_the_agent_stays() {
 
     let agent = texts_of(ShellId::Zsh, None, &[claude_works]);
     assert_eq!(agent.row, name_with("Claude Code", Some("zsh")));
+}
+
+fn is_in_a_worktree(pane: PaneId) -> Event {
+    worktree_event(pane, "quiet-otter")
+}
+
+fn is_on_the_branch_of_the_worktree(pane: PaneId) -> Event {
+    branch_event(pane, "worktree-quiet-otter")
+}
+
+fn belongs_to_the_main_project(pane: PaneId) -> Event {
+    project_event(pane, "omegaTerm")
+}
+
+const IN_A_WORKTREE: [fn(PaneId) -> Event; 3] = [
+    is_in_a_worktree,
+    is_on_the_branch_of_the_worktree,
+    belongs_to_the_main_project,
+];
+
+fn worktree_with(quiet: Option<&str>) -> PaneText {
+    PaneText {
+        title: PaneTitle::Worktree("quiet-otter".into()),
+        ..project_with(quiet)
+    }
+}
+
+#[test]
+fn a_worktree_goes_before_its_project() {
+    let shown = texts_of(ShellId::Zsh, None, &IN_A_WORKTREE);
+
+    assert_eq!(shown.row, worktree_with(None));
+    assert_eq!(shown.header, worktree_with(Some("omegaTerm")));
+}
+
+#[test]
+fn an_agent_in_a_worktree_shows_the_worktree_and_the_project() {
+    let events = [IN_A_WORKTREE.as_slice(), &[claude_works]].concat();
+    let shown = texts_of(ShellId::Zsh, None, &events);
+
+    assert_eq!(shown.row, worktree_with(Some("zsh")));
+    let header = name_with("Claude Code", Some("quiet-otter · omegaTerm"));
+    assert_eq!(shown.header, header);
+}
+
+#[test]
+fn a_command_goes_before_its_worktree() {
+    let events = [IN_A_WORKTREE.as_slice(), &[make_runs]].concat();
+    let shown = texts_of(ShellId::Zsh, None, &events);
+
+    assert_eq!(shown.row, name_with("make", Some("quiet-otter")));
+    let header = name_with("make", Some("quiet-otter · omegaTerm"));
+    assert_eq!(shown.header, header);
+}
+
+#[test]
+fn a_branch_that_the_worktree_does_not_tell_is_shown() {
+    let shown = texts_of(ShellId::Zsh, None, &[is_in_a_worktree]);
+
+    assert_eq!(shown.header, with_branch(worktree_with(Some("omegaTerm"))));
 }

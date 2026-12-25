@@ -1,6 +1,7 @@
 pub mod making;
 pub mod name_answer;
 mod opening;
+pub mod shown;
 pub mod texts;
 
 use std::path::Path;

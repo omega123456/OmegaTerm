@@ -31,6 +31,14 @@ pub fn main_checkout() -> RepositoryPlace {
     }
 }
 
+pub fn worktree_place(name: &str) -> RepositoryPlace {
+    RepositoryPlace {
+        folder: worktree_folder(name),
+        worktree: Some(name.into()),
+        ..main_checkout()
+    }
+}
+
 pub fn repository_event(pane: PaneId, place: RepositoryPlace) -> Event {
     from_pane(pane, PaneEvent::RepositoryChanged(Some(place)))
 }
