@@ -183,6 +183,12 @@ pub enum WorktreeRequest {
     ReadOverview(RepositoryPlace),
     Create(WantedWorktree),
     StopCreating,
+    ReadList(RepositoryPlace),
+    Check {
+        main_folder: PathBuf,
+        worktree: WorktreeEntry,
+    },
+    Remove(WantedRemoval),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -200,4 +206,78 @@ pub enum WorktreeEvent {
         wanted: WantedWorktree,
         problem: WorktreeProblem,
     },
+    ListRead {
+        place: RepositoryPlace,
+        worktrees: Vec<WorktreeEntry>,
+    },
+    ListNotRead {
+        place: RepositoryPlace,
+        problem: WorktreeProblem,
+    },
+    Checked {
+        folder: PathBuf,
+        state: WorktreeState,
+    },
+    Removed {
+        wanted: WantedRemoval,
+        branch: BranchEnd,
+    },
+    NotRemoved {
+        wanted: WantedRemoval,
+        problem: RemovalProblem,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChangedFile {
+    pub path: String,
+    pub is_new: bool,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct WorktreeContents {
+    pub changed_files: Vec<ChangedFile>,
+    pub commits_not_in_main: usize,
+    pub commits_on_no_branch: usize,
+    pub main_name: String,
+    pub has_submodules: bool,
+}
+
+impl WorktreeContents {
+    pub fn needs_force(&self) -> bool {
+        let has_changes = !self.changed_files.is_empty();
+        has_changes || self.commits_on_no_branch > 0 || self.has_submodules
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum WorktreeState {
+    Checked(WorktreeContents),
+    FolderMissing,
+    Locked,
+    Unknown,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WantedRemoval {
+    pub main_folder: PathBuf,
+    pub worktree: WorktreeEntry,
+    pub panes: Vec<PaneId>,
+    pub is_forced: bool,
+    pub deletes_branch: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BranchEnd {
+    Kept,
+    Deleted,
+    KeptByGit,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RemovalProblem {
+    HasNewChanges(WorktreeContents),
+    Locked,
+    NoAnswer,
+    Refused,
 }

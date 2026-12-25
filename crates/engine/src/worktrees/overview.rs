@@ -79,17 +79,20 @@ impl OverviewQuestion<'_> {
             _ => problem.into(),
         })?;
         let commit = commit.trim();
-        let short_commit = commit.get(..SHORT_COMMIT_LENGTH).unwrap_or(commit);
         let branch = worktrees
             .iter()
             .find(|worktree| worktree.folder == *folder)
             .and_then(|worktree| worktree.branch.clone());
         Ok(StartingPoint {
-            name: branch.unwrap_or_else(|| short_commit.into()),
+            name: branch.unwrap_or_else(|| short_commit(commit).into()),
             commit: commit.into(),
             changed_files: changed_files_in(folder),
         })
     }
+}
+
+pub fn short_commit(commit: &str) -> &str {
+    commit.get(..SHORT_COMMIT_LENGTH).unwrap_or(commit)
 }
 
 fn changed_files_in(folder: &Path) -> Option<usize> {

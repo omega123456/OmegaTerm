@@ -4,7 +4,6 @@ use std::path::Path;
 use crossbeam_channel::{Receiver, never};
 use omegaterm_engine::contract::worktrees::{CreatedWorktree, WantedWorktree, WorktreeProblem};
 use omegaterm_engine::worktrees::creating::Creation;
-use omegaterm_engine::worktrees::listing::worktrees_of;
 
 use super::sample_repository::SampleRepository;
 use crate::real_repository::{change_first_file, clone_repository, commit, git};
@@ -26,12 +25,6 @@ fn create(
 
 fn create_called(shop: &SampleRepository, name: &str) -> Result<CreatedWorktree, WorktreeProblem> {
     create(shop, &shop.wanted(name), &never())
-}
-
-fn assert_nothing_is_left(shop: &SampleRepository, name: &str) {
-    assert!(!shop.worktree_folder(name).exists());
-    assert_eq!(worktrees_of(&shop.folder).unwrap().len(), 1);
-    assert!(!shop.has_branch(name));
 }
 
 #[test]
@@ -189,6 +182,7 @@ mod hooks {
     use std::time::{Duration, Instant};
 
     use crossbeam_channel::bounded;
+    use omegaterm_engine::worktrees::listing::worktrees_of;
 
     use super::*;
 
@@ -200,6 +194,12 @@ mod hooks {
             assert!(Instant::now() < give_up, "waited in vain for a file");
             thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    fn assert_nothing_is_left(shop: &SampleRepository, name: &str) {
+        assert!(!shop.worktree_folder(name).exists());
+        assert_eq!(worktrees_of(&shop.folder).unwrap().len(), 1);
+        assert!(!shop.has_branch(name));
     }
 
     #[test]

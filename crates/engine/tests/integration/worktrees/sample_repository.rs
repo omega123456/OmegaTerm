@@ -3,10 +3,13 @@ use std::path::{Path, PathBuf};
 
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::worktrees::{
-    RepositoryPlace, WantedWorktree, WorktreeFolder, WorktreeOverview, WorktreeProblem,
+    RepositoryPlace, WantedWorktree, WorktreeContents, WorktreeEntry, WorktreeFolder,
+    WorktreeOverview, WorktreeProblem, WorktreeState,
 };
 use omegaterm_engine::project::ProjectFacts;
+use omegaterm_engine::worktrees::checking::WorktreeQuestion;
 use omegaterm_engine::worktrees::folder::real_folder;
+use omegaterm_engine::worktrees::listing::worktrees_of;
 use omegaterm_engine::worktrees::overview::OverviewQuestion;
 use tempfile::TempDir;
 
@@ -72,6 +75,32 @@ impl SampleRepository {
             pane: PaneId::unique(),
             place: self.place_of(&self.folder),
             name: name.into(),
+        }
+    }
+
+    pub fn add_worktree(&self, name: &str) -> WorktreeEntry {
+        let folder = self.worktree_folder(name);
+        self.git(&["worktree", "add", "--quiet", &folder.to_string_lossy()]);
+        self.listed(&folder).unwrap()
+    }
+
+    pub fn listed(&self, folder: &Path) -> Option<WorktreeEntry> {
+        let mut worktrees = worktrees_of(&self.folder).unwrap().into_iter();
+        worktrees.find(|worktree| worktree.folder == folder)
+    }
+
+    pub fn state_of(&self, worktree: &WorktreeEntry) -> WorktreeState {
+        let question = WorktreeQuestion {
+            main_folder: &self.folder,
+            worktree,
+        };
+        question.answer()
+    }
+
+    pub fn contents_of(&self, worktree: &WorktreeEntry) -> WorktreeContents {
+        match self.state_of(worktree) {
+            WorktreeState::Checked(contents) => contents,
+            other => panic!("{other:?}"),
         }
     }
 

@@ -4,6 +4,7 @@ pub mod comparing;
 pub mod groups;
 pub mod layout_file;
 pub mod loading;
+mod missing_folders;
 pub mod panes;
 pub mod reopening;
 pub mod restoring;

@@ -4,8 +4,8 @@ use std::sync::Arc;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::worktrees::{
-    CreatedWorktree, RepositoryPlace, WantedWorktree, WorktreeEvent, WorktreeOverview,
-    WorktreeProblem, WorktreeRequest,
+    BranchEnd, CreatedWorktree, RepositoryPlace, WantedRemoval, WantedWorktree, WorktreeEntry,
+    WorktreeEvent, WorktreeOverview, WorktreeProblem, WorktreeRequest, WorktreeState,
 };
 
 use super::pane_tester::{PaneTester, Plan, default_shell};
@@ -110,6 +110,74 @@ fn a_pane_can_get_a_worktree_and_knows_that_it_is_in_one() {
     });
 }
 
+fn in_a_worktree(tester: &PaneTester) -> WorktreeEntry {
+    let worktree = created(tester);
+    tester.run(&format!("cd '{}'", worktree.folder.display()));
+    let place = overview(tester).place.clone();
+    let listed = answer(tester, WorktreeRequest::ReadList(place));
+    let WorktreeEvent::ListRead { worktrees, .. } = listed else {
+        panic!("{listed:?}");
+    };
+    assert_eq!(worktrees.len(), 2);
+    assert!(worktrees[0].is_main);
+    worktrees[1].clone()
+}
+
+fn clean_folders(tester: &PaneTester) -> Vec<PathBuf> {
+    let events = worktree_events(tester).into_iter();
+    events
+        .filter_map(|event| match event {
+            WorktreeEvent::Checked {
+                folder,
+                state: WorktreeState::Checked(_),
+            } => Some(folder),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_list_of_worktrees_is_followed_by_the_state_of_each() {
+    let tester = pane_in_a_repository(|home| create_repository(&home.join("shop")));
+
+    let worktree = in_a_worktree(&tester);
+
+    tester.wait_until("the worktree is checked", |tester| {
+        clean_folders(tester) == [worktree.folder.clone()]
+    });
+}
+
+#[test]
+fn a_worktree_goes_after_its_panes_have_ended() {
+    let tester = pane_in_a_repository(|home| create_repository(&home.join("shop")));
+    let worktree = in_a_worktree(&tester);
+    tester.enter("sleep 60");
+    tester.wait_until("a program is running", |tester| {
+        tester.activity().is_running()
+    });
+    let main_folder = latest_place(&tester).unwrap().main_folder;
+    let wanted = WantedRemoval {
+        main_folder,
+        worktree: worktree.clone(),
+        panes: vec![tester.pane],
+        is_forced: false,
+        deletes_branch: true,
+    };
+
+    tester
+        .engine
+        .request(Request::Worktrees(WorktreeRequest::Remove(wanted.clone())));
+
+    let branch = BranchEnd::Deleted;
+    let removed = Event::Worktrees(WorktreeEvent::Removed { wanted, branch });
+    tester.wait_until("the worktree is removed", |tester| {
+        tester.events().contains(&removed)
+    });
+    let events = tester.pane_events();
+    assert!(events.contains(&PaneEvent::Closed));
+    assert!(!worktree.folder.exists());
+}
+
 #[test]
 fn a_repository_without_commits_answers_with_its_problem() {
     let tester = pane_in_a_repository(|home| {
@@ -131,7 +199,10 @@ mod hooks {
     use std::os::unix::fs::PermissionsExt as _;
 
     use omegaterm_engine::contract::shells::ShellId;
+    use omegaterm_engine::folders::PersonalFolders;
+    use omegaterm_engine::logging;
 
+    use super::super::privacy::text_of_files_in;
     use super::*;
 
     const MARK: &str = "hook-has-started";
@@ -207,6 +278,26 @@ mod hooks {
         let wanted = wanted(&tester);
         assert_eq!(event, WorktreeEvent::NotCreated { wanted, problem });
         assert!(!worktree_folder(&tester).exists());
+    }
+
+    #[test]
+    fn what_a_hook_prints_is_neither_shown_nor_logged() {
+        let tester = pane_in_a_repository(|home| {
+            write_hook(
+                home,
+                "echo planted-text-90210; echo planted-text-90210 >&2; exit 7",
+            );
+        });
+        let folders = PersonalFolders::in_home(&tester.home);
+        let running_log = logging::start(&folders).unwrap();
+
+        let worktree = created(&tester);
+
+        assert!(worktree.has_hook_failed);
+        log::logger().flush();
+        drop(running_log);
+        assert!(!text_of_files_in(&folders.logs()).contains("planted-text"));
+        assert!(!tester.output().contains("planted-text"));
     }
 
     #[test]

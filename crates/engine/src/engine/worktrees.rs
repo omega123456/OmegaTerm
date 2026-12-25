@@ -1,19 +1,23 @@
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use crossbeam_channel::{Receiver, Sender, bounded};
 
-use super::{Engine, LONGEST_WAIT_FOR_FACTS};
+use super::{Engine, LONGEST_WAIT_FOR_FACTS, wait_for_end_of};
 use crate::command_line::session::PaneInput;
 use crate::command_line::session::search_path::SearchPath;
 use crate::contract::events::{Event, EventReceiver};
 use crate::contract::worktrees::{
-    RepositoryPlace, WantedWorktree, WorktreeEvent, WorktreeFolder, WorktreeRequest,
+    RepositoryPlace, WantedRemoval, WantedWorktree, WorktreeEntry, WorktreeEvent, WorktreeFolder,
+    WorktreeRequest,
 };
+use crate::worktrees::checking::WorktreeQuestion;
 use crate::worktrees::creating::Creation;
+use crate::worktrees::listing::worktrees_of;
 use crate::worktrees::overview::OverviewQuestion;
+use crate::worktrees::removing::Removal;
 
 #[derive(Default)]
 pub(super) struct WorktreeDesk {
@@ -78,6 +82,52 @@ impl WorktreeSetup {
     }
 }
 
+impl WorktreeSetup {
+    fn read_list(&self, place: RepositoryPlace) {
+        let worktrees = match worktrees_of(&place.main_folder) {
+            Ok(worktrees) => worktrees,
+            Err(problem) => {
+                let problem = problem.into();
+                return self.send(WorktreeEvent::ListNotRead { place, problem });
+            }
+        };
+        let main_folder = place.main_folder.clone();
+        let removable: Vec<WorktreeEntry> = worktrees
+            .iter()
+            .filter(|worktree| !worktree.is_main)
+            .cloned()
+            .collect();
+        self.send(WorktreeEvent::ListRead { place, worktrees });
+        for worktree in &removable {
+            self.check(&main_folder, worktree);
+        }
+    }
+
+    fn check(&self, main_folder: &Path, worktree: &WorktreeEntry) {
+        let question = WorktreeQuestion {
+            main_folder,
+            worktree,
+        };
+        self.send(WorktreeEvent::Checked {
+            folder: worktree.folder.clone(),
+            state: question.answer(),
+        });
+    }
+
+    fn remove(&self, wanted: WantedRemoval) {
+        let removal = Removal {
+            wanted: &wanted,
+            setting: &self.setting,
+            home: &self.home,
+        };
+        let event = match removal.run() {
+            Ok(branch) => WorktreeEvent::Removed { wanted, branch },
+            Err(problem) => WorktreeEvent::NotRemoved { wanted, problem },
+        };
+        self.send(event);
+    }
+}
+
 struct CreationNeeds {
     search_path: Receiver<SearchPath>,
     stop: Receiver<()>,
@@ -99,6 +149,18 @@ impl Engine {
             }
             WorktreeRequest::Create(wanted) => self.create_worktree(wanted),
             WorktreeRequest::StopCreating => drop(self.worktree_desk.stop()),
+            WorktreeRequest::ReadList(place) => {
+                let setup = self.worktree_setup();
+                thread::spawn(move || setup.read_list(place));
+            }
+            WorktreeRequest::Check {
+                main_folder,
+                worktree,
+            } => {
+                let setup = self.worktree_setup();
+                thread::spawn(move || setup.check(&main_folder, &worktree));
+            }
+            WorktreeRequest::Remove(wanted) => self.remove_worktree(wanted),
         }
     }
 
@@ -113,6 +175,15 @@ impl Engine {
             _stops_when_dropped: stop_sender,
             thread,
         }));
+    }
+
+    fn remove_worktree(&self, wanted: WantedRemoval) {
+        let closing_panes = self.state().close_and_take(&wanted.panes);
+        let setup = self.worktree_setup();
+        thread::spawn(move || {
+            wait_for_end_of(closing_panes);
+            setup.remove(wanted);
+        });
     }
 
     fn worktree_setup(&self) -> WorktreeSetup {

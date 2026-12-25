@@ -1,23 +1,22 @@
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-use crossbeam_channel::{Receiver, never};
+use crossbeam_channel::Receiver;
 
 use super::exclusion::FolderInsideRepository;
 use super::folder::real_folder;
 use super::listing::worktrees_of;
 use super::name_check::{NameCheck, NewFolder};
 use super::overview::OverviewQuestion;
+use super::small_work::small_work;
 use crate::contract::worktrees::{
     CreatedWorktree, WantedWorktree, WorktreeEntry, WorktreeFolder, WorktreeOverview,
     WorktreeProblem,
 };
 use crate::git::{GitProblem, GitWork};
 
-const PATIENCE_FOR_SMALL_WORK: Duration = Duration::from_secs(30);
 const BRANCH_START: &str = "refs/heads/";
 
 pub struct Creation<'creation> {
@@ -158,33 +157,13 @@ impl UnfinishedWorktree<'_> {
     }
 
     fn clear_away(&self) {
-        let remove: [OsString; 5] = [
-            "worktree".into(),
-            "remove".into(),
-            "--force".into(),
-            "--force".into(),
-            self.folder.clone().into(),
-        ];
+        let folder = self.folder.to_string_lossy();
+        let remove = ["worktree", "remove", "--force", "--force", &folder];
         let _ = fs::remove_dir_all(&self.folder);
-        let _ = finish_small_work(self.repository, remove.into());
+        let _ = small_work(self.repository, &remove);
         if let Some(commit) = &self.made_branch_at {
             let branch = format!("{BRANCH_START}{}", self.branch);
             let _ = small_work(self.repository, &["update-ref", "-d", &branch, commit]);
         }
     }
-}
-
-fn small_work(folder: &Path, arguments: &[&str]) -> Result<(), GitProblem> {
-    finish_small_work(folder, arguments.iter().map(Into::into).collect())
-}
-
-fn finish_small_work(folder: &Path, arguments: Vec<OsString>) -> Result<(), GitProblem> {
-    let work = GitWork {
-        folder,
-        arguments,
-        search_path: None,
-        patience: Some(PATIENCE_FOR_SMALL_WORK),
-        stop: &never(),
-    };
-    work.run()
 }

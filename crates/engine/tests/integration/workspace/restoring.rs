@@ -144,3 +144,24 @@ fn an_empty_layout_opens_one_tab() {
     assert_eq!(step.panes_to_start[0].shell, ShellId::Zsh);
     assert_eq!(step.panes_to_start[0].folder, home());
 }
+
+#[test]
+fn the_folders_that_are_gone_are_known_before_restoring() {
+    let gone = PathBuf::from("a/folder/that/is/gone");
+    assert_eq!(saved_layout().missing_folders(), [gone]);
+    assert!(Layout::default().missing_folders().is_empty());
+}
+
+#[test]
+fn a_folder_in_linux_is_never_called_gone() {
+    let mut layout = saved_layout();
+    layout.tabs = vec![saved_tab(
+        3,
+        SplitTree::Pane(LayoutPane {
+            id: PaneId::from_number(1),
+            shell: ShellId::Wsl("Ubuntu".into()),
+            folder: "/home/someone".into(),
+        }),
+    )];
+    assert!(layout.missing_folders().is_empty());
+}

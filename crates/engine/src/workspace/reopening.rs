@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use crate::contract::identifiers::{PaneId, TabId};
 use crate::contract::layout::{LayoutPane, SplitTree, Tab};
 use crate::contract::shells::PaneLaunch;
@@ -69,6 +71,16 @@ impl Workspace {
             ClosedPart::Pane(pane) => next
                 .reopen_pane(pane, &closed)
                 .unwrap_or_else(|| next.reopen_pane_as_tab(pane, &closed)),
+        }
+    }
+
+    pub fn missing_folders_of_closed(&self) -> Vec<PathBuf> {
+        let Some(closed) = &self.just_closed else {
+            return Vec::new();
+        };
+        match closed.part {
+            ClosedPart::WholeTab => closed.tab.missing_folders(),
+            ClosedPart::Pane(pane) => closed.tab.missing_folder_of(pane).into_iter().collect(),
         }
     }
 

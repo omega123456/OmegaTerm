@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::workspace::reopening::ClosedPart;
 use omegaterm_engine::workspace::split_tree::Edge;
@@ -171,4 +173,23 @@ fn closing_the_focused_pane_focuses_the_one_before_it() {
     let at_left = three.with_focused_pane(left);
     assert_eq!(focused(&at_left.close_pane(left).workspace), middle);
     assert_eq!(focused(&at_left.close_pane(right).workspace), left);
+}
+
+#[test]
+fn the_folders_that_are_gone_are_known_before_reopening() {
+    let first = new_workspace();
+    assert!(first.missing_folders_of_closed().is_empty());
+    let left = focused(&first);
+    let workspace = split(&first, left, Edge::Right);
+    let right = focused(&workspace);
+    let gone = PathBuf::from("a/folder/that/is/gone");
+    let moved = workspace.with_pane_folder(right, gone.clone());
+
+    let without_right = moved.close_pane(right).workspace;
+    let gone = [gone];
+    assert_eq!(without_right.missing_folders_of_closed(), gone);
+    let without_left = moved.close_pane(left).workspace;
+    assert!(without_left.missing_folders_of_closed().is_empty());
+    let without_tab = moved.close_tab(active_tab(&moved)).workspace;
+    assert_eq!(without_tab.missing_folders_of_closed(), gone);
 }

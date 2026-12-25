@@ -111,6 +111,17 @@ impl EngineState {
             .collect()
     }
 
+    fn close_and_take(&mut self, panes: &[PaneId]) -> Vec<OpenPane> {
+        let closing: Vec<OpenPane> = panes
+            .iter()
+            .filter_map(|pane| self.panes.remove(pane))
+            .collect();
+        for pane in &closing {
+            let _ = pane.inputs.send(PaneInput::Close);
+        }
+        closing
+    }
+
     fn forget_finished_panes(&mut self) {
         self.panes.retain(|_, pane| !pane.thread.is_finished());
     }

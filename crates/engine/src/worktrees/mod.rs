@@ -1,3 +1,4 @@
+pub mod checking;
 pub mod creating;
 mod exclusion;
 pub mod folder;
@@ -6,3 +7,5 @@ pub mod name_check;
 pub mod names;
 pub mod overview;
 mod reading;
+pub mod removing;
+mod small_work;
