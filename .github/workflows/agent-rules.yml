@@ -69,7 +69,7 @@ jobs:
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$open_request" --field "body=@$RUNNER_TEMP/summary.md" --silent
             exit 0
           fi
-          gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/summary.md"
+          gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file "$RUNNER_TEMP/summary.md" --assignee "$GITHUB_REPOSITORY_OWNER"
 
   sign:
     name: Sign the rules
