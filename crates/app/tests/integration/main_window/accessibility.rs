@@ -38,7 +38,7 @@ const EXPECTED: [(&str, &str); 16] = [
     ("Button", "Snapshots"),
     ("Button", "Notifications (Cmd+I)"),
     ("Button", "New terminal (Cmd+T)"),
-    ("Button", "Choose a shell, agent or group"),
+    ("Button", "Choose a shell, worktree or group"),
     ("Button", "1 agent needs you"),
     ("Button", "Servers, 2 tabs"),
     ("Button", "More for Servers"),

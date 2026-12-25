@@ -4,6 +4,7 @@ use gpui::{
     Styled, Svg, Transformation, Window, div, percentage, point, px,
 };
 use gpui_component::Disableable as _;
+use gpui_component::button::Button;
 use gpui_component::checkbox::Checkbox;
 use gpui_component::tooltip::Tooltip;
 
@@ -17,6 +18,7 @@ use super::revealing::ScrollsIntoView as _;
 pub const TOOL_SIZE: f32 = 28.0;
 pub const SMALL_TOOL_SIZE: f32 = 24.0;
 pub const SMALL_TEXT_SIZE: f32 = 12.0;
+const BUTTON_TEXT_SIZE: f32 = 13.0;
 const TOOL_PADDING: f32 = 4.0;
 const CORNER: f32 = 6.0;
 const CHEVRON_SIZE: f32 = 12.0;
@@ -152,6 +154,31 @@ pub fn dangerous_button(
         &colours.controls.dangerous,
         resting_button(id, label, colours),
     )
+}
+
+pub fn switched_off_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    colours: &WindowColours,
+) -> Button {
+    let label = label.into();
+    let id = id.into();
+    let selector = id.to_string();
+    let shown_label = div()
+        .text_size(sized(BUTTON_TEXT_SIZE))
+        .child(label.clone());
+    Button::new(id)
+        .debug_selector(move || selector)
+        .accessibility_label(label)
+        .child(shown_label)
+        .disabled(true)
+        .outline()
+        .min_h(sized(TEXT_BUTTON_HEIGHT))
+        .px(sized(TEXT_BUTTON_PADDING))
+        .border_color(colours.line)
+        .bg(colours.raised)
+        .text_color(colours.quiet)
+        .font_weight(FontWeight::SEMIBOLD)
 }
 
 pub fn pill_button(

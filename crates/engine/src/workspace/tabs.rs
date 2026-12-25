@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use crate::contract::colours::ColourChanges;
 use crate::contract::identifiers::{GroupId, TabId};
 use crate::contract::layout::{LayoutPane, NameOrigin, SplitTree, Tab, TabIcon};
@@ -29,10 +31,22 @@ impl Step {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct TabStart<'start> {
+    pub shell: &'start ShellId,
+    pub folder: &'start Path,
+    pub group: Option<GroupId>,
+}
+
 impl Workspace {
     pub fn open_tab(&self, shell: &ShellId, group: Option<GroupId>) -> WorkspaceStep {
         let pane = self.new_panes.fresh_pane(shell, &self.new_panes.home);
         self.add_tab(Tab::with_one_pane(group, pane))
+    }
+
+    pub fn open_tab_in(&self, start: &TabStart<'_>) -> WorkspaceStep {
+        let pane = self.new_panes.fresh_pane(start.shell, start.folder);
+        self.add_tab(Tab::with_one_pane(start.group, pane))
     }
 
     pub fn duplicate_tab(&self, tab: TabId) -> WorkspaceStep {

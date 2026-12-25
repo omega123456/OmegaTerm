@@ -105,7 +105,7 @@ impl Application {
     }
 
     pub const fn is_waiting_for_an_answer(&self) -> bool {
-        self.question.is_some() || self.layout_to_name.is_some()
+        self.question.is_some() || self.layout_to_name.is_some() || self.worktrees.has_dialog()
     }
 
     pub fn close_when_agreed(&mut self, target: ClosingTarget, cx: &mut Context<Self>) {
@@ -229,6 +229,7 @@ impl Application {
     }
 
     pub(super) fn ask(&mut self, question: Question, cx: &mut Context<Self>) {
+        self.forget_worktree_to_make();
         self.question = Some(question);
         cx.emit(ApplicationEvent::QuestionAsked);
         cx.notify();

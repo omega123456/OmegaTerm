@@ -11,6 +11,7 @@ use crate::window::whole_name::NamePlace;
 
 use super::menu_parts::{ItemText, MenuParts, clickable_line, line_with, quiet_note};
 use super::widest_shell_menu;
+use super::worktree_items::new_worktree_item;
 
 const ICON_SIZE: f32 = 16.0;
 const GAP: f32 = 12.0;
@@ -19,8 +20,10 @@ const SPACE_BESIDE_A_NAME: f32 = 252.0;
 pub fn items(parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     let shells = parts.state.shells().installed();
     let shell_items = shells.iter().map(|shell| shell_item(&shell.id, parts));
+    let focused_pane = parts.state.workspace().focused_pane().map(|pane| pane.id);
     let new_things = [
         PopupMenuItem::separator(),
+        new_worktree_item(focused_pane, parts),
         parts.item(ItemText::plain("New group"), Application::add_group),
         PopupMenuItem::separator(),
         parts.item(

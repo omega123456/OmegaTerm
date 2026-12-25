@@ -41,6 +41,7 @@ use super::shown_settings::ShownSettings;
 use super::spoken::SpokenText;
 use super::stored_layouts::StoredLayouts;
 use super::system_link::SystemLink;
+use super::worktrees::WorktreeWork;
 
 pub struct ApplicationSetup {
     pub version: &'static str,
@@ -85,6 +86,7 @@ pub struct Application {
     pub(super) open_list: Option<OpenList>,
     pub(super) stored_layouts: StoredLayouts,
     pub(super) layout_to_name: Option<LayoutToName>,
+    pub(super) worktrees: WorktreeWork,
     pub(super) permission: NotificationPermission,
     pub(super) spoken: SpokenText,
 }
@@ -147,6 +149,7 @@ impl Application {
             open_list: None,
             stored_layouts: StoredLayouts::default(),
             layout_to_name: None,
+            worktrees: WorktreeWork::default(),
             permission: NotificationPermission::default(),
             spoken: SpokenText::default(),
         };

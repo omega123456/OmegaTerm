@@ -16,3 +16,4 @@ mod support;
 mod tab_bar;
 mod terminal_pane;
 mod window;
+mod worktrees;

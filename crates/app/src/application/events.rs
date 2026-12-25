@@ -60,6 +60,8 @@ pub enum ApplicationEvent {
     ColourRolePicked(ColourRole),
     KeyboardWantedInList(OpenList),
     LayoutNameWanted,
+    WorktreeNameWanted,
+    WorktreeDialogDone,
     NotificationsAccepted,
     UpdateWanted(UpdateRequest),
     NoticeReceived(NoticeEvent),

@@ -11,6 +11,7 @@ use crate::application::questions::ClosingTarget;
 use crate::icons::tab_icon;
 
 use super::menu_parts::{ChoiceName, ChoiceParts, ItemText, MenuParts, row_of_choices};
+use super::worktree_items::{new_worktree_item, worktree_split_items};
 
 const ICON_SIZE: f32 = 20.0;
 const CORNER: f32 = 6.0;
@@ -22,6 +23,8 @@ pub fn items(tab: TabId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     [
         naming_items(tab, parts),
         vec![PopupMenuItem::separator()],
+        worktree_items(tab, parts),
+        vec![PopupMenuItem::separator()],
         grouping_items(tab, parts),
         vec![PopupMenuItem::separator()],
         ordering_items(tab.id, parts),
@@ -29,6 +32,16 @@ pub fn items(tab: TabId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     .into_iter()
     .flatten()
     .collect()
+}
+
+fn worktree_items(tab: &Tab, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
+    let pane = tab.focused_pane;
+    let new_tab = new_worktree_item(Some(pane), parts);
+    if tab.splits.has_several_panes() {
+        return vec![new_tab];
+    }
+    let [right, below] = worktree_split_items(pane, parts);
+    vec![new_tab, right, below]
 }
 
 fn naming_items(tab: &Tab, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {

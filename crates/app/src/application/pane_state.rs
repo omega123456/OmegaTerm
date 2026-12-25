@@ -252,7 +252,7 @@ impl PaneState {
             .join(PART_SEPARATOR)
     }
 
-    fn worktree(&self) -> Option<&String> {
+    pub fn worktree(&self) -> Option<&String> {
         self.repository.as_ref()?.worktree.as_ref()
     }
 

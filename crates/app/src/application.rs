@@ -28,6 +28,7 @@ mod strip_answers;
 pub mod system_link;
 pub mod whereabouts;
 pub mod window_placement;
+pub mod worktrees;
 
 use std::env;
 use std::path::PathBuf;
