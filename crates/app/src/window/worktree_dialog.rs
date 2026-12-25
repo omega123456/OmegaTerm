@@ -15,7 +15,8 @@ use crate::application::worktrees::name_answer::NameStep;
 use crate::application::worktrees::texts::problem_text;
 
 use super::controls::{main_button, switched_off_button, text_button};
-use super::field_dialog::{DIALOG_BUTTON_HEIGHT, FieldDialog, FieldDialogBody, show_field_dialog};
+use super::field_dialog::{FieldDialog, FieldDialogBody, show_field_dialog};
+use super::framed_dialog::{DIALOG_BUTTON_HEIGHT, FramedDialog};
 use super::in_window::InWindow;
 use super::name_field::NameField;
 
@@ -194,6 +195,12 @@ fn situation_after(problem: WorktreeProblem) -> Situation {
 }
 
 impl FieldDialog for WorktreeDialog {
+    fn field(&self) -> &Entity<InputState> {
+        &self.field
+    }
+}
+
+impl FramedDialog for WorktreeDialog {
     fn title(&self, cx: &App) -> SharedString {
         let to_make = self.application.read(cx).worktree_to_make();
         let project = to_make.map(|to_make| to_make.overview.place.project.as_str());
@@ -202,10 +209,6 @@ impl FieldDialog for WorktreeDialog {
 
     fn application(&self) -> &Entity<Application> {
         &self.application
-    }
-
-    fn field(&self) -> &Entity<InputState> {
-        &self.field
     }
 
     fn when_cancelled(application: &Entity<Application>, cx: &mut App) {

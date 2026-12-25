@@ -343,7 +343,12 @@ fn try_control_paste_confirmation(platform: Platform, cx: &mut TestAppContext) {
     window
         .cx
         .write_to_clipboard(ClipboardItem::new_string(text.into()));
-    for answer in [Answer::Cancel, Answer::Confirm { asks_again: true }] {
+    for answer in [
+        Answer::Cancel,
+        Answer::Confirm {
+            is_choice_ticked: false,
+        },
+    ] {
         window.press("ctrl-v");
         assert!(
             window

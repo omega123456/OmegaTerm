@@ -10,9 +10,8 @@ use crate::app_zoom::sized;
 use crate::application::state::Application;
 use crate::application::stored_layouts::name_taken_note;
 use crate::window::controls::{main_button, text_button};
-use crate::window::field_dialog::{
-    DIALOG_BUTTON_HEIGHT, FieldDialog, FieldDialogBody, show_field_dialog,
-};
+use crate::window::field_dialog::{FieldDialog, FieldDialogBody, show_field_dialog};
+use crate::window::framed_dialog::{DIALOG_BUTTON_HEIGHT, FramedDialog};
 use crate::window::in_window::InWindow;
 
 use super::renaming::name_input;
@@ -86,16 +85,18 @@ impl NameDialog {
 }
 
 impl FieldDialog for NameDialog {
+    fn field(&self) -> &Entity<InputState> {
+        &self.field
+    }
+}
+
+impl FramedDialog for NameDialog {
     fn title(&self, _cx: &App) -> SharedString {
         TITLE.into()
     }
 
     fn application(&self) -> &Entity<Application> {
         &self.application
-    }
-
-    fn field(&self) -> &Entity<InputState> {
-        &self.field
     }
 
     fn when_cancelled(application: &Entity<Application>, cx: &mut App) {

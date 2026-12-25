@@ -108,10 +108,7 @@ impl WorktreeSetup {
             main_folder,
             worktree,
         };
-        self.send(WorktreeEvent::Checked {
-            folder: worktree.folder.clone(),
-            state: question.answer(),
-        });
+        self.send(WorktreeEvent::Checked(question.answer()));
     }
 
     fn remove(&self, wanted: WantedRemoval) {

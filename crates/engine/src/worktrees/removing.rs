@@ -36,7 +36,7 @@ impl Removal<'_> {
             main_folder: &self.wanted.main_folder,
             worktree: &self.wanted.worktree,
         };
-        match question.answer() {
+        match question.answer().state {
             WorktreeState::Unknown => Err(RemovalProblem::NoAnswer),
             WorktreeState::Locked => Err(RemovalProblem::Locked),
             WorktreeState::FolderMissing => Ok(()),

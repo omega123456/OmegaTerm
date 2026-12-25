@@ -214,10 +214,7 @@ pub enum WorktreeEvent {
         place: RepositoryPlace,
         problem: WorktreeProblem,
     },
-    Checked {
-        folder: PathBuf,
-        state: WorktreeState,
-    },
+    Checked(CheckedWorktree),
     Removed {
         wanted: WantedRemoval,
         branch: BranchEnd,
@@ -256,6 +253,12 @@ pub enum WorktreeState {
     FolderMissing,
     Locked,
     Unknown,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CheckedWorktree {
+    pub worktree: WorktreeEntry,
+    pub state: WorktreeState,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

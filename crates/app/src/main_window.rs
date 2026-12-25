@@ -39,6 +39,7 @@ use crate::window::staying::TouchOfMessage;
 use crate::window::system_buttons::place_of_system_buttons;
 use crate::window::title_bar::title_bar;
 use crate::window::worktree_dialog::WorktreeDialog;
+use crate::window::worktree_list_dialog::WorktreeListDialog;
 
 const WINDOW_TITLE: &str = "omegaTerm";
 const NARROW_WINDOW_WIDTH: f32 = 720.0;
@@ -247,6 +248,11 @@ impl MainWindow {
                 self.close_menu(cx);
                 window.close_all_dialogs(cx);
                 WorktreeDialog::show(&self.application, window, cx);
+            }
+            ApplicationEvent::WorktreeListWanted => {
+                self.close_menu(cx);
+                window.close_all_dialogs(cx);
+                WorktreeListDialog::show(&self.application, window, cx);
             }
             ApplicationEvent::WorktreeDialogDone => window.close_all_dialogs(cx),
             ApplicationEvent::QuestionAsked => self.show_question(window, cx),

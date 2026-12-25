@@ -4,8 +4,9 @@ use std::sync::Arc;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::worktrees::{
-    BranchEnd, CreatedWorktree, RepositoryPlace, WantedRemoval, WantedWorktree, WorktreeEntry,
-    WorktreeEvent, WorktreeOverview, WorktreeProblem, WorktreeRequest, WorktreeState,
+    BranchEnd, CheckedWorktree, CreatedWorktree, RepositoryPlace, WantedRemoval, WantedWorktree,
+    WorktreeEntry, WorktreeEvent, WorktreeOverview, WorktreeProblem, WorktreeRequest,
+    WorktreeState,
 };
 
 use super::pane_tester::{PaneTester, Plan, default_shell};
@@ -127,10 +128,10 @@ fn clean_folders(tester: &PaneTester) -> Vec<PathBuf> {
     let events = worktree_events(tester).into_iter();
     events
         .filter_map(|event| match event {
-            WorktreeEvent::Checked {
-                folder,
+            WorktreeEvent::Checked(CheckedWorktree {
+                worktree,
                 state: WorktreeState::Checked(_),
-            } => Some(folder),
+            }) => Some(worktree.folder),
             _ => None,
         })
         .collect()

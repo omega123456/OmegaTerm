@@ -3,7 +3,9 @@ use std::path::Path;
 use super::listing::worktrees_of;
 use super::overview::short_commit;
 use super::reading::read;
-use crate::contract::worktrees::{ChangedFile, WorktreeContents, WorktreeEntry, WorktreeState};
+use crate::contract::worktrees::{
+    ChangedFile, CheckedWorktree, WorktreeContents, WorktreeEntry, WorktreeState,
+};
 use crate::git::GitProblem;
 
 const CHANGED_FILES: [&str; 6] = [
@@ -27,23 +29,35 @@ pub struct WorktreeQuestion<'question> {
 }
 
 impl WorktreeQuestion<'_> {
-    pub fn answer(&self) -> WorktreeState {
-        self.state().unwrap_or(WorktreeState::Unknown)
-    }
-
-    fn state(&self) -> Result<WorktreeState, GitProblem> {
-        let worktrees = worktrees_of(self.main_folder)?;
+    pub fn answer(&self) -> CheckedWorktree {
+        let worktrees = worktrees_of(self.main_folder).unwrap_or_default();
         let is_this_one = |worktree: &&WorktreeEntry| worktree.folder == self.worktree.folder;
         let Some(worktree) = worktrees.iter().find(is_this_one) else {
-            return Ok(WorktreeState::Unknown);
+            return CheckedWorktree {
+                worktree: self.worktree.clone(),
+                state: WorktreeState::Unknown,
+            };
         };
+        let main_branch = worktrees.first().and_then(|main| main.branch.clone());
+        CheckedWorktree {
+            worktree: worktree.clone(),
+            state: self
+                .state_of(worktree, main_branch)
+                .unwrap_or(WorktreeState::Unknown),
+        }
+    }
+
+    fn state_of(
+        &self,
+        worktree: &WorktreeEntry,
+        main_branch: Option<String>,
+    ) -> Result<WorktreeState, GitProblem> {
         if worktree.lock.is_some() {
             return Ok(WorktreeState::Locked);
         }
         if worktree.is_folder_missing {
             return Ok(WorktreeState::FolderMissing);
         }
-        let main_branch = worktrees.first().and_then(|main| main.branch.clone());
         self.contents_of(worktree, main_branch)
             .map(WorktreeState::Checked)
     }

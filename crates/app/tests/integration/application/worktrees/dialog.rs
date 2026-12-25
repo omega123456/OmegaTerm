@@ -12,8 +12,8 @@ use crate::support::window_tester::WindowTester;
 
 use super::support::{
     MAIN_BUTTON, SUGGESTED_NAME, answer_with, choose_in_new_tab_menu, finish_creation,
-    has_asked_for, main_checkout, open_dialog, overview, place_in_worktree, repository_event,
-    type_name, wanted_worktree, window_in_a_repository, worktree_folder,
+    has_asked_for, main_checkout, note_of, open_dialog, overview, place_in_worktree,
+    repository_event, type_name, wanted_worktree, window_in_a_repository, worktree_folder,
 };
 
 const DIALOG: &str = "New worktree for omegaTerm";
@@ -180,10 +180,8 @@ fn a_worktree_that_was_ready_too_soon_to_cancel_is_mentioned(cx: &mut TestAppCon
     finish_creation(&mut window, worktree_folder(SUGGESTED_NAME));
 
     assert_eq!(window.workspace().layout().tabs.len(), 1);
-    let text = window.application.read_with(window.cx, |application, _| {
-        application.feedback().unwrap().text()
-    });
-    assert_eq!(text, "quiet-otter was ready before it could be cancelled");
+    let text = "quiet-otter was ready before it could be cancelled";
+    assert_eq!(note_of(&window).as_deref(), Some(text));
 }
 
 #[gpui::test]
@@ -227,9 +225,7 @@ fn a_repository_that_can_not_be_read_says_why(cx: &mut TestAppContext) {
         let event = WorktreeEvent::OverviewNotRead { place, problem };
         window.receive(Event::Worktrees(event));
 
-        let text = window.application.read_with(window.cx, |application, _| {
-            application.feedback().unwrap().text()
-        });
+        let text = note_of(&window).unwrap();
         assert!(text.contains(reason), "{text}");
         assert!(window.accessible("Dialog", DIALOG).is_none());
     }

@@ -123,7 +123,7 @@ impl Application {
         let manner = bringing.manner;
         self.ask(
             Question {
-                note: Some(manner.note()),
+                notes: vec![manner.note().into()],
                 stopped: self.stopped_programs(&closing),
                 ..Question::new(QuestionKind::BringLayout(wanted), title, manner.answers())
             },

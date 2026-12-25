@@ -94,7 +94,7 @@ impl SampleRepository {
             main_folder: &self.folder,
             worktree,
         };
-        question.answer()
+        question.answer().state
     }
 
     pub fn contents_of(&self, worktree: &WorktreeEntry) -> WorktreeContents {

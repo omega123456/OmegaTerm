@@ -10,6 +10,7 @@ use omegaterm_engine::contract::stored_layouts::StoredLayoutId;
 
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
+use crate::application::counted::counted;
 use crate::application::pane_state::short_folder;
 use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, chevron};
@@ -184,11 +185,4 @@ pub fn counts_text(layout: &Layout) -> String {
     let panes = layout.tabs.iter().map(|tab| tab.splits.panes().len()).sum();
     let tabs = counted(layout.tabs.len(), "tab");
     format!("{tabs}, {}", counted(panes, "pane"))
-}
-
-fn counted(count: usize, word: &str) -> String {
-    match count {
-        1 => format!("1 {word}"),
-        count => format!("{count} {word}s"),
-    }
 }

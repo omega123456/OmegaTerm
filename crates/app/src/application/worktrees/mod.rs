@@ -1,6 +1,9 @@
+pub mod list;
 pub mod making;
 pub mod name_answer;
 mod opening;
+pub mod removal_question;
+pub mod removing;
 pub mod shown;
 pub mod texts;
 
@@ -10,7 +13,9 @@ use gpui::Context;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::worktrees::{RepositoryPlace, WorktreeEvent};
 
+use self::list::WorktreeList;
 use self::making::{WorktreeToMake, WorktreeWish};
+use self::removing::{NotRemovedWorktree, RemovalTarget, RemovedWorktree};
 use self::texts::problem_text;
 use super::state::Application;
 
@@ -18,11 +23,15 @@ use super::state::Application;
 pub struct WorktreeWork {
     wish: Option<WorktreeWish>,
     to_make: Option<WorktreeToMake>,
+    to_check: Option<RemovalTarget>,
+    being_removed: Vec<RemovalTarget>,
+    list: Option<WorktreeList>,
 }
 
 impl WorktreeWork {
-    pub const fn has_dialog(&self) -> bool {
-        self.to_make.is_some()
+    pub fn has_dialog(&self) -> bool {
+        let shows_list = self.list.as_ref().is_some_and(|list| list.is_shown);
+        self.to_make.is_some() || shows_list
     }
 }
 
@@ -58,7 +67,20 @@ impl Application {
             WorktreeEvent::NotCreated { wanted, problem } if self.is_making_worktree(&wanted) => {
                 self.note_worktree_problem(problem, cx);
             }
-            _ => {}
+            WorktreeEvent::NotCreated { .. } | WorktreeEvent::OverviewNotRead { .. } => {}
+            WorktreeEvent::ListRead { place, worktrees } => {
+                self.show_worktree_list(WorktreeList::of(place, worktrees), cx);
+            }
+            WorktreeEvent::ListNotRead { problem, .. } => {
+                self.show_note(problem_text(problem), cx);
+            }
+            WorktreeEvent::Checked(checked) => self.use_checked_worktree(checked, cx),
+            WorktreeEvent::Removed { wanted, branch } => {
+                self.note_removed_worktree(&RemovedWorktree { wanted, branch }, cx);
+            }
+            WorktreeEvent::NotRemoved { wanted, problem } => {
+                self.explain_kept_worktree(NotRemovedWorktree { wanted, problem }, cx);
+            }
         }
     }
 }

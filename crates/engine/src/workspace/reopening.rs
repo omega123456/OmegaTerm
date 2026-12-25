@@ -61,6 +61,16 @@ impl Workspace {
         }
     }
 
+    pub fn close_for_good(&self, panes: &[PaneId]) -> WorkspaceStep {
+        let without_panes = panes.iter().fold(self.clone(), |workspace, pane| {
+            workspace.without_pane(*pane)
+        });
+        WorkspaceStep {
+            panes_to_stop: panes.to_vec(),
+            ..without_panes.keep_one_tab_open()
+        }
+    }
+
     pub fn reopen_closed(&self) -> WorkspaceStep {
         let mut next = self.clone();
         let Some(closed) = next.just_closed.take() else {

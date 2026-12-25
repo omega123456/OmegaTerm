@@ -11,7 +11,7 @@ use crate::window::whole_name::NamePlace;
 
 use super::menu_parts::{ItemText, MenuParts, clickable_line, line_with, quiet_note};
 use super::widest_shell_menu;
-use super::worktree_items::new_worktree_item;
+use super::worktree_items::{clean_up_item, new_worktree_item};
 
 const ICON_SIZE: f32 = 16.0;
 const GAP: f32 = 12.0;
@@ -26,6 +26,7 @@ pub fn items(parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
         new_worktree_item(focused_pane, parts),
         parts.item(ItemText::plain("New group"), Application::add_group),
         PopupMenuItem::separator(),
+        clean_up_item(focused_pane, parts),
         parts.item(
             ItemText::plain("Change the default shell"),
             |application, cx| application.open_settings(SettingsPage::General, cx),

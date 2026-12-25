@@ -230,12 +230,16 @@ fn resting_button(
         .child(label)
 }
 
-pub struct CheckboxName {
+pub struct CheckboxName<Label = &'static str> {
     pub id: &'static str,
-    pub label: &'static str,
+    pub label: Label,
 }
 
-pub fn checkbox(name: CheckboxName, is_checked: bool, colours: &WindowColours) -> Checkbox {
+pub fn checkbox(
+    name: CheckboxName<impl Into<SharedString>>,
+    is_checked: bool,
+    colours: &WindowColours,
+) -> Checkbox {
     resting_checkbox(name, is_checked).reacts_to_clicks(ClickLook::button_without_border(colours))
 }
 
@@ -243,8 +247,8 @@ pub fn switched_off_checkbox(name: CheckboxName, is_checked: bool) -> Checkbox {
     resting_checkbox(name, is_checked).disabled(true)
 }
 
-fn resting_checkbox(name: CheckboxName, is_checked: bool) -> Checkbox {
-    let label = name.label;
+fn resting_checkbox(name: CheckboxName<impl Into<SharedString>>, is_checked: bool) -> Checkbox {
+    let label = name.label.into();
     checkbox_without_label(name.id, is_checked).label(label)
 }
 

@@ -10,15 +10,18 @@ use std::sync::Arc;
 use gpui::Context;
 
 use omegaterm_engine::contract::stored_layouts::StoredLayoutId;
+use omegaterm_engine::contract::worktrees::ChangedFile;
 use omegaterm_engine::workspace::loading::AddedParts;
 
 use super::bringing_layouts::WantedLayout;
 use super::events::ApplicationEvent;
 use super::state::Application;
+use super::worktrees::removing::{AgreedRemoval, RemovalTarget};
 
 const LAYOUT_NOTE: &str =
     "Your tabs, groups and splits come back. What was running stops and doesn't restart.";
 const PASTE_NOTE: &str = "The program gets each line as if you had typed it and pressed Enter.";
+const STOP_ASKING_LABEL: &str = "Don't ask again for commands. Agents always ask.";
 const PREVIEW_LENGTH: usize = 60;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -42,6 +45,8 @@ pub enum QuestionKind {
     BringLayout(WantedLayout),
     DeleteLayout(StoredLayoutId),
     RemoveAddedTabs(AddedParts),
+    RemoveWorktree(AgreedRemoval),
+    CheckWorktreeAgain(RemovalTarget),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -57,11 +62,12 @@ pub struct StoppedProgram {
 pub struct Question {
     pub kind: QuestionKind,
     pub title: String,
-    pub note: Option<&'static str>,
+    pub changed_files: Vec<ChangedFile>,
+    pub notes: Vec<String>,
     pub preview: Option<String>,
     pub stopped: Vec<StoppedProgram>,
     pub answers: AnswerLabels,
-    pub can_be_switched_off: bool,
+    pub choice: Option<QuestionChoice>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -75,7 +81,22 @@ pub struct AnswerLabels {
 pub enum Answer {
     Cancel,
     Other,
-    Confirm { asks_again: bool },
+    Confirm { is_choice_ticked: bool },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum QuestionChoice {
+    StopAsking,
+    DeleteBranch(String),
+}
+
+impl QuestionChoice {
+    pub fn label(&self) -> String {
+        match self {
+            Self::StopAsking => STOP_ASKING_LABEL.into(),
+            Self::DeleteBranch(branch) => format!("Also delete the branch {branch}"),
+        }
+    }
 }
 
 pub(super) const CLOSE_ANSWERS: AnswerLabels = AnswerLabels {
@@ -104,7 +125,7 @@ impl Application {
         self.question.as_ref()
     }
 
-    pub const fn is_waiting_for_an_answer(&self) -> bool {
+    pub fn is_waiting_for_an_answer(&self) -> bool {
         self.question.is_some() || self.layout_to_name.is_some() || self.worktrees.has_dialog()
     }
 
@@ -118,7 +139,10 @@ impl Application {
         let title = format!("Close \"{name}\" and stop {}?", closing.summary());
         self.ask(
             Question {
-                can_be_switched_off: closing.can_be_switched_off(),
+                notes: self.note_about_worktrees(&panes),
+                choice: closing
+                    .can_be_switched_off()
+                    .then_some(QuestionChoice::StopAsking),
                 stopped: self.stopped_programs(&closing),
                 ..Question::new(QuestionKind::Close(target), title, CLOSE_ANSWERS)
             },
@@ -137,7 +161,7 @@ impl Application {
         let title = format!("Quit omegaTerm and stop {}?", closing.summary());
         self.ask(
             Question {
-                note: Some(LAYOUT_NOTE),
+                notes: vec![LAYOUT_NOTE.into()],
                 stopped: self.stopped_programs(&closing),
                 ..Question::new(QuestionKind::Quit, title, QUIT_ANSWERS)
             },
@@ -156,7 +180,7 @@ impl Application {
         let title = format!("Restart and stop {}?", closing.summary());
         self.ask(
             Question {
-                note: Some(LAYOUT_NOTE),
+                notes: vec![LAYOUT_NOTE.into()],
                 stopped: self.stopped_programs(&closing),
                 ..Question::new(QuestionKind::Restart, title, RESTART_ANSWERS)
             },
@@ -175,7 +199,7 @@ impl Application {
         let preview = first_line.chars().take(PREVIEW_LENGTH).collect();
         self.ask(
             Question {
-                note: Some(PASTE_NOTE),
+                notes: vec![PASTE_NOTE.into()],
                 preview: Some(preview),
                 ..Question::new(QuestionKind::Paste(pasted), title, PASTE_ANSWERS)
             },
@@ -190,13 +214,14 @@ impl Application {
         match answer {
             Answer::Cancel => {}
             Answer::Other => self.carry_out_other(question.kind, cx),
-            Answer::Confirm { asks_again } => {
-                self.stop_asking_unless(asks_again);
-                self.carry_out(question.kind, cx);
+            Answer::Confirm { is_choice_ticked } => {
+                let choice = question.choice.filter(|_| is_choice_ticked);
+                self.carry_out(self.kind_with_choice(question.kind, choice), cx);
             }
         }
         cx.emit(ApplicationEvent::QuestionAnswered);
         self.give_keyboard_back(cx);
+        self.bring_worktree_list_back(cx);
         cx.notify();
     }
 
@@ -209,6 +234,8 @@ impl Application {
             QuestionKind::BringLayout(wanted) => self.bring_layout(&wanted, cx),
             QuestionKind::DeleteLayout(id) => self.delete_layout(id, cx),
             QuestionKind::RemoveAddedTabs(added) => self.remove_added_tabs(&added, cx),
+            QuestionKind::RemoveWorktree(agreed) => self.remove_worktree(agreed, cx),
+            QuestionKind::CheckWorktreeAgain(target) => self.check_before_removing(target),
         }
     }
 
@@ -220,16 +247,30 @@ impl Application {
         }
     }
 
-    fn stop_asking_unless(&self, asks_again: bool) {
-        if !asks_again {
-            self.change_settings(SettingsRequest::Change(SettingChange::AskBeforeStopping(
-                false,
-            )));
+    fn kind_with_choice(&self, kind: QuestionKind, choice: Option<QuestionChoice>) -> QuestionKind {
+        match (kind, choice) {
+            (QuestionKind::RemoveWorktree(agreed), Some(QuestionChoice::DeleteBranch(_))) => {
+                QuestionKind::RemoveWorktree(AgreedRemoval {
+                    deletes_branch: true,
+                    ..agreed
+                })
+            }
+            (kind, Some(QuestionChoice::StopAsking)) => {
+                self.stop_asking();
+                kind
+            }
+            (kind, _) => kind,
         }
     }
 
+    fn stop_asking(&self) {
+        self.change_settings(SettingsRequest::Change(SettingChange::AskBeforeStopping(
+            false,
+        )));
+    }
+
     pub(super) fn ask(&mut self, question: Question, cx: &mut Context<Self>) {
-        self.forget_worktree_to_make();
+        self.make_way_for_question(&question);
         self.question = Some(question);
         cx.emit(ApplicationEvent::QuestionAsked);
         cx.notify();
@@ -293,11 +334,12 @@ impl Question {
         Self {
             kind,
             title,
-            note: None,
+            changed_files: Vec::new(),
+            notes: Vec::new(),
             preview: None,
             stopped: Vec::new(),
             answers,
-            can_be_switched_off: false,
+            choice: None,
         }
     }
 
@@ -306,6 +348,10 @@ impl Question {
     }
 
     pub const fn is_dangerous(&self) -> bool {
-        self.stops_programs() || matches!(self.kind, QuestionKind::DeleteLayout(_))
+        let deletes_something = matches!(
+            self.kind,
+            QuestionKind::DeleteLayout(_) | QuestionKind::RemoveWorktree(_)
+        );
+        self.stops_programs() || deletes_something
     }
 }

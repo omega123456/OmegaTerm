@@ -2,11 +2,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::TestAppContext;
+use omegaterm_app::application::feedback::Feedback;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::worktrees::{
-    CreatedWorktree, StartingPoint, WantedWorktree, WorktreeEntry, WorktreeEvent, WorktreeOverview,
-    WorktreeRequest,
+    BranchEnd, ChangedFile, CheckedWorktree, CreatedWorktree, RemovalProblem, StartingPoint,
+    WantedRemoval, WantedWorktree, WorktreeContents, WorktreeEntry, WorktreeEvent,
+    WorktreeOverview, WorktreeRequest, WorktreeState,
 };
 
 use crate::support::sample_application::SampleSetup;
@@ -117,4 +119,69 @@ pub fn finish_creation(window: &mut WindowTester<'_>, folder: PathBuf) {
         },
     };
     window.receive(Event::Worktrees(created));
+}
+
+pub fn window_in_a_worktree<'app>(name: &str, cx: &'app mut TestAppContext) -> WindowTester<'app> {
+    let mut window = window_in_a_repository(cx);
+    enter_worktree(&mut window, name);
+    window
+}
+
+pub fn enter_worktree(window: &mut WindowTester<'_>, name: &str) {
+    let pane = window.focused_pane();
+    window.receive(repository_event(pane, place_in_worktree(name)));
+}
+
+pub fn check_shows(window: &mut WindowTester<'_>, name: &str, state: WorktreeState) {
+    let checked = CheckedWorktree {
+        worktree: worktree(name),
+        state,
+    };
+    window.receive(Event::Worktrees(WorktreeEvent::Checked(checked)));
+}
+
+pub fn clean() -> WorktreeContents {
+    WorktreeContents {
+        main_name: "main".into(),
+        ..WorktreeContents::default()
+    }
+}
+
+pub fn with_changes() -> WorktreeContents {
+    let file = |path: &str, is_new| ChangedFile {
+        path: path.into(),
+        is_new,
+    };
+    WorktreeContents {
+        changed_files: vec![file("src/tab_bar.rs", false), file("notes.md", true)],
+        ..clean()
+    }
+}
+
+pub fn wanted_removal(window: &WindowTester<'_>) -> Option<WantedRemoval> {
+    let requests = window.requests.all().into_iter().rev();
+    requests
+        .filter_map(|request| match request {
+            Request::Worktrees(WorktreeRequest::Remove(wanted)) => Some(wanted),
+            _ => None,
+        })
+        .next()
+}
+
+pub fn finish_removal(window: &mut WindowTester<'_>, branch: BranchEnd) {
+    let wanted = wanted_removal(window).unwrap();
+    let removed = WorktreeEvent::Removed { wanted, branch };
+    window.receive(Event::Worktrees(removed));
+}
+
+pub fn refuse_removal(window: &mut WindowTester<'_>, problem: RemovalProblem) {
+    let wanted = wanted_removal(window).unwrap();
+    let not_removed = WorktreeEvent::NotRemoved { wanted, problem };
+    window.receive(Event::Worktrees(not_removed));
+}
+
+pub fn note_of(window: &WindowTester<'_>) -> Option<String> {
+    window.application.read_with(window.cx, |application, _| {
+        application.feedback().map(Feedback::text)
+    })
 }
