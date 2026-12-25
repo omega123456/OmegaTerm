@@ -41,7 +41,7 @@ impl ShortcutGroup {
 
 impl ShortcutAction {
     pub const fn is_retired(self) -> bool {
-        matches!(self, Self::DuplicatePane)
+        matches!(self, Self::DuplicatePane | Self::NewAgent)
     }
 
     pub fn default_keys(self, platform: Platform) -> Option<KeyCombination> {
@@ -155,7 +155,7 @@ impl ShortcutAction {
             Self::PreviousTab => "Cmd+Shift+[",
             Self::RenameTab => "Cmd+Shift+R",
             Self::Sidebar => "Cmd+B",
-            Self::NewAgent => "Cmd+Shift+A",
+            Self::NewAgent => "",
             Self::NextWaiting => "Cmd+Shift+U",
             Self::Notifications => "Cmd+I",
             Self::Copy => "Cmd+C",
@@ -192,7 +192,7 @@ impl ShortcutAction {
             Self::PreviousTab => "Ctrl+Shift+Tab",
             Self::RenameTab => "Ctrl+Shift+R",
             Self::Sidebar => "Ctrl+Shift+B",
-            Self::NewAgent => "Ctrl+Shift+A",
+            Self::NewAgent => "",
             Self::NextWaiting => "Ctrl+Shift+U",
             Self::Notifications => "Ctrl+Shift+I",
             Self::Copy => "Ctrl+Shift+C",

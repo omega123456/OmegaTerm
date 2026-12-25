@@ -5,8 +5,8 @@ use omegaterm_engine::workspace::split_tree::Edge;
 use omegaterm_engine::workspace::tabs::Step;
 
 use super::support::{
-    active_panes, active_tab, existing_folder, focused, home, last_group, new_workspace, split,
-    tab_called, tab_names, with_named_tabs,
+    active_panes, active_tab, focused, home, last_group, new_workspace, split, tab_called,
+    tab_names, with_named_tabs,
 };
 
 const UNKNOWN: TabId = TabId::from_number(u64::MAX);
@@ -20,21 +20,6 @@ fn a_new_tab_is_named_after_its_shell_and_starts_in_the_home_folder() {
     assert_eq!(launch.folder, home());
     assert_eq!(step.workspace.active_tab().unwrap().name, "PowerShell 7");
     assert_eq!(focused(&step.workspace), launch.pane);
-}
-
-#[test]
-fn a_new_agent_tab_runs_claude_in_the_focused_folder_and_group() {
-    let workspace = new_workspace();
-    let grouped = workspace.with_tab_in_new_group(active_tab(&workspace));
-    let in_folder = grouped.with_pane_folder(focused(&grouped), existing_folder());
-
-    let step = in_folder.open_agent_tab();
-
-    let launch = &step.panes_to_start[0];
-    assert_eq!(launch.first_command.as_deref(), Some("claude"));
-    assert_eq!(launch.folder, existing_folder());
-    assert_eq!(launch.shell, ShellId::Zsh);
-    assert_eq!(step.workspace.active_group(), grouped.active_group());
 }
 
 #[test]

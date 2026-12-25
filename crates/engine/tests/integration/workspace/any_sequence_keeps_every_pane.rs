@@ -30,7 +30,6 @@ enum Action {
     Focus(Edge),
     ChangeFolder(Index),
     OpenTab,
-    OpenAgentTab,
     DuplicateTab(Index),
     CloseTab(Index),
     MoveTab(Index, Index),
@@ -77,7 +76,6 @@ fn tab_action() -> impl Strategy<Value = Action> {
     let index = any::<Index>;
     prop_oneof![
         2 => Just(Action::OpenTab),
-        1 => Just(Action::OpenAgentTab),
         1 => index().prop_map(Action::DuplicateTab),
         2 => index().prop_map(Action::CloseTab),
         1 => (index(), index()).prop_map(|(moved, target)| Action::MoveTab(moved, target)),
@@ -168,7 +166,6 @@ impl Window {
         let workspace = &self.workspace;
         match action {
             Action::OpenTab => workspace.open_tab(&ShellId::Bash, workspace.active_group()),
-            Action::OpenAgentTab => workspace.open_agent_tab(),
             Action::DuplicateTab(tab) => workspace.duplicate_tab(self.tab(tab)),
             Action::CloseTab(tab) => workspace.close_tab(self.tab(tab)),
             Action::MoveTab(moved, target) => workspace

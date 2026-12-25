@@ -133,7 +133,7 @@ fn a_duplicated_tab_is_named_after_its_project_too(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_new_tab_shows_the_name_of_its_folder_before_git_is_read(cx: &mut TestAppContext) {
+fn a_copied_tab_shows_the_name_of_its_folder_before_git_is_read(cx: &mut TestAppContext) {
     let mut window = WindowTester::open(SampleSetup::default(), cx);
     let pane = window.focused_pane();
     assert_eq!(window.tab_names(), ["~"]);
@@ -145,7 +145,7 @@ fn a_new_tab_shows_the_name_of_its_folder_before_git_is_read(cx: &mut TestAppCon
         event: PaneEvent::FolderChanged(folder),
     });
 
-    window.press_shortcut(ShortcutAction::NewAgent);
+    window.press_shortcut(ShortcutAction::DuplicateTab);
 
     assert_eq!(window.tab_names(), ["~", "shop"]);
 }

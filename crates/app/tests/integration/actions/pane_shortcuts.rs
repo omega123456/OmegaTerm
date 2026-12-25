@@ -82,19 +82,21 @@ fn zoom_and_back(window: &mut WindowTester<'_>) {
 }
 
 #[gpui::test]
-fn dispatching_the_retired_shortcut_does_not_open_a_pane_or_move_focus(cx: &mut TestAppContext) {
+fn dispatching_a_retired_shortcut_does_not_open_a_pane_or_move_focus(cx: &mut TestAppContext) {
     let mut window = WindowTester::open(SampleSetup::default(), cx);
     let pane = window.focused_pane();
     window.split_to_the_right();
     let before = window.workspace();
     let requests = window.requests.all();
-    let action = ShortcutAction::DuplicatePane;
 
-    window.change(|application, cx| run_shortcut(application, action, cx));
-    window.change(|application, cx| run_in_pane(application, PaneShortcut { pane, action }, cx));
+    for action in [ShortcutAction::DuplicatePane, ShortcutAction::NewAgent] {
+        window.change(|application, cx| run_shortcut(application, action, cx));
+        window
+            .change(|application, cx| run_in_pane(application, PaneShortcut { pane, action }, cx));
 
-    assert_eq!(window.workspace(), before);
-    assert_eq!(window.requests.all(), requests);
+        assert_eq!(window.workspace(), before);
+        assert_eq!(window.requests.all(), requests);
+    }
 }
 
 #[gpui::test]

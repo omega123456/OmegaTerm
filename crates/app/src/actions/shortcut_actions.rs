@@ -37,7 +37,7 @@ pub fn run_shortcut(
     match action {
         ShortcutAction::SplitRight => application.split_focused_pane(Edge::Right, cx),
         ShortcutAction::SplitDown => application.split_focused_pane(Edge::Bottom, cx),
-        ShortcutAction::DuplicatePane => {}
+        ShortcutAction::DuplicatePane | ShortcutAction::NewAgent => {}
         ShortcutAction::ClosePane => application.close_focused_pane(cx),
         ShortcutAction::Zoom => application.zoom_focused_pane(cx),
         ShortcutAction::EqualPanes => application.make_panes_equal(cx),
@@ -57,7 +57,6 @@ pub fn run_shortcut(
         ShortcutAction::PreviousTab => application.show_neighbour_tab(Step::Back, cx),
         ShortcutAction::RenameTab => application.rename_shown_tab(cx),
         ShortcutAction::Sidebar => application.switch_tab_bar(cx),
-        ShortcutAction::NewAgent => application.open_agent_tab(cx),
         ShortcutAction::NextWaiting => application.go_to_next_waiting(cx),
         ShortcutAction::Notifications => application.switch_notice_list(cx),
         ShortcutAction::Copy => application.send_pane_command(PaneCommand::Copy, cx),
@@ -122,9 +121,5 @@ impl Application {
         if let Some(tab) = self.workspace().active_tab() {
             cx.emit(ApplicationEvent::RenamingWanted(RenamedItem::Tab(tab.id)));
         }
-    }
-
-    pub fn open_agent_tab(&mut self, cx: &mut Context<Self>) {
-        self.take_step_and_type(self.workspace().open_agent_tab(), cx);
     }
 }

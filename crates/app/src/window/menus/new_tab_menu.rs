@@ -2,7 +2,6 @@ use gpui::{Div, ParentElement as _, SharedString, Styled as _, div};
 use gpui_component::menu::PopupMenuItem;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::shells::{CommandLineKind, ShellId};
-use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::app_zoom::{drawn_length, sized};
 use crate::application::state::Application;
@@ -22,10 +21,6 @@ pub fn items(parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     let shell_items = shells.iter().map(|shell| shell_item(&shell.id, parts));
     let new_things = [
         PopupMenuItem::separator(),
-        parts.item(
-            parts.with_keys("New Claude Code agent", ShortcutAction::NewAgent),
-            Application::open_agent_tab,
-        ),
         parts.item(ItemText::plain("New group"), Application::add_group),
         PopupMenuItem::separator(),
         parts.item(

@@ -12,9 +12,11 @@ use super::support::{Home, read};
 
 const LEGACY_BINDINGS: &str = r#"[shortcuts.mac]
 duplicate_pane = "Cmd+Shift+M" # my old pane shortcut
+new_agent = "Cmd+Shift+K" # my old agent shortcut
 
 [shortcuts.windows]
 duplicate_pane = "Ctrl+Shift+M" # my old Windows shortcut
+new_agent = "Ctrl+Shift+K" # my old Windows agent shortcut
 "#;
 const ACTIONS_WITHOUT_DEFAULT_KEYS: [ShortcutAction; 4] = [
     ShortcutAction::ShowLayouts,
@@ -22,9 +24,33 @@ const ACTIONS_WITHOUT_DEFAULT_KEYS: [ShortcutAction; 4] = [
     ShortcutAction::ShowSnapshots,
     ShortcutAction::TakeSnapshot,
 ];
-const LEGACY_KEYS: [(Platform, &str, &str); 2] = [
-    (Platform::Mac, "Cmd+Option+D", "Cmd+Shift+M"),
-    (Platform::Windows, "Alt+Shift+D", "Ctrl+Shift+M"),
+const RETIRED_ACTIONS: [ShortcutAction; 2] =
+    [ShortcutAction::DuplicatePane, ShortcutAction::NewAgent];
+const LEGACY_KEYS: [LegacyKeys; 4] = [
+    LegacyKeys {
+        action: ShortcutAction::DuplicatePane,
+        platform: Platform::Mac,
+        former_default: "Cmd+Option+D",
+        custom: "Cmd+Shift+M",
+    },
+    LegacyKeys {
+        action: ShortcutAction::DuplicatePane,
+        platform: Platform::Windows,
+        former_default: "Alt+Shift+D",
+        custom: "Ctrl+Shift+M",
+    },
+    LegacyKeys {
+        action: ShortcutAction::NewAgent,
+        platform: Platform::Mac,
+        former_default: "Cmd+Shift+A",
+        custom: "Cmd+Shift+K",
+    },
+    LegacyKeys {
+        action: ShortcutAction::NewAgent,
+        platform: Platform::Windows,
+        former_default: "Ctrl+Shift+A",
+        custom: "Ctrl+Shift+K",
+    },
 ];
 const FISH_KEYS: [&str; 22] = [
     "Alt+Up",
@@ -50,6 +76,13 @@ const FISH_KEYS: [&str; 22] = [
     "Ctrl+Z",
     "Ctrl+Shift+Z",
 ];
+
+struct LegacyKeys {
+    action: ShortcutAction,
+    platform: Platform,
+    former_default: &'static str,
+    custom: &'static str,
+}
 
 fn keys(text: &str) -> KeyCombination {
     KeyCombination::read(text, Platform::Mac).unwrap()
@@ -180,27 +213,35 @@ fn going_back_to_the_default_keys_forgets_the_change() {
 }
 
 #[test]
-fn the_keys_page_groups_every_action_except_duplicate_pane() {
+fn the_keys_page_groups_every_action_except_the_retired_ones() {
     let groups = ShortcutGroup::ALL.map(ShortcutGroup::actions);
     let counts = groups.each_ref().map(Vec::len);
     let visible: BTreeSet<_> = groups.into_iter().flatten().collect();
 
-    assert_eq!(counts, [13, 8, 3, 5, 5]);
-    assert_eq!(visible.len(), ShortcutAction::ALL.len() - 1);
-    assert!(!visible.contains(&ShortcutAction::DuplicatePane));
+    assert_eq!(counts, [13, 8, 2, 5, 5]);
+    assert_eq!(
+        visible.len(),
+        ShortcutAction::ALL.len() - RETIRED_ACTIONS.len()
+    );
+    assert!(
+        RETIRED_ACTIONS
+            .iter()
+            .all(|action| !visible.contains(action))
+    );
     assert_eq!(ShortcutGroup::Agents.label(), "Agents");
 }
 
 #[test]
-fn old_duplicate_pane_keys_are_read_but_do_not_reserve_shortcuts() {
+fn keys_of_retired_actions_are_read_but_do_not_reserve_shortcuts() {
     let loaded = read(LEGACY_BINDINGS);
-    let retired = ShortcutAction::DuplicatePane;
     let active = ShortcutAction::SplitRight;
     assert!(loaded.problems.is_empty());
 
-    for (platform, former_default, custom) in LEGACY_KEYS {
-        let former_default = KeyCombination::read(former_default, platform).unwrap();
-        let custom = KeyCombination::read(custom, platform).unwrap();
+    for legacy in LEGACY_KEYS {
+        let retired = legacy.action;
+        let platform = legacy.platform;
+        let former_default = KeyCombination::read(legacy.former_default, platform).unwrap();
+        let custom = KeyCombination::read(legacy.custom, platform).unwrap();
         assert_eq!(
             loaded.settings.shortcuts[platform].get(&retired),
             Some(&Some(custom))
@@ -219,7 +260,7 @@ fn old_duplicate_pane_keys_are_read_but_do_not_reserve_shortcuts() {
 fn a_reused_key_and_a_keys_page_reset_leave_legacy_text_alone() {
     let home = Home::with_settings(LEGACY_BINDINGS);
     let active = ShortcutAction::SplitRight;
-    let custom = keys(LEGACY_KEYS[0].2);
+    let custom = keys(LEGACY_KEYS[0].custom);
     let taking = change(active, ShortcutKeys::Changed(custom));
 
     let edited = home.text_after_request(SettingsRequest::Change(SettingChange::Shortcut(taking)));
@@ -235,15 +276,14 @@ fn a_reused_key_and_a_keys_page_reset_leave_legacy_text_alone() {
 }
 
 #[test]
-fn a_change_to_the_retired_action_cannot_take_an_active_key() {
+fn a_change_to_a_retired_action_cannot_take_an_active_key() {
     let original = read(LEGACY_BINDINGS).settings.shortcuts;
     let active_keys = keys("Cmd+D");
-    let taking = change(
-        ShortcutAction::DuplicatePane,
-        ShortcutKeys::Changed(active_keys),
-    );
 
-    assert_eq!(with_shortcut(original.clone(), taking), original);
+    for retired in RETIRED_ACTIONS {
+        let taking = change(retired, ShortcutKeys::Changed(active_keys));
+        assert_eq!(with_shortcut(original.clone(), taking), original);
+    }
 }
 
 #[test]

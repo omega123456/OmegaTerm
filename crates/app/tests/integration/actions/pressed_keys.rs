@@ -144,20 +144,32 @@ fn alt_with_a_letter_is_a_shortcut_on_windows() {
 }
 
 #[test]
-fn old_duplicate_pane_keys_do_nothing_until_an_active_action_uses_them() {
+fn keys_of_retired_actions_do_nothing_until_an_active_action_uses_them() {
+    let duplicate = ShortcutAction::DuplicatePane;
+    let agent = ShortcutAction::NewAgent;
+    let mac = Platform::Mac;
+    let windows = Platform::Windows;
     let old_defaults = [
-        (Platform::Mac, "Cmd+Option+D", keystroke("cmd-alt-d", None)),
+        (duplicate, mac, "Cmd+Option+D", keystroke("cmd-alt-d", None)),
+        (agent, mac, "Cmd+Shift+A", keystroke("cmd-shift-a", None)),
         (
-            Platform::Windows,
+            duplicate,
+            windows,
             "Alt+Shift+D",
             keystroke("alt-shift-d", Some("D")),
         ),
+        (
+            agent,
+            windows,
+            "Ctrl+Shift+A",
+            keystroke("ctrl-shift-a", Some("A")),
+        ),
     ];
-    for (platform, keys_text, pressed) in old_defaults {
+    for (retired, platform, keys_text, pressed) in old_defaults {
         assert_eq!(action_on(platform, &pressed), None);
         let keys = KeyCombination::read(keys_text, platform).unwrap();
         let mut settings = Settings::default();
-        settings.shortcuts[platform].insert(ShortcutAction::DuplicatePane, Some(keys));
+        settings.shortcuts[platform].insert(retired, Some(keys));
         let shortcuts = Shortcuts::on(platform, &settings);
         assert_eq!(pressed_action(&pressed, &shortcuts, platform), None);
 
