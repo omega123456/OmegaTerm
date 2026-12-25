@@ -214,7 +214,7 @@ impl Drawing<'_, '_> {
     }
 }
 
-fn first_side(share: f64) -> Div {
+pub fn first_side(share: f64) -> Div {
     div()
         .flex_basis(relative(Pixels::from(share).as_f32()))
         .flex_grow(0.0)

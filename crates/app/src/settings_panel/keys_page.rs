@@ -25,6 +25,7 @@ use crate::window::revealing::ScrollsIntoView as _;
 
 use super::controls::{heading, hint, question_frame};
 use super::resetting::{ResetLook, go_to_control_before, reset_button, space_for_reset};
+use super::setting_texts::{NO_KEYS, default_keys_text};
 
 const SEARCH_LABEL: &str = "Find an action or keys";
 const RECORDING_HINT: &str = "Esc cancels. Backspace removes the shortcut.";
@@ -303,7 +304,7 @@ impl Drawing<'_, '_> {
         let keys = self.page.application.read(self.cx).keys_text(action);
         let shown = match is_listening {
             true => "Press new keys".into(),
-            false => keys.unwrap_or_else(|| "None".into()),
+            false => keys.unwrap_or_else(|| NO_KEYS.into()),
         };
         let look = match is_listening {
             true => ClickLook::filled_button(&colours.controls.main),
@@ -346,7 +347,7 @@ impl Drawing<'_, '_> {
         if !application.shortcuts().is_changed(action) {
             return None;
         }
-        let default_keys = action.default_keys_text(application.platform());
+        let default_keys = default_keys_text(action, application.platform());
         let look = ResetLook {
             id: format!("reset-{action}"),
             label: format!("Reset {} to {default_keys}", action.label()),

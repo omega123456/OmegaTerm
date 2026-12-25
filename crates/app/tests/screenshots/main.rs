@@ -11,6 +11,7 @@ mod sample_window;
 mod servers;
 mod settings_panel;
 mod shell_marks;
+mod stored_layouts;
 mod support;
 mod tab_bar;
 mod terminal_pane;

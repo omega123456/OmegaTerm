@@ -1,6 +1,9 @@
 use std::time::Duration;
 
 use gpui::{Context, Task};
+use omegaterm_engine::contract::layout::Layout;
+use omegaterm_engine::contract::stored_layouts::NamedLayout;
+use omegaterm_engine::workspace::loading::AddedParts;
 use omegaterm_engine::workspace::reopening::ClosedPart;
 
 use crate::window::staying::{ReasonsToStay, TouchOfMessage};
@@ -8,12 +11,26 @@ use crate::window::staying::{ReasonsToStay, TouchOfMessage};
 use super::state::Application;
 
 const TIME_FOR_A_NOTE: Duration = Duration::from_millis(1800);
-const TIME_FOR_REOPENING: Duration = Duration::from_secs(7);
+const TIME_FOR_A_BUTTON: Duration = Duration::from_secs(7);
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Feedback {
     Note(String),
     Reopen(ClosedPart),
+    Undo(UndoneChange),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct UndoneChange {
+    pub text: String,
+    pub step: UndoStep,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum UndoStep {
+    GoBack(Layout),
+    PutLayoutBack(NamedLayout),
+    RemoveAddedTabs(AddedParts),
 }
 
 pub struct ShownFeedback {
@@ -27,17 +44,14 @@ impl Feedback {
         match self {
             Self::Note(text) => text.clone(),
             Self::Reopen(closed) => closed.message().into(),
+            Self::Undo(undone) => undone.text.clone(),
         }
-    }
-
-    pub const fn offers_reopening(&self) -> bool {
-        matches!(self, Self::Reopen(_))
     }
 
     const fn time_shown(&self) -> Duration {
         match self {
             Self::Note(_) => TIME_FOR_A_NOTE,
-            Self::Reopen(_) => TIME_FOR_REOPENING,
+            Self::Reopen(_) | Self::Undo(_) => TIME_FOR_A_BUTTON,
         }
     }
 }

@@ -18,7 +18,7 @@ use super::controls::{question_frame, wide_button};
 use super::keys_page::name_of_system;
 use super::page_view::PageParts;
 use super::resetting::{go_to_control_before, with_new_value};
-use super::setting_texts::part_with_new_values;
+use super::setting_texts::{default_keys_text, part_with_new_values};
 use super::undo_text::shortcuts_on;
 
 const GAP: f32 = 8.0;
@@ -183,7 +183,7 @@ fn text_of_colours(count: usize) -> Option<String> {
 }
 
 fn text_of_shortcut(shortcut: ShortcutChange) -> String {
-    let default_keys = shortcut.action.default_keys_text(shortcut.platform);
+    let default_keys = default_keys_text(shortcut.action, shortcut.platform);
     format!("{} to {default_keys}", shortcut.action.label())
 }
 

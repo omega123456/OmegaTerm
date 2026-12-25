@@ -6,6 +6,8 @@ use omegaterm_engine::contract::notices::NoticeEvent;
 
 use crate::window::update_stage::UpdateRequest;
 
+use super::open_list::OpenList;
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum RenamedItem {
     Tab(TabId),
@@ -56,7 +58,8 @@ pub enum ApplicationEvent {
     QuestionAnswered,
     SettingsShown,
     ColourRolePicked(ColourRole),
-    NoticeListOpened,
+    KeyboardWantedInList(OpenList),
+    LayoutNameWanted,
     NotificationsAccepted,
     UpdateWanted(UpdateRequest),
     NoticeReceived(NoticeEvent),

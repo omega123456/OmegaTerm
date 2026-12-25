@@ -1,6 +1,8 @@
 use std::path::Path;
 
 use gpui::{App, SystemNotification, Window};
+use jiff::ZonedDateTime;
+use jiff::civil::DateTime;
 
 use crate::application::link_opening::LinkOpening;
 use crate::application::system_link::{PermissionAnswer, SystemLink};
@@ -52,5 +54,9 @@ impl SystemLink for ThisComputer {
 
     fn open_in_editor(&self, file: &Path) {
         system::open_in_editor(file);
+    }
+
+    fn local_time(&self) -> DateTime {
+        ZonedDateTime::now().datetime()
     }
 }

@@ -16,6 +16,12 @@ duplicate_pane = "Cmd+Shift+M" # my old pane shortcut
 [shortcuts.windows]
 duplicate_pane = "Ctrl+Shift+M" # my old Windows shortcut
 "#;
+const ACTIONS_WITHOUT_DEFAULT_KEYS: [ShortcutAction; 4] = [
+    ShortcutAction::ShowLayouts,
+    ShortcutAction::SaveLayout,
+    ShortcutAction::ShowSnapshots,
+    ShortcutAction::TakeSnapshot,
+];
 const LEGACY_KEYS: [(Platform, &str, &str); 2] = [
     (Platform::Mac, "Cmd+Option+D", "Cmd+Shift+M"),
     (Platform::Windows, "Alt+Shift+D", "Ctrl+Shift+M"),
@@ -65,20 +71,27 @@ fn with_changes(shortcuts: ShortcutChanges) -> Shortcuts {
     Shortcuts::on(Platform::Mac, &settings)
 }
 
+fn actions_with_default_keys() -> impl Iterator<Item = ShortcutAction> {
+    ShortcutGroup::ALL
+        .into_iter()
+        .flat_map(ShortcutGroup::actions)
+        .filter(|action| !ACTIONS_WITHOUT_DEFAULT_KEYS.contains(action))
+}
+
 #[test]
-fn every_visible_action_has_usable_default_keys_on_both_systems() {
+fn only_the_actions_for_stored_layouts_have_no_default_keys() {
     for platform in Platform::ALL {
         let shortcuts = Shortcuts::on(*platform, &Settings::default());
-        for action in ShortcutGroup::ALL
-            .into_iter()
-            .flat_map(ShortcutGroup::actions)
-        {
+        for action in actions_with_default_keys() {
             let default_keys = shortcuts.keys_for(action).unwrap();
             assert!(default_keys.can_be_shortcut());
             assert_eq!(
                 default_keys.text(*platform),
                 action.default_keys_text(*platform)
             );
+        }
+        for action in ACTIONS_WITHOUT_DEFAULT_KEYS {
+            assert_eq!(shortcuts.keys_for(action), None);
         }
     }
 }
@@ -88,10 +101,7 @@ fn default_keys_clash_neither_with_each_other_nor_with_fish() {
     for platform in Platform::ALL {
         let shortcuts = Shortcuts::on(*platform, &Settings::default());
         assert_eq!(shortcuts.shared_keys(), []);
-        for action in ShortcutGroup::ALL
-            .into_iter()
-            .flat_map(ShortcutGroup::actions)
-        {
+        for action in actions_with_default_keys() {
             let default_keys = shortcuts.keys_for(action).unwrap();
             assert_eq!(shortcuts.judge(action, default_keys), KeysVerdict::Free);
         }
@@ -175,7 +185,7 @@ fn the_keys_page_groups_every_action_except_duplicate_pane() {
     let counts = groups.each_ref().map(Vec::len);
     let visible: BTreeSet<_> = groups.into_iter().flatten().collect();
 
-    assert_eq!(counts, [13, 8, 3, 5, 1]);
+    assert_eq!(counts, [13, 8, 3, 5, 5]);
     assert_eq!(visible.len(), ShortcutAction::ALL.len() - 1);
     assert!(!visible.contains(&ShortcutAction::DuplicatePane));
     assert_eq!(ShortcutGroup::Agents.label(), "Agents");

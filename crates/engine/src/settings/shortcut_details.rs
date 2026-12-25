@@ -83,7 +83,11 @@ impl ShortcutAction {
             Self::Copy | Self::Paste | Self::Find | Self::BiggerText | Self::SmallerText => {
                 ShortcutGroup::Text
             }
-            Self::Settings => ShortcutGroup::Window,
+            Self::Settings
+            | Self::ShowLayouts
+            | Self::SaveLayout
+            | Self::ShowSnapshots
+            | Self::TakeSnapshot => ShortcutGroup::Window,
         }
     }
 
@@ -120,6 +124,10 @@ impl ShortcutAction {
             Self::BiggerText => "Bigger text",
             Self::SmallerText => "Smaller text",
             Self::Settings => "Settings",
+            Self::ShowLayouts => "Show layouts",
+            Self::SaveLayout => "Save layout",
+            Self::ShowSnapshots => "Show snapshots",
+            Self::TakeSnapshot => "Take snapshot",
         }
     }
 
@@ -156,6 +164,7 @@ impl ShortcutAction {
             Self::BiggerText => "Cmd+=",
             Self::SmallerText => "Cmd+-",
             Self::Settings => "Cmd+,",
+            Self::ShowLayouts | Self::SaveLayout | Self::ShowSnapshots | Self::TakeSnapshot => "",
         }
     }
 
@@ -192,6 +201,7 @@ impl ShortcutAction {
             Self::BiggerText => "Ctrl+=",
             Self::SmallerText => "Ctrl+-",
             Self::Settings => "Ctrl+,",
+            Self::ShowLayouts | Self::SaveLayout | Self::ShowSnapshots | Self::TakeSnapshot => "",
         }
     }
 }

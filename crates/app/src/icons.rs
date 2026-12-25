@@ -23,10 +23,12 @@ pub enum ControlIcon {
     Check,
     Chevron,
     Grip,
+    Layouts,
+    Snapshots,
 }
 
 impl ControlIcon {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::Sidebar,
         Self::SplitRight,
         Self::SplitDown,
@@ -41,6 +43,8 @@ impl ControlIcon {
         Self::Check,
         Self::Chevron,
         Self::Grip,
+        Self::Layouts,
+        Self::Snapshots,
     ];
 
     const fn name(self) -> &'static str {
@@ -59,6 +63,8 @@ impl ControlIcon {
             Self::Check => "check",
             Self::Chevron => "chevron",
             Self::Grip => "grip",
+            Self::Layouts => "layouts",
+            Self::Snapshots => "snapshots",
         }
     }
 }

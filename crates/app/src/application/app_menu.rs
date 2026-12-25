@@ -79,7 +79,7 @@ fn run_unless_asking(
     action: ShortcutAction,
     cx: &mut Context<Application>,
 ) {
-    if application.question().is_none() {
+    if !application.is_waiting_for_an_answer() {
         run_shortcut(application, action, cx);
     }
 }
@@ -125,6 +125,12 @@ pub fn menus() -> Vec<Menu> {
             MenuItem::separator(),
             shortcut(ShortcutAction::PreviousTab),
             shortcut(ShortcutAction::NextTab),
+            MenuItem::separator(),
+            shortcut(ShortcutAction::ShowLayouts),
+            shortcut(ShortcutAction::SaveLayout),
+            MenuItem::separator(),
+            shortcut(ShortcutAction::ShowSnapshots),
+            shortcut(ShortcutAction::TakeSnapshot),
         ]),
     ]
 }

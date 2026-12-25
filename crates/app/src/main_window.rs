@@ -1,5 +1,5 @@
 use gpui::{
-    App, AppContext as _, Context, DragMoveEvent, Entity, FocusHandle, Focusable as _,
+    AnyElement, App, AppContext as _, Context, DragMoveEvent, Entity, FocusHandle, Focusable as _,
     InteractiveElement as _, IntoElement, Keystroke, ParentElement as _, Render, Styled as _,
     Subscription, Task, TitlebarOptions, Window, WindowHandle, WindowOptions, div, px, relative,
 };
@@ -16,6 +16,7 @@ use crate::alerts::bell_list::BellList;
 use crate::app_zoom::sized;
 use crate::appearance::{SystemLook, follow_reduced_motion};
 use crate::application::events::{ApplicationEvent, WantedMenu};
+use crate::application::open_list::OpenList;
 use crate::application::spoken::SpokenText;
 use crate::application::state::Application;
 use crate::application::window_placement::{
@@ -23,6 +24,9 @@ use crate::application::window_placement::{
 };
 use crate::panes::split_view::SplitView;
 use crate::settings_panel::SettingsPanel;
+use crate::stored_layouts::layouts_list::LayoutsList;
+use crate::stored_layouts::name_dialog::NameDialog;
+use crate::stored_layouts::snapshots_list::SnapshotsList;
 use crate::tab_bar::TabBar;
 use crate::tab_bar::dragging::DraggedTabBarEdge;
 use crate::window::dialogs::show_question;
@@ -46,6 +50,30 @@ enum PressedCommand {
     ControlPaste,
 }
 
+struct FloatingLists {
+    notices: Entity<BellList>,
+    layouts: Entity<LayoutsList>,
+    snapshots: Entity<SnapshotsList>,
+}
+
+impl FloatingLists {
+    fn drawn(&self, list: OpenList) -> AnyElement {
+        match list {
+            OpenList::Notices => self.notices.clone().into_any_element(),
+            OpenList::Layouts => self.layouts.clone().into_any_element(),
+            OpenList::Snapshots => self.snapshots.clone().into_any_element(),
+        }
+    }
+
+    fn focus_handle(&self, list: OpenList, cx: &App) -> FocusHandle {
+        match list {
+            OpenList::Notices => self.notices.focus_handle(cx),
+            OpenList::Layouts => self.layouts.focus_handle(cx),
+            OpenList::Snapshots => self.snapshots.focus_handle(cx),
+        }
+    }
+}
+
 pub struct MainWindow {
     application: Entity<Application>,
     tab_bar: Entity<TabBar>,
@@ -54,7 +82,7 @@ pub struct MainWindow {
     settings_panel: Option<Entity<SettingsPanel>>,
     reopen_focus: FocusHandle,
     alert_centre: Entity<AlertCentre>,
-    bell_list: Entity<BellList>,
+    lists: FloatingLists,
     reported_panes: VisiblePanes,
     _subscriptions: Vec<Subscription>,
 }
@@ -114,7 +142,11 @@ impl MainWindow {
             settings_panel: None,
             reopen_focus,
             alert_centre: cx.new(|cx| AlertCentre::new(application, window, cx)),
-            bell_list: cx.new(|cx| BellList::new(application, cx)),
+            lists: FloatingLists {
+                notices: cx.new(|cx| BellList::new(application, cx)),
+                layouts: cx.new(|cx| LayoutsList::new(application, window, cx)),
+                snapshots: cx.new(|cx| SnapshotsList::new(application, cx)),
+            },
             reported_panes: VisiblePanes::default(),
             _subscriptions: subscriptions,
         };
@@ -201,9 +233,14 @@ impl MainWindow {
             }
             ApplicationEvent::KeyboardWantedInPane => self.close_menu(cx),
             ApplicationEvent::SettingsShown => self.focus_settings(window, cx),
-            ApplicationEvent::NoticeListOpened => {
-                let bell_list = self.bell_list.focus_handle(cx);
-                window.focus(&bell_list, cx);
+            ApplicationEvent::KeyboardWantedInList(list) => {
+                self.close_menu(cx);
+                window.focus(&self.lists.focus_handle(*list, cx), cx);
+            }
+            ApplicationEvent::LayoutNameWanted => {
+                self.close_menu(cx);
+                window.close_all_dialogs(cx);
+                NameDialog::show(&self.application, window, cx);
             }
             ApplicationEvent::QuestionAsked => self.show_question(window, cx),
             ApplicationEvent::AppearanceChanged => {
@@ -369,7 +406,7 @@ impl MainWindow {
     fn command_for(&self, keystroke: &Keystroke, cx: &App) -> Option<PressedCommand> {
         let application = self.application.read(cx);
         let platform = application.platform();
-        if application.question().is_some() {
+        if application.is_waiting_for_an_answer() {
             return None;
         }
         let pressed = recorded_keys(keystroke, platform);
@@ -423,8 +460,8 @@ impl Render for MainWindow {
         let is_app_in_front = window.is_window_active();
         let platform = self.application.read(cx).platform();
         let menu = self.menu.as_ref().map(OpenMenu::drawn);
-        let is_bell_list_open = self.application.read(cx).is_notice_list_open();
-        let bell_list = is_bell_list_open.then(|| self.bell_list.clone());
+        let open_list = self.application.read(cx).open_list();
+        let open_list = open_list.map(|list| self.lists.drawn(list));
         div()
             .id("main-window")
             .relative()
@@ -450,7 +487,7 @@ impl Render for MainWindow {
                     .children(self.settings_panel.clone()),
             )
             .child(self.alert_centre.clone())
-            .children(bell_list)
+            .children(open_list)
             .child(spoken_text(self.application.read(cx).spoken()))
             .children(feedback_pill(&self.application, &self.reopen_focus, cx))
             .children(menu)

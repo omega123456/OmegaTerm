@@ -4712,6 +4712,7 @@ dependencies = [
  "gpui_platform_apple",
  "image",
  "insta",
+ "jiff 1.1.1",
  "log",
  "minisign",
  "objc2 0.6.5",

@@ -121,6 +121,10 @@ impl ChangeKind for ShortcutChangeKind {
     }
 
     fn example(&self, action: ShortcutAction) -> String {
-        format!("keys like \"{}\"", action.default_keys_text(self.platform))
+        let example = match action.default_keys_text(self.platform) {
+            "" => ShortcutAction::SplitRight.default_keys_text(self.platform),
+            keys => keys,
+        };
+        format!("keys like \"{example}\"")
     }
 }
