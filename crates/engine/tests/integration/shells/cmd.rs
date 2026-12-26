@@ -101,3 +101,23 @@ fn aliases_made_with_doskey_are_remembered_until_they_are_removed() {
     assert_eq!(submit("echo doskey a=b"), ["gs", "ll"]);
     assert_eq!(submit("doskey ll="), ["gs"]);
 }
+
+#[test]
+fn cmd_may_only_report_its_prompt() {
+    let cmd = cmd();
+    assert!(cmd.may_send("prompt"));
+    for kind in [
+        "typed",
+        "ready",
+        "running",
+        "entered",
+        "unfinished",
+        "names",
+        "connecting",
+        "switching",
+        "disconnected",
+        "",
+    ] {
+        assert!(!cmd.may_send(kind), "{kind}");
+    }
+}

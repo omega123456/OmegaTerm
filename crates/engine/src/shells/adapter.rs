@@ -85,6 +85,10 @@ pub trait ShellAdapter: Send {
 
     fn change_folder(&self, folder: &Path) -> String;
 
+    fn may_send(&self, _kind: &str) -> bool {
+        true
+    }
+
     fn is_unfinished(&self, _text: &str) -> bool {
         false
     }

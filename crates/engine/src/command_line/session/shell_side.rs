@@ -283,6 +283,13 @@ impl PaneSession {
         let Some(sender) = self.levels.number_of_secret(&message.secret) else {
             return;
         };
+        let is_allowed = self
+            .levels
+            .numbered(sender)
+            .is_some_and(|level| level.adapter.may_send(&message.kind));
+        if !is_allowed {
+            return;
+        }
         match message.kind.as_str() {
             "connecting" => self.connection_begins(sender, AnnouncedShell::on_server(message)),
             "switching" => self.connection_begins(sender, AnnouncedShell::of_other_user(message)),
