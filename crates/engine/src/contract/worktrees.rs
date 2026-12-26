@@ -210,6 +210,7 @@ pub enum WorktreeRequest {
         round: WorktreeListRound,
         places: Vec<RepositoryPlace>,
     },
+    RemoveIfAllInMain(WantedRemoval),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -262,6 +263,10 @@ pub struct WorktreeContents {
 }
 
 impl WorktreeContents {
+    pub fn is_all_in_main(&self) -> bool {
+        !self.needs_force() && self.commits_not_in_main == 0
+    }
+
     pub fn needs_force(&self) -> bool {
         let has_changes = !self.changed_files.is_empty();
         has_changes || self.commits_on_no_branch > 0 || self.has_submodules

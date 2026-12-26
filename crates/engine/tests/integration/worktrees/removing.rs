@@ -3,7 +3,7 @@ use std::fs;
 use omegaterm_engine::contract::worktrees::{
     BranchEnd, RemovalProblem, WantedRemoval, WorktreeEntry,
 };
-use omegaterm_engine::worktrees::removing::Removal;
+use omegaterm_engine::worktrees::removing::{Removal, RemovalRule};
 
 use super::sample_repository::SampleRepository;
 use crate::real_repository::{change_first_file, commit, git};
@@ -33,12 +33,84 @@ fn with_branch(shop: &SampleRepository, worktree: &WorktreeEntry) -> WantedRemov
 }
 
 fn remove(shop: &SampleRepository, wanted: &WantedRemoval) -> Result<BranchEnd, RemovalProblem> {
-    let removal = Removal {
+    remove_by(shop, wanted, RemovalRule::AsAgreed)
+}
+
+fn remove_by(
+    shop: &SampleRepository,
+    wanted: &WantedRemoval,
+    rule: RemovalRule,
+) -> Result<BranchEnd, RemovalProblem> {
+    Removal {
+        rule,
         wanted,
         setting: &shop.setting,
         home: &shop.home,
-    };
-    removal.run()
+    }
+    .run()
+}
+
+#[test]
+fn bulk_removal_leaves_new_files_even_if_the_request_says_force() {
+    let shop = SampleRepository::new();
+    let otter = shop.add_worktree("otter");
+    let wanted = forced(&shop, &otter);
+    let new_file = otter.folder.join("new-file");
+    fs::write(&new_file, "keep this").unwrap();
+
+    let result = remove_by(&shop, &wanted, RemovalRule::OnlyIfAllInMain);
+
+    assert_eq!(
+        result,
+        Err(RemovalProblem::HasNewChanges(shop.contents_of(&otter)))
+    );
+    assert!(new_file.is_file());
+}
+
+#[test]
+fn bulk_removal_leaves_commits_missing_from_main() {
+    let shop = SampleRepository::new();
+    let otter = shop.add_worktree("otter");
+    let wanted = with_branch(&shop, &otter);
+    commit(&otter.folder, "only here");
+
+    let result = remove_by(&shop, &wanted, RemovalRule::OnlyIfAllInMain);
+
+    assert_eq!(
+        result,
+        Err(RemovalProblem::HasNewChanges(shop.contents_of(&otter)))
+    );
+    assert!(otter.folder.is_dir());
+    assert!(shop.has_branch("otter"));
+}
+
+#[test]
+fn bulk_removal_leaves_a_worktree_that_is_now_missing() {
+    let shop = SampleRepository::new();
+    let otter = shop.add_worktree("otter");
+    let wanted = with_branch(&shop, &otter);
+    fs::remove_dir_all(&otter.folder).unwrap();
+
+    let result = remove_by(&shop, &wanted, RemovalRule::OnlyIfAllInMain);
+
+    assert_eq!(result, Err(RemovalProblem::NoAnswer));
+    assert!(shop.has_branch("otter"));
+}
+
+#[test]
+fn bulk_removal_can_delete_a_merged_branch_when_requested() {
+    let shop = SampleRepository::new();
+    let otter = shop.add_worktree("otter");
+
+    let result = remove_by(
+        &shop,
+        &with_branch(&shop, &otter),
+        RemovalRule::OnlyIfAllInMain,
+    );
+
+    assert_eq!(result, Ok(BranchEnd::Deleted));
+    assert!(!otter.folder.is_dir());
+    assert!(!shop.has_branch("otter"));
 }
 
 #[test]

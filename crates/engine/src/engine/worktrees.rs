@@ -17,7 +17,7 @@ use crate::worktrees::checking::WorktreeQuestion;
 use crate::worktrees::checking_round::read_lists;
 use crate::worktrees::creating::Creation;
 use crate::worktrees::overview::OverviewQuestion;
-use crate::worktrees::removing::Removal;
+use crate::worktrees::removing::{Removal, RemovalRule};
 
 #[derive(Default)]
 pub(super) struct WorktreeDesk {
@@ -101,8 +101,9 @@ impl WorktreeSetup {
         self.send(WorktreeEvent::Checked(question.answer()));
     }
 
-    fn remove(&self, wanted: WantedRemoval) {
+    fn remove(&self, wanted: WantedRemoval, rule: RemovalRule) {
         let removal = Removal {
+            rule,
             wanted: &wanted,
             setting: &self.setting,
             home: &self.home,
@@ -150,6 +151,10 @@ impl Engine {
                 thread::spawn(move || setup.check(&main_folder, &worktree));
             }
             WorktreeRequest::Remove(wanted) => self.remove_worktree(wanted),
+            WorktreeRequest::RemoveIfAllInMain(wanted) => {
+                let setup = self.worktree_setup();
+                thread::spawn(move || setup.remove(wanted, RemovalRule::OnlyIfAllInMain));
+            }
         }
     }
 
@@ -179,7 +184,7 @@ impl Engine {
         let setup = self.worktree_setup();
         thread::spawn(move || {
             wait_for_end_of(closing_panes);
-            setup.remove(wanted);
+            setup.remove(wanted, RemovalRule::AsAgreed);
         });
     }
 
