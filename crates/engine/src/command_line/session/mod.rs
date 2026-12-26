@@ -3,6 +3,7 @@ mod change_reading;
 mod completing;
 mod connections;
 mod drawing;
+mod early_text;
 mod events;
 mod facts;
 mod fish_side;

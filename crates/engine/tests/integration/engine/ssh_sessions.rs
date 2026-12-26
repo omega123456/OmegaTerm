@@ -25,9 +25,10 @@ use super::stand_in::{self, RecordedOutput, StandIn};
 use crate::scripts_to_run::write_program;
 
 const BASH: &str = "/bin/bash";
-const ZSH: &str = "/bin/zsh";
+pub const ZSH: &str = "/bin/zsh";
 const LONG_PATIENCE: Duration = Duration::from_secs(60);
 const LONGEST_STOP: Duration = Duration::from_millis(600);
+pub const SUSPENDED: &str = "[suspend ssh]";
 
 macro_rules! checks_that_depend_on_the_shell {
     ($shells:expr) => {
@@ -56,7 +57,7 @@ mod from_zsh {
         a_lost_connection_is_shown,
         a_connection_lost_in_a_full_screen_program_leaves_a_usable_terminal,
         text_for_a_lost_server_never_runs_on_this_computer,
-        text_typed_right_after_the_login_arrives_once,
+        text_typed_right_after_the_login_waits_for_enter,
         a_router_becomes_a_plain_terminal_and_is_remembered,
         another_login_shell_makes_a_plain_terminal,
         sh_as_the_login_shell_brings_the_command_line,
@@ -136,7 +137,7 @@ fn if_zsh(shell: &str) -> Option<ShellId> {
     shell.ends_with("zsh").then_some(ShellId::Zsh)
 }
 
-fn prepare(home: &Path) {
+pub fn prepare(home: &Path) {
     install(home);
     let web1 = Server::with_shell("web1", ZSH);
     let secure = Server {
@@ -156,11 +157,11 @@ fn prepare(home: &Path) {
     write_repository(&server_home(home, "web1").join("api"), "far-branch");
 }
 
-fn waiting_in(shell: &str) -> PaneTester {
+pub fn waiting_in(shell: &str) -> PaneTester {
     Local::with(shell).waiting()
 }
 
-fn begin_ssh_to(tester: &PaneTester, server: &str) {
+pub fn begin_ssh_to(tester: &PaneTester, server: &str) {
     tester.enter(&format!("ssh {server}"));
     tester.wait_until("ssh runs", |tester| tester.activity().is_running());
 }
@@ -173,6 +174,12 @@ fn connected_to(tester: &PaneTester, server: &str) {
 fn leave_server(tester: &PaneTester, back_on: Option<&str>) {
     tester.enter("exit");
     wait_for_server(tester, back_on);
+}
+
+pub fn wait_for_plain_prompt(tester: &PaneTester) {
+    tester.wait_until("a shell without hooks waits", |tester| {
+        tester.output().trim_end().ends_with("\n$")
+    });
 }
 
 pub fn last_status(tester: &PaneTester) -> ExitStatus {
@@ -364,12 +371,17 @@ fn text_for_a_lost_server_never_runs_on_this_computer(shell: &str) {
     assert!(!output.contains("from here"), "{output}");
 }
 
-fn text_typed_right_after_the_login_arrives_once(shell: &str) {
+fn text_typed_right_after_the_login_waits_for_enter(shell: &str) {
     let tester = waiting_in(shell);
     begin_ssh_to(&tester, "web1");
     tester.enter("echo typed early");
-    tester.wait_for_output("\ntyped early\n");
     wait_for_server(&tester, Some("web1"));
+    tester.wait_for_typed("echo typed early");
+    tester.wait_until_quiet();
+    let output = tester.output();
+    assert!(!output.contains("\ntyped early\n"), "{output}");
+    tester.press_named(NamedKey::Enter);
+    tester.wait_for_output("\ntyped early\n");
     let output = tester.output();
     assert_eq!(output.matches("\ntyped early\n").count(), 1, "{output}");
     assert!(output.contains("web1 ~\n❯ echo typed early\n"), "{output}");
@@ -448,6 +460,7 @@ fn zsh_with_quotes_of_csh_connects_again_after_a_refused_script() {
 fn another_login_shell_makes_a_plain_terminal(shell: &str) {
     let tester = waiting_in(shell);
     begin_ssh_to(&tester, "old-server");
+    wait_for_plain_prompt(&tester);
     tester.enter("echo $((40 + 2)) from ksh");
     tester.wait_for_output("42 from ksh");
     assert_eq!(latest_server(&tester), None);
@@ -571,6 +584,7 @@ fn a_server_can_not_speak_for_this_computer(shell: &str) {
         format!("{secret};disconnected;{number};1"),
         format!(";disconnected;{number};255"),
         format!("{secret};connecting;short;web9;web9;22;me"),
+        format!("{secret};typed;%0A~%1A"),
     ];
     let faked = messages.map(|message| format!("\x1b]9278;{message}\x07"));
     let file = server_home(&tester.home, "web1").join("faked");
@@ -578,6 +592,8 @@ fn a_server_can_not_speak_for_this_computer(shell: &str) {
 
     let finished = tester.run("cat faked");
 
+    let output = tester.output();
+    assert!(!output.contains(SUSPENDED), "{output}");
     assert_eq!(finished.exit_status, ExitStatus::SUCCESS);
     assert_eq!(latest_server(&tester).as_deref(), Some("web1"));
     let command_line = tester.command_line();
@@ -590,7 +606,9 @@ fn a_server_can_not_speak_for_this_computer(shell: &str) {
     assert!(!tester.output().contains("Back on"));
     leave_server(&tester, None);
     tester.run("near-alias");
-    assert!(tester.output().contains("\nfrom here\n"));
+    let output = tester.output();
+    assert!(output.contains("\nfrom here\n"), "{output}");
+    assert!(!output.contains(SUSPENDED), "{output}");
 }
 
 fn options(uses_ssh_command_line: bool) -> SessionOptions {

@@ -39,6 +39,8 @@ mod stand_in;
 #[cfg(unix)]
 mod switched_users;
 #[cfg(unix)]
+mod text_from_servers;
+#[cfg(unix)]
 mod unusual_folders;
 #[cfg(unix)]
 pub mod user_stand_ins;

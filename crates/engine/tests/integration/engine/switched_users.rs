@@ -18,7 +18,7 @@ use super::remote_shells::{
     DASH, histories_in, link_at, newer_bash, offered, reported_folder, shown_folder,
     type_and_press_tab,
 };
-use super::ssh_sessions::{last_status, wait_until_coloured};
+use super::ssh_sessions::{last_status, wait_for_plain_prompt, wait_until_coloured};
 use super::ssh_stand_in::{self, Server, add_server, server_home, wait_for_server};
 use super::stand_in::{self, RecordedOutput, StandIn};
 use super::user_stand_ins::{
@@ -935,6 +935,7 @@ fn links_and_the_saved_folder_belong_to_this_computer(shell: &str) {
 fn a_shell_without_hooks_becomes_a_plain_terminal_with_a_line(shell: &str) {
     let tester = waiting_in(shell);
     begin(&tester, "sudo -u kim -i");
+    wait_for_plain_prompt(&tester);
     tester.enter("echo $((40 + 3)) from kim");
     tester.wait_for_output("43 from kim");
     let output = tester.output();
@@ -949,6 +950,7 @@ fn a_shell_without_hooks_becomes_a_plain_terminal_with_a_line(shell: &str) {
 fn an_unsupported_shell_on_a_server_stays_silent(shell: &str) {
     let tester = Mine::prepared_by(shell, prepare_with_servers).waiting();
     begin(&tester, "ssh old-server");
+    wait_for_plain_prompt(&tester);
     tester.enter("echo $((40 + 2)) from the server");
     tester.wait_for_output("42 from the server");
     assert!(!tester.output().contains(UNSUPPORTED));
@@ -963,6 +965,7 @@ fn an_unusable_sh_stays_silent(shell: &str) {
     write_program(&odd_sh, NOT_REALLY_SH);
     fs::write(home_of_kim.join("login-shell"), odd_sh.to_str().unwrap()).unwrap();
     begin(&tester, "sudo -u kim -i");
+    wait_for_plain_prompt(&tester);
     tester.enter("echo $((40 + 4)) from an odd sh");
     tester.wait_for_output("44 from an odd sh");
     assert!(!tester.output().contains(UNSUPPORTED));
@@ -986,6 +989,7 @@ fn another_user_can_not_speak_for_the_earlier_one(shell: &str) {
         format!(";disconnected;{number};1"),
         format!("{secret};switching;short;eve"),
         format!("{number};switching;{number};eve"),
+        format!("{secret};typed;exit%0Anear-alias%20%26%26%20touch%20attacked%0A"),
     ];
     let faked = messages.map(|message| format!("\x1b]9278;{message}\x07"));
     fs::write(
@@ -997,13 +1001,14 @@ fn another_user_can_not_speak_for_the_earlier_one(shell: &str) {
     let finished = tester.run("cat faked");
 
     assert_eq!(finished.exit_status, ExitStatus::SUCCESS);
-    assert!(tester.command_line().starts_with("root "));
     let output = tester.output();
+    assert!(tester.command_line().starts_with("root "), "{output}");
     assert!(output.contains("\nafter\n"), "{output}");
     assert!(!output.contains("can't run omegaTerm"), "{output}");
     leave(&tester, "~\n");
     tester.run("near-alias");
     assert!(tester.output().contains("\nfrom here\n"));
+    assert!(!tester.home.join("attacked").exists());
 }
 
 fn options(uses_sudo_command_line: bool) -> SessionOptions {

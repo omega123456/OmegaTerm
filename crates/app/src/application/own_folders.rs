@@ -11,7 +11,7 @@ pub struct AppIdentity {
     pub name: &'static str,
 }
 
-const INSTALLED_APP: AppIdentity = AppIdentity {
+pub const INSTALLED_APP: AppIdentity = AppIdentity {
     identifier: "com.omegaterm.app",
     name: "omegaTerm",
 };

@@ -149,6 +149,33 @@ fn a_faked_prompt_at_the_command_line_is_ignored() {
 }
 
 #[test]
+fn a_program_in_cmd_can_not_type_a_command() {
+    let tester = waiting_pane();
+    tester.run("printf \"\\033]9278;$secret;typed;touch%%20attacked%%0A\\007\"");
+    tester.run("echo next");
+    let output = tester.output();
+    assert!(output.contains("\nnext\n"), "{output}");
+    assert!(!tester.home.join("attacked").exists(), "{output}");
+}
+
+#[test]
+fn a_program_in_cmd_can_not_announce_a_server() {
+    let tester = waiting_pane();
+    let number = "0".repeat(32);
+    let server_secret = "1".repeat(32);
+    let messages = [
+        format!("$secret;connecting;{number};web9;web9;22;me"),
+        format!("{number};there;{server_secret};bash;me;/home/me"),
+    ];
+    let faked = messages.map(|message| format!("\\033]9278;{message}\\007"));
+    tester.enter(&format!("printf \"{}after\\n\"", faked.concat()));
+    tester.wait_for_output("\nafter\n");
+    assert_eq!(ssh_stand_in::latest_server(&tester), None);
+    tester.run("echo next");
+    assert!(tester.output().contains("\nnext\n"));
+}
+
+#[test]
 fn moving_in_the_list_changes_the_typed_text() {
     let tester = pane_with_open_list();
     assert_eq!(tester.completions().shared_prefix, "listed-");

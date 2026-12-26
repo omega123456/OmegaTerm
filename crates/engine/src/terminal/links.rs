@@ -8,6 +8,8 @@ use regex::Regex;
 use url::Url;
 
 use super::emulator::{Emulator, is_text_cell};
+use super::network_paths::PointedPath;
+use crate::contract::shells::Platform;
 use crate::contract::snapshot::{FilePosition, LinkTarget};
 
 const OPENABLE_SCHEMES: [&str; 4] = ["http", "https", "mailto", "ftp"];
@@ -35,6 +37,16 @@ pub struct FoundLink {
 pub struct LinkFolders {
     pub current: Option<PathBuf>,
     pub home: PathBuf,
+}
+
+impl LinkFolders {
+    fn has_found(&self, path: &Path) -> bool {
+        let pointed = PointedPath {
+            path,
+            current_folder: self.current.as_deref(),
+        };
+        pointed.may_be_looked_up(Platform::current()) && path.exists()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -87,18 +99,18 @@ fn link_set_by_program(
 fn openable_address(address: &str, origin: &OutputOrigin) -> Option<LinkTarget> {
     let url = Url::parse(address).ok()?;
     if url.scheme() == FILE_SCHEME {
-        return origin.folders().and_then(|_| file_of(&url));
+        return file_of(&url, origin.folders()?);
     }
     OPENABLE_SCHEMES
         .contains(&url.scheme())
         .then(|| LinkTarget::Address(address.into()))
 }
 
-fn file_of(address: &Url) -> Option<LinkTarget> {
+fn file_of(address: &Url, folders: &LinkFolders) -> Option<LinkTarget> {
     let mut address = address.clone();
     let _ = address.set_host(None);
     let path = address.to_file_path().ok()?;
-    path.exists().then_some(LinkTarget::File {
+    folders.has_found(&path).then_some(LinkTarget::File {
         path,
         position: None,
     })
@@ -217,7 +229,7 @@ fn without_punctuation(text: &str) -> &str {
 
 fn existing_file(text: &str, folders: &LinkFolders) -> Option<LinkTarget> {
     let whole_path = full_path(text, folders)?;
-    if whole_path.exists() {
+    if folders.has_found(&whole_path) {
         return Some(LinkTarget::File {
             path: whole_path,
             position: None,
@@ -225,7 +237,7 @@ fn existing_file(text: &str, folders: &LinkFolders) -> Option<LinkTarget> {
     }
     let position = POSITION.as_ref()?.captures(text)?;
     let path = full_path(&text[..position.get(0)?.start()], folders)?;
-    path.exists().then_some(LinkTarget::File {
+    folders.has_found(&path).then_some(LinkTarget::File {
         path,
         position: file_position(&position),
     })

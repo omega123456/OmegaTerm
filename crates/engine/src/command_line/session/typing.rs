@@ -4,6 +4,7 @@ use alacritty_terminal::term::TermMode;
 
 use super::PaneSession;
 use super::levels::ShellLevel;
+use super::remote_shell::ShellElsewhere;
 use super::stages::Stage;
 use crate::command_line::outbox::FishMessage;
 use crate::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey, Paste, PasteStyle};
@@ -49,6 +50,16 @@ impl HeldInput {
     fn submits_a_command(&self) -> bool {
         let is_key = matches!(self, Self::Key(_));
         is_key && self.enters_a_line()
+    }
+
+    fn may_submit_a_command(&self) -> bool {
+        let Self::Key(press) = self else {
+            return false;
+        };
+        let modifiers = press.modifiers;
+        let is_shortcut = modifiers.control || modifiers.alt || modifiers.command;
+        let presses_a_shortcut = is_shortcut && press.action != KeyAction::Release;
+        presses_a_shortcut || self.submits_a_command()
     }
 
     fn is_control_c(&self) -> bool {
@@ -241,11 +252,26 @@ impl PaneSession {
         if self.destination() == Destination::Held {
             return;
         }
+        self.offer_early_text();
         for input in std::mem::take(&mut self.held_input) {
             let submits_from_fish =
                 input.submits_a_command() && self.destination() == Destination::Fish;
             self.deliver(input);
             self.expects_submission |= submits_from_fish;
+        }
+    }
+
+    fn offer_early_text(&mut self) {
+        let is_at_command_line = self.destination() == Destination::Fish;
+        let would_be_submitted = self.held_input.iter().any(HeldInput::may_submit_a_command);
+        let level = self.levels.current_mut();
+        let shell = level.elsewhere.as_mut();
+        let Some(early_text) = shell.and_then(ShellElsewhere::take_early_text) else {
+            return;
+        };
+        let may_be_shown = is_at_command_line && !would_be_submitted;
+        if let Some(fish) = level.fish.as_mut().filter(|_| may_be_shown) {
+            early_text.insert_into(fish);
         }
     }
 

@@ -37,6 +37,7 @@ pub mod worktrees;
 use std::env;
 use std::io::{self, Write as _};
 use std::path::PathBuf;
+#[cfg(windows)]
 use std::process::Command;
 use std::time::Instant;
 
@@ -49,6 +50,7 @@ use omegaterm_engine::logging::{self, RunningLog};
 use crate::appearance::{follow_reduced_motion, keep_letters_as_thin_as_designed};
 use crate::bundled_assets::{self, BundledAssets};
 use crate::terminal_pane::keys::give_back_keys_that_gpui_kit_takes;
+#[cfg(windows)]
 use crate::updates::helper::HelperCall;
 use crate::updates::start::{InstalledCopy, StartStep};
 use crate::window::menus::bind_choice_keys;
@@ -62,21 +64,27 @@ pub fn run() {
         let _ = io::stdout().write_all(call.carry_out().as_bytes());
         return;
     }
-    start_or_help();
-}
-
-fn start_or_help() {
-    let helper_call = HelperCall::from_arguments(env::args_os().skip(1));
-    let outcome = helper_call.map_or_else(start_first_copy, |call| help_with_update(&call));
-    if let Err(problem) = outcome {
+    if let Err(problem) = start_or_help() {
         eprintln!("omegaTerm did not start: {problem:#}");
     }
+}
+
+#[cfg(windows)]
+fn start_or_help() -> anyhow::Result<()> {
+    let helper_call = HelperCall::from_arguments(env::args_os().skip(1));
+    helper_call.map_or_else(start_first_copy, |call| help_with_update(&call))
+}
+
+#[cfg(target_os = "macos")]
+fn start_or_help() -> anyhow::Result<()> {
+    start_first_copy()
 }
 
 fn home_folder() -> anyhow::Result<PathBuf> {
     env::home_dir().context("there is no home folder")
 }
 
+#[cfg(windows)]
 fn help_with_update(call: &HelperCall) -> anyhow::Result<()> {
     let folders = own_folders::prepare(&call.program, &home_folder()?)?;
     let other_copies_stay_closed = single_copy::keep_other_copies_closed(&folders)?;

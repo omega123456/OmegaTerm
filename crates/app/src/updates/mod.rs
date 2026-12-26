@@ -5,6 +5,8 @@ pub mod helper;
 pub mod installation;
 pub mod installer_guard;
 pub mod patience;
+#[cfg(target_os = "macos")]
+pub mod privileged_exchange;
 pub mod publisher;
 pub mod saved_update;
 pub mod start;

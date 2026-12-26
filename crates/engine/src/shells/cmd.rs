@@ -11,6 +11,7 @@ use super::adapter::{
 use super::environment::shell_command;
 
 const PROMPT_VARIABLE: &str = "PROMPT";
+const PROMPT_MESSAGE: &str = "prompt";
 const CONTINUES_ON_NEXT_LINE: char = '^';
 const QUOTE: char = '"';
 const OPENING: char = '(';
@@ -92,7 +93,7 @@ impl ShellAdapter for Cmd {
         let secret = &self.setup.secret;
         command.env(
             PROMPT_VARIABLE,
-            format!("$P$G$E]9278;{secret};prompt;$P\x07"),
+            format!("$P$G$E]9278;{secret};{PROMPT_MESSAGE};$P\x07"),
         );
         Ok(command)
     }
@@ -120,6 +121,10 @@ impl ShellAdapter for Cmd {
 
     fn change_folder(&self, folder: &Path) -> String {
         format!("cd /d \"{}\"", folder.display())
+    }
+
+    fn may_send(&self, kind: &str) -> bool {
+        kind == PROMPT_MESSAGE
     }
 
     fn is_unfinished(&self, text: &str) -> bool {

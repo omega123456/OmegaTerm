@@ -361,6 +361,16 @@ fn addresses_and_existing_files_are_links() {
     assert_eq!(link_at(&tester, output_point(row, missing)), None);
 }
 
+#[cfg(windows)]
+#[test]
+fn a_network_path_in_the_output_is_no_link() {
+    let network_folder = r"\\localhost\C$\Windows";
+    let tester = waiting_pane();
+    tester.run(&format!("echo '{network_folder}'"));
+    let row = row_of(&tester, network_folder);
+    assert_eq!(link_at(&tester, output_point(row, 0)), None);
+}
+
 #[test]
 fn a_smaller_pane_keeps_its_command_line() {
     let tester = pane_with_numbers();

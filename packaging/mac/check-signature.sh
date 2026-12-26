@@ -19,6 +19,13 @@ check_signer() {
   fi
 }
 
+unexpected="$(find "$app" ! -type f ! -type d)"
+if [ -n "$unexpected" ]; then
+  echo "$app may hold only files and folders, because updates as administrator refuse anything else:"
+  echo "$unexpected"
+  exit 1
+fi
+
 codesign --verify --deep --strict "$app"
 check_signer "$app"
 check_signer "$app/Contents/Resources/runtime/mac/fish"

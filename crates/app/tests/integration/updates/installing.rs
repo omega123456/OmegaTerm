@@ -242,6 +242,18 @@ mod on_the_mac {
     }
 
     #[test]
+    fn a_folder_with_a_previous_version_is_removed_and_the_app_opens() {
+        let test = TestCopy::new();
+        let planted = InstallerGuard::in_folders(&test.folders).previous_version();
+        fs::create_dir_all(&planted).unwrap();
+        fs::write(planted.join("omegaterm"), "planted").unwrap();
+
+        assert_eq!(test.start(), StartStep::default());
+        assert!(!planted.exists());
+        assert_eq!(test.program(), "old");
+    }
+
+    #[test]
     fn a_saved_update_replaces_the_app_once() {
         let test = TestCopy::new();
         let archive = archive_with_program("new");
