@@ -145,6 +145,7 @@ fn message_about(event: &Event) -> Option<WatchMessage> {
         | PaneEvent::ServerChanged(_)
         | PaneEvent::ShownFolderChanged(_)
         | PaneEvent::RepositoryChanged(_)
+        | PaneEvent::RepositoryRefused(_)
         | PaneEvent::CommandLineChanged(_)
         | PaneEvent::ResumableAgentChanged(_) => None,
     }

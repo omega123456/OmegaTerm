@@ -4,7 +4,9 @@ use gpui::TestAppContext;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::layout::{Layout, LayoutPane, SplitTree};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
-use omegaterm_engine::contract::worktrees::{CreatedWorktree, WorktreeEvent};
+use omegaterm_engine::contract::worktrees::{
+    CreatedWorktree, RefusalReason, RefusedRepository, WorktreeEvent,
+};
 
 use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::home;
@@ -111,4 +113,52 @@ fn several_folders_are_counted_and_each_only_once(cx: &mut TestAppContext) {
 
     let text = "2 folders are gone. Their panes opened in ~.";
     assert!(shows(&mut window, text));
+}
+
+fn refuse_the_shop(window: &mut WindowTester<'_>, reason: RefusalReason) {
+    let pane = window.focused_pane();
+    let refused = RefusedRepository {
+        folder: home().join("shop"),
+        reason,
+    };
+    window.receive(Event::Pane {
+        pane,
+        event: PaneEvent::RepositoryRefused(Some(refused)),
+    });
+}
+
+fn shop() -> String {
+    PathBuf::from("~").join("shop").display().to_string()
+}
+
+#[gpui::test]
+fn a_repository_on_another_computer_is_told_once(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+
+    refuse_the_shop(&mut window, RefusalReason::LeadsToAnotherComputer);
+
+    let text = format!(
+        "The folder {} leads to a repository on another computer. Its branch and changes are \
+         not shown.",
+        shop()
+    );
+    assert!(shows(&mut window, &text));
+    window.click("OK");
+    assert!(!window.is_on_screen("notice-strip"));
+    refuse_the_shop(&mut window, RefusalReason::LeadsToAnotherComputer);
+    assert!(!window.is_on_screen("notice-strip"));
+}
+
+#[gpui::test]
+fn a_repository_that_names_a_program_is_told(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+
+    refuse_the_shop(&mut window, RefusalReason::NamesAProgram);
+
+    let text = format!(
+        "The settings of the repository {} name a program or another file. Its changes are not \
+         shown.",
+        shop()
+    );
+    assert!(shows(&mut window, &text));
 }

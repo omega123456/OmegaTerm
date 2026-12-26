@@ -1,10 +1,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use omegaterm_engine::git_changes::GitChanges;
+use omegaterm_engine::git_changes::{FoundChanges, GitChanges};
 use tempfile::TempDir;
 
-use crate::real_repository::{change_first_file, clone_repository, commit, create_repository, git};
+use crate::real_repository::{
+    change_first_file, change_first_file_and_keep_its_size, clone_repository, commit,
+    create_repository, git,
+};
 
 const CLEAN: GitChanges = GitChanges {
     has_changed_files: false,
@@ -89,11 +92,125 @@ fn a_repository_cannot_start_a_program_as_its_file_watcher() {
     assert!(!mark.exists());
 }
 
+fn set_a_filter_that_leaves_a_mark(repository: &Path, mark: &Path) {
+    let filter = format!("touch '{}'; cat", mark.display());
+    git(repository, &["config", "filter.marking.clean", &filter]);
+    fs::write(repository.join(".gitattributes"), "* filter=marking\n").unwrap();
+    change_first_file_and_keep_its_size(repository);
+}
+
+fn turn_into_a_repository_of_its_own_files(folder: &Path) {
+    let folder_text = folder.to_string_lossy();
+    git(folder, &["config", "core.worktree", &folder_text]);
+    for entry in fs::read_dir(folder.join(".git")).unwrap() {
+        let entry = entry.unwrap();
+        fs::rename(entry.path(), folder.join(entry.file_name())).unwrap();
+    }
+    write_only_a_head(folder);
+}
+
+fn write_only_a_head(folder: &Path) {
+    fs::create_dir_all(folder.join(".git")).unwrap();
+    fs::write(folder.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+}
+
+#[test]
+fn a_filter_of_the_repository_is_never_started() {
+    let files = TempDir::new().unwrap();
+    let repository = files.path().join("shop");
+    let mark = files.path().join("filter-was-started");
+    create_repository(&repository);
+    set_a_filter_that_leaves_a_mark(&repository, &mark);
+
+    let found = FoundChanges::read(&repository);
+
+    assert!(!mark.exists());
+    assert_eq!(found, FoundChanges::Refused);
+}
+
+#[test]
+fn a_folder_that_git_takes_for_a_repository_itself_cannot_start_its_filter() {
+    let files = TempDir::new().unwrap();
+    let repository = files.path().join("shop");
+    let mark = files.path().join("filter-was-started");
+    create_repository(&repository);
+    set_a_filter_that_leaves_a_mark(&repository, &mark);
+    turn_into_a_repository_of_its_own_files(&repository);
+
+    let found = FoundChanges::read(&repository);
+
+    assert!(!mark.exists());
+    assert_eq!(found, FoundChanges::Refused);
+}
+
+#[test]
+fn git_does_not_pass_over_the_checked_repository_to_one_above_it() {
+    let files = TempDir::new().unwrap();
+    let above = files.path().join("above");
+    let inner = above.join("inner");
+    let mark = files.path().join("filter-was-started");
+    create_repository(&above);
+    set_a_filter_that_leaves_a_mark(&above, &mark);
+    write_only_a_head(&inner);
+
+    let found = FoundChanges::read(&inner);
+
+    assert!(!mark.exists());
+    assert_eq!(found, FoundChanges::Unknown);
+}
+
+#[test]
+fn changes_are_known_in_a_worktree_and_in_a_submodule() {
+    let files = TempDir::new().unwrap();
+    let repository = files.path().join("shop");
+    let library = files.path().join("library");
+    create_repository(&repository);
+    create_repository(&library);
+    let library_text = library.to_string_lossy();
+    git(
+        &repository,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "--quiet",
+            &library_text,
+            "library",
+        ],
+    );
+    commit(&repository, "with a library");
+    git(&repository, &["worktree", "add", "--quiet", "../other"]);
+
+    assert_eq!(changes_in(&repository), CLEAN);
+    assert_eq!(changes_in(&repository.join("library")), CLEAN);
+    assert_eq!(changes_in(&files.path().join("other")), CLEAN);
+}
+
+#[cfg(unix)]
+#[test]
+fn changes_are_known_through_a_linked_folder() {
+    let files = TempDir::new().unwrap();
+    let repository = files.path().join("deeper/shop");
+    let link = files.path().join("link");
+    create_repository(&repository);
+    std::os::unix::fs::symlink(&repository, &link).unwrap();
+
+    assert_eq!(changes_in(&link), CLEAN);
+}
+
 #[test]
 fn a_folder_that_git_cannot_read_has_no_known_changes() {
     let files = TempDir::new().unwrap();
     assert_eq!(GitChanges::read(files.path()), None);
     assert_eq!(GitChanges::read(&files.path().join("missing")), None);
+}
+
+#[test]
+fn a_shell_can_answer_that_it_did_not_start_git() {
+    let found = FoundChanges::in_answer(&["refused".into()]);
+
+    assert_eq!(found, FoundChanges::Refused);
 }
 
 #[test]

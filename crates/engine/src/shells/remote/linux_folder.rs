@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::contract::shells::{Platform, ShellId};
+use crate::network_paths::UntrustedPath;
 use crate::shells::posix_paths::has_drive_letter;
-use crate::terminal::network_paths::PathFromOutput;
 
 const NETWORK_PATH_START: &str = "//";
 
@@ -36,11 +36,11 @@ pub struct ReportedFolder<'session> {
 impl ReportedFolder<'_> {
     pub fn usable_on(&self, platform: Platform) -> Option<PathBuf> {
         let folder = self.as_its_shell_writes_it();
-        let from_output = PathFromOutput {
+        let untrusted_path = UntrustedPath {
             path: &folder,
             current_folder: Some(self.current_folder),
         };
-        from_output.may_be_looked_up(platform).then_some(folder)
+        untrusted_path.may_be_looked_up(platform).then_some(folder)
     }
 
     fn as_its_shell_writes_it(&self) -> PathBuf {

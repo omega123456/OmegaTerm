@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use omegaterm_engine::contract::shells::Platform;
-use omegaterm_engine::terminal::network_paths::PathFromOutput;
+use omegaterm_engine::network_paths::UntrustedPath;
 
 const NETWORK_PATHS: [&str; 16] = [
     r"\\host\share\file.txt",
@@ -23,18 +23,18 @@ const NETWORK_PATHS: [&str; 16] = [
 ];
 
 fn is_looked_up_on_windows(path: &str, current_folder: &str) -> bool {
-    let from_output = PathFromOutput {
+    let untrusted_path = UntrustedPath {
         path: Path::new(path),
         current_folder: Some(Path::new(current_folder)),
     };
-    from_output.may_be_looked_up(Platform::Windows)
+    untrusted_path.may_be_looked_up(Platform::Windows)
 }
 
 #[test]
 fn network_paths_are_not_looked_up_on_windows() {
     for path in NETWORK_PATHS {
         assert!(!is_looked_up_on_windows(path, r"C:\work"), "for {path}");
-        let without_folder = PathFromOutput {
+        let without_folder = UntrustedPath {
             path: Path::new(path),
             current_folder: None,
         };
@@ -99,10 +99,10 @@ fn a_network_folder_does_not_allow_other_shares() {
 #[test]
 fn two_slashes_mean_nothing_special_on_the_mac() {
     for path in NETWORK_PATHS {
-        let from_output = PathFromOutput {
+        let untrusted_path = UntrustedPath {
             path: Path::new(path),
             current_folder: None,
         };
-        assert!(from_output.may_be_looked_up(Platform::Mac), "for {path}");
+        assert!(untrusted_path.may_be_looked_up(Platform::Mac), "for {path}");
     }
 }

@@ -2,7 +2,8 @@ use std::fs;
 use std::path::Path;
 
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
+use omegaterm_engine::contract::shells::{PaneLaunch, Platform, ShellId};
+use omegaterm_engine::contract::worktrees::{RefusalReason, RefusedRepository};
 use omegaterm_engine::project::{PlaceElsewhere, ProjectFacts, ReportedWorkingCopy};
 use omegaterm_engine::worktrees::folder::real_folder;
 use tempfile::TempDir;
@@ -233,4 +234,26 @@ fn a_folder_that_is_not_read_yet_keeps_the_project_it_is_inside_of() {
     assert_eq!(inside, known);
     assert_eq!(outside.project.as_deref(), Some("notes"));
     assert_eq!(outside.branch, None);
+}
+
+#[test]
+fn a_refused_repository_leaves_the_name_of_the_folder_and_says_why() {
+    let files = TempDir::new().unwrap();
+    let folder = files.path().join("notes");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join(".git"), "gitdir: \\\\host\\share\n").unwrap();
+
+    let facts = ProjectFacts::read_on(&folder, Path::new(HOME), Platform::Windows);
+
+    assert_eq!(facts.project.as_deref(), Some("notes"));
+    assert_eq!(facts.branch, None);
+    assert_eq!(facts.place, None);
+    assert_eq!(facts.repository(), None);
+    assert_eq!(
+        facts.refusal,
+        Some(RefusedRepository {
+            folder,
+            reason: RefusalReason::LeadsToAnotherComputer,
+        })
+    );
 }

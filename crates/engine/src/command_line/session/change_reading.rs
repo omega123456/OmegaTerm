@@ -6,7 +6,7 @@ use crossbeam_channel::RecvError;
 use super::PaneSession;
 use super::background_reading::{BackgroundReader, Numbered};
 use super::levels::{LevelNumber, ShellLevel};
-use crate::git_changes::GitChanges;
+use crate::git_changes::{FoundChanges, GitChanges};
 
 const THREAD_NAME: &str = "git changes";
 
@@ -25,7 +25,7 @@ pub struct ChangesQuestion {
 pub struct ReadChanges {
     level: LevelNumber,
     repository: PathBuf,
-    changes: Option<GitChanges>,
+    changes: FoundChanges,
 }
 
 pub type ChangeReader = BackgroundReader<ChangesQuestion, ReadChanges>;
@@ -33,7 +33,7 @@ pub type ChangeReader = BackgroundReader<ChangesQuestion, ReadChanges>;
 pub fn start_change_reader() -> io::Result<ChangeReader> {
     BackgroundReader::start(THREAD_NAME, |question: ChangesQuestion| ReadChanges {
         level: question.level,
-        changes: GitChanges::read(&question.repository),
+        changes: FoundChanges::read(&question.repository),
         repository: question.repository,
     })
 }
@@ -45,8 +45,9 @@ impl ShellLevel {
         is_of_this_repository.then_some(known.changes)
     }
 
-    pub fn know_changes(&mut self, repository: PathBuf, changes: Option<GitChanges>) {
-        self.facts.changes = changes.map(|changes| RepositoryChanges {
+    pub fn know_changes(&mut self, repository: PathBuf, found: FoundChanges) {
+        self.facts.place.note_found_changes(&repository, found);
+        self.facts.changes = found.known().map(|changes| RepositoryChanges {
             repository,
             changes,
         });
@@ -82,6 +83,7 @@ impl PaneSession {
         if let Some(level) = self.levels.numbered(read.level) {
             level.know_changes(read.repository, read.changes);
         }
+        self.report_place();
         self.redraw_prompt();
     }
 }

@@ -90,6 +90,18 @@ fn starts_with_a_folder_name(path: &Path) -> bool {
     !is_home_of_someone && first != REPOSITORY_FILES
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum RefusalReason {
+    LeadsToAnotherComputer,
+    NamesAProgram,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct RefusedRepository {
+    pub folder: PathBuf,
+    pub reason: RefusalReason,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RepositoryPlace {
     pub project: String,

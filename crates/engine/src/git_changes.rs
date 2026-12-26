@@ -1,10 +1,14 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::git::GitCall;
+use crate::contract::shells::Platform;
+use crate::git::{GitCall, git_that_stays_in};
+use crate::repository_settings::names_a_program;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(5);
-const STATUS: [&str; 4] = [
+const STATUS: [&str; 6] = [
+    "-c",
+    "safe.bareRepository=explicit",
     "status",
     "--porcelain=v2",
     "--branch",
@@ -16,12 +20,43 @@ const TO_PUSH_MARK: char = '+';
 const TO_PULL_MARK: char = '-';
 const CHANGED: &str = "changed";
 const CLEAN: &str = "clean";
+const REFUSED: &str = "refused";
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct GitChanges {
     pub has_changed_files: bool,
     pub to_push: u32,
     pub to_pull: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FoundChanges {
+    Known(GitChanges),
+    Unknown,
+    Refused,
+}
+
+impl FoundChanges {
+    pub fn read(repository: &Path) -> Self {
+        if names_a_program(repository, Platform::current()) {
+            return Self::Refused;
+        }
+        GitChanges::read(repository).map_or(Self::Unknown, Self::Known)
+    }
+
+    pub fn in_answer(words: &[String]) -> Self {
+        if words.first().is_some_and(|word| word == REFUSED) {
+            return Self::Refused;
+        }
+        GitChanges::in_answer(words).map_or(Self::Unknown, Self::Known)
+    }
+
+    pub const fn known(self) -> Option<GitChanges> {
+        match self {
+            Self::Known(changes) => Some(changes),
+            Self::Unknown | Self::Refused => None,
+        }
+    }
 }
 
 impl GitChanges {
@@ -31,7 +66,9 @@ impl GitChanges {
             arguments: &STATUS,
             patience: LONGEST_WAIT,
         };
-        call.output().map(|status| Self::in_status(&status))
+        let program = git_that_stays_in(repository)?;
+        let status = call.answer_of(program).ok()?;
+        Some(Self::in_status(&status))
     }
 
     pub fn in_status(status: &str) -> Self {

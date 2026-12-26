@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -15,6 +15,7 @@ use omegaterm_engine::contract::requests::{PaneRequest, Request, VisiblePanes};
 use omegaterm_engine::contract::settings::{Settings, SettingsRequest, UndoStep};
 use omegaterm_engine::contract::shells::{Platform, ShellDescription};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
+use omegaterm_engine::contract::worktrees::RefusedRepository;
 use omegaterm_engine::engine::SavedState;
 use omegaterm_engine::folders::PersonalFolders;
 use omegaterm_engine::settings::shortcuts::Shortcuts;
@@ -78,6 +79,7 @@ pub struct Application {
     pub(super) question: Option<Question>,
     pub(super) feedback: Option<ShownFeedback>,
     pub(super) strip: StripSources,
+    pub(super) shown_refusals: HashSet<RefusedRepository>,
     pub(super) is_window_narrow: bool,
     pub(super) room: Option<TabRoom>,
     pub(super) departure: Option<Departure>,
@@ -144,6 +146,7 @@ impl Application {
             question: None,
             feedback: None,
             strip: StripSources::default(),
+            shown_refusals: HashSet::new(),
             is_window_narrow: false,
             room: None,
             departure: None,

@@ -19,7 +19,7 @@ use crate::contract::activity::ExitStatus;
 use crate::contract::events::PaneEvent;
 use crate::contract::remote::ShownFolder;
 use crate::contract::shells::CommandLineKind;
-use crate::git_changes::GitChanges;
+use crate::git_changes::FoundChanges;
 use crate::project::{PlaceElsewhere, ProjectFacts, ReportedWorkingCopy};
 use crate::shells::adapter::{CompletionQuestion, EchoEnd};
 use crate::shells::names::{NamesInParts, NamesPart};
@@ -299,7 +299,8 @@ impl ShellLevel {
     pub fn know_place_elsewhere(&mut self) {
         let folder = short_folder_elsewhere(&self.facts.folder, &self.facts.home);
         self.facts.shown_folder = Some(ShownFolder::new(&folder));
-        self.facts.place = self.project_elsewhere();
+        let place = self.project_elsewhere();
+        self.facts.place = place.keeping_the_refusal_of(&self.facts.place);
     }
 
     pub fn renew_names_elsewhere(&mut self) {
@@ -388,7 +389,7 @@ impl ShellLevel {
             return;
         };
         if shell.slow_repositories.contains(&repository) {
-            self.know_changes(repository, None);
+            self.know_changes(repository, FoundChanges::Unknown);
             return;
         }
         shell.wanted_changes = Some(repository);
@@ -428,7 +429,7 @@ impl ShellLevel {
                 remote_files::from_files(&typed.before_cursor(), answer.words)
             }),
             Some(Subject::Changes { repository }) => {
-                self.know_changes(repository, GitChanges::in_answer(&answer.words));
+                self.know_changes(repository, FoundChanges::in_answer(&answer.words));
             }
             Some(Subject::Setting) | None => {}
         }
@@ -453,6 +454,7 @@ impl PaneSession {
             "names" => level.take_names(message),
             "answer" => {
                 level.take_answer_elsewhere(message);
+                self.report_place();
                 self.redraw_prompt();
             }
             "entered" => level.echo.entered(Instant::now()),

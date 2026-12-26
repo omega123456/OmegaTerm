@@ -53,3 +53,22 @@ fn a_slow_git_is_stopped() {
     assert_eq!(answer, Err(GitProblem::NoAnswer));
     assert!(started.elapsed() < LONG);
 }
+
+#[cfg(unix)]
+#[test]
+fn git_is_told_to_fetch_nothing_while_it_reads() {
+    use tempfile::TempDir;
+
+    use crate::scripts_to_run::write_program;
+
+    let files = TempDir::new().unwrap();
+    let telling_git = files.path().join("telling-git");
+    write_program(
+        &telling_git,
+        "#!/bin/sh\nprintf %s \"$GIT_NO_LAZY_FETCH\"\n",
+    );
+
+    let answer = call(LONG).answer_of(Command::new(telling_git));
+
+    assert_eq!(answer.as_deref(), Ok("1"));
+}

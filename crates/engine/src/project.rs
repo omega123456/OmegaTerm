@@ -1,9 +1,12 @@
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
-use crate::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
-use crate::contract::worktrees::{RepositoryPlace, shown_worktree_name};
-use crate::git_branch::{CheckedOut, WorkingCopy};
+use crate::contract::shells::{CommandLineKind, PaneLaunch, Platform, ShellId};
+use crate::contract::worktrees::{
+    RefusalReason, RefusedRepository, RepositoryPlace, shown_worktree_name,
+};
+use crate::git_branch::{CheckedOut, RepositoryAround, WorkingCopy};
+use crate::git_changes::FoundChanges;
 use crate::terminal::messages::Message;
 use crate::worktrees::folder::real_folder;
 
@@ -38,14 +41,30 @@ pub struct ProjectFacts {
     pub project: Option<String>,
     pub branch: Option<String>,
     pub place: Option<RepositoryPlace>,
+    pub refusal: Option<RefusedRepository>,
     repository: Option<PathBuf>,
 }
 
 impl ProjectFacts {
     pub fn read(folder: &Path, home: &Path) -> Self {
-        let Some(copy) = WorkingCopy::around(folder) else {
-            return Self::without_reading(folder, home);
-        };
+        Self::read_on(folder, home, Platform::current())
+    }
+
+    pub fn read_on(folder: &Path, home: &Path, platform: Platform) -> Self {
+        match RepositoryAround::of(folder, platform) {
+            RepositoryAround::Nowhere => Self::without_reading(folder, home),
+            RepositoryAround::Found(copy) => Self::of_working_copy(copy, home),
+            RepositoryAround::Refused(refused_folder) => Self {
+                refusal: Some(RefusedRepository {
+                    folder: refused_folder,
+                    reason: RefusalReason::LeadsToAnotherComputer,
+                }),
+                ..Self::without_reading(folder, home)
+            },
+        }
+    }
+
+    fn of_working_copy(copy: WorkingCopy, home: &Path) -> Self {
         let place = place_of(&copy, home);
         Self {
             project: place.as_ref().map(|place| place.project.clone()),
@@ -54,12 +73,36 @@ impl ProjectFacts {
                 .as_ref()
                 .map(|checked_out| checked_out.text().into()),
             place,
+            refusal: None,
             repository: Some(copy.folder),
         }
     }
 
     pub const fn repository(&self) -> Option<&PathBuf> {
         self.repository.as_ref()
+    }
+
+    pub fn note_found_changes(&mut self, repository: &Path, found: FoundChanges) {
+        if self.repository.as_deref() != Some(repository) {
+            return;
+        }
+        let is_refused = found == FoundChanges::Refused;
+        self.refusal = is_refused.then(|| RefusedRepository {
+            folder: repository.into(),
+            reason: RefusalReason::NamesAProgram,
+        });
+    }
+
+    pub fn keeping_the_refusal_of(mut self, before: &Self) -> Self {
+        let was_refused_for_a_program = before
+            .refusal
+            .as_ref()
+            .is_some_and(|refusal| refusal.reason == RefusalReason::NamesAProgram);
+        let is_same_repository = self.repository == before.repository;
+        if was_refused_for_a_program && is_same_repository {
+            self.refusal.clone_from(&before.refusal);
+        }
+        self
     }
 
     pub fn expected_in(&self, folder: &Path, home: &Path) -> Self {
@@ -87,6 +130,7 @@ impl ProjectFacts {
             project: project_name(project, place.home),
             branch: working_copy.branch.clone(),
             place: None,
+            refusal: None,
             repository: working_copy.repository.clone(),
         }
     }

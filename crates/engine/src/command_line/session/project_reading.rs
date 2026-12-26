@@ -94,7 +94,7 @@ impl PaneSession {
             return;
         }
         let is_new_repository = level.facts.place.repository() != read.facts.repository();
-        level.facts.place = read.facts;
+        level.facts.place = read.facts.keeping_the_refusal_of(&level.facts.place);
         self.report_place();
         if !is_current {
             return;
@@ -111,6 +111,7 @@ impl PaneSession {
             server: level.identity.location.server_name(),
             folder: level.facts.shown_folder.clone(),
             repository: level.facts.place.place.clone(),
+            refusal: level.facts.place.refusal.clone(),
             project: level.facts.place.project.clone(),
             branch: level.facts.place.branch.clone(),
         });

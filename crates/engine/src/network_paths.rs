@@ -7,12 +7,12 @@ const START_OF_SYSTEM_PATHS: &str = "??";
 const SERVER_NAMES_OF_DEVICES: [&str; 2] = [".", "?"];
 
 #[derive(Clone, Copy, Debug)]
-pub struct PathFromOutput<'path> {
+pub struct UntrustedPath<'path> {
     pub path: &'path Path,
     pub current_folder: Option<&'path Path>,
 }
 
-impl PathFromOutput<'_> {
+impl UntrustedPath<'_> {
     pub fn may_be_looked_up(self, platform: Platform) -> bool {
         match platform {
             Platform::Mac => true,

@@ -1,8 +1,10 @@
 use std::fs;
 use std::path::Path;
 
+use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::worktrees::{WorktreeLock, shown_worktree_name};
-use omegaterm_engine::worktrees::listing::{entries_in, worktrees_of};
+use omegaterm_engine::git::GitProblem;
+use omegaterm_engine::worktrees::listing::{entries_in, worktrees_of, worktrees_on};
 
 use super::sample_repository::SampleRepository;
 
@@ -61,4 +63,21 @@ fn a_worktree_without_its_folder_is_still_listed() {
     let worktrees = worktrees_of(&shop.folder).unwrap();
     assert!(worktrees[1].is_folder_missing);
     assert_eq!(worktrees[1].branch.as_deref(), Some("gone"));
+}
+
+#[test]
+fn a_record_of_a_worktree_on_another_computer_stops_the_list_on_windows() {
+    for place in [
+        b"\\\\host\\share\\.git\n".as_slice(),
+        b"\\\\host\\share\\\xff\n",
+    ] {
+        let shop = SampleRepository::new();
+        let record = shop.folder.join(".git/worktrees/away");
+        fs::create_dir_all(&record).unwrap();
+        fs::write(record.join("gitdir"), place).unwrap();
+
+        let answer = worktrees_on(&shop.folder, Platform::Windows);
+
+        assert_eq!(answer, Err(GitProblem::Refused));
+    }
 }
