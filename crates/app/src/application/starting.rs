@@ -1,16 +1,13 @@
 use std::future::ready;
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Context as _;
 use futures::StreamExt as _;
-use futures::channel::mpsc::{UnboundedReceiver, unbounded};
 use gpui::{App, AppContext as _, AsyncApp, Entity, WindowHandle};
 use gpui_component::Root;
 use omegaterm_engine::agents::rule_updates::Publisher;
-use omegaterm_engine::contract::events::{Event, EventReceiver};
 use omegaterm_engine::contract::input::KeyboardLayout;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::Settings;
@@ -32,8 +29,7 @@ use super::single_copy::RunningCopy;
 use super::start_time::log_when_first_command_line_shows;
 use super::state::{Application, ApplicationSetup};
 use super::system_link::SystemLink;
-
-const MOST_EVENTS_AT_ONCE: usize = 256;
+use super::waiting_events::{ArrivingEvents, EventQueue};
 
 pub struct StartingCopy {
     pub identity: AppIdentity,
@@ -84,8 +80,8 @@ pub fn open_application(
     cx: &mut App,
 ) -> anyhow::Result<Entity<Application>> {
     let folders = places.folders.clone();
-    let (send_event, events) = event_channel();
-    let OpenedEngine { engine, saved } = Engine::open(places, send_event)?;
+    let events = EventQueue::open();
+    let OpenedEngine { engine, saved } = Engine::open(places, events.send_event)?;
     let shells = default_shell_if_installed(&saved.settings);
     let setup = ApplicationSetup {
         version: RUNNING_VERSION,
@@ -102,7 +98,7 @@ pub fn open_application(
         system,
     };
     let application = cx.new(|cx| Application::new(setup, cx));
-    pass_events_on(events, &application, cx);
+    pass_events_on(events.arriving, &application, cx);
     follow_keyboard_layout(&application, cx);
     application.update(cx, |application, _| {
         application.request(Request::FindShells)
@@ -130,14 +126,6 @@ fn report_keyboard_layout(application: &Entity<Application>, cx: &App) {
         .request(Request::UseKeyboardLayout(layout));
 }
 
-fn event_channel() -> (EventReceiver, UnboundedReceiver<Event>) {
-    let (sender, events) = unbounded();
-    let send_event = Arc::new(move |event| {
-        let _ = sender.unbounded_send(event);
-    });
-    (send_event, events)
-}
-
 fn default_shell_if_installed(settings: &Settings) -> Vec<ShellDescription> {
     let wanted = settings.general.default_shell(Platform::current());
     PlacesToLook::on_this_computer()
@@ -146,11 +134,10 @@ fn default_shell_if_installed(settings: &Settings) -> Vec<ShellDescription> {
         .collect()
 }
 
-fn pass_events_on(events: UnboundedReceiver<Event>, application: &Entity<Application>, cx: &App) {
+fn pass_events_on(mut events: ArrivingEvents, application: &Entity<Application>, cx: &App) {
     let application = application.downgrade();
     cx.spawn(async move |cx: &mut AsyncApp| {
-        let mut batches = events.ready_chunks(MOST_EVENTS_AT_ONCE);
-        while let Some(batch) = batches.next().await {
+        while let Some(batch) = events.next_batch().await {
             let _ = application.update(cx, |application, cx| application.receive_all(batch, cx));
         }
     })

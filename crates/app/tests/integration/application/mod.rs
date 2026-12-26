@@ -9,4 +9,5 @@ mod own_folders;
 mod pane_texts;
 mod single_copy;
 mod time;
+mod waiting_events;
 pub mod worktrees;

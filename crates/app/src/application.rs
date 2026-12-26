@@ -29,6 +29,7 @@ pub mod state;
 pub mod stored_layouts;
 mod strip_answers;
 pub mod system_link;
+pub mod waiting_events;
 pub mod whereabouts;
 pub mod window_placement;
 pub mod worktrees;
