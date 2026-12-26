@@ -17,6 +17,7 @@ use crate::command_line::prompt::PromptUser;
 use crate::contract::activity::ExitStatus;
 use crate::contract::colour_roles::ColourRole;
 use crate::contract::events::PaneEvent;
+use crate::contract::shells::Platform;
 use crate::contract::snapshot::PaneSize;
 use crate::shells::adapter::{ShellAdapter, ShellSetup, adapter_for};
 use crate::shells::catalogue::is_installed;
@@ -29,6 +30,7 @@ use crate::shells::remote::questions::ShellChoices;
 use crate::shells::secret::new_secret;
 use crate::terminal::emulator::{Emulator, EmulatorSetup, Reaction};
 use crate::terminal::messages::{Message, Scanner, StandardMessage, StreamPiece};
+use crate::terminal::network_paths::PathFromOutput;
 use crate::terminal::pseudo_terminal::{OutputReceiver, ProgramEnd, PseudoTerminal};
 use crate::terminal::styled_text::StyledText;
 
@@ -393,6 +395,13 @@ impl PaneSession {
     fn use_reported_folder(&mut self, folder: PathBuf) {
         if self.levels.current().has_files_elsewhere() {
             self.use_folder(linux_folder(&folder).unwrap_or(folder));
+            return;
+        }
+        let from_output = PathFromOutput {
+            path: &folder,
+            current_folder: Some(&self.levels.current().facts.folder),
+        };
+        if !from_output.may_be_looked_up(Platform::current()) {
             return;
         }
         if folder.is_dir() {

@@ -8,7 +8,7 @@ use regex::Regex;
 use url::Url;
 
 use super::emulator::{Emulator, is_text_cell};
-use super::network_paths::PointedPath;
+use super::network_paths::PathFromOutput;
 use crate::contract::shells::Platform;
 use crate::contract::snapshot::{FilePosition, LinkTarget};
 
@@ -41,11 +41,11 @@ pub struct LinkFolders {
 
 impl LinkFolders {
     fn has_found(&self, path: &Path) -> bool {
-        let pointed = PointedPath {
+        let from_output = PathFromOutput {
             path,
             current_folder: self.current.as_deref(),
         };
-        pointed.may_be_looked_up(Platform::current()) && path.exists()
+        from_output.may_be_looked_up(Platform::current()) && path.exists()
     }
 }
 

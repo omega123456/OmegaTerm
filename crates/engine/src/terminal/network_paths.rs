@@ -3,15 +3,16 @@ use std::path::Path;
 use crate::contract::shells::Platform;
 
 const SLASHES: [char; 2] = ['\\', '/'];
+const START_OF_SYSTEM_PATHS: &str = "??";
 const SERVER_NAMES_OF_DEVICES: [&str; 2] = [".", "?"];
 
 #[derive(Clone, Copy, Debug)]
-pub struct PointedPath<'path> {
+pub struct PathFromOutput<'path> {
     pub path: &'path Path,
     pub current_folder: Option<&'path Path>,
 }
 
-impl PointedPath<'_> {
+impl PathFromOutput<'_> {
     pub fn may_be_looked_up(self, platform: Platform) -> bool {
         match platform {
             Platform::Mac => true,
@@ -28,7 +29,13 @@ impl PointedPath<'_> {
 }
 
 fn is_network_path(path: &Path) -> bool {
-    after_two_slashes(&path.to_string_lossy()).is_some()
+    let path = path.to_string_lossy();
+    after_two_slashes(&path).is_some() || is_system_path(&path)
+}
+
+fn is_system_path(path: &str) -> bool {
+    path.strip_prefix(SLASHES)
+        .is_some_and(|after_slash| after_slash.starts_with(START_OF_SYSTEM_PATHS))
 }
 
 fn after_two_slashes(path: &str) -> Option<&str> {

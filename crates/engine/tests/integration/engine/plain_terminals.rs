@@ -120,6 +120,17 @@ fn only_folders_that_exist_are_taken_over_from_a_program() {
 }
 
 #[test]
+fn a_reported_folder_that_begins_with_two_slashes_is_taken_over_on_the_mac() {
+    let tester = waiting_terminal();
+    tester.enter(r"printf '\033]7;file:////usr/lib\007'");
+    tester.wait_until("the folder is reported", |tester| {
+        tester
+            .pane_events()
+            .contains(&PaneEvent::FolderChanged("//usr/lib".into()))
+    });
+}
+
+#[test]
 fn letting_go_of_enter_keeps_a_title_that_was_just_set() {
     let tester = waiting_terminal();
     tester.enter(r"printf '\033]2;new title\007'");

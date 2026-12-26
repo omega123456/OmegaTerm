@@ -20,6 +20,8 @@ mod programs;
 mod project_names;
 #[cfg(unix)]
 pub mod remote_shells;
+#[cfg(windows)]
+mod reported_folders;
 #[cfg(unix)]
 mod resumed_agents;
 mod saved_files;

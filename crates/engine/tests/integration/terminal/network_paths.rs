@@ -1,9 +1,9 @@
 use std::path::Path;
 
 use omegaterm_engine::contract::shells::Platform;
-use omegaterm_engine::terminal::network_paths::PointedPath;
+use omegaterm_engine::terminal::network_paths::PathFromOutput;
 
-const NETWORK_PATHS: [&str; 14] = [
+const NETWORK_PATHS: [&str; 16] = [
     r"\\host\share\file.txt",
     r"\\host\share",
     r"\\host",
@@ -18,21 +18,23 @@ const NETWORK_PATHS: [&str; 14] = [
     "//?/UNC/host/share/file.txt",
     r"\\.\UNC\host\share\file.txt",
     r"\\.\pipe\name",
+    r"\??\UNC\host\share\file.txt",
+    "/??/UNC/host/share/file.txt",
 ];
 
 fn is_looked_up_on_windows(path: &str, current_folder: &str) -> bool {
-    let pointed = PointedPath {
+    let from_output = PathFromOutput {
         path: Path::new(path),
         current_folder: Some(Path::new(current_folder)),
     };
-    pointed.may_be_looked_up(Platform::Windows)
+    from_output.may_be_looked_up(Platform::Windows)
 }
 
 #[test]
 fn network_paths_are_not_looked_up_on_windows() {
     for path in NETWORK_PATHS {
         assert!(!is_looked_up_on_windows(path, r"C:\work"), "for {path}");
-        let without_folder = PointedPath {
+        let without_folder = PathFromOutput {
             path: Path::new(path),
             current_folder: None,
         };
@@ -87,6 +89,7 @@ fn a_network_folder_does_not_allow_other_shares() {
         (r"\\host\\evil", r"\\host\\share"),
         (r"\\?\UNC\evil\share\file.txt", r"\\?\UNC\host\share"),
         (r"\\.\UNC\evil\share\file.txt", r"\\.\UNC\host\share"),
+        (r"\??\UNC\host\share\file.txt", r"\\host\share"),
         (r"\\wsl.localhost\Other\file", r"\\wsl.localhost\Ubuntu"),
     ] {
         assert!(!is_looked_up_on_windows(path, current_folder), "for {path}");
@@ -96,10 +99,10 @@ fn a_network_folder_does_not_allow_other_shares() {
 #[test]
 fn two_slashes_mean_nothing_special_on_the_mac() {
     for path in NETWORK_PATHS {
-        let pointed = PointedPath {
+        let from_output = PathFromOutput {
             path: Path::new(path),
             current_folder: None,
         };
-        assert!(pointed.may_be_looked_up(Platform::Mac), "for {path}");
+        assert!(from_output.may_be_looked_up(Platform::Mac), "for {path}");
     }
 }
