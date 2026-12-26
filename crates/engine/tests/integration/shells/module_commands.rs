@@ -20,6 +20,13 @@ echo $$ $! > \"$USERPROFILE/started\"
 echo Compress-Archive
 wait
 ";
+const POWER_SHELL_THAT_STAYS_AFTER_ITS_ANSWER: &str = "#!/bin/sh
+echo Compress-Archive
+exec >&-
+sleep 60 &
+echo $$ $! > \"$USERPROFILE/started\"
+wait
+";
 
 fn search_with(home: &Path, power_shell: &str) -> ModuleSearch {
     ModuleSearch {
@@ -62,6 +69,21 @@ fn a_listing_that_never_ends_is_stopped_with_its_programs() {
     let started = Instant::now();
     assert!(search.commands().is_empty());
     assert!(started.elapsed() < LONG);
+    let programs = fs::read_to_string(home.path().join("started")).unwrap();
+    assert_eq!(programs.split_whitespace().count(), 2);
+    assert!(!programs.split_whitespace().any(is_running));
+}
+
+#[test]
+fn a_listing_that_stays_after_its_answer_is_stopped_with_its_programs() {
+    let home = TempDir::new().unwrap();
+    let search = ModuleSearch {
+        patience: SHORT,
+        ..search_with(home.path(), "staying-power-shell")
+    };
+    write_program(&search.power_shell, POWER_SHELL_THAT_STAYS_AFTER_ITS_ANSWER);
+
+    assert_eq!(search.commands(), ["Compress-Archive"]);
     let programs = fs::read_to_string(home.path().join("started")).unwrap();
     assert_eq!(programs.split_whitespace().count(), 2);
     assert!(!programs.split_whitespace().any(is_running));

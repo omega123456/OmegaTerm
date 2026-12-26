@@ -67,7 +67,11 @@ impl ModuleSearch {
             }
         };
         let output = self.output_in_time(&mut listing);
-        stop_with_its_programs(listing, Some(programs));
+        let has_ended = matches!(listing.try_wait(), Ok(Some(_)));
+        let is_finished = output.is_ok() && has_ended;
+        if !is_finished {
+            stop_with_its_programs(listing, Some(programs));
+        }
         output
     }
 
