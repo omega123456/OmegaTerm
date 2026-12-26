@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::cell::OnceCell;
 use std::sync::Arc;
 
 use alacritty_terminal::grid::Row;
@@ -14,23 +14,81 @@ use crate::contract::snapshot::{
     Cell, CellColour, CellStyle, CellWidth, SnapshotRow, Underline, UnderlineShape,
 };
 
+const FINGERPRINT_FACTOR: u64 = 31;
+
 #[derive(Default)]
 pub struct SharedRows {
-    rows: HashSet<Arc<SnapshotRow>>,
+    last_rows: Vec<Arc<SnapshotRow>>,
 }
 
 impl SharedRows {
-    pub fn share(&self, row: SnapshotRow) -> Arc<SnapshotRow> {
-        self.rows
-            .get(&row)
-            .cloned()
-            .unwrap_or_else(|| Arc::new(row))
+    pub fn share(&mut self, rows: impl Iterator<Item = SnapshotRow>) -> Vec<Arc<SnapshotRow>> {
+        let mut last_rows = LastRows::new(&self.last_rows);
+        let shared: Vec<_> = rows.map(|row| last_rows.share(row)).collect();
+        self.last_rows.clone_from(&shared);
+        shared
+    }
+}
+
+struct LastRows<'rows> {
+    rows: &'rows [Arc<SnapshotRow>],
+    text_fingerprints: OnceCell<Vec<u64>>,
+    same_place: usize,
+    place_after_last_found: usize,
+}
+
+impl<'rows> LastRows<'rows> {
+    const fn new(rows: &'rows [Arc<SnapshotRow>]) -> Self {
+        Self {
+            rows,
+            text_fingerprints: OnceCell::new(),
+            same_place: 0,
+            place_after_last_found: 0,
+        }
     }
 
-    pub fn remember(&mut self, rows: &[Arc<SnapshotRow>]) {
-        self.rows.clear();
-        self.rows.extend(rows.iter().cloned());
+    fn share(&mut self, row: SnapshotRow) -> Arc<SnapshotRow> {
+        let found = self.place_of(&row);
+        self.same_place += 1;
+        self.place_after_last_found = found.unwrap_or(self.place_after_last_found) + 1;
+        found.map_or_else(|| Arc::new(row), |place| Arc::clone(&self.rows[place]))
     }
+
+    fn place_of(&self, row: &SnapshotRow) -> Option<usize> {
+        if self.has(row, self.place_after_last_found) {
+            return Some(self.place_after_last_found);
+        }
+        let is_shifted = self.place_after_last_found != self.same_place;
+        if is_shifted && self.has(row, self.same_place) {
+            return Some(self.same_place);
+        }
+        self.look_everywhere(row)
+    }
+
+    fn has(&self, row: &SnapshotRow, place: usize) -> bool {
+        self.rows.get(place).is_some_and(|last| **last == *row)
+    }
+
+    fn look_everywhere(&self, row: &SnapshotRow) -> Option<usize> {
+        let wanted = text_fingerprint(row);
+        let fingerprints = self.text_fingerprints();
+        (0..self.rows.len())
+            .filter(|place| fingerprints[*place] == wanted)
+            .find(|place| self.has(row, *place))
+    }
+
+    fn text_fingerprints(&self) -> &[u64] {
+        self.text_fingerprints
+            .get_or_init(|| self.rows.iter().map(|row| text_fingerprint(row)).collect())
+    }
+}
+
+fn text_fingerprint(row: &SnapshotRow) -> u64 {
+    row.cells.iter().fold(0, |fingerprint, cell| {
+        fingerprint
+            .wrapping_mul(FINGERPRINT_FACTOR)
+            .wrapping_add(cell.character.into())
+    })
 }
 
 pub fn snapshot_row(row: &Row<TerminalCell>, changed_colours: &Colors) -> SnapshotRow {

@@ -292,14 +292,8 @@ impl Emulator {
     pub fn rows(&mut self, lines: Range<i32>) -> Vec<Arc<SnapshotRow>> {
         let grid = self.term.grid();
         let colours = self.term.colors();
-        let rows: Vec<_> = lines
-            .map(|line| {
-                self.shared_rows
-                    .share(snapshot_row(&grid[Line(line)], colours))
-            })
-            .collect();
-        self.shared_rows.remember(&rows);
-        rows
+        let rows = lines.map(|line| snapshot_row(&grid[Line(line)], colours));
+        self.shared_rows.share(rows)
     }
 
     pub fn row_text(&self, line: Line) -> String {
