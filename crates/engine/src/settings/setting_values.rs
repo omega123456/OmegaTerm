@@ -36,6 +36,7 @@ impl Settings {
                 SettingChange::WorktreeFolder(general.worktree_folder.clone())
             }
             SettingName::ResumeAgents => SettingChange::ResumeAgents(general.resume_agents),
+            SettingName::NewAgents => SettingChange::NewAgents(general.new_agents),
             SettingName::ScrollbackLines => {
                 SettingChange::ScrollbackLines(self.terminal.scrollback_lines)
             }

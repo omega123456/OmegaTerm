@@ -34,6 +34,7 @@ ask_before_stopping = false
 update_checks = "off"
 worktree_folder = "~/copies/$project"
 resume_agents = false
+new_agents = "new_tab"
 
 [terminal]
 scrollback_lines = 5000

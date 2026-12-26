@@ -6,7 +6,9 @@ use omegaterm_app::window::update_stage::{UpdateRequest, UpdateStage};
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
-use omegaterm_engine::contract::settings::{SettingChange, Settings, UndoStep, UpdateChecks};
+use omegaterm_engine::contract::settings::{
+    NewAgents, SettingChange, Settings, UndoStep, UpdateChecks,
+};
 use omegaterm_engine::contract::shells::{Platform, ShellId};
 
 use crate::support::sample_application::SampleSetup;
@@ -24,10 +26,13 @@ fn every_general_setting_can_be_changed(cx: &mut TestAppContext) {
     window.use_control("Ask before stopping a running command", "space");
     window.use_control("Opens in new tabs and splits", "enter down enter");
     window.use_control("Check for updates", "enter down enter");
+    let new_agents = "When an agent starts others in the background";
+    window.use_control(new_agents, "enter down enter");
 
     window.assert_changed(&SettingChange::SshCommandLine(false));
     window.assert_changed(&SettingChange::SudoCommandLine(false));
     window.assert_changed(&SettingChange::ResumeAgents(false));
+    window.assert_changed(&SettingChange::NewAgents(NewAgents::BottomOfTab));
     window.assert_changed(&SettingChange::AskBeforeStopping(false));
     window.assert_changed(&SettingChange::DefaultShell(ShellId::Bash));
     window.assert_changed(&SettingChange::UpdateChecks(UpdateChecks::Weekly));

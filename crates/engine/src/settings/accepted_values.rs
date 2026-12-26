@@ -4,8 +4,8 @@ use toml_edit::{Array, Item, Value};
 
 use crate::contract::prompt::{FolderStyle, PromptLines, PromptPart, PromptSymbol};
 use crate::contract::settings::{
-    AlertSound, CursorShape, LookSettings, NumberLimits, OptionKey, RightClick, TabRows, ThemeName,
-    UpdateChecks,
+    AlertSound, CursorShape, LookSettings, NewAgents, NumberLimits, OptionKey, RightClick, TabRows,
+    ThemeName, UpdateChecks,
 };
 use crate::contract::shells::{Platform, ShellId};
 use crate::contract::worktrees::WorktreeFolder;
@@ -46,6 +46,7 @@ impl AcceptedValues {
             "cursor" => names_of!(CursorShape),
             "tab_rows" => names_of!(TabRows),
             "update_checks" => names_of!(UpdateChecks),
+            "new_agents" => names_of!(NewAgents),
             "option_key" => names_of!(OptionKey),
             "right_click" => names_of!(RightClick),
             "sound" => names_of!(AlertSound),

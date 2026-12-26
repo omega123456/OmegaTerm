@@ -2,8 +2,8 @@ use omegaterm_engine::contract::prompt::{
     FolderStyle, PromptColour, PromptLines, PromptOrder, PromptPart, PromptSymbol,
 };
 use omegaterm_engine::contract::settings::{
-    AlertSound, ColourChange, CursorShape, OptionKey, RightClick, SettingChange, SettingName,
-    ShortcutChange, ShortcutKeys, TabRows, UpdateChecks,
+    AlertSound, ColourChange, CursorShape, NewAgents, OptionKey, RightClick, SettingChange,
+    SettingName, ShortcutChange, ShortcutKeys, TabRows, UpdateChecks,
 };
 use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
@@ -34,6 +34,7 @@ pub(super) const fn name_of(setting: SettingName) -> &'static str {
         SettingName::UpdateChecks => "checking for updates",
         SettingName::WorktreeFolder => "the worktree folder",
         SettingName::ResumeAgents => "resuming agents",
+        SettingName::NewAgents => "opening background agents",
         SettingName::ScrollbackLines => "saved lines",
         SettingName::OptionKey => "Option key",
         SettingName::DailyAgentRules => "daily agent rules",
@@ -81,6 +82,7 @@ pub(super) fn value_text(change: &SettingChange) -> String {
         SettingChange::DefaultShell(shell) => shell.label(),
         SettingChange::WorktreeFolder(folder) => folder.to_string(),
         SettingChange::UpdateChecks(checks) => update_checks_text(*checks).into(),
+        SettingChange::NewAgents(choice) => new_agents_text(*choice).into(),
         SettingChange::OptionKey(option_key) => option_key_text(*option_key).into(),
         SettingChange::RightClick(action) => right_click_text(*action).into(),
         SettingChange::Sound(sound) => sound_text(*sound).into(),
@@ -131,6 +133,22 @@ pub(super) const fn update_checks_text(checks: UpdateChecks) -> &'static str {
         UpdateChecks::FiveHours => "Every 5 hours",
         UpdateChecks::Daily => "Every day",
         UpdateChecks::Weekly => "Every week",
+    }
+}
+
+pub(super) const fn new_agents_text(choice: NewAgents) -> &'static str {
+    match choice {
+        NewAgents::Ask => "Ask where to open them",
+        NewAgents::BottomOfTab => "At the bottom of the tab",
+        NewAgents::RightOfTab => "At the right of the tab",
+        NewAgents::TopOfTab => "At the top of the tab",
+        NewAgents::LeftOfTab => "At the left of the tab",
+        NewAgents::BelowStarter => "Below the agent that started them",
+        NewAgents::RightOfStarter => "Right of the agent that started them",
+        NewAgents::AboveStarter => "Above the agent that started them",
+        NewAgents::LeftOfStarter => "Left of the agent that started them",
+        NewAgents::NewTab => "In a new tab",
+        NewAgents::StayInBackground => "Leave them under the bell",
     }
 }
 

@@ -1,9 +1,10 @@
 use std::time::Duration;
 
 use omegaterm_engine::contract::activity::{ExitStatus, FinishedCommand};
+use omegaterm_engine::contract::background_agents::AgentPlace;
 use omegaterm_engine::contract::settings::{
     AlertSettings, AlertSound, CursorShape, GeneralSettings, LookSettings, MouseSettings,
-    NumberLimits, OptionKey, RightClick, Settings, TabRows, TerminalSettings, ThemeName,
+    NewAgents, NumberLimits, OptionKey, RightClick, Settings, TabRows, TerminalSettings, ThemeName,
     UpdateChecks,
 };
 use omegaterm_engine::contract::shells::{Platform, ShellId};
@@ -32,6 +33,7 @@ ask_before_stopping = true
 update_checks = "daily"
 worktree_folder = "~/worktrees/$project"
 resume_agents = true
+new_agents = "ask"
 "#;
 
 const DEFAULT_TERMINAL: &str = r#"scrollback_lines = 10000
@@ -163,6 +165,10 @@ fn each_choice_has_the_values_of_the_settings_table() {
         "off hourly five_hours daily weekly"
     );
     assert_eq!(
+        names(NewAgents::ALL.iter().map(|choice| choice.name()).collect()),
+        "ask bottom right top left below_starter right_of_starter above_starter left_of_starter new_tab background"
+    );
+    assert_eq!(
         names(OptionKey::ALL.iter().map(|key| key.name()).collect()),
         "auto alt characters"
     );
@@ -195,4 +201,13 @@ fn each_system_has_its_own_default_shell() {
         general.default_shell(Platform::Windows),
         &ShellId::PowerShell
     );
+}
+
+#[test]
+fn every_place_for_agents_can_be_the_usual_one() {
+    for place in AgentPlace::ALL {
+        assert_eq!(NewAgents::always_at(*place).usual_place(), Some(*place));
+    }
+    assert_eq!(NewAgents::Ask.usual_place(), None);
+    assert_eq!(NewAgents::StayInBackground.usual_place(), None);
 }

@@ -35,6 +35,7 @@ const fn settings_on(page: SettingsPage) -> &'static [SettingName] {
             SettingName::ScrollbackLines,
             SettingName::WorktreeFolder,
             SettingName::ResumeAgents,
+            SettingName::NewAgents,
             SettingName::AskBeforeStopping,
             SettingName::UpdateChecks,
         ],

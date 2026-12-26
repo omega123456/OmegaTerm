@@ -8,8 +8,8 @@ use omegaterm_engine::contract::prompt::{
     PromptPartShown, PromptSymbol,
 };
 use omegaterm_engine::contract::settings::{
-    AlertSound, ColourChange, CursorShape, OptionKey, RightClick, SettingChange, Settings,
-    SettingsRequest, ShortcutChange, ShortcutKeys, TabRows, ThemeName, UpdateChecks,
+    AlertSound, ColourChange, CursorShape, NewAgents, OptionKey, RightClick, SettingChange,
+    Settings, SettingsRequest, ShortcutChange, ShortcutKeys, TabRows, ThemeName, UpdateChecks,
 };
 use omegaterm_engine::contract::shells::{Platform, ShellId};
 use omegaterm_engine::contract::shortcuts::{KeyCombination, ShortcutAction};
@@ -108,6 +108,7 @@ fn a_change_of_every_plain_setting() -> Vec<SettingChange> {
             WorktreeFolder::try_from(".claude/worktrees".to_owned()).unwrap(),
         ),
         SettingChange::ResumeAgents(false),
+        SettingChange::NewAgents(NewAgents::RightOfTab),
         SettingChange::ScrollbackLines(5000),
         SettingChange::OptionKey(OptionKey::Characters),
         SettingChange::DailyAgentRules(false),

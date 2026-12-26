@@ -5,6 +5,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use super::activity::FinishedCommand;
+use super::background_agents::AgentPlace;
 use super::colour_roles::ColourRole;
 use super::colours::{Colour, ColourChanges};
 use super::layout::OwnColours;
@@ -122,6 +123,34 @@ named_choices! {
 
 named_choices! {
     #[derive(Default)]
+    pub enum NewAgents {
+        #[default]
+        Ask => "ask",
+        BottomOfTab => "bottom",
+        RightOfTab => "right",
+        TopOfTab => "top",
+        LeftOfTab => "left",
+        BelowStarter => "below_starter",
+        RightOfStarter => "right_of_starter",
+        AboveStarter => "above_starter",
+        LeftOfStarter => "left_of_starter",
+        NewTab => "new_tab",
+        StayInBackground => "background",
+    }
+}
+
+impl NewAgents {
+    pub fn always_at(place: AgentPlace) -> Self {
+        Self::from_name(place.name()).unwrap_or_default()
+    }
+
+    pub fn usual_place(self) -> Option<AgentPlace> {
+        AgentPlace::from_name(self.name())
+    }
+}
+
+named_choices! {
+    #[derive(Default)]
     pub enum OptionKey {
         #[default]
         Automatic => "auto",
@@ -203,6 +232,7 @@ pub struct GeneralSettings {
     pub update_checks: UpdateChecks,
     pub worktree_folder: WorktreeFolder,
     pub resume_agents: bool,
+    pub new_agents: NewAgents,
 }
 
 impl GeneralSettings {
@@ -226,6 +256,7 @@ impl Default for GeneralSettings {
             update_checks: UpdateChecks::default(),
             worktree_folder: WorktreeFolder::default(),
             resume_agents: true,
+            new_agents: NewAgents::default(),
         }
     }
 }
@@ -331,6 +362,7 @@ named_choices! {
         UpdateChecks => "update_checks",
         WorktreeFolder => "worktree_folder",
         ResumeAgents => "resume_agents",
+        NewAgents => "new_agents",
         ScrollbackLines => "scrollback_lines",
         OptionKey => "option_key",
         DailyAgentRules => "daily_agent_rules",
@@ -372,6 +404,7 @@ pub enum SettingChange {
     UpdateChecks(UpdateChecks),
     WorktreeFolder(WorktreeFolder),
     ResumeAgents(bool),
+    NewAgents(NewAgents),
     ScrollbackLines(usize),
     OptionKey(OptionKey),
     DailyAgentRules(bool),

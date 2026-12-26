@@ -10,8 +10,8 @@ use omegaterm_engine::contract::prompt::{
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::settings::{
     AlertSettings, AlertSound, CursorShape, GeneralSettings, LookSettings, MouseSettings,
-    RightClick, SettingChange, Settings, SettingsRequest, TabRows, TerminalSettings, ThemeName,
-    UpdateChecks,
+    NewAgents, RightClick, SettingChange, Settings, SettingsRequest, TabRows, TerminalSettings,
+    ThemeName, UpdateChecks,
 };
 use omegaterm_engine::contract::shells::{Platform, ShellId};
 use omegaterm_engine::contract::worktrees::WorktreeFolder;
@@ -79,6 +79,7 @@ fn everything_changed() -> Settings {
             ask_before_stopping: false,
             update_checks: UpdateChecks::Off,
             resume_agents: false,
+            new_agents: NewAgents::NewTab,
         },
         terminal: TerminalSettings {
             scrollback_lines: 5000,
@@ -147,7 +148,7 @@ fn look_resets() -> [Reset; 12] {
     ]
 }
 
-fn general_resets() -> [Reset; 7] {
+fn general_resets() -> [Reset; 8] {
     let page = SettingsPage::General;
     [
         reset(
@@ -174,6 +175,12 @@ fn general_resets() -> [Reset; 7] {
             SettingChange::ResumeAgents(true),
         )
         .going_on_to("Resume agents after a restart"),
+        reset(
+            page,
+            "Reset opening background agents to Ask where to open them",
+            SettingChange::NewAgents(NewAgents::Ask),
+        )
+        .going_on_to("When an agent starts others in the background"),
         reset(
             page,
             "Reset saved lines to 10,000",

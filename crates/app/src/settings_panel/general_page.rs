@@ -5,7 +5,7 @@ use gpui::{
 };
 use omegaterm_engine::contract::problems::SettingsProblem;
 use omegaterm_engine::contract::settings::{
-    SettingChange, SettingName, SettingsRequest, UpdateChecks,
+    NewAgents, SettingChange, SettingName, SettingsRequest, UpdateChecks,
 };
 use omegaterm_engine::contract::shells::{ShellDescription, ShellId};
 
@@ -23,7 +23,7 @@ use super::controls::{heading, hint, wide_button};
 use super::resetting::{Resetting, SettingTitle};
 use super::saved_lines_field::{SavedLines, saved_lines_in_use, saved_lines_row};
 use super::select_row::{SelectContent, SelectItem, SelectRow};
-use super::setting_texts::update_checks_text;
+use super::setting_texts::{new_agents_text, update_checks_text};
 use super::typed_field::TypedField;
 use super::worktree_folder_field::{
     WorktreeFolderText, worktree_folder_in_use, worktree_folder_row,
@@ -37,12 +37,16 @@ const INPUT_FILE_HINT: &str = "Your own key bindings and abbreviations for the c
 const AGENTS_HINT: &str =
     "Each agent starts again with its own conversation. Agents on servers and in WSL don't.";
 const CLOSING_HINT: &str = "Stopping an agent always asks.";
+const NEW_AGENTS_LABEL: &str = "When an agent starts others in the background";
+const NEW_AGENTS_HINT: &str =
+    "At most 4 agents open by themselves at a time. The others wait under the bell.";
 const UPDATE_CHECKS_LABEL: &str = "Check for updates";
 const PROBLEM_GAP: f32 = 8.0;
 
 pub(super) struct GeneralPage {
     application: Entity<Application>,
     shell: SelectRow<ShellId>,
+    new_agents: SelectRow<NewAgents>,
     update_checks: SelectRow<UpdateChecks>,
     saved_lines: Entity<TypedField<SavedLines>>,
     worktree_folder: Entity<TypedField<WorktreeFolderText>>,
@@ -64,6 +68,10 @@ impl GeneralPage {
         let update_checks = SelectRow::new(update_checks, place, |page, checks, cx| {
             page.change(SettingChange::UpdateChecks(checks), cx)
         });
+        let new_agents = new_agents_to_choose(application.read(place.cx));
+        let new_agents = SelectRow::new(new_agents, place, |page, choice, cx| {
+            page.change(SettingChange::NewAgents(choice), cx);
+        });
         let lines_in_use = saved_lines_in_use(application.read(place.cx));
         let saved_lines = TypedField::new(lines_in_use, application, place);
         let folder_in_use = worktree_folder_in_use(application.read(place.cx));
@@ -71,6 +79,7 @@ impl GeneralPage {
         Self {
             application: application.clone(),
             shell,
+            new_agents,
             update_checks,
             saved_lines,
             worktree_folder,
@@ -84,9 +93,11 @@ impl GeneralPage {
         let application = self.application.read(place.cx);
         let shells = shells_to_choose(application);
         let update_checks = update_checks_to_choose(application);
+        let new_agents = new_agents_to_choose(application);
         let lines_in_use = saved_lines_in_use(application);
         let folder_in_use = worktree_folder_in_use(application);
         self.shell.show(shells, &mut place);
+        self.new_agents.show(new_agents, &mut place);
         self.update_checks.show(update_checks, &mut place);
         TypedField::follow(&self.saved_lines, lines_in_use, &mut place);
         TypedField::follow(&self.worktree_folder, folder_in_use, &mut place);
@@ -156,6 +167,12 @@ impl GeneralPage {
             .child(heading("Agents"))
             .child(resetting.beside(SettingName::ResumeAgents, resume_agents))
             .child(hint(AGENTS_HINT, colours))
+            .child(resetting.title(SettingTitle::label(
+                SettingName::NewAgents,
+                NEW_AGENTS_LABEL,
+            )))
+            .child(self.new_agents.drawn())
+            .child(hint(NEW_AGENTS_HINT, colours))
             .child(agent_hooks(&self.application, cx))
     }
 
@@ -300,6 +317,19 @@ fn update_checks_to_choose(application: &Application) -> SelectContent<UpdateChe
         label: UPDATE_CHECKS_LABEL,
         items: items.collect(),
         chosen: application.settings().general.update_checks,
+    }
+}
+
+fn new_agents_to_choose(application: &Application) -> SelectContent<NewAgents> {
+    let items = NewAgents::ALL.iter().map(|choice| SelectItem {
+        value: *choice,
+        title: new_agents_text(*choice).into(),
+    });
+    SelectContent {
+        offers_search: false,
+        label: NEW_AGENTS_LABEL,
+        items: items.collect(),
+        chosen: application.settings().general.new_agents,
     }
 }
 
