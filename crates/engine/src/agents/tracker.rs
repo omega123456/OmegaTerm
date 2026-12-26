@@ -126,6 +126,9 @@ impl AgentTracker {
                 .check_command(facts, moment.instant);
         }
         update.new_logins = self.look_for_agents_when_due(panes, moment.instant);
+        self.look_for_background_agents_in(&update.new_logins);
+        update.background_agents = self.changed_background_agents(moment);
+        self.learn_conversations();
         for facts in panes {
             let change = self.update_pane(facts, moment);
             update.reports.extend(change.report);
@@ -133,8 +136,6 @@ impl AgentTracker {
             update.resumable.extend(self.resumable_change(facts));
         }
         self.must_read_all_screens = false;
-        self.look_for_background_agents_in(&update.new_logins);
-        update.background_agents = self.changed_background_agents(moment);
         update.next_update = self.next_update(panes);
         update
     }
@@ -155,6 +156,15 @@ impl AgentTracker {
             moment,
         };
         self.background.as_mut()?.look(&sight)
+    }
+
+    fn learn_conversations(&mut self) {
+        let Some(background) = &self.background else {
+            return;
+        };
+        for pane in self.panes.values_mut() {
+            pane.resumable.learn_conversation(background);
+        }
     }
 
     fn seen_conversations(&self) -> SeenConversations {
@@ -220,7 +230,6 @@ impl AgentTracker {
             let found = FoundAgent::among(running, &self.knowledge.catalogue);
             let sight = AgentSight {
                 agents: self.resumable.as_ref(),
-                background: self.background.as_ref(),
                 found: found.as_ref(),
                 search: Search {
                     programs: self.programs.as_ref(),

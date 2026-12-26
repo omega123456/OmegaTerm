@@ -287,6 +287,7 @@ impl Application {
     pub(super) fn question_before_stopping(&self, panes: &[PaneId]) -> Option<ClosingQuestion> {
         let work = panes
             .iter()
+            .filter(|pane| !self.workspace.shows_background_agent(**pane))
             .filter_map(|pane| self.panes.get(pane).map(|state| state.work(*pane)));
         ClosingQuestion::before_closing(work.collect::<Vec<PaneWork<'_>>>(), &self.settings.general)
     }

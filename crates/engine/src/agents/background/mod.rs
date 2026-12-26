@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use super::catalogue::Catalogue;
-use super::programs::ProgramSource;
+use super::programs::{ProgramSource, SystemPrograms};
 use super::resumable::AgentLogin;
 use super::tracker::Moment;
 use crate::contract::background_agents::{BackgroundAgent, BackgroundAgentId};
@@ -231,6 +231,37 @@ impl BackgroundAgents {
                 .first_look
                 .is_some_and(|first_look| session.started >= first_look),
         })
+    }
+}
+
+pub struct RunningAgents<'engine> {
+    catalogue: &'engine Catalogue,
+    home: &'engine Path,
+}
+
+impl<'engine> RunningAgents<'engine> {
+    pub const fn of(catalogue: &'engine Catalogue, home: &'engine Path) -> Self {
+        Self { catalogue, home }
+    }
+
+    pub fn contains(&self, session: &BackgroundAgentId) -> bool {
+        self.is_running(session).unwrap_or_default()
+    }
+
+    fn is_running(&self, session: &BackgroundAgentId) -> Option<bool> {
+        let login_rules = &self.catalogue.resume_rules(&session.agent)?.login;
+        let folder = session.login_folder.clone();
+        let folder = folder.unwrap_or_else(|| login_rules.default_folder(self.home));
+        let login = AgentLogin {
+            agent: session.agent.clone(),
+            login: login_rules.login_in(folder, self.home),
+        };
+        let running = SessionRecords::default().running_in(&RecordSearch {
+            login: &login,
+            rules: self.catalogue.background_rules(&session.agent)?,
+            programs: &SystemPrograms::new().ok()?,
+        });
+        Some(running.iter().any(|running| running.id == *session))
     }
 }
 

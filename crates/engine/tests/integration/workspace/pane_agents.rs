@@ -168,3 +168,15 @@ fn layouts_have_the_same_content_whatever_their_agents_are() {
     assert!(workspace.layout().has_same_content_as(without.layout()));
     assert!(workspace.layout().has_same_arrangement_as(without.layout()));
 }
+
+#[test]
+fn a_pane_that_only_shows_a_background_agent_is_known() {
+    let ordinary = workspace_with(&claude(Some("one")));
+    let attached = workspace_with(&PaneAgent {
+        background_session: Some("job-1".into()),
+        ..claude(Some("one"))
+    });
+
+    assert!(!ordinary.shows_background_agent(focused(&ordinary)));
+    assert!(attached.shows_background_agent(focused(&attached)));
+}

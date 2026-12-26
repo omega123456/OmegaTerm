@@ -20,6 +20,7 @@ const VIEWER: u32 = 201;
 const WORKER: u32 = 300;
 const SECOND_WORKER: u32 = 301;
 const VIEWER_SHELL: u32 = 101;
+const VIEWER_PANE: u64 = 2;
 const PRIVATE_PROMPT: &str = "a-private-prompt";
 
 struct Office {
@@ -159,7 +160,7 @@ impl Office {
     }
 
     fn view_first(&mut self) -> PaneId {
-        let pane = PaneId::unique();
+        let pane = PaneId::from_number(VIEWER_PANE);
         let mut facts = PaneFacts::new(pane);
         facts.processes.shell = Some(VIEWER_SHELL);
         facts.command.running_since = Some(self.stage.now());

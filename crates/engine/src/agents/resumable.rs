@@ -16,6 +16,7 @@ use super::program_family::ProgramFamily;
 use super::resume_rules::ResumeRules;
 use super::tracked_pane::{FoundAgent, Search};
 use crate::contract::agents::{AgentId, PaneFacts};
+use crate::contract::background_agents::BackgroundAgentId;
 use crate::contract::layout::PaneAgent;
 
 pub struct ConversationPlaces {
@@ -245,6 +246,14 @@ pub(super) struct ResumableReport {
     pub(super) agent: Option<PaneAgent>,
 }
 
+impl ResumableReport {
+    fn conversation_with(&self, session: &BackgroundAgentId) -> Option<String> {
+        let agent = self.agent.as_ref()?;
+        let is_same = agent.background_agent().as_ref() == Some(session);
+        agent.conversation.clone().filter(|_| is_same)
+    }
+}
+
 impl ResumableMemory {
     pub(super) fn check_command(&mut self, facts: &PaneFacts) {
         let running_since = facts.command.running_since;
@@ -270,13 +279,7 @@ impl ResumableMemory {
             self.start = agents.start_of(found, &sight.search);
         }
         let start = self.start.as_ref()?;
-        let agent = agents.agent_now(found, start);
-        self.agent = agent.map(|agent| self.with_background_conversation(agent, sight));
-        let conversation = self
-            .agent
-            .as_ref()
-            .and_then(|agent| agent.conversation.clone());
-        self.conversations.extend(conversation);
+        self.agent = agents.agent_now(found, start);
         let login = start.login.clone().filter(|_| is_new)?;
         Some(AgentLogin {
             agent: found.agent.id.clone(),
@@ -284,22 +287,19 @@ impl ResumableMemory {
         })
     }
 
-    fn with_background_conversation(&self, agent: PaneAgent, sight: &AgentSight<'_>) -> PaneAgent {
-        let Some(session) = agent.background_agent() else {
-            return agent;
-        };
-        let running = sight
-            .background
-            .and_then(|background| background.conversation_of(&session));
-        let earlier = self
-            .agent
-            .as_ref()
-            .filter(|earlier| earlier.background_session == agent.background_session)
-            .and_then(|earlier| earlier.conversation.clone());
-        PaneAgent {
-            conversation: running.map(str::to_owned).or(earlier),
-            ..agent
+    pub(super) fn learn_conversation(&mut self, background: &BackgroundAgents) {
+        let session = self.agent.as_ref().and_then(PaneAgent::background_agent);
+        if let (Some(agent), Some(session)) = (&mut self.agent, session) {
+            let running = background.conversation_of(&session).map(str::to_owned);
+            let earlier = self
+                .last_report
+                .as_ref()
+                .and_then(|report| report.conversation_with(&session));
+            agent.conversation = running.or(earlier);
         }
+        let agent = self.agent.as_ref();
+        let conversation = agent.and_then(|agent| agent.conversation.clone());
+        self.conversations.extend(conversation);
     }
 
     pub(super) const fn agent(&self) -> Option<&PaneAgent> {
@@ -327,7 +327,6 @@ impl ResumableMemory {
 
 pub(super) struct AgentSight<'pass> {
     pub(super) agents: Option<&'pass ResumableAgents>,
-    pub(super) background: Option<&'pass BackgroundAgents>,
     pub(super) found: Option<&'pass FoundAgent>,
     pub(super) search: Search<'pass>,
 }

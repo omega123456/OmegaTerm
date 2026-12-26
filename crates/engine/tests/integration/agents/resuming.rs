@@ -343,3 +343,56 @@ fn a_conversation_needs_no_quoting_in_any_shell() {
         assert!(!is_usable(conversation), "{conversation}");
     }
 }
+
+fn background_agent(folder: &str) -> PaneAgent {
+    PaneAgent {
+        login_folder: Some(folder.into()),
+        background_session: Some("job-1".into()),
+        ..claude("claude", None)
+    }
+}
+
+#[test]
+fn the_command_to_attach_sets_the_login_folder_for_itself_only() {
+    let catalogue = built_in_catalogue();
+    let command = |agent: &PaneAgent, shell: ShellId| catalogue.command_to_start(agent, &shell);
+    let odd = background_agent("/it's here");
+    let usual = PaneAgent {
+        login_folder: None,
+        ..odd.clone()
+    };
+
+    let in_zsh = r" env CLAUDE_CONFIG_DIR='/it'\''s here' claude attach job-1";
+    assert_eq!(command(&odd, ShellId::Zsh).as_deref(), Some(in_zsh));
+    let usual_in_zsh = " env -u CLAUDE_CONFIG_DIR claude attach job-1";
+    assert_eq!(command(&usual, ShellId::Zsh).as_deref(), Some(usual_in_zsh));
+
+    let in_power_shell = " & { $before = $env:CLAUDE_CONFIG_DIR; \
+        try { $env:CLAUDE_CONFIG_DIR = '/it''s here'; claude attach job-1 } \
+        finally { $env:CLAUDE_CONFIG_DIR = $before } }";
+    let shown = command(&odd, ShellId::PowerShell);
+    assert_eq!(shown.as_deref(), Some(in_power_shell));
+    let usual_in_power_shell = command(&usual, ShellId::PowerShell7).unwrap();
+    assert!(usual_in_power_shell.contains("$env:CLAUDE_CONFIG_DIR = $null;"));
+
+    let in_cmd = r#" cmd /s /c "set "CLAUDE_CONFIG_DIR=/it's here" & claude attach job-1""#;
+    assert_eq!(command(&odd, ShellId::Cmd).as_deref(), Some(in_cmd));
+    let usual_in_cmd = r#" cmd /s /c "set "CLAUDE_CONFIG_DIR=" & claude attach job-1""#;
+    assert_eq!(command(&usual, ShellId::Cmd).as_deref(), Some(usual_in_cmd));
+}
+
+#[test]
+fn a_login_folder_or_session_that_could_do_harm_starts_nothing() {
+    let catalogue = built_in_catalogue();
+    let command = |agent: &PaneAgent, shell: ShellId| catalogue.command_to_start(agent, &shell);
+
+    let changed_by_cmd = background_agent("/%PATH%");
+    assert_eq!(command(&changed_by_cmd, ShellId::Cmd), None);
+    let two_lines = background_agent("/one\ntwo");
+    assert_eq!(command(&two_lines, ShellId::Zsh), None);
+    let odd_session = PaneAgent {
+        background_session: Some("a; b".into()),
+        ..background_agent("/one")
+    };
+    assert_eq!(command(&odd_session, ShellId::Zsh), None);
+}

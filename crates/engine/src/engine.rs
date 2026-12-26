@@ -331,6 +331,7 @@ impl Engine {
         state.forget_finished_panes();
         let launch = Resuming {
             catalogue: self.catalogue.as_ref(),
+            home: &self.places.home,
             is_wanted: state.settings.general.resume_agents,
             send_event: &self.send_event,
         }

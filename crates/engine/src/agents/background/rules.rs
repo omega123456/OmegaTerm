@@ -5,7 +5,6 @@ use serde::Deserialize;
 use crate::agents::conversations::is_usable;
 
 const SESSION_PLACE: &str = "{session}";
-const OPTION_PREFIX: char = '-';
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -22,11 +21,7 @@ impl BackgroundRules {
     }
 
     pub fn session_attached_with(&self, arguments: &[String]) -> Option<String> {
-        let words: Vec<&str> = arguments
-            .iter()
-            .map(String::as_str)
-            .take_while(|word| !word.starts_with(OPTION_PREFIX))
-            .collect();
+        let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
         let wanted: Vec<&str> = self.attach.split_whitespace().collect();
         let place = wanted.iter().position(|word| *word == SESSION_PLACE)?;
         words

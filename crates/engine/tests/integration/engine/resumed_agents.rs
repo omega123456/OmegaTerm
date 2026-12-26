@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crossbeam_channel::{Receiver, unbounded};
 use omegaterm_engine::contract::agents::AgentId;
@@ -10,7 +11,7 @@ use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::PaneAgent;
 use omegaterm_engine::contract::requests::Request;
-use omegaterm_engine::contract::settings::{SettingChange, SettingsRequest};
+use omegaterm_engine::contract::settings::{SettingChange, Settings, SettingsRequest};
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSize;
 use omegaterm_engine::engine::{Engine, EnginePlaces};
@@ -18,13 +19,21 @@ use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
 use crate::scripts_to_run::write_program;
+
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
+const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(10);
 const PROMPT: &str = "a-private-prompt";
 const START_FILE: &str = "path=($HOME/bin $path)
 one() { CLAUDE_CONFIG_DIR=$HOME/one claude \"$@\" }
 two() { CLAUDE_CONFIG_DIR=$HOME/two claude \"$@\" }
 ";
-const PRETEND_CLAUDE: &str = r#"set conversation conversation-$fish_pid
+const PRETEND_CLAUDE: &str = r#"set -q CLAUDE_CONFIG_DIR; or set -x CLAUDE_CONFIG_DIR $HOME/.claude
+if test "$argv[1]" = attach
+    echo $argv >> $CLAUDE_CONFIG_DIR/starts
+    read answer
+    exit
+end
+set conversation conversation-$fish_pid
 test "$argv[1]" = --model; and set later $argv[3..]; or set later $argv
 test "$later[1]" = --resume; and set conversation $later[2]
 echo $argv >> $CLAUDE_CONFIG_DIR/starts
@@ -46,9 +55,11 @@ struct Change {
     agent: Option<PaneAgent>,
 }
 
+#[derive(Default)]
 struct Start<'command> {
     first_command: Option<&'command str>,
     resumed_agent: Option<PaneAgent>,
+    is_agent_wanted_now: bool,
 }
 
 fn prepared_home() -> TempDir {
@@ -84,6 +95,7 @@ impl RunningApp {
     }
 
     fn open_pane(&self, home: &Path, start: Start<'_>) -> PaneId {
+        let is_agent_wanted_now = start.is_agent_wanted_now;
         let pane = PaneId::unique();
         self.engine.request(Request::OpenPane {
             launch: PaneLaunch {
@@ -92,7 +104,7 @@ impl RunningApp {
                 folder: home.join("project"),
                 first_command: start.first_command.map(str::to_owned),
                 resumed_agent: start.resumed_agent,
-                is_agent_wanted_now: false,
+                is_agent_wanted_now,
             },
             size: PaneSize {
                 columns: 100,
@@ -105,15 +117,24 @@ impl RunningApp {
     fn run(&self, home: &Path, command: &str) -> PaneId {
         let start = Start {
             first_command: Some(command),
-            resumed_agent: None,
+            ..Start::default()
         };
         self.open_pane(home, start)
     }
 
     fn resume(&self, home: &Path, agent: &PaneAgent) -> PaneId {
         let start = Start {
-            first_command: None,
             resumed_agent: Some(agent.clone()),
+            ..Start::default()
+        };
+        self.open_pane(home, start)
+    }
+
+    fn open_now(&self, home: &Path, agent: &PaneAgent) -> PaneId {
+        let start = Start {
+            resumed_agent: Some(agent.clone()),
+            is_agent_wanted_now: true,
+            ..Start::default()
         };
         self.open_pane(home, start)
     }
@@ -151,6 +172,14 @@ impl RunningApp {
 fn starts_of(home: &Path, login: &str) -> Vec<String> {
     let text = fs::read_to_string(home.join(login).join("starts")).unwrap_or_default();
     text.lines().map(str::to_owned).collect()
+}
+
+fn first_start_of(home: &Path, login: &str) -> String {
+    let give_up = Instant::now() + LONGEST_WAIT;
+    while starts_of(home, login).is_empty() && Instant::now() < give_up {
+        thread::sleep(TIME_BETWEEN_LOOKS);
+    }
+    starts_of(home, login).join("\n")
 }
 
 fn agent_of_login(login: &str, conversation: &str) -> PaneAgent {
@@ -249,4 +278,95 @@ fn a_plain_shell_opens_when_resuming_is_switched_off() {
     assert_eq!(change.pane, resumed);
     assert_eq!(change.agent, None);
     assert_eq!(starts_of(home, "one").len(), 1);
+}
+
+fn background_agent(login_folder: Option<PathBuf>) -> PaneAgent {
+    PaneAgent {
+        agent: AgentId("claude".into()),
+        launcher: "claude".into(),
+        conversation: Some("worker-1".into()),
+        login_folder,
+        background_session: Some("job-1".into()),
+    }
+}
+
+fn record_background_agent(login_folder: &Path) {
+    let sessions = login_folder.join("sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    let this_program = std::process::id();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let started = now.as_millis();
+    let text = format!(
+        r#"{{"pid":{this_program},"sessionId":"worker-1","startedAt":{started},"kind":"bg","jobId":"job-1","cwd":"/"}}"#
+    );
+    fs::write(sessions.join("worker.json"), text).unwrap();
+}
+
+#[test]
+fn a_running_background_agent_is_attached_under_its_own_login() {
+    let home = prepared_home();
+    let home = home.path();
+    let odd_folder = home.join("a person's folder");
+    fs::create_dir(&odd_folder).unwrap();
+    fs::create_dir(home.join(".claude")).unwrap();
+    record_background_agent(&odd_folder);
+    record_background_agent(&home.join(".claude"));
+    let app = RunningApp::start(home);
+
+    let odd = background_agent(Some(odd_folder));
+    let usual = background_agent(None);
+    let first = app.resume(home, &odd);
+    let second = app.resume(home, &usual);
+
+    let agents = app.agents_with_conversations([first, second]);
+    assert_eq!(agents[&first], odd);
+    assert_eq!(agents[&second], usual);
+    assert_eq!(first_start_of(home, "a person's folder"), "attach job-1");
+    assert_eq!(first_start_of(home, ".claude"), "attach job-1");
+}
+
+#[test]
+fn an_ended_background_agent_continues_its_conversation_under_its_own_login() {
+    let home = prepared_home();
+    let home = home.path();
+    let app = RunningApp::start(home);
+
+    let pane = app.resume(home, &background_agent(Some(home.join("two"))));
+
+    let continued = PaneAgent {
+        background_session: None,
+        ..background_agent(Some(home.join("two")))
+    };
+    assert_eq!(app.agent_with_conversation(pane), continued);
+    assert_eq!(starts_of(home, "two"), ["--resume worker-1"]);
+}
+
+#[test]
+fn an_agent_that_the_person_opens_now_starts_although_resuming_is_switched_off() {
+    let home = prepared_home();
+    let home = home.path();
+    let app = RunningApp::start(home);
+    app.engine
+        .use_settings(Settings::default().with_change(SettingChange::ResumeAgents(false)));
+
+    let pane = app.open_now(home, &background_agent(Some(home.join("one"))));
+
+    app.agent_with_conversation(pane);
+    assert_eq!(starts_of(home, "one"), ["--resume worker-1"]);
+}
+
+#[test]
+fn a_typed_attach_command_is_remembered_with_its_session() {
+    let home = prepared_home();
+    let home = home.path();
+    record_background_agent(&home.join("one"));
+    let app = RunningApp::start(home);
+
+    let pane = app.run(home, "one attach job-1");
+
+    let change = app.next_change();
+    assert_eq!(change.pane, pane);
+    let agent = change.agent.unwrap();
+    assert_eq!(agent.background_session.as_deref(), Some("job-1"));
+    assert_eq!(agent.login_folder, Some(home.join("one")));
 }

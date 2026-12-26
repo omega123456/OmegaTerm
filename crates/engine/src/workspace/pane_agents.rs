@@ -1,3 +1,4 @@
+use crate::contract::background_agents::BackgroundAgentId;
 use crate::contract::identifiers::PaneId;
 use crate::contract::layout::{Layout, LayoutPane, PaneAgent, Tab};
 
@@ -67,6 +68,14 @@ impl Layout {
 }
 
 impl Workspace {
+    pub fn shows_background_agent(&self, pane: PaneId) -> bool {
+        self.background_agent_in(pane).is_some()
+    }
+
+    fn background_agent_in(&self, pane: PaneId) -> Option<BackgroundAgentId> {
+        self.pane(pane)?.agent.as_ref()?.background_agent()
+    }
+
     pub fn with_pane_agent(&self, pane: PaneId, agent: Option<PaneAgent>) -> Self {
         self.with_pane_change(pane, |pane| pane.agent = agent)
     }
