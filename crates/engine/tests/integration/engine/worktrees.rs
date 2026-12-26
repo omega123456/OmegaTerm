@@ -10,7 +10,7 @@ use omegaterm_engine::contract::worktrees::{
 };
 
 use super::pane_tester::{PaneTester, Plan, default_shell};
-use crate::real_repository::{create_repository, git};
+use crate::real_repository::{change_first_file_and_keep_its_size, create_repository, git};
 
 const NAME: &str = "quiet-otter";
 
@@ -319,7 +319,7 @@ fn repository_with_a_filter(home: &Path) {
     let filter = format!("touch '{}'; cat", mark.display());
     git(&repository, &["config", "filter.marking.clean", &filter]);
     std::fs::write(repository.join(".gitattributes"), "* filter=marking\n").unwrap();
-    std::fs::write(repository.join("first-file"), "two\n").unwrap();
+    change_first_file_and_keep_its_size(&repository);
 }
 
 fn is_told_of_a_program_in_the_settings(tester: &PaneTester) -> bool {

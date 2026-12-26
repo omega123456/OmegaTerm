@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 use omegaterm_engine::git_changes::{FoundChanges, GitChanges};
 use tempfile::TempDir;
 
-use crate::real_repository::{change_first_file, clone_repository, commit, create_repository, git};
+use crate::real_repository::{
+    change_first_file, change_first_file_and_keep_its_size, clone_repository, commit,
+    create_repository, git,
+};
 
 const CLEAN: GitChanges = GitChanges {
     has_changed_files: false,
@@ -87,10 +90,6 @@ fn a_repository_cannot_start_a_program_as_its_file_watcher() {
 
     assert_eq!(changes_in(repository), CLEAN);
     assert!(!mark.exists());
-}
-
-fn change_first_file_and_keep_its_size(repository: &Path) {
-    fs::write(repository.join("first-file"), "two\n").unwrap();
 }
 
 fn set_a_filter_that_leaves_a_mark(repository: &Path, mark: &Path) {

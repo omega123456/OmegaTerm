@@ -1,3 +1,6 @@
+omegaterm_carriage_return=$(printf '\r')
+omegaterm_line_feed='
+'
 omegaterm_longest_part=4000
 omegaterm_most_files=200
 omegaterm_removes_folder=${OMEGATERM_REMOVES_FOLDER-}
@@ -188,10 +191,87 @@ omegaterm_summarise_changes() {
     printf '%s;%s;%s' "$state" "${found%% *}" "${found#* }"
 }
 
+omegaterm_holds_no_zero_byte() {
+    [ "$(command tr -d '\000' <"$1" | command wc -c)" -eq "$(command wc -c <"$1")" ]
+}
+
+omegaterm_read_as_git() {
+    omegaterm_holds_no_zero_byte "$1" || return 1
+    REPLY=$(command cat -- "$1")
+    while :; do
+        case $REPLY in
+            *"$omegaterm_carriage_return" | *"$omegaterm_line_feed") REPLY=${REPLY%?} ;;
+            *) return 0 ;;
+        esac
+    done
+}
+
+omegaterm_resolve() {
+    case $1 in
+        /*) REPLY=$1 ;;
+        *) REPLY=$2/$1 ;;
+    esac
+}
+
+omegaterm_find_git_as_git_does() {
+    omegaterm_git=$omegaterm_repository/.git
+    [ -f "$omegaterm_git" ] || return 0
+    omegaterm_read_as_git "$omegaterm_git" || return 1
+    omegaterm_resolve "${REPLY#gitdir: }" "$omegaterm_repository"
+    omegaterm_git=$REPLY
+}
+
+omegaterm_settings_name_a_program() {
+    [ -e "$1" ] || return 1
+    { [ -f "$1" ] && [ -r "$1" ]; } || return 0
+    LC_ALL=C command grep -qiE '\[(filter|include)' "$1"
+    [ "$?" -ne 1 ]
+}
+
+omegaterm_repository_names_a_program() {
+    local own="$1" shared="$1"
+    if [ -f "$own/commondir" ]; then
+        omegaterm_read_as_git "$own/commondir" || return 0
+        omegaterm_resolve "$REPLY" "$own"
+        shared=$REPLY
+    fi
+    omegaterm_settings_name_a_program "$shared/config" ||
+        omegaterm_settings_name_a_program "$own/config.worktree"
+}
+
+omegaterm_names_a_program() {
+    omegaterm_find_git_as_git_does || return 0
+    omegaterm_repository_names_a_program "$omegaterm_git" && return 0
+    [ -e "$omegaterm_repository/HEAD" ] || return 1
+    omegaterm_repository_names_a_program "$omegaterm_repository"
+}
+
+omegaterm_find_ceiling() {
+    local real
+    real=$(command sh -c 'cd -P -- "$1" && pwd -P' sh "$omegaterm_repository") || return 1
+    REPLY=${real%/*}
+    [ -n "$REPLY" ] || REPLY=/
+    case $REPLY in
+        *:*) return 1 ;;
+    esac
+}
+
+omegaterm_read_status() {
+    GIT_CEILING_DIRECTORIES=$1 GIT_NO_LAZY_FETCH=1 command git --no-optional-locks \
+        -c core.fsmonitor=false -c safe.bareRepository=explicit -C "$omegaterm_repository" \
+        status --porcelain=v2 --branch --ignore-submodules=dirty </dev/null
+}
+
+omegaterm_describe_changes() {
+    omegaterm_find_repository || { printf unknown && return; }
+    omegaterm_names_a_program && { printf refused && return; }
+    omegaterm_find_ceiling || { printf unknown && return; }
+    omegaterm_read_status "$REPLY" | omegaterm_summarise_changes
+}
+
 omegaterm_tell_changes() {
     local summary
-    summary=$(command git --no-optional-locks -c core.fsmonitor=false status --porcelain=v2 \
-        --branch --ignore-submodules=dirty </dev/null | omegaterm_summarise_changes)
+    summary=$(omegaterm_describe_changes)
     omegaterm_tell "answer;$1;$summary"
 }
 

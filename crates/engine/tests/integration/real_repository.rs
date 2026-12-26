@@ -43,6 +43,10 @@ pub fn change_first_file(folder: &Path) {
     fs::write(folder.join(FIRST_FILE), "one\ntwo\n").unwrap();
 }
 
+pub fn change_first_file_and_keep_its_size(folder: &Path) {
+    fs::write(folder.join(FIRST_FILE), "two\n").unwrap();
+}
+
 pub fn clone_repository(original: &Path, copy: &Path) {
     let original = original.to_string_lossy();
     let folder = copy.parent().unwrap();

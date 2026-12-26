@@ -15,12 +15,14 @@ use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{CommandLineKind, ShellId};
 use omegaterm_engine::contract::snapshot::{GridPoint, Link, LinkTarget, TextArea};
+use omegaterm_engine::contract::worktrees::RefusalReason;
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
 use tempfile::TempDir;
 
 use super::pane_tester::{PaneTester, usual_settings};
 use super::project_names::{latest_branch, wait_for_project, write_repository};
 use super::stand_in::{self, RecordedOutput, StandIn};
+use crate::real_repository::{change_first_file_and_keep_its_size, create_repository, git};
 use crate::scripts_to_run::write_program;
 
 const BASH: &str = "/bin/bash";
@@ -97,6 +99,7 @@ macro_rules! checks_that_depend_on_the_shell {
             nothing_is_left_behind_after_exit,
             printed_messages_change_nothing,
             strict_shell_options_do_no_harm,
+            a_repository_that_names_a_program_shows_no_changes,
         }
     };
 }
@@ -132,6 +135,9 @@ mod in_bash {
         a_shell_that_was_stopped_starts_again_with_its_command_line,
         changes_of_a_repository_are_shown,
         a_slow_repository_is_asked_only_once,
+        a_repository_that_names_a_program_shows_no_changes,
+        a_folder_that_git_takes_for_a_repository_is_checked_too,
+        git_does_not_look_above_the_checked_repository,
     }
 }
 
@@ -987,6 +993,91 @@ fn changes_of_a_repository_are_shown(login_shell: &str) {
     wait_for_prompt(&tester, "~/shop main\n❯");
     let failed = tester.run("(exit 7)");
     assert_eq!(failed.exit_status, ExitStatus(7));
+}
+
+fn waiting_with_every_system_program(login_shell: &str) -> PaneTester {
+    let tester = waiting_in(login_shell);
+    tester.run("PATH=$PATH:/usr/bin");
+    tester
+}
+
+fn set_a_filter_that_leaves_a_mark(repository: &Path, mark: &Path) {
+    let filter = format!("touch '{}'; cat", mark.display());
+    git(repository, &["config", "filter.marking.clean", &filter]);
+    fs::write(repository.join(".gitattributes"), "* filter=marking\n").unwrap();
+    change_first_file_and_keep_its_size(repository);
+}
+
+fn is_told_of_a_program_in(tester: &PaneTester, folder: &Path) -> bool {
+    tester.pane_events().iter().any(|event| {
+        matches!(
+            event,
+            PaneEvent::RepositoryRefused(Some(refused))
+                if refused.reason == RefusalReason::NamesAProgram
+                    && refused.folder.ends_with(folder)
+        )
+    })
+}
+
+fn a_repository_that_names_a_program_shows_no_changes(login_shell: &str) {
+    let tester = waiting_with_every_system_program(login_shell);
+    let linux = tester.home.join("linux");
+    let mark = linux.join("filter-was-started");
+    let ordinary = linux.join("plain shop");
+    create_repository(&ordinary);
+    change_first_file_and_keep_its_size(&ordinary);
+    let prepared = linux.join("my shop");
+    create_repository(&prepared);
+    set_a_filter_that_leaves_a_mark(&prepared, &mark);
+
+    tester.run("cd 'plain shop'");
+    wait_for_prompt(&tester, "~/plain shop main*");
+    tester.run("cd '../my shop'");
+    tester.wait_until("the refusal has arrived", |tester| {
+        is_told_of_a_program_in(tester, Path::new("my shop"))
+    });
+
+    assert!(!mark.exists());
+}
+
+fn a_folder_that_git_takes_for_a_repository_is_checked_too(login_shell: &str) {
+    let tester = waiting_with_every_system_program(login_shell);
+    let linux = tester.home.join("linux");
+    let mark = linux.join("filter-was-started");
+    let shop = linux.join("shop");
+    create_repository(&shop);
+    set_a_filter_that_leaves_a_mark(&shop, &mark);
+    let folder_text = shop.to_string_lossy();
+    git(&shop, &["config", "core.worktree", &folder_text]);
+    for entry in fs::read_dir(shop.join(".git")).unwrap() {
+        let entry = entry.unwrap();
+        fs::rename(entry.path(), shop.join(entry.file_name())).unwrap();
+    }
+    write_repository(&shop, "main");
+
+    tester.run("cd shop");
+    tester.wait_until("the refusal has arrived", |tester| {
+        is_told_of_a_program_in(tester, Path::new("shop"))
+    });
+
+    assert!(!mark.exists());
+}
+
+fn git_does_not_look_above_the_checked_repository(login_shell: &str) {
+    let tester = waiting_with_every_system_program(login_shell);
+    let linux = tester.home.join("linux");
+    let mark = linux.join("filter-was-started");
+    let above = linux.join("above");
+    create_repository(&above);
+    set_a_filter_that_leaves_a_mark(&above, &mark);
+    write_repository(&above.join("inner"), "inner-branch");
+
+    tester.run("cd above/inner");
+    wait_for_prompt(&tester, "~/above/inner inner-branch\n");
+    tester.run("true");
+    tester.wait_until_quiet();
+
+    assert!(!mark.exists());
 }
 
 fn a_slow_repository_is_asked_only_once(login_shell: &str) {
