@@ -1,6 +1,7 @@
 use gpui::{
-    AnyElement, Context, Div, FontWeight, IntoElement as _, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
+    AnyElement, Context, Div, FontWeight, Hsla, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, div,
+    prelude::FluentBuilder as _,
 };
 use gpui_component::Sizable as _;
 use gpui_component::input::Input;
@@ -10,6 +11,7 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::MenuKind;
 use crate::application::state::Application;
+use crate::background_agents::agent_group::counted_agents;
 use crate::icons::ControlIcon;
 use crate::window::controls::{
     ToolLook, ToolName, chevron, focus_outline, tool_button, tool_frame,
@@ -22,10 +24,10 @@ const FIELD_HEIGHT: f32 = 28.0;
 const FIELD_PADDING: f32 = 8.0;
 const TEXT_SIZE: f32 = 13.0;
 const ARROW_WIDTH: f32 = 16.0;
-const UNREAD_MARK_SIZE: f32 = 16.0;
-const UNREAD_MARK_PADDING: f32 = 4.0;
-const UNREAD_MARK_OVERLAP: f32 = 2.0;
-const UNREAD_MARK_TEXT: f32 = 11.0;
+const COUNT_MARK_SIZE: f32 = 16.0;
+const COUNT_MARK_PADDING: f32 = 4.0;
+const COUNT_MARK_OVERLAP: f32 = 2.0;
+const COUNT_MARK_TEXT: f32 = 11.0;
 
 impl TabBar {
     pub(super) fn tools(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -72,16 +74,28 @@ impl TabBar {
     fn bell(&self, cx: &mut Context<Self>) -> AnyElement {
         let application = self.application.read(cx);
         let unread = application.notices().unread_count();
+        let agents = application.agent_offers();
+        let waiting = agents.waiting_count();
         let look = ToolLook {
             id: "notifications".into(),
             icon: ControlIcon::Bell,
-            label: application.label_with_keys(&bell_name(unread), ShortcutAction::Notifications),
+            label: application
+                .label_with_keys(&bell_name(unread, waiting), ShortcutAction::Notifications),
         };
         let colours = application.appearance().colours();
-        let unread_mark = (unread > 0).then(|| unread_mark(unread, colours));
+        let unread_mark = (unread > 0).then(|| {
+            count_mark(unread, CountLook::new(true, colours)).top(sized(-COUNT_MARK_OVERLAP))
+        });
+        let waiting_mark = (waiting > 0).then(|| {
+            let look = CountLook::new(agents.has_unseen(), colours);
+            count_mark(waiting, look)
+                .debug_selector(|| "agents-under-the-bell".into())
+                .bottom(sized(-COUNT_MARK_OVERLAP))
+        });
         tool_button(look, colours)
             .relative()
             .children(unread_mark)
+            .children(waiting_mark)
             .on_click(cx.listener(|tab_bar, _, _, cx| {
                 tab_bar.update_application(cx, Application::switch_notice_list);
             }))
@@ -123,28 +137,56 @@ impl TabBar {
     }
 }
 
-fn bell_name(unread: usize) -> String {
-    match unread {
-        0 => "Notifications".into(),
-        count => format!("Notifications, {count} unread"),
+fn bell_name(unread: usize, waiting: usize) -> String {
+    let unread = (unread > 0).then(|| format!("{unread} unread"));
+    let waiting = (waiting > 0).then(|| format!("{} waiting to open", counted_agents(waiting)));
+    let parts: Vec<String> = ["Notifications".into()]
+        .into_iter()
+        .chain(unread)
+        .chain(waiting)
+        .collect();
+    parts.join(", ")
+}
+
+struct CountLook {
+    fill: Hsla,
+    text: Hsla,
+    edge: Hsla,
+}
+
+impl CountLook {
+    const fn new(is_new: bool, colours: &WindowColours) -> Self {
+        match is_new {
+            true => Self {
+                fill: colours.accent,
+                text: colours.terminal,
+                edge: colours.accent,
+            },
+            false => Self {
+                fill: colours.raised,
+                text: colours.ink,
+                edge: colours.controls.edge,
+            },
+        }
     }
 }
 
-fn unread_mark(unread: usize, colours: &WindowColours) -> Div {
+fn count_mark(count: usize, look: CountLook) -> Div {
     div()
         .absolute()
-        .top(sized(-UNREAD_MARK_OVERLAP))
-        .right(sized(-UNREAD_MARK_OVERLAP))
+        .right(sized(-COUNT_MARK_OVERLAP))
         .flex()
         .items_center()
         .justify_center()
-        .min_w(sized(UNREAD_MARK_SIZE))
-        .h(sized(UNREAD_MARK_SIZE))
-        .px(sized(UNREAD_MARK_PADDING))
+        .min_w(sized(COUNT_MARK_SIZE))
+        .h(sized(COUNT_MARK_SIZE))
+        .px(sized(COUNT_MARK_PADDING))
         .rounded_full()
-        .bg(colours.accent)
-        .text_color(colours.terminal)
-        .text_size(sized(UNREAD_MARK_TEXT))
+        .border_1()
+        .border_color(look.edge)
+        .bg(look.fill)
+        .text_color(look.text)
+        .text_size(sized(COUNT_MARK_TEXT))
         .font_weight(FontWeight::BOLD)
-        .child(unread.to_string())
+        .child(count.to_string())
 }

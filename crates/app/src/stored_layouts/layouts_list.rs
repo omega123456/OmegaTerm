@@ -5,8 +5,7 @@ use gpui::{
     ParentElement as _, Render, ScrollHandle, Stateful, StatefulInteractiveElement as _,
     Styled as _, Subscription, Window, div, prelude::FluentBuilder as _,
 };
-use gpui_component::Sizable as _;
-use gpui_component::input::{Input, InputState};
+use gpui_component::input::InputState;
 use omegaterm_engine::contract::stored_layouts::{SavedLayout, StoredLayoutId};
 
 use crate::app_zoom::sized;
@@ -18,7 +17,8 @@ use crate::application::state::Application;
 use crate::application::stored_layouts::LayoutUse;
 use crate::settings_panel::controls::{UnderlinedName, underlined_button};
 use crate::window::controls::{main_button, text_button};
-use crate::window::floating_list::{ListFrame, ListSide, scrolling_rows};
+use crate::window::filter_field::filter_field;
+use crate::window::floating_list::{LIST_WIDTH, ListFrame, ListSide, scrolling_rows};
 use crate::window::in_window::InWindow;
 
 use super::clicking::when_clicked;
@@ -30,9 +30,6 @@ use super::open_entry::{EntryToOpen, OpenEntry, ShowsEntries};
 use super::renaming::RenamedLayout;
 
 const FEWEST_LAYOUTS_WITH_A_FILTER: usize = 9;
-const FILTER_HEIGHT: f32 = 28.0;
-const TEXT_SIZE: f32 = 13.0;
-const CORNER: f32 = 6.0;
 const NO_LAYOUTS: &str = "No layouts yet. Arrange your tabs and splits, then choose Save layout. It stays until you delete it.";
 const NOTHING_FOUND: &str = "No layout has this name.";
 
@@ -98,6 +95,7 @@ impl LayoutsList {
             id: "layouts-list",
             name: "Layouts",
             side: ListSide::Left,
+            width: LIST_WIDTH,
             focus: self.focus.clone(),
             close: Rc::new(move |cx| application.update(cx, Application::close_list)),
         }
@@ -116,23 +114,7 @@ impl LayoutsList {
 
     fn filter_field(&self, colours: &WindowColours, cx: &App) -> Option<AnyElement> {
         let count = self.application.read(cx).stored_layouts().layouts().len();
-        let field = div()
-            .mx(sized(SIDE_PADDING))
-            .mt(sized(SIDE_PADDING))
-            .h(sized(FILTER_HEIGHT))
-            .flex_none()
-            .rounded(sized(CORNER))
-            .border_1()
-            .border_color(colours.line)
-            .child(
-                Input::new(&self.filter)
-                    .aria_label("Filter layouts")
-                    .appearance(false)
-                    .h_full()
-                    .px(sized(SIDE_PADDING))
-                    .small()
-                    .text_size(sized(TEXT_SIZE)),
-            );
+        let field = filter_field(&self.filter, "Filter layouts", colours);
         (count >= FEWEST_LAYOUTS_WITH_A_FILTER).then(|| field.into_any_element())
     }
 

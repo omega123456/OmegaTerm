@@ -13,6 +13,8 @@ use omegaterm_engine::contract::stored_layouts::StoredLayoutId;
 use omegaterm_engine::contract::worktrees::ChangedFile;
 use omegaterm_engine::workspace::loading::AddedParts;
 
+use crate::background_agents::offers::AgentIds;
+
 use super::bringing_layouts::WantedLayout;
 use super::events::ApplicationEvent;
 use super::state::Application;
@@ -48,6 +50,7 @@ pub enum QuestionKind {
     RemoveAddedTabs(AddedParts),
     RemoveWorktree(AgreedRemoval),
     CheckWorktreeAgain(RemovalTarget),
+    OpenAgents(AgentIds),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -244,6 +247,7 @@ impl Application {
             QuestionKind::RemoveAddedTabs(added) => self.remove_added_tabs(&added, cx),
             QuestionKind::RemoveWorktree(agreed) => self.remove_worktree(agreed, cx),
             QuestionKind::CheckWorktreeAgain(target) => self.check_before_removing(target),
+            QuestionKind::OpenAgents(agents) => self.open_agents_in_tabs(&agents, cx),
         }
     }
 

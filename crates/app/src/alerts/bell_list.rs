@@ -1,19 +1,22 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, Focusable, IntoElement, ParentElement as _,
-    Render, ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, Subscription,
-    Window, div, prelude::FluentBuilder as _,
+    AnyElement, App, AppContext as _, Context, Div, Entity, FocusHandle, Focusable, IntoElement,
+    ParentElement as _, Render, ScrollHandle, Stateful, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Window, div, prelude::FluentBuilder as _,
 };
 
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
+use crate::background_agents::waiting_list::WaitingList;
 use crate::settings_panel::controls::{
     Choice, SegmentedLook, UnderlinedName, segmented, underlined_button,
 };
 use crate::window::click_look::{ClickLook, ReactsToClicks as _};
-use crate::window::floating_list::{ListFrame, ListSide, scrolling_rows};
+use crate::window::floating_list::{
+    LIST_WIDTH, ListFrame, ListSide, WIDE_LIST_WIDTH, scrolling_rows,
+};
 
 use super::notice_list::NoticeFilter;
 use super::notice_row::notice_button;
@@ -28,6 +31,7 @@ pub struct BellList {
     filter: NoticeFilter,
     focus: FocusHandle,
     scroll: ScrollHandle,
+    waiting: Entity<WaitingList>,
     _application_changed: Subscription,
 }
 
@@ -38,8 +42,13 @@ impl Focusable for BellList {
 }
 
 impl BellList {
-    pub fn new(application: &Entity<Application>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        application: &Entity<Application>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
+            waiting: cx.new(|cx| WaitingList::new(application, window, cx)),
             application: application.clone(),
             filter: NoticeFilter::default(),
             focus: cx.focus_handle(),
@@ -48,12 +57,16 @@ impl BellList {
         }
     }
 
-    fn frame(&self) -> ListFrame {
+    fn frame(&self, has_waiting_agents: bool) -> ListFrame {
         let application = self.application.clone();
         ListFrame {
             id: "notice-list",
             name: "Notifications",
             side: ListSide::Left,
+            width: match has_waiting_agents {
+                true => WIDE_LIST_WIDTH,
+                false => LIST_WIDTH,
+            },
             focus: self.focus.clone(),
             close: Rc::new(move |cx| application.update(cx, Application::close_list)),
         }
@@ -132,13 +145,14 @@ fn nothing_here(colours: &WindowColours) -> AnyElement {
 impl Render for BellList {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colours = *self.application.read(cx).appearance().colours();
-        let frame = self.frame();
+        let agents = self.application.read(cx).agent_offers();
+        let has_waiting_agents = agents.waiting_count() > 0;
+        let waiting = has_waiting_agents.then(|| self.waiting.clone().into_any_element());
+        let frame = self.frame(has_waiting_agents);
         let rows = scrolling_rows("notices", &self.scroll).children(self.rows(&colours, cx));
-        let parts = vec![
-            frame.header(self.mark_all_read(&colours), &colours),
-            self.filters(&colours, cx),
-            rows.into_any_element(),
-        ];
-        frame.around(parts, &colours)
+        let notices = [self.filters(&colours, cx), rows.into_any_element()];
+        let header = frame.header(self.mark_all_read(&colours), &colours);
+        let parts = [header].into_iter().chain(waiting).chain(notices);
+        frame.around(parts.collect(), &colours)
     }
 }

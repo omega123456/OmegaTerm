@@ -259,9 +259,17 @@ pub fn quiet_checkbox(name: CheckboxName, is_checked: bool, colours: &WindowColo
         .child(div().text_color(colours.quiet).child(name.label))
 }
 
-fn checkbox_without_label(id: &'static str, is_checked: bool) -> Checkbox {
+pub fn checkbox_in_row(name: ToolName, is_checked: bool, colours: &WindowColours) -> Checkbox {
+    checkbox_without_label(name.id, is_checked)
+        .reacts_to_clicks(ClickLook::button_without_border(colours))
+        .accessibility_label(name.label)
+}
+
+fn checkbox_without_label(id: impl Into<ElementId>, is_checked: bool) -> Checkbox {
+    let id = id.into();
+    let selector = id.to_string();
     Checkbox::new(id)
-        .debug_selector(move || id.into())
+        .debug_selector(move || selector)
         .checked(is_checked)
         .text_size(sized(SMALL_TEXT_SIZE))
         .p(sized(ROOM_AROUND_CHECKBOX))

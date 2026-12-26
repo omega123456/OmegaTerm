@@ -3,6 +3,7 @@ pub mod controls;
 pub mod dialogs;
 pub mod feedback_pill;
 pub mod field_dialog;
+pub mod filter_field;
 pub mod floating;
 pub mod floating_list;
 pub mod framed_dialog;

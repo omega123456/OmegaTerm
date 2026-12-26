@@ -11,7 +11,16 @@ use crate::background_agents::offers::{
 use super::changing::NO_ROOM_NOTE;
 use super::feedback::Feedback;
 use super::open_list::OpenList;
+use super::questions::{AnswerLabels, Question, QuestionKind};
 use super::state::Application;
+
+const MOST_AGENTS_OPENED_WITHOUT_A_QUESTION: usize = 10;
+const NOTE_ABOUT_VIEWERS: &str = "Each one runs a viewer of its own, which uses some memory.";
+const OPEN_ANSWERS: AnswerLabels = AnswerLabels {
+    cancel: "Cancel",
+    other: None,
+    confirm: "Open",
+};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AgentOrder {
@@ -93,7 +102,25 @@ impl Application {
         );
     }
 
-    pub fn open_agents_in_tabs(&mut self, groups: &[AgentGroup], cx: &mut Context<Self>) {
+    pub fn open_agents_in_tabs_when_agreed(&mut self, agents: AgentIds, cx: &mut Context<Self>) {
+        let count = agents.len();
+        if count <= MOST_AGENTS_OPENED_WITHOUT_A_QUESTION {
+            self.open_agents_in_tabs(&agents, cx);
+            return;
+        }
+        let title = format!("Open {}?", counted_agents(count));
+        let kind = QuestionKind::OpenAgents(agents);
+        self.ask(
+            Question {
+                notes: vec![NOTE_ABOUT_VIEWERS.into()],
+                ..Question::new(kind, title, OPEN_ANSWERS)
+            },
+            cx,
+        );
+    }
+
+    pub(super) fn open_agents_in_tabs(&mut self, agents: &AgentIds, cx: &mut Context<Self>) {
+        let groups = self.agents.offers.groups_of(agents);
         let panes: Vec<PaneId> = groups
             .iter()
             .filter_map(|group| {
@@ -110,7 +137,7 @@ impl Application {
             self.open_list = None;
             self.focus_first_of(&panes, cx);
         }
-        let count = counted_agents(agents_in(groups));
+        let count = counted_agents(agents_in(&groups));
         self.show_feedback(
             Feedback::OpenedAgents(OpenedAgentsNote {
                 text: format!("Opened {count}, one tab per project"),

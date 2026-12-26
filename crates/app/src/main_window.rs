@@ -145,7 +145,7 @@ impl MainWindow {
             reopen_focus,
             alert_centre: cx.new(|cx| AlertCentre::new(application, window, cx)),
             lists: FloatingLists {
-                notices: cx.new(|cx| BellList::new(application, cx)),
+                notices: cx.new(|cx| BellList::new(application, window, cx)),
                 layouts: cx.new(|cx| LayoutsList::new(application, window, cx)),
                 snapshots: cx.new(|cx| SnapshotsList::new(application, cx)),
             },

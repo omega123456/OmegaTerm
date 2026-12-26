@@ -17,7 +17,7 @@ use crate::application::open_list::OpenList;
 use crate::application::state::Application;
 use crate::settings_panel::controls::{UnderlinedName, underlined_button};
 use crate::window::controls::{main_button, text_button};
-use crate::window::floating_list::{ListFrame, ListSide, scrolling_rows};
+use crate::window::floating_list::{LIST_WIDTH, ListFrame, ListSide, scrolling_rows};
 
 use super::clicking::when_clicked;
 use super::entry_row::{
@@ -86,6 +86,7 @@ impl SnapshotsList {
             id: "snapshots-list",
             name: "Snapshots",
             side: ListSide::Right,
+            width: LIST_WIDTH,
             focus: self.focus.clone(),
             close: Rc::new(move |cx| application.update(cx, Application::close_list)),
         }

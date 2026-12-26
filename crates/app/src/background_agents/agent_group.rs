@@ -32,8 +32,11 @@ impl GroupKey {
         }
     }
 
-    pub fn number(&self) -> u64 {
-        self.starter().map_or(0, PaneId::number)
+    pub fn name(&self) -> String {
+        match self {
+            Self::Pane(pane) => pane.to_string(),
+            Self::ClosedPane(folder) => folder.display().to_string(),
+        }
     }
 }
 

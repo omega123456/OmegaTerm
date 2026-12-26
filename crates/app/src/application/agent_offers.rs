@@ -83,13 +83,17 @@ impl AgentAnnouncement {
 
 impl GroupPlace {
     pub fn text(&self) -> String {
+        self.starting_tab().map_or_else(
+            || self.project.clone(),
+            |tab| format!("{} · {tab}", self.project),
+        )
+    }
+
+    pub fn starting_tab(&self) -> Option<String> {
         self.tab
             .as_ref()
             .filter(|tab| **tab != self.project)
-            .map_or_else(
-                || self.project.clone(),
-                |tab| format!("{} · from \"{tab}\"", self.project),
-            )
+            .map(|tab| format!("from \"{tab}\""))
     }
 }
 

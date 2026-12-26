@@ -14,7 +14,8 @@ use super::controls::{ToolLook, tool_button};
 use super::floating::FloatsOverWindow as _;
 use super::revealing::RevealFocusedControl;
 
-const WIDTH: f32 = 320.0;
+pub const LIST_WIDTH: f32 = 320.0;
+pub const WIDE_LIST_WIDTH: f32 = 348.0;
 const SIDE: f32 = 8.0;
 const TOP: f32 = 48.0;
 const LARGEST_SHARE_OF_HEIGHT: f32 = 0.8;
@@ -37,6 +38,7 @@ pub struct ListFrame {
     pub id: &'static str,
     pub name: &'static str,
     pub side: ListSide,
+    pub width: f32,
     pub focus: FocusHandle,
     pub close: CloseList,
 }
@@ -84,7 +86,11 @@ impl ListFrame {
 
     fn list(self, parts: Vec<AnyElement>, colours: &WindowColours) -> Stateful<Div> {
         let Self {
-            id, name, close, ..
+            id,
+            name,
+            close,
+            width,
+            ..
         } = self;
         let list = div()
             .id(id)
@@ -94,7 +100,7 @@ impl ListFrame {
             .track_focus(&self.focus)
             .absolute()
             .top(sized(TOP))
-            .w(sized(WIDTH))
+            .w(sized(width))
             .max_h(relative(LARGEST_SHARE_OF_HEIGHT))
             .flex()
             .flex_col()
