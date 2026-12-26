@@ -14,13 +14,16 @@ const PRETEND_POWER_SHELL: &str = "#!/bin/sh
 echo asked >> \"$USERPROFILE/asked\"
 printf 'Compress-Archive\\r\\n\\r\\n%s\\r\\n' \"$PSModulePath\"
 ";
+const NO_MODULES: &str = "No-Modules";
 const ENDLESS_POWER_SHELL: &str = "#!/bin/sh
+[ \"$PSModulePath\" = No-Modules ] && exit
 sleep 60 &
 echo $$ $! > \"$USERPROFILE/started\"
 echo Compress-Archive
 wait
 ";
 const POWER_SHELL_THAT_STAYS_AFTER_ITS_ANSWER: &str = "#!/bin/sh
+[ \"$PSModulePath\" = No-Modules ] && exit
 echo Compress-Archive
 exec >&-
 sleep 60 &
@@ -35,6 +38,15 @@ fn search_with(home: &Path, power_shell: &str) -> ModuleSearch {
         module_path: "Commands-Of-My-Modules".into(),
         patience: LONG,
     }
+}
+
+fn let_the_system_scan(search: &ModuleSearch) {
+    let first_start = ModuleSearch {
+        module_path: NO_MODULES.into(),
+        patience: LONG,
+        ..search.clone()
+    };
+    assert!(first_start.commands().is_empty());
 }
 
 #[test]
@@ -65,6 +77,7 @@ fn a_listing_that_never_ends_is_stopped_with_its_programs() {
         ..search_with(home.path(), "endless-power-shell")
     };
     write_program(&search.power_shell, ENDLESS_POWER_SHELL);
+    let_the_system_scan(&search);
 
     let started = Instant::now();
     assert!(search.commands().is_empty());
@@ -82,6 +95,7 @@ fn a_listing_that_stays_after_its_answer_is_stopped_with_its_programs() {
         ..search_with(home.path(), "staying-power-shell")
     };
     write_program(&search.power_shell, POWER_SHELL_THAT_STAYS_AFTER_ITS_ANSWER);
+    let_the_system_scan(&search);
 
     assert_eq!(search.commands(), ["Compress-Archive"]);
     let programs = fs::read_to_string(home.path().join("started")).unwrap();
