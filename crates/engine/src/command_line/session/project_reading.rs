@@ -111,6 +111,7 @@ impl PaneSession {
             server: level.identity.location.server_name(),
             folder: level.facts.shown_folder.clone(),
             repository: level.facts.place.place.clone(),
+            refusal: level.facts.place.refusal.clone(),
             project: level.facts.place.project.clone(),
             branch: level.facts.place.branch.clone(),
         });

@@ -15,7 +15,7 @@ use super::settings::{Settings, UndoStep};
 use super::shells::{CommandLineKind, ShellDescription};
 use super::snapshot::{Link, PaneSnapshot};
 use super::stored_layouts::{SavedLayout, Snapshots};
-use super::worktrees::{RepositoryPlace, WorktreeEvent};
+use super::worktrees::{RefusedRepository, RepositoryPlace, WorktreeEvent};
 
 pub type EventReceiver = Arc<dyn Fn(Event) + Send + Sync>;
 
@@ -47,6 +47,7 @@ pub enum PaneEvent {
     BranchChanged(Option<String>),
     ProjectChanged(Option<String>),
     RepositoryChanged(Option<RepositoryPlace>),
+    RepositoryRefused(Option<RefusedRepository>),
     ActivityChanged(PaneActivity),
     CommandFinished(FinishedCommand),
     ProgressChanged(Option<Progress>),

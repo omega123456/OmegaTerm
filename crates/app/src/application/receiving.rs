@@ -115,7 +115,13 @@ impl Application {
                 self.change_workspace(next, cx);
             }
             PaneEvent::Closed => self.close_ended_pane(pane, cx),
-            PaneEvent::ScreenChanged(_) | PaneEvent::LinkFound(_) | PaneEvent::BellRang => {}
+            PaneEvent::RepositoryRefused(Some(refused)) => {
+                self.note_refused_repository(refused, cx);
+            }
+            PaneEvent::ScreenChanged(_)
+            | PaneEvent::LinkFound(_)
+            | PaneEvent::BellRang
+            | PaneEvent::RepositoryRefused(None) => {}
             PaneEvent::TitleChanged(_)
             | PaneEvent::BranchChanged(_)
             | PaneEvent::ActivityChanged(_)

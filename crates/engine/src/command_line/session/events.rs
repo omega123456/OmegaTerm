@@ -5,13 +5,14 @@ use crate::contract::events::{Event, EventReceiver, PaneEvent};
 use crate::contract::identifiers::PaneId;
 use crate::contract::problems::Problem;
 use crate::contract::remote::{ServerName, ShownFolder};
-use crate::contract::worktrees::RepositoryPlace;
+use crate::contract::worktrees::{RefusedRepository, RepositoryPlace};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ShownPlace {
     pub server: Option<ServerName>,
     pub folder: Option<ShownFolder>,
     pub repository: Option<RepositoryPlace>,
+    pub refusal: Option<RefusedRepository>,
     pub project: Option<String>,
     pub branch: Option<String>,
 }
@@ -21,15 +22,17 @@ impl ShownPlace {
         let has_new_server = self.server != before.server;
         let has_new_folder = self.folder != before.folder;
         let has_new_repository = self.repository != before.repository;
+        let has_new_refusal = self.refusal != before.refusal;
         let has_new_project = self.project != before.project;
         let has_new_branch = self.branch != before.branch;
         let server = has_new_server.then_some(PaneEvent::ServerChanged(self.server));
         let folder = has_new_folder.then_some(PaneEvent::ShownFolderChanged(self.folder));
         let repository =
             has_new_repository.then_some(PaneEvent::RepositoryChanged(self.repository));
+        let refusal = has_new_refusal.then_some(PaneEvent::RepositoryRefused(self.refusal));
         let project = has_new_project.then_some(PaneEvent::ProjectChanged(self.project));
         let branch = has_new_branch.then_some(PaneEvent::BranchChanged(self.branch));
-        [server, folder, repository, project, branch]
+        [server, folder, repository, refusal, project, branch]
             .into_iter()
             .flatten()
             .collect()
