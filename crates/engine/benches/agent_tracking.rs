@@ -139,6 +139,10 @@ impl ProgramSource for ProgramsThatPoseAsAgents {
     fn variables_of(&self, program: u32) -> Option<Variables> {
         self.system.variables_of(program)
     }
+
+    fn second_of_start(&self, program: u32) -> Option<u64> {
+        self.system.second_of_start(program)
+    }
 }
 
 struct Simulation {

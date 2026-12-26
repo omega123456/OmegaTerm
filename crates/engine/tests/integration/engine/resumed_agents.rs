@@ -92,6 +92,7 @@ impl RunningApp {
                 folder: home.join("project"),
                 first_command: start.first_command.map(str::to_owned),
                 resumed_agent: start.resumed_agent,
+                is_agent_wanted_now: false,
             },
             size: PaneSize {
                 columns: 100,
@@ -157,6 +158,8 @@ fn agent_of_login(login: &str, conversation: &str) -> PaneAgent {
         agent: AgentId("claude".into()),
         launcher: format!("{login} --model opus"),
         conversation: Some(conversation.into()),
+        login_folder: None,
+        background_session: None,
     }
 }
 

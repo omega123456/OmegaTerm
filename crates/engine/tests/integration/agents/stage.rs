@@ -1,6 +1,6 @@
 use std::collections::HashMap;
+use std::iter;
 use std::path::Path;
-use std::slice;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -13,6 +13,7 @@ use omegaterm_engine::contract::activity::{ExitStatus, FinishedCommand};
 use omegaterm_engine::contract::agents::{
     AgentReport, AgentStatus, PaneFacts, PaneProcesses, PaneVisibility, ScreenText,
 };
+use omegaterm_engine::contract::background_agents::BackgroundAgent;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::PaneAgent;
 use omegaterm_engine::contract::notices::NoticeEvent;
@@ -71,6 +72,7 @@ struct ProgramScript {
     passes: usize,
     exit_status: Option<ExitStatus>,
     variables: Option<Variables>,
+    background_programs: HashMap<u32, u64>,
 }
 
 impl ProgramSource for ScriptedPrograms {
@@ -91,6 +93,11 @@ impl ProgramSource for ScriptedPrograms {
     fn variables_of(&self, _program: u32) -> Option<Variables> {
         self.script.lock().unwrap().variables.clone()
     }
+
+    fn second_of_start(&self, program: u32) -> Option<u64> {
+        let script = self.script.lock().unwrap();
+        script.background_programs.get(&program).copied()
+    }
 }
 
 impl FollowedProgram for ScriptedPrograms {
@@ -105,7 +112,10 @@ pub struct Stage {
     pub reports: Vec<Option<AgentReport>>,
     pub notices: Vec<NoticeEvent>,
     pub resumable: Vec<Option<PaneAgent>>,
+    pub background_agents: Vec<Vec<BackgroundAgent>>,
     pub next_update: Option<Instant>,
+    pub clock: SystemTime,
+    pub other_panes: Vec<PaneFacts>,
     programs: ScriptedPrograms,
     now: Instant,
 }
@@ -125,7 +135,10 @@ impl Stage {
             reports: Vec::new(),
             notices: Vec::new(),
             resumable: Vec::new(),
+            background_agents: Vec::new(),
             next_update: None,
+            clock: SystemTime::UNIX_EPOCH,
+            other_panes: Vec::new(),
             programs,
             now: Instant::now(),
         }
@@ -171,6 +184,25 @@ impl Stage {
         let mut script = self.programs.script.lock().unwrap();
         let owned = |(name, value): &(&str, &str)| ((*name).into(), (*value).into());
         script.variables = Some(variables.iter().map(owned).collect());
+    }
+
+    pub fn start_in_background(&self, program: u32, second: u64) {
+        let mut script = self.programs.script.lock().unwrap();
+        script.background_programs.insert(program, second);
+    }
+
+    pub fn end_in_background(&self, program: u32) {
+        let mut script = self.programs.script.lock().unwrap();
+        script.background_programs.remove(&program);
+    }
+
+    pub fn start_in_other_pane(&mut self, pane: PaneFacts, programs: Vec<RunningProgram>) {
+        let shell = pane.processes.shell.unwrap();
+        let mut script = self.programs.script.lock().unwrap();
+        script.programs_by_shell.insert(shell, programs);
+        drop(script);
+        self.other_panes.push(pane);
+        self.update();
     }
 
     pub fn hide_variables(&self) {
@@ -248,18 +280,37 @@ impl Stage {
     pub fn update(&mut self) {
         let moment = Moment {
             instant: self.now,
-            clock: SystemTime::UNIX_EPOCH,
+            clock: self.clock,
         };
-        let update = self.tracker.update(slice::from_ref(&self.facts), moment);
+        let panes: Vec<PaneFacts> = iter::once(&self.facts)
+            .chain(&self.other_panes)
+            .cloned()
+            .collect();
+        let update = self.tracker.update(&panes, moment);
         self.keep(update);
+    }
+
+    pub fn becomes_quiet_within(&mut self, most_updates: usize) -> bool {
+        let mut updates = 0;
+        while let Some(due) = self.next_update.filter(|_| updates < most_updates) {
+            self.now = due;
+            self.update();
+            updates += 1;
+        }
+        self.next_update.is_none()
+    }
+
+    pub fn wait_without_pane(&mut self, duration: Duration) {
+        self.now += duration;
+        self.close_pane();
     }
 
     pub fn close_pane(&mut self) {
         let moment = Moment {
             instant: self.now,
-            clock: SystemTime::UNIX_EPOCH,
+            clock: self.clock,
         };
-        let update = self.tracker.update(&[], moment);
+        let update = self.tracker.update(&self.other_panes, moment);
         self.keep(update);
     }
 
@@ -269,6 +320,7 @@ impl Stage {
         self.notices.extend(update.notices);
         let resumable = update.resumable.into_iter().map(|change| change.agent);
         self.resumable.extend(resumable);
+        self.background_agents.extend(update.background_agents);
         self.next_update = update.next_update;
     }
 

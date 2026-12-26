@@ -66,6 +66,7 @@ impl Application {
             Event::ProblemFound(problem) => self.receive_problem(problem, cx),
             Event::LayoutsChanged(layouts) => self.use_saved_layouts(layouts, cx),
             Event::SnapshotsChanged(snapshots) => self.use_snapshots(snapshots, cx),
+            Event::BackgroundAgentsChanged(_) => {}
             Event::Worktrees(event) => self.receive_from_worktrees(event, cx),
         }
     }

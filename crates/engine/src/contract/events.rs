@@ -4,6 +4,7 @@ use std::sync::Arc;
 use super::activity::{FinishedCommand, PaneActivity};
 use super::agent_hooks::AgentHook;
 use super::agents::{AgentReport, Progress};
+use super::background_agents::BackgroundAgent;
 use super::identifiers::PaneId;
 use super::layout::{OwnColours, PaneAgent};
 use super::notices::NoticeEvent;
@@ -35,6 +36,7 @@ pub enum Event {
     SnapshotsChanged(Snapshots),
     Worktrees(WorktreeEvent),
     AgentHooksChanged(Vec<AgentHook>),
+    BackgroundAgentsChanged(Vec<BackgroundAgent>),
 }
 
 #[derive(Clone, Debug, PartialEq)]

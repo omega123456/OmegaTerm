@@ -1,3 +1,4 @@
+pub mod background;
 pub mod catalogue;
 pub mod command_name;
 pub mod command_words;
@@ -12,6 +13,7 @@ pub mod rule_updates;
 pub mod rules;
 pub mod tracker;
 
+mod command_in_login;
 mod command_line;
 mod current_action;
 mod notice_board;

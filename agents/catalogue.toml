@@ -83,7 +83,17 @@ words_for_one_answer = [
   "update",
   "doctor",
   "agents",
+  "attach",
+  "logs",
+  "stop",
+  "rm",
 ]
+
+[agents.background]
+attach = "attach {session}"
+records = "sessions"
+transcripts = "projects"
+states = "jobs/{session}/state.json"
 
 [[agents]]
 id = "cline"

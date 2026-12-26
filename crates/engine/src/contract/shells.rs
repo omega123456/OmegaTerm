@@ -170,4 +170,5 @@ pub struct PaneLaunch {
     pub folder: PathBuf,
     pub first_command: Option<String>,
     pub resumed_agent: Option<PaneAgent>,
+    pub is_agent_wanted_now: bool,
 }

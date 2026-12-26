@@ -125,6 +125,8 @@ pub fn layout_with_an_agent() -> Layout {
         agent: AgentId("claude".into()),
         launcher: "claude-personal".into(),
         conversation: Some("one".into()),
+        login_folder: None,
+        background_session: None,
     };
     workspace
         .with_pane_agent(focused(&workspace), Some(agent))

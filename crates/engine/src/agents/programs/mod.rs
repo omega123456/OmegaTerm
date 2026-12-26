@@ -32,6 +32,8 @@ pub trait ProgramSource: Send {
     fn follow(&self, program: u32) -> Option<Box<dyn FollowedProgram>>;
 
     fn variables_of(&self, program: u32) -> Option<Variables>;
+
+    fn second_of_start(&self, program: u32) -> Option<u64>;
 }
 
 pub trait FollowedProgram: Debug + Send {
@@ -122,6 +124,17 @@ impl ProgramSource for SystemPrograms {
 
     fn variables_of(&self, program: u32) -> Option<Variables> {
         read_environment(program)
+    }
+
+    fn second_of_start(&self, program: u32) -> Option<u64> {
+        let program = Pid::from_u32(program);
+        let mut system = System::new().ok()?;
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[program]),
+            true,
+            ProcessRefreshKind::nothing(),
+        );
+        system.process(program).map(Process::start_time)
     }
 }
 

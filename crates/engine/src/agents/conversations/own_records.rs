@@ -3,11 +3,10 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use super::{AgentProgram, ConversationSource, KnownConversation, is_usable};
+use super::{AgentProgram, ConversationSource, KnownConversation, is_usable, transcript_in};
 
 const RECORDS_FOLDER: &str = "sessions";
 const PROJECTS_FOLDER: &str = "projects";
-const TRANSCRIPT_EXTENSION: &str = "jsonl";
 const MILLISECONDS_IN_A_SECOND: u64 = 1000;
 
 #[derive(Debug, Deserialize)]
@@ -44,19 +43,10 @@ impl ConversationSource for OwnRecords {
         let Some(record) = record else {
             return KnownConversation::NothingRecorded;
         };
-        if !has_transcript(&login.folder, &record.session_id) {
+        let transcripts = login.folder.join(PROJECTS_FOLDER);
+        if transcript_in(&transcripts, &record.session_id).is_none() {
             return KnownConversation::NotUsedYet;
         }
         KnownConversation::Used(record.session_id)
     }
-}
-
-fn has_transcript(login_folder: &Path, conversation: &str) -> bool {
-    let file_name = format!("{conversation}.{TRANSCRIPT_EXTENSION}");
-    let Ok(projects) = fs::read_dir(login_folder.join(PROJECTS_FOLDER)) else {
-        return false;
-    };
-    projects
-        .filter_map(Result::ok)
-        .any(|project| project.path().join(&file_name).is_file())
 }

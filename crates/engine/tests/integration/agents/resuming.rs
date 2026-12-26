@@ -98,6 +98,8 @@ fn agent(id: &str, launcher: &str, conversation: Option<&str>) -> PaneAgent {
         agent: AgentId(id.into()),
         launcher: launcher.into(),
         conversation: conversation.map(str::to_owned),
+        login_folder: None,
+        background_session: None,
     }
 }
 

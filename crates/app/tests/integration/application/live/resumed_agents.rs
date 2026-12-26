@@ -66,6 +66,8 @@ fn claude() -> PaneAgent {
         agent: AgentId("claude".into()),
         launcher: "claude".into(),
         conversation: Some(CONVERSATION.into()),
+        login_folder: None,
+        background_session: None,
     }
 }
 

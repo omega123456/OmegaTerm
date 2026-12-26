@@ -14,6 +14,8 @@ fn claude(conversation: Option<&str>) -> PaneAgent {
         agent: AgentId("claude".into()),
         launcher: "claude-personal".into(),
         conversation: conversation.map(str::to_owned),
+        login_folder: None,
+        background_session: None,
     }
 }
 

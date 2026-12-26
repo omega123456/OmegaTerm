@@ -120,6 +120,7 @@ fn open_second_pane(tester: &PaneTester, folder: &str) -> PaneId {
             folder: folder.into(),
             first_command: None,
             resumed_agent: None,
+            is_agent_wanted_now: false,
         },
         size: PaneSize::default(),
     });

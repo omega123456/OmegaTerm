@@ -88,6 +88,7 @@ impl LivePanes {
                 folder: self.folder.clone(),
                 first_command: self.first_command.clone(),
                 resumed_agent: None,
+                is_agent_wanted_now: false,
             },
             size: PaneSize::default(),
         });

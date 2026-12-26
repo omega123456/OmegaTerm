@@ -94,6 +94,7 @@ impl AgentTester {
             folder,
             first_command: Some(plan.first_command.into()),
             resumed_agent: None,
+            is_agent_wanted_now: false,
         };
         let tab = Tab {
             name: plan.tab_name.into(),

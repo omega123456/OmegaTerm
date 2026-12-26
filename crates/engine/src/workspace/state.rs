@@ -79,6 +79,7 @@ impl From<&LayoutPane> for PaneLaunch {
             folder: pane.folder.clone(),
             first_command: None,
             resumed_agent: pane.agent.clone(),
+            is_agent_wanted_now: false,
         }
     }
 }

@@ -37,17 +37,33 @@ impl LoginRules {
         home.join(windows_folder.unwrap_or(&self.folder))
     }
 
+    pub fn folder_variable(&self) -> Option<&str> {
+        self.variables
+            .iter()
+            .find(|variable| variable.inside.is_empty())
+            .map(|variable| variable.name.as_str())
+    }
+
+    pub fn login_in(&self, folder: PathBuf, home: &Path) -> Login {
+        Login {
+            is_default: folder == self.default_folder(home),
+            folder,
+        }
+    }
+
     pub fn login_with(&self, variables: &Variables, home: &Path) -> Login {
-        let default_folder = self.default_folder(home);
         let folder = self
             .variables
             .iter()
             .find_map(|variable| variable.folder_in(variables, home))
-            .unwrap_or_else(|| default_folder.clone());
-        Login {
-            is_default: folder == default_folder,
-            folder,
-        }
+            .unwrap_or_else(|| self.default_folder(home));
+        self.login_in(folder, home)
+    }
+}
+
+impl Login {
+    pub fn own_folder(&self) -> Option<PathBuf> {
+        (!self.is_default).then(|| self.folder.clone())
     }
 }
 

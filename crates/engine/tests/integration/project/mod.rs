@@ -34,6 +34,7 @@ fn project_at_start(shell: ShellId) -> Option<String> {
         folder: "/work/shop".into(),
         first_command: None,
         resumed_agent: None,
+        is_agent_wanted_now: false,
     };
     ProjectFacts::expected_at_start(&launch, Path::new(HOME)).project
 }

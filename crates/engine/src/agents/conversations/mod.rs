@@ -1,8 +1,10 @@
 pub mod hook_reports;
 
 mod own_records;
+mod transcripts;
 
 pub use own_records::OwnRecords;
+pub use transcripts::transcript_in;
 
 use super::login::Login;
 use super::programs::RunningProgram;

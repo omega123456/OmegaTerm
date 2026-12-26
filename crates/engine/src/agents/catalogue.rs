@@ -6,7 +6,10 @@ use std::sync::Arc;
 use serde::Deserialize;
 use thiserror::Error;
 
+use super::background::rules::BackgroundRules;
+use super::command_in_login::CommandInLogin;
 use super::command_line::{self, LaunchedCode};
+use super::command_words::CommandSyntax;
 use super::conversations::is_usable;
 use super::hooks::rules::HookRules;
 use super::launcher::{Launcher, LauncherSearch, TypedCommand};
@@ -14,6 +17,7 @@ use super::programs::RunningProgram;
 use super::resume_rules::ResumeRules;
 use crate::contract::agents::{AgentDescription, AgentId};
 use crate::contract::layout::PaneAgent;
+use crate::contract::shells::ShellId;
 
 const CATALOGUE_FILE_NAME: &str = "catalogue.toml";
 const PYTHON_PACKAGES_FOLDER: &str = "site-packages";
@@ -51,6 +55,8 @@ struct CatalogueFileEntry {
     pastes_images_with_alt_v_on_windows: bool,
     #[serde(default)]
     resume: Option<ResumeRules>,
+    #[serde(default)]
+    background: Option<BackgroundRules>,
 }
 
 #[derive(Debug)]
@@ -61,6 +67,7 @@ struct CataloguedAgent {
     packages: Vec<String>,
     python_modules: Vec<String>,
     resume: Option<ResumeRules>,
+    background: Option<BackgroundRules>,
 }
 
 impl From<CatalogueFileEntry> for CataloguedAgent {
@@ -77,6 +84,7 @@ impl From<CatalogueFileEntry> for CataloguedAgent {
             packages: entry.packages,
             python_modules: entry.python_modules,
             resume: entry.resume,
+            background: entry.background,
         }
     }
 }
@@ -177,6 +185,10 @@ impl Catalogue {
         self.resume_rules(id)?.hook.as_ref()
     }
 
+    pub fn background_rules(&self, id: &AgentId) -> Option<&BackgroundRules> {
+        self.agent(id)?.background.as_ref()
+    }
+
     pub fn program_to_resume(&self, id: &AgentId) -> Option<String> {
         let agent = self.agent(id)?;
         let own_choice = agent.resume.as_ref()?.program.clone();
@@ -210,6 +222,39 @@ impl Catalogue {
                 .collect::<Vec<_>>()
                 .join(" "),
         )
+    }
+
+    pub fn command_to_start(&self, agent: &PaneAgent, shell: &ShellId) -> Option<String> {
+        if agent.background_session.is_some() {
+            return self.command_to_attach(agent, shell);
+        }
+        let command = self.command_to_resume(agent)?;
+        if agent.login_folder.is_none() {
+            return Some(command);
+        }
+        self.command_in_login_of(agent, &command)?
+            .written_for(CommandSyntax::of(shell))
+    }
+
+    fn command_to_attach(&self, agent: &PaneAgent, shell: &ShellId) -> Option<String> {
+        let session = agent.background_session.as_deref();
+        let session = session.filter(|session| is_usable(session))?;
+        let rules = self.background_rules(&agent.agent)?;
+        let command = format!("{} {}", agent.launcher, rules.arguments_to_attach(session));
+        self.command_in_login_of(agent, &command)?
+            .written_for(CommandSyntax::of(shell))
+    }
+
+    fn command_in_login_of<'command>(
+        &'command self,
+        agent: &'command PaneAgent,
+        command: &'command str,
+    ) -> Option<CommandInLogin<'command>> {
+        Some(CommandInLogin {
+            command,
+            variable: self.resume_rules(&agent.agent)?.login.folder_variable()?,
+            folder: agent.login_folder.as_deref(),
+        })
     }
 
     pub fn contains(&self, id: &AgentId) -> bool {

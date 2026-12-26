@@ -1,3 +1,4 @@
+mod background;
 mod catalogue;
 mod command_name;
 mod command_notices;

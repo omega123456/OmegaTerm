@@ -1,7 +1,8 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+use super::background::{BackgroundAgents, BackgroundSight, SeenConversations};
 use super::catalogue::Catalogue;
 use super::command_name::program_name;
 use super::notice_board::NoticeBoard;
@@ -12,6 +13,7 @@ use super::rules::RuleLibrary;
 use super::tracked_pane::{FoundAgent, Scene, Search, TrackedPane};
 use crate::contract::activity::FinishedCommand;
 use crate::contract::agents::{AgentReport, PaneFacts, PaneProcesses};
+use crate::contract::background_agents::BackgroundAgent;
 use crate::contract::identifiers::PaneId;
 use crate::contract::layout::PaneAgent;
 use crate::contract::notices::{CommandNotice, Notice, NoticeEvent, NoticeKind, NoticeRequest};
@@ -56,6 +58,7 @@ pub struct TrackerUpdate {
     pub reports: Vec<PaneReport>,
     pub resumable: Vec<ResumableChange>,
     pub new_logins: Vec<AgentLogin>,
+    pub background_agents: Option<Vec<BackgroundAgent>>,
     pub notices: Vec<NoticeEvent>,
     pub next_update: Option<Instant>,
 }
@@ -68,6 +71,8 @@ pub struct AgentTracker {
     panes: HashMap<PaneId, TrackedPane>,
     notices: NoticeBoard,
     resumable: Option<ResumableAgents>,
+    background: Option<BackgroundAgents>,
+    closed_conversations: HashSet<String>,
 }
 
 impl AgentTracker {
@@ -80,12 +85,22 @@ impl AgentTracker {
             panes: HashMap::new(),
             notices: NoticeBoard::default(),
             resumable: None,
+            background: None,
+            closed_conversations: HashSet::new(),
         }
     }
 
     pub fn remember_conversations(&mut self, places: ConversationPlaces) {
         let catalogue = Arc::clone(&self.knowledge.catalogue);
+        let home = places.home.clone();
+        self.background = Some(BackgroundAgents::new(Arc::clone(&catalogue), home));
         self.resumable = Some(ResumableAgents::new(catalogue, places));
+    }
+
+    pub fn look_for_background_agents_in(&mut self, logins: &[AgentLogin]) {
+        if let Some(background) = &mut self.background {
+            background.look_in(logins);
+        }
     }
 
     pub fn use_library(&mut self, library: RuleLibrary) {
@@ -118,6 +133,8 @@ impl AgentTracker {
             update.resumable.extend(self.resumable_change(facts));
         }
         self.must_read_all_screens = false;
+        self.look_for_background_agents_in(&update.new_logins);
+        update.background_agents = self.changed_background_agents(moment);
         update.next_update = self.next_update(panes);
         update
     }
@@ -126,10 +143,44 @@ impl AgentTracker {
         self.panes.entry(pane).or_default()
     }
 
+    fn changed_background_agents(&mut self, moment: Moment) -> Option<Vec<BackgroundAgent>> {
+        let sight = BackgroundSight {
+            programs: self.programs.as_ref(),
+            conversations: self.seen_conversations(),
+            attached: self
+                .panes
+                .values()
+                .filter_map(|pane| pane.resumable.agent()?.background_agent())
+                .collect(),
+            moment,
+        };
+        self.background.as_mut()?.look(&sight)
+    }
+
+    fn seen_conversations(&self) -> SeenConversations {
+        let oldest_first: BTreeMap<&PaneId, &TrackedPane> = self.panes.iter().collect();
+        let in_open_panes = oldest_first.into_iter().flat_map(|(pane, tracked)| {
+            let conversations = tracked.resumable.conversations().iter();
+            conversations.map(|conversation| (conversation.clone(), *pane))
+        });
+        SeenConversations {
+            in_open_panes: in_open_panes.collect(),
+            in_closed_panes: self.closed_conversations.clone(),
+        }
+    }
+
     fn forget_closed_panes(&mut self, panes: &[PaneFacts]) -> Vec<NoticeEvent> {
         let open_panes: HashSet<PaneId> = panes.iter().map(|facts| facts.pane).collect();
-        self.panes
+        let closed: Vec<(PaneId, TrackedPane)> = self
+            .panes
             .extract_if(|pane, _| !open_panes.contains(pane))
+            .collect();
+        for (_, tracked) in &closed {
+            let conversations = tracked.resumable.conversations().iter().cloned();
+            self.closed_conversations.extend(conversations);
+        }
+        closed
+            .into_iter()
             .filter_map(|(pane, _)| self.notices.remove(pane))
             .collect()
     }
@@ -169,6 +220,7 @@ impl AgentTracker {
             let found = FoundAgent::among(running, &self.knowledge.catalogue);
             let sight = AgentSight {
                 agents: self.resumable.as_ref(),
+                background: self.background.as_ref(),
                 found: found.as_ref(),
                 search: Search {
                     programs: self.programs.as_ref(),
@@ -239,6 +291,11 @@ impl AgentTracker {
             .iter()
             .filter_map(|facts| self.panes.get(&facts.pane)?.next_update(facts))
             .chain(next_pass)
+            .chain(
+                self.background
+                    .as_ref()
+                    .and_then(BackgroundAgents::next_look),
+            )
             .min()
     }
 }

@@ -89,7 +89,9 @@ impl AgentHooks {
     fn note_login(&self, found: AgentLogin) {
         let agent = found.agent;
         self.seen().running.insert(agent.clone());
-        if self.catalogue.hook_rules(&agent).is_none() {
+        let must_be_remembered = self.catalogue.hook_rules(&agent).is_some()
+            || self.catalogue.background_rules(&agent).is_some();
+        if !must_be_remembered {
             return;
         }
         let mut hook = self.remembered_hook(&agent);
@@ -103,6 +105,16 @@ impl AgentHooks {
             };
             self.change(&[found.login.folder].into(), order);
         }
+    }
+
+    pub fn known_background_logins(&self) -> Vec<AgentLogin> {
+        let remembered = self.remembered().state().agent_hooks.clone();
+        let mut logins = Vec::new();
+        for (agent, hook) in remembered {
+            let folders = hook.login_folders.into_iter();
+            logins.extend(folders.map(|folder| AgentLogin::in_folder(&agent, folder)));
+        }
+        logins
     }
 
     fn change_everywhere(&self, agent: &AgentId, change: HookChange) {

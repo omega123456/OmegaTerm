@@ -121,6 +121,7 @@ pub fn start_in(files: TempDir, stand_in: StandIn<'_>) -> PaneTester {
             folder: stand_in.start_folder.unwrap_or_else(|| home.clone()),
             first_command: None,
             resumed_agent: None,
+            is_agent_wanted_now: false,
         },
         shell: ShellDescription {
             id: stand_in.shell,

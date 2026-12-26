@@ -38,8 +38,8 @@ impl Resuming<'_> {
         };
         let command = self
             .catalogue
-            .filter(|_| self.is_wanted)
-            .and_then(|catalogue| catalogue.command_to_resume(agent));
+            .filter(|_| self.is_wanted || launch.is_agent_wanted_now)
+            .and_then(|catalogue| catalogue.command_to_start(agent, &launch.shell));
         if command.is_none() {
             (self.send_event)(Event::Pane {
                 pane: launch.pane,

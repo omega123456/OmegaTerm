@@ -169,6 +169,9 @@ fn watch(setup: WatchSetup, messages: &Receiver<WatchMessage>) {
                 home: setup.places.home.clone(),
                 reports: setup.places.folders.conversations(),
             });
+            if let Some(hooks) = &setup.hooks {
+                tracker.look_for_background_agents_in(&hooks.known_background_logins());
+            }
             Watcher::new(tracker, setup).run(messages);
         }
         Err(error) => log::error!("agents can't be recognised: {error}"),
@@ -292,6 +295,9 @@ impl Watcher {
                 pane: change.pane,
                 event: PaneEvent::ResumableAgentChanged(change.agent),
             });
+        }
+        if let Some(agents) = update.background_agents {
+            (self.send_event)(Event::BackgroundAgentsChanged(agents));
         }
         for notice in update.notices {
             self.send_notice(notice);

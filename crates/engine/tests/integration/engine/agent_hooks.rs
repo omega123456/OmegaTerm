@@ -184,6 +184,7 @@ mod of_running_agents {
                 folder: home.into(),
                 first_command: Some("CODEX_HOME=$HOME/second-login codex".into()),
                 resumed_agent: None,
+                is_agent_wanted_now: false,
             },
             size: PaneSize::default(),
         });
