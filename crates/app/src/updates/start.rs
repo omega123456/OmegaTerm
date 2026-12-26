@@ -3,9 +3,12 @@ use semver::Version;
 
 use crate::window::update_stage::UpdateStage;
 
+#[cfg(windows)]
 use super::helper::HelperCall;
 use super::installation::Installation;
-use super::installer_guard::{HelperTask, InstallerGuard, LastAttempt};
+#[cfg(windows)]
+use super::installer_guard::HelperTask;
+use super::installer_guard::{InstallerGuard, LastAttempt};
 use super::publisher::{UpdateError, UpdatePublisher};
 use super::saved_update::{DownloadedUpdate, SavedUpdate};
 
@@ -82,12 +85,21 @@ impl InstalledCopy {
         })
     }
 
+    #[cfg(windows)]
     fn undo_last_attempt(&self, folders: &PersonalFolders) -> Result<StartStep, UpdateError> {
         log::error!("The last update was cut off. The previous version is brought back");
         InstallerGuard::in_folders(folders).note_undoing(&self.version)?;
         self.leave_to_helper(HelperTask::BringBackPreviousVersion, folders)
     }
 
+    #[cfg(target_os = "macos")]
+    fn undo_last_attempt(&self, folders: &PersonalFolders) -> Result<StartStep, UpdateError> {
+        log::warn!("A previous version was kept, which only happens on Windows. It is removed");
+        clean_up_after(&InstallerGuard::in_folders(folders));
+        Ok(StartStep::default())
+    }
+
+    #[cfg(windows)]
     fn leave_to_helper(
         &self,
         task: HelperTask,
