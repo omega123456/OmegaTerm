@@ -1,5 +1,6 @@
 use super::command_words::{CommandPart, CommandSyntax, Word, parts_of};
 use super::resume_rules::ResumeRules;
+use super::secrets::{holds_secret_value, is_secret_name};
 
 const END_OF_OPTIONS: &str = "--";
 const OPTION_PREFIX: char = '-';
@@ -54,7 +55,6 @@ const PROGRAMS_THAT_START_OTHERS: [&str; 36] = [
     "yarn",
     "zsh",
 ];
-const MARKS_OF_SECRETS: [&str; 5] = ["KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL"];
 
 #[derive(Clone, Copy, Debug)]
 pub struct TypedCommand<'text> {
@@ -97,17 +97,16 @@ impl LauncherSearch<'_> {
         if self.asks_for_one_answer(rest) {
             return Launcher::NotRemembered;
         }
-        let preparation: String = parts
-            .iter()
-            .filter(|part| is_preparation(part))
-            .map(|part| format!("{} {} ", part.written(), part.separator))
-            .collect();
-        let words: Vec<&str> = launcher
-            .iter()
-            .chain(self.kept_options(rest))
-            .map(|word| word.written.as_str())
-            .collect();
-        Launcher::Command(preparation + &words.join(" "))
+        parts.retain(is_preparation);
+        let start = CommandPart {
+            words: launcher
+                .iter()
+                .chain(self.kept_options(rest))
+                .cloned()
+                .collect(),
+            separator: last.separator,
+        };
+        remembered_without_secrets(&parts, &start)
     }
 
     fn launcher_in_complex(&self, text: &str) -> Launcher {
@@ -188,6 +187,22 @@ impl LauncherSearch<'_> {
     }
 }
 
+fn remembered_without_secrets(preparations: &[CommandPart], start: &CommandPart) -> Launcher {
+    let holds_a_secret = preparations
+        .iter()
+        .chain([start])
+        .flat_map(|part| &part.words)
+        .any(|word| holds_secret_value(&word.meaning));
+    if holds_a_secret {
+        return Launcher::NotRemembered;
+    }
+    let preparation: String = preparations
+        .iter()
+        .map(|part| format!("{} {} ", part.written(), part.separator))
+        .collect();
+    Launcher::Command(preparation + &start.written())
+}
+
 fn before_end_of_options(words: &[Word]) -> impl Iterator<Item = &Word> {
     words
         .iter()
@@ -243,7 +258,7 @@ fn has_secret(part: &CommandPart) -> bool {
     let sets_variables = COMMANDS_THAT_SET_VARIABLES.contains(&command.as_str())
         || command.starts_with(POWERSHELL_VARIABLE_PREFIX);
     part.words.iter().any(|word| {
-        names_secret(&word.meaning) || (sets_variables && is_marked_secret(&word.meaning))
+        names_secret(&word.meaning) || (sets_variables && is_secret_name(&word.meaning))
     })
 }
 
@@ -251,10 +266,5 @@ fn names_secret(word: &str) -> bool {
     let sets_something = word.starts_with(OPTION_PREFIX) || word.contains(VALUE_SEPARATOR);
     let name = name_of_option(word);
     let is_one_name = !name.contains(char::is_whitespace);
-    sets_something && is_one_name && is_marked_secret(name)
-}
-
-fn is_marked_secret(name: &str) -> bool {
-    let capitals = name.to_uppercase();
-    MARKS_OF_SECRETS.iter().any(|mark| capitals.contains(mark))
+    sets_something && is_one_name && is_secret_name(name)
 }
