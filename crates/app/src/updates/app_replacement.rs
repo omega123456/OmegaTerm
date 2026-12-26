@@ -2,6 +2,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+use semver::Version;
 use tempfile::TempDir;
 
 use super::privileged_exchange::PrivilegedExchange;
@@ -11,13 +12,15 @@ const OLD_APP: &str = "old.app";
 
 pub struct AppReplacement {
     installed_app: PathBuf,
+    new_version: Version,
     working_folder: TempDir,
 }
 
 impl AppReplacement {
-    pub fn of(installed_app: &Path) -> io::Result<Self> {
+    pub fn of(installed_app: &Path, new_version: &Version) -> io::Result<Self> {
         Ok(Self {
             installed_app: installed_app.into(),
+            new_version: new_version.clone(),
             working_folder: TempDir::new()?,
         })
     }
@@ -61,6 +64,8 @@ impl AppReplacement {
     }
 
     fn exchange_apps_with_more_rights(&self) -> io::Result<()> {
-        PrivilegedExchange::with_release(&self.installed_app, &self.new_app()).ask_and_carry_out()
+        let new_app = self.new_app();
+        PrivilegedExchange::with_release(&self.installed_app, &new_app, &self.new_version)
+            .ask_and_carry_out()
     }
 }

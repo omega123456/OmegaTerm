@@ -46,6 +46,8 @@ impl Installation {
         update: DownloadedUpdate,
         publisher: &UpdatePublisher,
     ) -> Result<(), UpdateError> {
+        let replacement = AppReplacement::of(&self.place, &update.version)?;
+        fs::create_dir(replacement.new_app())?;
         let installing = Update {
             config: Config::default(),
             body: None,
@@ -53,14 +55,15 @@ impl Installation {
             version: update.version.to_string(),
             date: None,
             target: String::new(),
-            extract_path: self.place.clone(),
+            extract_path: replacement.new_app(),
             download_url: publisher.feed.clone(),
             signature: update.signed.signature,
             timeout: None,
             headers: Default::default(),
             format: UpdateFormat::App,
         };
-        put_in_place(installing, update.signed.contents)
+        installing.install(update.signed.contents)?;
+        Ok(replacement.finish()?)
     }
 
     pub fn open_again(&self) -> io::Result<()> {
@@ -95,15 +98,6 @@ fn installed_place(program: &Path) -> Option<PathBuf> {
         .parent()
         .filter(|folder| folder.join(UNINSTALLER).is_file())
         .map(Path::to_path_buf)
-}
-
-#[cfg(target_os = "macos")]
-fn put_in_place(mut installing: Update, package: Vec<u8>) -> Result<(), UpdateError> {
-    let replacement = AppReplacement::of(&installing.extract_path)?;
-    installing.extract_path = replacement.new_app();
-    fs::create_dir(&installing.extract_path)?;
-    installing.install(package)?;
-    Ok(replacement.finish()?)
 }
 
 #[cfg(target_os = "macos")]

@@ -3,6 +3,8 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use semver::Version;
+
 use crate::application::own_folders::INSTALLED_APP;
 
 const SIGNING_CERTIFICATE: &str = include_str!("../../../../packaging/mac/certificate-sha1.txt");
@@ -22,11 +24,11 @@ pub struct PrivilegedExchange {
 }
 
 impl PrivilegedExchange {
-    pub fn with_release(installed_app: &Path, new_app: &Path) -> Self {
+    pub fn with_release(installed_app: &Path, new_app: &Path, version: &Version) -> Self {
         Self {
             installed_app: installed_app.into(),
             new_app: new_app.into(),
-            needed_signature: signature_of_a_release(),
+            needed_signature: signature_of_release(version),
             temporary_folder: SHARED_TEMPORARY_FOLDER.into(),
         }
     }
@@ -61,11 +63,16 @@ impl PrivilegedExchange {
     }
 }
 
-pub fn signature_of_a_release() -> String {
+pub fn identity_of_release(version: &Version) -> String {
     let identifier = INSTALLED_APP.identifier;
+    format!(r#"identifier "{identifier}" and info[CFBundleShortVersionString] = "{version}""#)
+}
+
+pub fn signature_of_release(version: &Version) -> String {
+    let identity = identity_of_release(version);
     let certificate: String = SIGNING_CERTIFICATE
         .chars()
         .filter(char::is_ascii_hexdigit)
         .collect();
-    format!(r#"identifier "{identifier}" and certificate leaf = H"{certificate}""#)
+    format!(r#"{identity} and certificate leaf = H"{certificate}""#)
 }

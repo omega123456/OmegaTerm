@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use omegaterm_app::updates::privileged_exchange::{
-    PrivilegedExchange, RUN_AS_ADMINISTRATOR, signature_of_a_release,
+    PrivilegedExchange, RUN_AS_ADMINISTRATOR, identity_of_release, signature_of_release,
 };
+use semver::Version;
 use tempfile::TempDir;
 
 const ANY_PROGRAM: &str = "/usr/bin/true";
@@ -18,10 +19,14 @@ const DESCRIPTION: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
     <string>com.omegaterm.app</string>
     <key>CFBundleExecutable</key>
     <string>omegaterm</string>
+    <key>CFBundleShortVersionString</key>
+    <string>1.10.0</string>
 </dict>
 </plist>
 "#;
-const SIGNATURE_WITHOUT_CERTIFICATE: &str = r#"identifier "com.omegaterm.app""#;
+const VERSION: Version = Version::new(1, 10, 0);
+const OLDER_VERSION: Version = Version::new(1, 9, 0);
+const NEWER_VERSION: Version = Version::new(1, 11, 0);
 const EVERYBODY_MAY_WRITE: u32 = 0o777;
 const ONLY_THE_OWNER_MAY_WRITE: u32 = 0o755;
 const PERMISSION_BITS: u32 = 0o7777;
@@ -60,7 +65,7 @@ impl Computer {
         PrivilegedExchange {
             installed_app: self.installed_app(),
             new_app: self.new_app(),
-            needed_signature: SIGNATURE_WITHOUT_CERTIFICATE.into(),
+            needed_signature: identity_of_release(&VERSION),
             temporary_folder: self.temporary_folder(),
         }
     }
@@ -190,7 +195,7 @@ fn an_app_changed_after_the_check_is_installed_as_it_was_checked() {
 fn an_app_signed_by_somebody_else_is_refused() {
     let computer = Computer::new();
     let exchange = PrivilegedExchange {
-        needed_signature: signature_of_a_release(),
+        needed_signature: signature_of_release(&VERSION),
         ..computer.exchange()
     };
 
@@ -198,6 +203,22 @@ fn an_app_signed_by_somebody_else_is_refused() {
 
     computer.assert_old_app_stays(&output);
     assert!(errors_of(&output).contains("failed to satisfy specified code requirement"));
+}
+
+#[test]
+fn a_correctly_signed_app_of_another_version_is_refused() {
+    for wanted_version in [OLDER_VERSION, NEWER_VERSION] {
+        let computer = Computer::new();
+        let exchange = PrivilegedExchange {
+            needed_signature: identity_of_release(&wanted_version),
+            ..computer.exchange()
+        };
+
+        let output = run(exchange);
+
+        computer.assert_old_app_stays(&output);
+        assert!(errors_of(&output).contains("failed to satisfy specified code requirement"));
+    }
 }
 
 #[test]
@@ -271,16 +292,29 @@ fn an_old_app_that_can_not_be_put_back_is_kept_and_named() {
 }
 
 #[test]
-fn the_signature_of_a_release_can_be_checked_by_the_system() {
-    let requirement = format!("-r={}", signature_of_a_release());
-    let output = Command::new("/usr/bin/csreq")
-        .arg(requirement)
-        .arg("-t")
-        .output()
-        .unwrap();
+fn the_system_reads_the_signature_of_every_release_as_it_is_written() {
+    for version in ["1.10.0", "1.10.0-beta.1+build-5"] {
+        let signature = signature_of_release(&Version::parse(version).unwrap());
+        let output = Command::new("/usr/bin/csreq")
+            .arg(format!("-r={signature}"))
+            .arg("-t")
+            .output()
+            .unwrap();
 
-    let understood = String::from_utf8(output.stdout).unwrap().to_lowercase();
-    assert_eq!(understood.trim(), signature_of_a_release().to_lowercase());
+        let understood = String::from_utf8(output.stdout).unwrap().to_lowercase();
+        assert_eq!(understood.trim(), signature.to_lowercase());
+    }
+}
+
+#[test]
+fn a_text_that_would_change_the_needed_signature_is_no_version() {
+    for text in [
+        r#"1.10.0" or anchor apple"#,
+        "1.10.0 or anchor apple",
+        "1.10.0\n",
+    ] {
+        assert!(Version::parse(text).is_err(), "{text}");
+    }
 }
 
 #[test]
