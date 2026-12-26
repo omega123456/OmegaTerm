@@ -146,6 +146,7 @@ impl PaneSession {
         }
         level.completing.close();
         self.expects_submission = false;
+        self.view.runs_when_drawn = false;
         if level.adapter.is_unfinished(&text) {
             self.view.freeze(level.fish.as_mut());
             self.continue_typing(text);

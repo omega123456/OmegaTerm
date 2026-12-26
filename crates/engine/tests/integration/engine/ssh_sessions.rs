@@ -25,22 +25,10 @@ use super::stand_in::{self, RecordedOutput, StandIn};
 use crate::scripts_to_run::write_program;
 
 const BASH: &str = "/bin/bash";
-const ZSH: &str = "/bin/zsh";
+pub const ZSH: &str = "/bin/zsh";
 const LONG_PATIENCE: Duration = Duration::from_secs(60);
 const LONGEST_STOP: Duration = Duration::from_millis(600);
-const SUSPENDED: &str = "[suspend ssh]";
-const SERVER_WITHOUT_HOOKS_THAT_TYPES: &str = r#"#!/bin/sh
-number=${2#*9278\\;}
-number=${number%%\\;*}
-secret=0123456789abcdef0123456789abcdef
-stty -echo
-printf '\033]9278;%s;there;%s;other;me;/home/me\007' "$number" "$secret"
-until [ "$line" = omegaterm-end ]; do read -r line; done
-: >"$HOME/has-read-the-hooks"
-until [ -e "$HOME/may-go-on" ]; do sleep 0.01; done
-printf '\033]9278;%s;early;%%0A~%%1A%%0A\007the server waits\n' "$secret"
-while read -r line; do echo "the server got <$line>"; done
-"#;
+pub const SUSPENDED: &str = "[suspend ssh]";
 
 macro_rules! checks_that_depend_on_the_shell {
     ($shells:expr) => {
@@ -69,7 +57,7 @@ mod from_zsh {
         a_lost_connection_is_shown,
         a_connection_lost_in_a_full_screen_program_leaves_a_usable_terminal,
         text_for_a_lost_server_never_runs_on_this_computer,
-        text_typed_right_after_the_login_arrives_once,
+        text_typed_right_after_the_login_waits_for_enter,
         a_router_becomes_a_plain_terminal_and_is_remembered,
         another_login_shell_makes_a_plain_terminal,
         sh_as_the_login_shell_brings_the_command_line,
@@ -77,7 +65,6 @@ mod from_zsh {
         a_second_server_can_be_reached_from_the_first,
         a_connection_from_server_to_server_can_be_lost,
         a_server_can_not_speak_for_this_computer,
-        a_server_without_hooks_can_not_type_into_ssh,
         no_script_is_sent_when_the_setting_is_off,
         a_suspended_connection_leaves_a_command_line_and_returns,
         control_c_at_the_password_leaves_nothing_behind,
@@ -150,7 +137,7 @@ fn if_zsh(shell: &str) -> Option<ShellId> {
     shell.ends_with("zsh").then_some(ShellId::Zsh)
 }
 
-fn prepare(home: &Path) {
+pub fn prepare(home: &Path) {
     install(home);
     let web1 = Server::with_shell("web1", ZSH);
     let secure = Server {
@@ -170,11 +157,11 @@ fn prepare(home: &Path) {
     write_repository(&server_home(home, "web1").join("api"), "far-branch");
 }
 
-fn waiting_in(shell: &str) -> PaneTester {
+pub fn waiting_in(shell: &str) -> PaneTester {
     Local::with(shell).waiting()
 }
 
-fn begin_ssh_to(tester: &PaneTester, server: &str) {
+pub fn begin_ssh_to(tester: &PaneTester, server: &str) {
     tester.enter(&format!("ssh {server}"));
     tester.wait_until("ssh runs", |tester| tester.activity().is_running());
 }
@@ -384,12 +371,17 @@ fn text_for_a_lost_server_never_runs_on_this_computer(shell: &str) {
     assert!(!output.contains("from here"), "{output}");
 }
 
-fn text_typed_right_after_the_login_arrives_once(shell: &str) {
+fn text_typed_right_after_the_login_waits_for_enter(shell: &str) {
     let tester = waiting_in(shell);
     begin_ssh_to(&tester, "web1");
     tester.enter("echo typed early");
-    tester.wait_for_output("\ntyped early\n");
     wait_for_server(&tester, Some("web1"));
+    tester.wait_for_typed("echo typed early");
+    tester.wait_until_quiet();
+    let output = tester.output();
+    assert!(!output.contains("\ntyped early\n"), "{output}");
+    tester.press_named(NamedKey::Enter);
+    tester.wait_for_output("\ntyped early\n");
     let output = tester.output();
     assert_eq!(output.matches("\ntyped early\n").count(), 1, "{output}");
     assert!(output.contains("web1 ~\n❯ echo typed early\n"), "{output}");
@@ -617,30 +609,6 @@ fn a_server_can_not_speak_for_this_computer(shell: &str) {
     let output = tester.output();
     assert!(output.contains("\nfrom here\n"), "{output}");
     assert!(!output.contains(SUSPENDED), "{output}");
-}
-
-fn a_server_without_hooks_can_not_type_into_ssh(shell: &str) {
-    let tester = waiting_in(shell);
-    let server = server_home(&tester.home, "old-server");
-    let login_shell = server.join("own-shell");
-    write_program(&login_shell, SERVER_WITHOUT_HOOKS_THAT_TYPES);
-    fs::write(server.join("login-shell"), login_shell.to_str().unwrap()).unwrap();
-    begin_ssh_to(&tester, "old-server");
-    tester.wait_until("the server has read the hooks", |_| {
-        server.join("has-read-the-hooks").exists()
-    });
-    tester.enter("typed by the person");
-    fs::write(server.join("may-go-on"), "").unwrap();
-
-    tester.wait_until("the server or ssh has read a line", |tester| {
-        let output = tester.output();
-        output.contains("the server got") || output.contains(SUSPENDED)
-    });
-    let output = tester.output();
-    assert!(!output.contains(SUSPENDED), "{output}");
-    let received = "the server waits\nthe server got <typed by the person>\n";
-    assert!(output.contains(received), "{output}");
-    assert!(tester.activity().is_running());
 }
 
 fn options(uses_ssh_command_line: bool) -> SessionOptions {

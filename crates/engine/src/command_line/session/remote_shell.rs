@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::PaneSession;
+use super::early_text::EarlyText;
 use super::levels::{ShellLevel, ShellLocation};
 use super::shell_side::ready_shell;
 use super::stages::{CommandOrigin, Stage};
@@ -134,6 +135,7 @@ pub struct ShellElsewhere {
     wanted_changes: Option<PathBuf>,
     slow_repositories: BTreeSet<PathBuf>,
     last_question: u64,
+    early_text: Option<EarlyText>,
 }
 
 impl ShellElsewhere {
@@ -149,7 +151,16 @@ impl ShellElsewhere {
             wanted_changes: None,
             slow_repositories: BTreeSet::new(),
             last_question: 0,
+            early_text: None,
         }
+    }
+
+    fn note_arrived_hooks(&mut self) {
+        self.arrival = Arrival::HooksArrived(Instant::now());
+    }
+
+    pub const fn take_early_text(&mut self) -> Option<EarlyText> {
+        self.early_text.take()
     }
 
     const fn has_announced_itself(&self) -> bool {
@@ -496,21 +507,34 @@ impl PaneSession {
     }
 
     fn hooks_have_arrived(&mut self, message: &Message) {
-        let early_text = message.values().concat();
-        let level = self.levels.current_mut();
-        if level.has_become_plain && level.lies_above_another_shell() {
-            self.go_on_with_plain_shell();
+        if self.levels.current().lies_above_another_shell() {
+            self.hooks_of_further_shell_have_arrived(message);
             return;
         }
+        let early_text = message.values().concat();
+        let level = self.levels.current_mut();
         if level.has_become_plain {
             self.begin_plain_session(&early_text);
             return;
         }
         if let Some(shell) = &mut level.elsewhere {
-            shell.arrival = Arrival::HooksArrived(Instant::now());
+            shell.note_arrived_hooks();
         }
         let early_input = HeldInput::from_early_text(&early_text);
         self.held_input.splice(0..0, early_input);
+    }
+
+    fn hooks_of_further_shell_have_arrived(&mut self, message: &Message) {
+        let level = self.levels.current_mut();
+        if level.has_become_plain {
+            self.go_on_with_plain_shell();
+            return;
+        }
+        let is_starting = matches!(level.stage, Stage::Starting);
+        if let Some(shell) = &mut level.elsewhere {
+            shell.note_arrived_hooks();
+            shell.early_text = is_starting.then(|| EarlyText::in_message(message));
+        }
     }
 
     fn begin_plain_session(&mut self, early_text: &str) {
