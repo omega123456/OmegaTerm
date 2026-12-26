@@ -126,6 +126,22 @@ What to know:
 - **Agents on a server or in WSL** are not started again, because omegaTerm can't see their programs.
 - **Kiro** needs version 3 of its command line tool for the hook.
 
+### Background agents
+
+Claude Code can start more agents in the background, for example with `claude --bg`. When the Claude Code in one of your panes does that, omegaTerm shows a card with small pictures of your tab and asks where to open them: across the whole tab, next to the agent that started them, or in a new tab. Each one opens under the login it was started with, even if you use several logins.
+
+- **The card never takes the keyboard.** Press `Cmd+I` on a Mac or `Ctrl+Shift+I` on Windows to go to it, then choose with the arrow keys and Enter. While you type in a pane, it shrinks to one line.
+- **"Not now" loses nothing.** The agents keep running, and the number beside the bell shows how many wait. Click the bell to open them later, or several projects at once.
+- **"Always open this way"** uses the same place from then on. At most 4 agents open by themselves at a time. You can change this in Settings, General.
+- **Closing the pane of a background agent** leaves the agent running. It goes back under the bell.
+
+What to know:
+
+- **Only agents that Claude Code starts from a pane** are offered. omegaTerm never guesses who started an agent.
+- **If the pane that started an agent is closed,** the agent can only open in a new tab.
+- **Agents on a server or in WSL** are not offered, because omegaTerm can't see their programs.
+- omegaTerm reads Claude Code's own records to find these agents. If a new version of Claude Code changes the records, the card may stop appearing. Everything else goes on working.
+
 ### Alerts
 
 omegaTerm tells you when an agent needs you or finishes, and when a command that ran for 30 seconds or longer ends, such as `cargo has failed after 2m 8s`. You get an alert only for a pane that you can't see: as a popup while omegaTerm is in front, and as a system notification while it is in the background. An alert names only the program, never what you typed after it, because the system keeps its notifications. If the name isn't clear, it says "The command".

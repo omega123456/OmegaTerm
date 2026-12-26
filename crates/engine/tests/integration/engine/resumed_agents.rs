@@ -17,9 +17,12 @@ use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSize;
 use omegaterm_engine::engine::{Engine, EnginePlaces};
 use omegaterm_engine::folders::{BundledFolders, PersonalFolders};
+use omegaterm_engine::logging;
 use tempfile::TempDir;
 
 use crate::scripts_to_run::write_program;
+
+use super::privacy::text_of_files_in;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(10);
@@ -281,6 +284,9 @@ fn a_plain_shell_opens_when_resuming_is_switched_off() {
     assert_eq!(starts_of(home, "one").len(), 1);
 }
 
+const PRIVATE_NAME: &str = "a-private-task";
+const PRIVATE_LOGIN: &str = "a-private-person@example.com";
+
 fn background_agent(login_folder: Option<PathBuf>) -> PaneAgent {
     PaneAgent {
         agent: AgentId("claude".into()),
@@ -298,7 +304,7 @@ fn record_background_agent(login_folder: &Path) {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     let started = now.as_millis();
     let text = format!(
-        r#"{{"pid":{this_program},"sessionId":"worker-1","startedAt":{started},"kind":"bg","jobId":"job-1","cwd":"/"}}"#
+        r#"{{"pid":{this_program},"sessionId":"worker-1","startedAt":{started},"kind":"bg","jobId":"job-1","name":"{PRIVATE_NAME}","cwd":"/"}}"#
     );
     fs::write(sessions.join("worker.json"), text).unwrap();
 }
@@ -324,6 +330,33 @@ fn a_running_background_agent_is_attached_under_its_own_login() {
     assert_eq!(agents[&second], usual);
     assert_eq!(first_start_of(home, "a person's folder"), "attach job-1");
     assert_eq!(first_start_of(home, ".claude"), "attach job-1");
+}
+
+#[test]
+fn opening_a_background_agent_logs_neither_its_name_nor_its_login() {
+    let home = prepared_home();
+    let home = home.path();
+    let login = home.join(PRIVATE_LOGIN);
+    fs::create_dir(&login).unwrap();
+    record_background_agent(&login);
+    let folders = PersonalFolders::in_home(home);
+    folders.create().unwrap();
+    let running_log = logging::start(&folders).unwrap();
+    let app = RunningApp::start(home);
+
+    app.open_now(home, &background_agent(Some(login)));
+    assert_eq!(first_start_of(home, PRIVATE_LOGIN), "attach job-1");
+    app.open_now(
+        home,
+        &background_agent(Some(home.join("gone").join(PRIVATE_LOGIN))),
+    );
+
+    log::logger().flush();
+    drop(running_log);
+    let log_text = text_of_files_in(&folders.logs());
+    for hidden in [PRIVATE_NAME, PRIVATE_LOGIN] {
+        assert!(!log_text.contains(hidden), "{log_text}");
+    }
 }
 
 #[test]
