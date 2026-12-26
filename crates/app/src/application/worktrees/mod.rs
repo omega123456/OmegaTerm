@@ -14,7 +14,7 @@ use gpui::Context;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::worktrees::{RepositoryPlace, WorktreeEvent};
 
-use self::list::WorktreeList;
+use self::list::{ListVisibility, WorktreeList};
 use self::making::{WorktreeToMake, WorktreeWish};
 use self::removing::{NotRemovedWorktree, RemovalTarget, RemovedWorktree};
 use self::texts::problem_text;
@@ -31,7 +31,10 @@ pub struct WorktreeWork {
 
 impl WorktreeWork {
     pub fn has_dialog(&self) -> bool {
-        let shows_list = self.list.as_ref().is_some_and(|list| list.is_shown);
+        let shows_list = self
+            .list
+            .as_ref()
+            .is_some_and(|list| list.visibility == ListVisibility::Shown);
         self.to_make.is_some() || shows_list
     }
 }

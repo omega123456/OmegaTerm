@@ -1,0 +1,63 @@
+use gpui::TestAppContext;
+use omegaterm_engine::contract::agents::AgentStatus;
+use omegaterm_engine::contract::events::Event;
+use omegaterm_engine::contract::worktrees::{
+    ChangedFile, CheckedWorktree, WorktreeContents, WorktreeEntry, WorktreeEvent, WorktreeState,
+};
+
+use crate::support::sample_application::SampleSetup;
+use crate::support::sample_events::{agent_event, branch_event};
+use crate::support::window_tester::WindowTester;
+use crate::support::worktrees::{main_checkout, place_in_worktree, repository_event};
+
+use super::{BUTTON, selected};
+
+const BRANCH: &str = "review";
+const NO_COUNT: &str = "Claude Code, omegaTerm, Done, review";
+
+#[gpui::test]
+fn only_a_current_check_of_this_worktree_contributes_a_count(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+    let place = place_in_worktree(BRANCH);
+    window.receive(repository_event(pane, place.clone()));
+    window.receive(branch_event(pane, BRANCH));
+    window.receive(agent_event(pane, AgentStatus::Done));
+
+    window.click(BUTTON);
+    assert!(selected(&mut window, NO_COUNT));
+    window.press("escape");
+
+    let entry = WorktreeEntry {
+        folder: place.folder,
+        branch: Some(BRANCH.into()),
+        is_main: false,
+        lock: None,
+        is_folder_missing: false,
+    };
+    window.receive(Event::Worktrees(WorktreeEvent::ListRead {
+        place: main_checkout(),
+        worktrees: vec![entry.clone()],
+    }));
+    let changed = WorktreeContents {
+        changed_files: vec![ChangedFile {
+            path: "notes.md".into(),
+            is_new: true,
+        }],
+        ..WorktreeContents::default()
+    };
+    window.receive(Event::Worktrees(WorktreeEvent::Checked(CheckedWorktree {
+        worktree: entry,
+        state: WorktreeState::Checked(changed),
+    })));
+    window.press("escape");
+    window.click(BUTTON);
+
+    assert!(selected(
+        &mut window,
+        "Claude Code, omegaTerm, Done, review, Worktree: 1 changed"
+    ));
+    window.receive(branch_event(pane, "other"));
+    window.receive(branch_event(pane, BRANCH));
+    assert!(selected(&mut window, NO_COUNT));
+}

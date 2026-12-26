@@ -180,7 +180,8 @@ impl Application {
             ClosingTarget::Pane(pane) => self.workspace.close_pane(pane),
             ClosingTarget::Tab(tab) => self.workspace.close_tab(tab),
         };
-        self.take_step_and_type(step, cx);
+        self.take_step(step, cx);
+        self.give_keyboard_back(cx);
         if let Some(closed) = self.workspace.just_closed() {
             self.show_feedback(Feedback::Reopen(closed), cx);
         }

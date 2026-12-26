@@ -11,6 +11,7 @@ use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use crate::actions::{
     leaves_the_pane, pressed_action, recorded_keys, run_shortcut, tries_control_paste,
 };
+use crate::agent_overview::AgentOverview;
 use crate::alerts::alert_centre::AlertCentre;
 use crate::alerts::bell_list::BellList;
 use crate::app_zoom::sized;
@@ -54,6 +55,7 @@ enum PressedCommand {
 
 struct FloatingLists {
     notices: Entity<BellList>,
+    agents: Entity<AgentOverview>,
     layouts: Entity<LayoutsList>,
     snapshots: Entity<SnapshotsList>,
 }
@@ -62,17 +64,25 @@ impl FloatingLists {
     fn drawn(&self, list: OpenList) -> AnyElement {
         match list {
             OpenList::Notices => self.notices.clone().into_any_element(),
+            OpenList::Agents => self.agents.clone().into_any_element(),
             OpenList::Layouts => self.layouts.clone().into_any_element(),
             OpenList::Snapshots => self.snapshots.clone().into_any_element(),
         }
     }
 
-    fn focus_handle(&self, list: OpenList, cx: &App) -> FocusHandle {
-        match list {
+    fn focus(&self, list: OpenList, place: InWindow<'_, '_, MainWindow>) {
+        let InWindow { window, cx } = place;
+        let target = match list {
             OpenList::Notices => self.notices.focus_handle(cx),
             OpenList::Layouts => self.layouts.focus_handle(cx),
             OpenList::Snapshots => self.snapshots.focus_handle(cx),
-        }
+            OpenList::Agents => {
+                self.agents
+                    .update(cx, |agents, cx| agents.take_focus(window, cx));
+                return;
+            }
+        };
+        window.focus(&target, cx);
     }
 }
 
@@ -146,6 +156,7 @@ impl MainWindow {
             alert_centre: cx.new(|cx| AlertCentre::new(application, window, cx)),
             lists: FloatingLists {
                 notices: cx.new(|cx| BellList::new(application, window, cx)),
+                agents: cx.new(|cx| AgentOverview::new(application, window, cx)),
                 layouts: cx.new(|cx| LayoutsList::new(application, window, cx)),
                 snapshots: cx.new(|cx| SnapshotsList::new(application, cx)),
             },
@@ -237,7 +248,7 @@ impl MainWindow {
             ApplicationEvent::SettingsShown => self.focus_settings(window, cx),
             ApplicationEvent::KeyboardWantedInList(list) => {
                 self.close_menu(cx);
-                window.focus(&self.lists.focus_handle(*list, cx), cx);
+                self.lists.focus(*list, InWindow { window, cx });
             }
             ApplicationEvent::LayoutNameWanted => {
                 self.close_menu(cx);
@@ -383,22 +394,40 @@ impl MainWindow {
             cx.stop_propagation();
             return;
         }
+        let application = self.application.read(cx);
+        let overview_is_open = application.open_list() == Some(OpenList::Agents);
+        let overview_takes_keys = overview_is_open && !application.is_waiting_for_an_answer();
+        if overview_takes_keys && self.press_overview_key(keystroke, InWindow { window, cx }) {
+            window.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
         match self.command_for(keystroke, cx) {
-            Some(PressedCommand::LeaveThePane) => {
+            Some(PressedCommand::LeaveThePane) if !overview_is_open => {
                 self.tab_bar
                     .update(cx, |tab_bar, cx| tab_bar.focus_shown_tab(window, cx));
                 cx.stop_propagation();
             }
             Some(PressedCommand::Shortcut(action))
-                if !belongs_to_text_field(action, window, cx) =>
+                if !belongs_to_text_field(action, window, cx)
+                    && !is_pane_input_behind_overview(action, overview_is_open) =>
             {
                 self.application
                     .update(cx, |application, cx| run_shortcut(application, action, cx));
                 cx.stop_propagation();
             }
-            Some(PressedCommand::ControlPaste) => self.try_control_paste(InWindow { window, cx }),
-            Some(PressedCommand::Shortcut(_)) | None => {}
+            Some(PressedCommand::ControlPaste) if !overview_is_open => {
+                self.try_control_paste(InWindow { window, cx });
+            }
+            _ => {}
         }
+    }
+
+    fn press_overview_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
+        let InWindow { window, cx } = place;
+        self.lists.agents.update(cx, |agents, cx| {
+            agents.press_key(keys, InWindow { window, cx })
+        })
     }
 
     fn try_control_paste(&self, place: InWindow<'_, '_, Self>) {
@@ -452,6 +481,14 @@ fn listen_to_keys(window: &Window, cx: &mut Context<MainWindow>) -> Subscription
             main_window.press_shortcut(&event.keystroke, InWindow { window, cx });
         });
     })
+}
+
+fn is_pane_input_behind_overview(action: ShortcutAction, overview_is_open: bool) -> bool {
+    let uses_pane_input = matches!(
+        action,
+        ShortcutAction::Copy | ShortcutAction::Paste | ShortcutAction::Find
+    );
+    overview_is_open && uses_pane_input
 }
 
 fn belongs_to_text_field(action: ShortcutAction, window: &mut Window, cx: &mut App) -> bool {

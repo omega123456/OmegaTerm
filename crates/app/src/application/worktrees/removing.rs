@@ -11,7 +11,7 @@ use omegaterm_engine::contract::worktrees::{
 use crate::application::questions::{Question, QuestionKind};
 use crate::application::state::Application;
 
-use super::list::RowState;
+use super::list::{ListVisibility, RowState};
 use super::removal_question::{KeptWorktree, RemovalQuestion};
 
 const KEPT_NOTE: &str = "The worktree and its branch stay on disk.";
@@ -244,8 +244,13 @@ impl Application {
         if !is_about_a_worktree {
             self.worktrees.list = None;
         }
-        if let Some(list) = &mut self.worktrees.list {
-            list.is_shown = false;
+        let shown = self
+            .worktrees
+            .list
+            .as_mut()
+            .filter(|list| list.visibility == ListVisibility::Shown);
+        if let Some(list) = shown {
+            list.visibility = ListVisibility::Suspended;
         }
     }
 }

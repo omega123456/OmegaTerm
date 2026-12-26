@@ -79,7 +79,9 @@ impl ShortcutAction {
             | Self::PreviousTab
             | Self::RenameTab
             | Self::Sidebar => ShortcutGroup::Tabs,
-            Self::NewAgent | Self::NextWaiting | Self::Notifications => ShortcutGroup::Agents,
+            Self::NewAgent | Self::NextWaiting | Self::Notifications | Self::AgentOverview => {
+                ShortcutGroup::Agents
+            }
             Self::Copy | Self::Paste | Self::Find | Self::BiggerText | Self::SmallerText => {
                 ShortcutGroup::Text
             }
@@ -118,6 +120,7 @@ impl ShortcutAction {
             Self::NewAgent => "New agent tab",
             Self::NextWaiting => "Go to the next waiting agent",
             Self::Notifications => "Show notifications",
+            Self::AgentOverview => "Agent overview",
             Self::Copy => "Copy",
             Self::Paste => "Paste",
             Self::Find => "Find in this pane",
@@ -158,6 +161,7 @@ impl ShortcutAction {
             Self::NewAgent => "",
             Self::NextWaiting => "Cmd+Shift+U",
             Self::Notifications => "Cmd+I",
+            Self::AgentOverview => "Cmd+Shift+J",
             Self::Copy => "Cmd+C",
             Self::Paste => "Cmd+V",
             Self::Find => "Cmd+F",
@@ -195,6 +199,7 @@ impl ShortcutAction {
             Self::NewAgent => "",
             Self::NextWaiting => "Ctrl+Shift+U",
             Self::Notifications => "Ctrl+Shift+I",
+            Self::AgentOverview => "Ctrl+Shift+J",
             Self::Copy => "Ctrl+Shift+C",
             Self::Paste => "Ctrl+Shift+V",
             Self::Find => "Ctrl+Shift+F",

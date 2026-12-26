@@ -75,6 +75,19 @@ impl Application {
 
     fn receive_from_pane(&mut self, received: ReceivedPaneEvent, cx: &mut Context<Self>) {
         let ReceivedPaneEvent { pane, event } = received;
+        let can_change_worktree = matches!(
+            event,
+            PaneEvent::ActivityChanged(_)
+                | PaneEvent::AgentChanged(_)
+                | PaneEvent::BranchChanged(_)
+                | PaneEvent::CommandFinished(_)
+                | PaneEvent::FolderChanged(_)
+                | PaneEvent::RepositoryChanged(_)
+                | PaneEvent::ServerChanged(_)
+        );
+        if can_change_worktree {
+            self.invalidate_worktree_count(pane);
+        }
         let Some(state) = self.panes.get_mut(&pane) else {
             return;
         };

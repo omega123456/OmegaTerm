@@ -44,6 +44,7 @@ named_choices! {
         SaveLayout => "save_layout",
         ShowSnapshots => "show_snapshots",
         TakeSnapshot => "take_snapshot",
+        AgentOverview => "agent_overview",
     }
 }
 

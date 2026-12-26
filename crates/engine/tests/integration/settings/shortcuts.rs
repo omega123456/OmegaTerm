@@ -162,6 +162,48 @@ fn the_newest_shortcuts_have_the_planned_keys() {
 }
 
 #[test]
+fn the_agent_overview_can_take_a_key_then_be_cleared_and_restored() {
+    let overview = ShortcutAction::AgentOverview;
+    assert_eq!(overview.default_keys_text(Platform::Mac), "Cmd+Shift+J");
+    assert_eq!(
+        overview.default_keys_text(Platform::Windows),
+        "Ctrl+Shift+J"
+    );
+    assert_eq!(overview.label(), "Agent overview");
+
+    let taking = keys("Cmd+I");
+    let saved = read("[shortcuts.mac]\nagent_overview = \"Cmd+I\"\nnotifications = \"\"\n");
+    let shortcuts = Shortcuts::on(Platform::Mac, &saved.settings);
+    assert!(saved.problems.is_empty());
+    assert_eq!(shortcuts.keys_for(overview), Some(taking));
+    assert_eq!(shortcuts.action_for(taking), Some(overview));
+
+    let defaults = Shortcuts::on(Platform::Mac, &Settings::default());
+    assert!(
+        defaults
+            .judge(overview, taking)
+            .explanation("Cmd+I")
+            .is_some()
+    );
+    let changed = with_shortcut(
+        ShortcutChanges::default(),
+        change(overview, ShortcutKeys::Changed(taking)),
+    );
+    assert_eq!(
+        with_changes(changed.clone()).keys_for(ShortcutAction::Notifications),
+        None
+    );
+
+    let cleared = with_shortcut(changed, change(overview, ShortcutKeys::Removed));
+    assert_eq!(with_changes(cleared.clone()).keys_for(overview), None);
+    let restored = with_shortcut(cleared, change(overview, ShortcutKeys::Default));
+    assert_eq!(
+        with_changes(restored).keys_for(overview),
+        Some(keys("Cmd+Shift+J"))
+    );
+}
+
+#[test]
 fn keys_that_are_taken_are_explained() {
     let shortcuts = Shortcuts::on(Platform::Mac, &Settings::default());
     let explained = |text| {
@@ -218,7 +260,7 @@ fn the_keys_page_groups_every_action_except_the_retired_ones() {
     let counts = groups.each_ref().map(Vec::len);
     let visible: BTreeSet<_> = groups.into_iter().flatten().collect();
 
-    assert_eq!(counts, [13, 8, 2, 5, 5]);
+    assert_eq!(counts, [13, 8, 3, 5, 5]);
     assert_eq!(
         visible.len(),
         ShortcutAction::ALL.len() - RETIRED_ACTIONS.len()

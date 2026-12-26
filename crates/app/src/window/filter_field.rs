@@ -15,6 +15,18 @@ pub fn filter_field(
     label: &'static str,
     colours: &WindowColours,
 ) -> Div {
+    filter_frame(Input::new(input).aria_label(label), colours)
+}
+
+pub fn clearable_filter_field(
+    input: &Entity<InputState>,
+    label: &'static str,
+    colours: &WindowColours,
+) -> Div {
+    filter_frame(Input::new(input).aria_label(label).cleanable(true), colours)
+}
+
+fn filter_frame(input: Input, colours: &WindowColours) -> Div {
     div()
         .mx(sized(SIDE_PADDING))
         .mt(sized(SIDE_PADDING))
@@ -24,8 +36,7 @@ pub fn filter_field(
         .border_1()
         .border_color(colours.line)
         .child(
-            Input::new(input)
-                .aria_label(label)
+            input
                 .appearance(false)
                 .h_full()
                 .px(sized(SIDE_PADDING))

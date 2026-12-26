@@ -31,6 +31,7 @@ pub type CloseList = Rc<dyn Fn(&mut App)>;
 pub enum ListSide {
     Left,
     Right,
+    Center,
 }
 
 #[derive(Clone)]
@@ -41,6 +42,7 @@ pub struct ListFrame {
     pub width: f32,
     pub focus: FocusHandle,
     pub close: CloseList,
+    pub close_focus: Option<FocusHandle>,
 }
 
 impl ListFrame {
@@ -52,6 +54,11 @@ impl ListFrame {
             label: format!("Close {name}").into(),
         };
         let close = Rc::clone(&self.close);
+        let button = tool_button(close_look, colours).on_click(move |_, _, cx| close(cx));
+        let button = match &self.close_focus {
+            Some(focus) => button.track_focus(focus),
+            None => button,
+        };
         div()
             .flex()
             .flex_none()
@@ -68,7 +75,7 @@ impl ListFrame {
                     .child(self.name),
             )
             .child(action)
-            .child(tool_button(close_look, colours).on_click(move |_, _, cx| close(cx)))
+            .child(button)
             .into_any_element()
     }
 
@@ -78,6 +85,9 @@ impl ListFrame {
             .id(format!("around-{}", self.id))
             .absolute()
             .inset_0()
+            .flex()
+            .justify_center()
+            .items_center()
             .occlude()
             .on_mouse_down(MouseButton::Left, move |_, _, cx| close_beside(cx))
             .child(self.list(parts, colours))
@@ -98,8 +108,6 @@ impl ListFrame {
             .role(Role::Dialog)
             .aria_label(name)
             .track_focus(&self.focus)
-            .absolute()
-            .top(sized(TOP))
             .w(sized(width))
             .max_h(relative(LARGEST_SHARE_OF_HEIGHT))
             .flex()
@@ -111,8 +119,9 @@ impl ListFrame {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .children(parts);
         match self.side {
-            ListSide::Left => list.left(sized(SIDE)),
-            ListSide::Right => list.right(sized(SIDE)),
+            ListSide::Left => list.absolute().top(sized(TOP)).left(sized(SIDE)),
+            ListSide::Right => list.absolute().top(sized(TOP)).right(sized(SIDE)),
+            ListSide::Center => list.min_w_0().max_w_full(),
         }
     }
 }
