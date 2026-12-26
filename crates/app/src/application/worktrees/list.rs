@@ -14,10 +14,11 @@ use crate::application::events::ApplicationEvent;
 use crate::application::state::Application;
 use crate::application::whereabouts::Whereabouts;
 
+use super::clean_up::CleanUp;
 use super::removing::RemovalTarget;
 
 pub use super::list_project::{ProjectState, ProjectWorktrees};
-pub use super::list_row::{RowAction, RowState, RowText, WorktreeRow};
+pub use super::list_row::{KeepReason, RowAction, RowState, RowText, WorktreeRow};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum ListVisibility {
@@ -156,7 +157,7 @@ impl Application {
         state.repository.as_ref().filter(|_| is_here)
     }
 
-    fn open_repositories(&self) -> impl Iterator<Item = &RepositoryPlace> {
+    pub(super) fn open_repositories(&self) -> impl Iterator<Item = &RepositoryPlace> {
         self.workspace
             .all_panes()
             .into_iter()
@@ -280,6 +281,11 @@ impl Application {
             Ok(worktrees) => project.read(worktrees, &open),
             Err(problem) => project.state = ProjectState::NotRead(problem),
         }
+        let removal = &self.worktrees.being_removed;
+        let clean_up = self.worktrees.clean_up.as_ref();
+        for row in project.rows_mut().into_iter().flatten() {
+            apply_removal_progress(row, removal, clean_up);
+        }
     }
 
     pub fn search_worktrees(&mut self, search: &str, cx: &mut Context<Self>) {
@@ -354,14 +360,16 @@ impl Application {
         }
     }
 
-    pub(super) fn update_row_of_worktree(&mut self, checked: &CheckedWorktree) {
-        let folder = &checked.worktree.folder;
-        let is_being_removed = self
-            .worktrees
+    pub(super) fn is_removing_worktree(&self, folder: &Path) -> bool {
+        self.worktrees
             .being_removed
             .iter()
-            .any(|target| target.worktree.folder == *folder);
-        if is_being_removed {
+            .any(|target| target.worktree.folder == folder)
+    }
+
+    pub(super) fn update_row_of_worktree(&mut self, checked: &CheckedWorktree) {
+        let folder = &checked.worktree.folder;
+        if self.is_removing_worktree(folder) {
             return;
         }
         let Some(list) = &mut self.worktrees.list else {
@@ -370,6 +378,20 @@ impl Application {
         if let Some(row) = list.rows_mut().find(|row| row.worktree.folder == *folder) {
             row.receive_check(checked);
         }
+    }
+}
+
+fn apply_removal_progress(
+    row: &mut WorktreeRow,
+    manual: &[RemovalTarget],
+    clean_up: Option<&CleanUp>,
+) {
+    let folder = row.worktree.folder.as_path();
+    let progress = clean_up.and_then(|clean_up| clean_up.state_of(folder));
+    let is_being_removed = manual.iter().any(|target| target.worktree.folder == folder);
+    let state = progress.or(is_being_removed.then_some(RowState::BeingRemoved));
+    if let Some(state) = state {
+        row.change_state(state);
     }
 }
 

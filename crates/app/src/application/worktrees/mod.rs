@@ -1,3 +1,5 @@
+mod clean_up;
+pub mod clean_up_question;
 pub mod folder_notice;
 pub mod list;
 mod list_project;
@@ -16,6 +18,7 @@ use gpui::Context;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::worktrees::{RepositoryPlace, WorktreeEvent};
 
+use self::clean_up::CleanUp;
 use self::list::{ListVisibility, WorktreeList};
 use self::making::{WorktreeToMake, WorktreeWish};
 use self::removing::{NotRemovedWorktree, RemovalTarget, RemovedWorktree};
@@ -28,11 +31,16 @@ pub struct WorktreeWork {
     to_make: Option<WorktreeToMake>,
     to_check: Option<RemovalTarget>,
     being_removed: Vec<RemovalTarget>,
+    clean_up: Option<CleanUp>,
     list: Option<WorktreeList>,
     last_list_round: u64,
 }
 
 impl WorktreeWork {
+    pub(super) const fn is_cleaning_up(&self) -> bool {
+        self.clean_up.is_some()
+    }
+
     pub fn has_dialog(&self) -> bool {
         let shows_list = self
             .list

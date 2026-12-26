@@ -194,6 +194,9 @@ impl Application {
         removed: &RemovedWorktree,
         cx: &mut Context<Self>,
     ) {
+        if self.note_clean_removal(removed, cx) {
+            return;
+        }
         let worktree = &removed.wanted.worktree;
         self.forget_removal_of(&worktree.folder);
         if let Some(list) = &mut self.worktrees.list {
@@ -207,6 +210,9 @@ impl Application {
         not_removed: NotRemovedWorktree,
         cx: &mut Context<Self>,
     ) {
+        if self.note_clean_worktree_kept(&not_removed, cx) {
+            return;
+        }
         let NotRemovedWorktree { wanted, problem } = not_removed;
         let folder = &wanted.worktree.folder;
         self.forget_removal_of(folder);
@@ -239,7 +245,9 @@ impl Application {
         self.forget_worktree_to_make();
         let is_about_a_worktree = matches!(
             question.kind,
-            QuestionKind::RemoveWorktree(_) | QuestionKind::CheckWorktreeAgain(_)
+            QuestionKind::RemoveWorktree(_)
+                | QuestionKind::CheckWorktreeAgain(_)
+                | QuestionKind::RemoveCleanWorktrees(_)
         );
         if !is_about_a_worktree {
             self.stop_reading_worktree_list();

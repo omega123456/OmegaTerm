@@ -23,6 +23,7 @@ use crate::worktrees::removing::{Removal, RemovalRule};
 pub(super) struct WorktreeDesk {
     running: Mutex<Option<RunningCreation>>,
     reading: Mutex<Option<Sender<()>>>,
+    clean_removal: Mutex<Option<JoinHandle<()>>>,
 }
 
 struct RunningCreation {
@@ -48,6 +49,21 @@ impl WorktreeDesk {
 
     pub(super) fn stop_list_reading(&self) {
         self.replace_list_reading(None);
+    }
+
+    fn keep_clean_removal(&self, removal: JoinHandle<()>) {
+        let mut running = self
+            .clean_removal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *running = Some(removal);
+    }
+
+    pub(super) fn take_clean_removal(&self) -> Option<JoinHandle<()>> {
+        self.clean_removal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 }
 
@@ -151,10 +167,7 @@ impl Engine {
                 thread::spawn(move || setup.check(&main_folder, &worktree));
             }
             WorktreeRequest::Remove(wanted) => self.remove_worktree(wanted),
-            WorktreeRequest::RemoveIfAllInMain(wanted) => {
-                let setup = self.worktree_setup();
-                thread::spawn(move || setup.remove(wanted, RemovalRule::OnlyIfAllInMain));
-            }
+            WorktreeRequest::RemoveIfAllInMain(wanted) => self.remove_clean_worktree(wanted),
         }
     }
 
@@ -177,6 +190,12 @@ impl Engine {
             _stops_when_dropped: stop_sender,
             thread,
         }));
+    }
+
+    fn remove_clean_worktree(&self, wanted: WantedRemoval) {
+        let setup = self.worktree_setup();
+        let removal = thread::spawn(move || setup.remove(wanted, RemovalRule::OnlyIfAllInMain));
+        self.worktree_desk.keep_clean_removal(removal);
     }
 
     fn remove_worktree(&self, wanted: WantedRemoval) {
@@ -205,7 +224,15 @@ fn list_answer(round: Option<WorktreeListRound>, answer: WorktreeEvent) -> Event
 }
 
 pub(super) fn wait_for_end_of_creation(creation: Option<JoinHandle<()>>) {
-    if creation.is_some_and(|thread| thread.join().is_err()) {
-        log::warn!("making a worktree stopped with a mistake");
+    wait_for_worktree_job(creation, "making a worktree stopped with a mistake");
+}
+
+pub(super) fn wait_for_end_of_clean_removal(removal: Option<JoinHandle<()>>) {
+    wait_for_worktree_job(removal, "removing a clean worktree stopped with a mistake");
+}
+
+fn wait_for_worktree_job(job: Option<JoinHandle<()>>, message: &str) {
+    if job.is_some_and(|thread| thread.join().is_err()) {
+        log::warn!("{message}");
     }
 }

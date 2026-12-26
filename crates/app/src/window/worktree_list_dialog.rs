@@ -272,16 +272,44 @@ impl FramedDialog for WorktreeListDialog {
     }
 
     fn footer(view: &Entity<Self>, cx: &App) -> Option<AnyElement> {
-        let colours = *view.read(cx).colours(cx);
+        let dialog = view.read(cx);
+        let colours = *dialog.colours(cx);
+        let application = dialog.application.clone();
+        let clean = remove_all_button(&application, &colours, cx);
         let view = view.clone();
         let close = text_button("close-worktrees", "Close", &colours)
             .min_h(sized(DIALOG_BUTTON_HEIGHT))
             .on_click(move |_, window, cx| {
                 view.update(cx, |dialog, cx| dialog.close(window, cx));
             });
-        let footer = div().flex().w_full().justify_end().child(close);
+        let footer = div()
+            .flex()
+            .w_full()
+            .justify_end()
+            .gap(sized(GAP))
+            .children(clean)
+            .child(close);
         Some(footer.into_any_element())
     }
+}
+
+fn remove_all_button(
+    application: &Entity<Application>,
+    colours: &WindowColours,
+    cx: &App,
+) -> Option<AnyElement> {
+    let count = application.read(cx).clean_worktree_count();
+    if count == 0 {
+        return None;
+    }
+    let application = application.clone();
+    let label = format!("Remove all clean ({count})");
+    let button = text_button("remove-all-clean", label, colours)
+        .min_h(sized(DIALOG_BUTTON_HEIGHT))
+        .on_click(move |_, _, cx| {
+            application.update(cx, Application::ask_to_remove_clean_worktrees)
+        });
+    Some(button.into_any_element())
 }
 
 impl Render for WorktreeListDialog {

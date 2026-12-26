@@ -39,6 +39,9 @@ impl Application {
     fn leave(&mut self, departure: Departure, cx: &mut Context<Self>) {
         self.departure = Some(departure);
         self.request(Request::StopAllPanes);
+        if self.worktrees.is_cleaning_up() {
+            return;
+        }
         let give_up = cx.background_executor().timer(LONGEST_WAIT_FOR_PROGRAMS);
         cx.spawn(async move |application, cx| {
             give_up.await;

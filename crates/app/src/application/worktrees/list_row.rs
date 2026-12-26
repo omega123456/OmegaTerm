@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::worktrees::{
-    CheckedWorktree, WorktreeContents, WorktreeEntry, WorktreeLock, WorktreeState,
+    CheckedWorktree, RemovalProblem, WorktreeContents, WorktreeEntry, WorktreeLock, WorktreeState,
 };
 
 use crate::application::counted::counted;
@@ -36,7 +36,15 @@ pub struct WorktreeRow {
 pub enum RowState {
     Checking,
     Known(WorktreeState),
+    WaitingForRemoval,
     BeingRemoved,
+    Kept(KeepReason),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum KeepReason {
+    Open,
+    Git(RemovalProblem),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -96,7 +104,20 @@ impl WorktreeRow {
         }
     }
 
+    pub(super) fn can_remove_in_bulk(&self) -> bool {
+        let has_removable_folder = !self.worktree.is_folder_missing && self.worktree.lock.is_none();
+        let is_clean = matches!(&self.state, RowState::Known(WorktreeState::Checked(contents)) if contents.is_all_in_main());
+        has_removable_folder && is_clean
+    }
+
     pub(super) fn receive_check(&mut self, checked: &CheckedWorktree) {
+        let keeps_its_state = matches!(
+            self.state,
+            RowState::WaitingForRemoval | RowState::BeingRemoved | RowState::Kept(_)
+        );
+        if keeps_its_state {
+            return;
+        }
         let is_unambiguous = self.worktree == checked.worktree
             && self.count_freshness == CountFreshness::AwaitingCheck;
         let is_checked = matches!(checked.state, WorktreeState::Checked(_));
@@ -108,19 +129,14 @@ impl WorktreeRow {
     }
 
     pub fn text(&self, open_panes: &[PaneId]) -> RowText {
-        if self.state == RowState::BeingRemoved {
-            return waits("Removing\u{2026}");
-        }
-        if let Some(pane) = open_panes.first() {
-            return RowText {
-                note: "Open".into(),
-                action: Some(RowAction::Show(*pane)),
-            };
-        }
         match &self.state {
-            RowState::BeingRemoved => waits("Removing\u{2026}"),
+            RowState::WaitingForRemoval => waits("Waiting…"),
+            RowState::BeingRemoved => waits("Removing…"),
+            RowState::Kept(KeepReason::Open) => kept_open(open_panes),
+            _ if !open_panes.is_empty() => open_row(open_panes[0], "Open"),
             RowState::Checking => waits("Checking\u{2026}"),
             RowState::Known(state) => self.text_of_state(state),
+            RowState::Kept(KeepReason::Git(problem)) => kept_by_git(problem),
         }
     }
 
@@ -146,6 +162,40 @@ impl WorktreeRow {
     }
 }
 
+fn open_row(pane: PaneId, note: &str) -> RowText {
+    RowText {
+        note: note.into(),
+        action: Some(RowAction::Show(pane)),
+    }
+}
+
+fn kept_open(open_panes: &[PaneId]) -> RowText {
+    let note = "Kept because it is open";
+    match open_panes.first() {
+        Some(pane) => open_row(*pane, note),
+        None => retry(note),
+    }
+}
+
+fn kept_by_git(problem: &RemovalProblem) -> RowText {
+    match problem {
+        RemovalProblem::HasNewChanges(contents) => RowText {
+            note: format!("Kept: {}", summary_of(contents)),
+            action: Some(RowAction::Remove),
+        },
+        RemovalProblem::Locked => waits("Kept because git locked it"),
+        RemovalProblem::NoAnswer => retry("Kept because git could not tell whether it was clean"),
+        RemovalProblem::Refused => retry("Kept because git refused to remove it"),
+    }
+}
+
+fn retry(note: &str) -> RowText {
+    RowText {
+        note: note.into(),
+        action: Some(RowAction::CheckAgain),
+    }
+}
+
 fn waits(note: &str) -> RowText {
     RowText {
         note: note.into(),
@@ -161,6 +211,9 @@ fn summary_of(contents: &WorktreeContents) -> String {
     if contents.commits_on_no_branch > 0 {
         let commits = counted(contents.commits_on_no_branch, "commit");
         return format!("{commits} on no branch");
+    }
+    if contents.has_submodules {
+        return "Contains submodules".into();
     }
     let main = &contents.main_name;
     if contents.commits_not_in_main > 0 {

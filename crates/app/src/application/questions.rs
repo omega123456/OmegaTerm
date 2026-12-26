@@ -18,6 +18,7 @@ use crate::background_agents::offers::AgentIds;
 use super::bringing_layouts::WantedLayout;
 use super::events::ApplicationEvent;
 use super::state::Application;
+use super::worktrees::clean_up_question::CleanWorktrees;
 use super::worktrees::removing::{AgreedRemoval, RemovalTarget};
 
 const LAYOUT_NOTE: &str =
@@ -49,6 +50,7 @@ pub enum QuestionKind {
     DeleteLayout(StoredLayoutId),
     RemoveAddedTabs(AddedParts),
     RemoveWorktree(AgreedRemoval),
+    RemoveCleanWorktrees(CleanWorktrees),
     CheckWorktreeAgain(RemovalTarget),
     OpenAgents(AgentIds),
 }
@@ -92,6 +94,7 @@ pub enum Answer {
 pub enum QuestionChoice {
     StopAsking,
     DeleteBranch(String),
+    DeleteBranches,
 }
 
 impl QuestionChoice {
@@ -99,6 +102,7 @@ impl QuestionChoice {
         match self {
             Self::StopAsking => STOP_ASKING_LABEL.into(),
             Self::DeleteBranch(branch) => format!("Also delete the branch {branch}"),
+            Self::DeleteBranches => "Also delete their branches".into(),
         }
     }
 }
@@ -246,6 +250,7 @@ impl Application {
             QuestionKind::DeleteLayout(id) => self.delete_layout(id, cx),
             QuestionKind::RemoveAddedTabs(added) => self.remove_added_tabs(&added, cx),
             QuestionKind::RemoveWorktree(agreed) => self.remove_worktree(agreed, cx),
+            QuestionKind::RemoveCleanWorktrees(selection) => self.start_clean_up(selection, cx),
             QuestionKind::CheckWorktreeAgain(target) => self.check_before_removing(target),
             QuestionKind::OpenAgents(agents) => self.open_agents_in_tabs(&agents, cx),
         }
@@ -267,6 +272,10 @@ impl Application {
                     ..agreed
                 })
             }
+            (
+                QuestionKind::RemoveCleanWorktrees(selection),
+                Some(QuestionChoice::DeleteBranches),
+            ) => QuestionKind::RemoveCleanWorktrees(selection.with_branch_deletion()),
             (kind, Some(QuestionChoice::StopAsking)) => {
                 self.stop_asking();
                 kind
@@ -363,7 +372,9 @@ impl Question {
     pub const fn is_dangerous(&self) -> bool {
         let deletes_something = matches!(
             self.kind,
-            QuestionKind::DeleteLayout(_) | QuestionKind::RemoveWorktree(_)
+            QuestionKind::DeleteLayout(_)
+                | QuestionKind::RemoveWorktree(_)
+                | QuestionKind::RemoveCleanWorktrees(_)
         );
         self.stops_programs() || deletes_something
     }

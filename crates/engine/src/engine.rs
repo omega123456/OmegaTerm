@@ -41,7 +41,7 @@ use agent_watch::{AgentWatch, WatchMessage, WatchSetup, tab_names_in};
 use resuming::{ClosingPanes, PaneEnd, Resuming};
 use saved_files::SavedFiles;
 pub use saved_files::SavedState;
-use worktrees::{WorktreeDesk, wait_for_end_of_creation};
+use worktrees::{WorktreeDesk, wait_for_end_of_clean_removal, wait_for_end_of_creation};
 
 const WAITING_OUTPUTS: usize = 4;
 const LONGEST_WAIT_FOR_FACTS: Duration = Duration::from_millis(200);
@@ -373,10 +373,12 @@ impl Engine {
         self.worktree_desk.stop_list_reading();
         let panes = self.take_panes();
         let creation = self.worktree_desk.stop();
+        let removal = self.worktree_desk.take_clean_removal();
         let send_event = Arc::clone(&self.send_event);
         thread::spawn(move || {
             wait_for_end_of(panes);
             wait_for_end_of_creation(creation);
+            wait_for_end_of_clean_removal(removal);
             send_event(Event::AllPanesStopped);
         });
     }
@@ -419,6 +421,7 @@ impl Drop for Engine {
         self.worktree_desk.stop_list_reading();
         wait_for_end_of(self.take_panes());
         wait_for_end_of_creation(self.worktree_desk.stop());
+        wait_for_end_of_clean_removal(self.worktree_desk.take_clean_removal());
     }
 }
 
