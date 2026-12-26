@@ -1,17 +1,16 @@
 use std::ffi::{OsStr, OsString};
-use std::io::{self, Read as _};
+use std::io;
 use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::LazyLock;
-use std::thread;
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::{Receiver, RecvTimeoutError, bounded};
+use crossbeam_channel::{Receiver, RecvTimeoutError};
 
+use crate::background_programs::{read_in_background, stop_with_its_programs};
 use crate::terminal::programs::StartedPrograms;
 
 const GIT: &str = "git";
-const READER_NAME: &str = "git output";
 const SEARCH_PATH: &str = "PATH";
 const ASKS_FOR_PASSWORDS: &str = "GIT_TERMINAL_PROMPT";
 const NEVER: &str = "0";
@@ -149,39 +148,8 @@ fn status_of(running: &mut Child) -> Result<Option<ExitStatus>, GitProblem> {
     running.try_wait().map_err(|_| GitProblem::NoAnswer)
 }
 
-fn stop_with_its_programs(mut running: Child, programs: Option<StartedPrograms>) {
-    if let Some(programs) = programs {
-        stop_while_noting_the_end_of(&mut running, &programs);
-    }
-    let _ = running.kill();
-    let _ = running.wait();
-}
-
-fn stop_while_noting_the_end_of(running: &mut Child, programs: &StartedPrograms) {
-    thread::scope(|scope| {
-        let stopping = scope.spawn(|| programs.stop_all());
-        while !stopping.is_finished() {
-            let _ = running.try_wait();
-            thread::sleep(TIME_BETWEEN_LOOKS);
-        }
-    });
-}
-
 fn succeeded(status: ExitStatus) -> Result<(), GitProblem> {
     status.success().then_some(()).ok_or(GitProblem::Refused)
-}
-
-fn read_in_background(running: &mut Child) -> io::Result<Receiver<String>> {
-    let (send_output, output) = bounded(1);
-    let mut stdout = running.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
-    thread::Builder::new()
-        .name(READER_NAME.into())
-        .spawn(move || {
-            let mut bytes = Vec::new();
-            let is_read = stdout.read_to_end(&mut bytes).is_ok();
-            is_read.then(|| send_output.send(String::from_utf8_lossy(&bytes).into_owned()))
-        })?;
-    Ok(output)
 }
 
 #[cfg(target_os = "macos")]

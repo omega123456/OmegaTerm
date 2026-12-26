@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod background_programs;
 pub mod command_line;
 pub mod contract;
 pub mod elapsed;

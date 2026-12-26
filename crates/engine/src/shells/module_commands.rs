@@ -1,9 +1,11 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
+use crate::background_programs::{read_in_background, stop_with_its_programs, wait_for_end_until};
 use crate::terminal::programs::StartedPrograms;
 
 const LIST_COMMANDS: &str = "Get-Command -CommandType Cmdlet,Function,Alias -ErrorAction Ignore | ForEach-Object { $_.Name }";
@@ -18,6 +20,7 @@ pub struct ModuleSearch {
     pub power_shell: PathBuf,
     pub home: PathBuf,
     pub module_path: String,
+    pub patience: Duration,
 }
 
 impl ModuleSearch {
@@ -47,14 +50,34 @@ impl ModuleSearch {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         run_unnoticed(&mut command);
-        let listing = command.spawn()?;
-        let _ends_with_omega_term = StartedPrograms::of_shell(listing.id())?;
-        let answer = listing.wait_with_output()?;
-        Ok(String::from_utf8_lossy(&answer.stdout)
+        let output = self.output_of(command.spawn()?)?;
+        Ok(output
             .lines()
             .map(|line| line.trim().to_owned())
             .filter(|name| is_readable(name))
             .collect())
+    }
+
+    fn output_of(&self, mut listing: Child) -> io::Result<String> {
+        let programs = match StartedPrograms::of_shell(listing.id()) {
+            Ok(programs) => programs,
+            Err(error) => {
+                stop_with_its_programs(listing, None);
+                return Err(error);
+            }
+        };
+        let output = self.output_in_time(&mut listing);
+        stop_with_its_programs(listing, Some(programs));
+        output
+    }
+
+    fn output_in_time(&self, listing: &mut Child) -> io::Result<String> {
+        let give_up = Instant::now() + self.patience;
+        let output = read_in_background(listing)?
+            .recv_deadline(give_up)
+            .map_err(io::Error::other)?;
+        wait_for_end_until(give_up, listing);
+        Ok(output)
     }
 }
 

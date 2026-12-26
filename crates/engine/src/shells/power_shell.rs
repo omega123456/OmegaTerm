@@ -25,6 +25,7 @@ const SSH_FILE: &str = "ssh.ps1";
 const PLACE_FOR_SSH: &str = "FUNCTIONS_FOR_SSH";
 const PIPE_VARIABLE: &str = "OMEGATERM_PIPE";
 const SINGLE_QUOTES: [char; 5] = ['\'', '‘', '’', '‚', '‛'];
+const LONGEST_MODULE_LISTING: Duration = Duration::from_mins(1);
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -224,6 +225,7 @@ impl ShellAdapter for PowerShell {
             power_shell: self.setup.shell.program.clone(),
             home: self.setup.home.clone(),
             module_path: module_path.into(),
+            patience: LONGEST_MODULE_LISTING,
         })
     }
 

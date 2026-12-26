@@ -1,13 +1,24 @@
 use std::fs;
 use std::path::Path;
+use std::process::Command;
+use std::time::{Duration, Instant};
 
 use omegaterm_engine::shells::module_commands::ModuleSearch;
 use tempfile::TempDir;
 
 use crate::scripts_to_run::write_program;
+
+const LONG: Duration = Duration::from_secs(5);
+const SHORT: Duration = Duration::from_secs(1);
 const PRETEND_POWER_SHELL: &str = "#!/bin/sh
 echo asked >> \"$USERPROFILE/asked\"
 printf 'Compress-Archive\\r\\n\\r\\n%s\\r\\n' \"$PSModulePath\"
+";
+const ENDLESS_POWER_SHELL: &str = "#!/bin/sh
+sleep 60 &
+echo $$ $! > \"$USERPROFILE/started\"
+echo Compress-Archive
+wait
 ";
 
 fn search_with(home: &Path, power_shell: &str) -> ModuleSearch {
@@ -15,6 +26,7 @@ fn search_with(home: &Path, power_shell: &str) -> ModuleSearch {
         power_shell: home.join(power_shell),
         home: home.into(),
         module_path: "Commands-Of-My-Modules".into(),
+        patience: LONG,
     }
 }
 
@@ -36,4 +48,26 @@ fn a_missing_power_shell_lists_nothing() {
     let home = TempDir::new().unwrap();
 
     assert!(search_with(home.path(), "missing").commands().is_empty());
+}
+
+#[test]
+fn a_listing_that_never_ends_is_stopped_with_its_programs() {
+    let home = TempDir::new().unwrap();
+    let search = ModuleSearch {
+        patience: SHORT,
+        ..search_with(home.path(), "endless-power-shell")
+    };
+    write_program(&search.power_shell, ENDLESS_POWER_SHELL);
+
+    let started = Instant::now();
+    assert!(search.commands().is_empty());
+    assert!(started.elapsed() < LONG);
+    let programs = fs::read_to_string(home.path().join("started")).unwrap();
+    assert_eq!(programs.split_whitespace().count(), 2);
+    assert!(!programs.split_whitespace().any(is_running));
+}
+
+fn is_running(program: &str) -> bool {
+    let question = Command::new("/bin/kill").args(["-0", program]).output();
+    question.unwrap().status.success()
 }
