@@ -52,15 +52,12 @@ pub fn worktree_split_items(pane: PaneId, parts: &MenuParts<'_>) -> [PopupMenuIt
     ]
 }
 
-pub fn clean_up_item(pane: Option<PaneId>, parts: &MenuParts<'_>) -> PopupMenuItem {
-    let text = ItemText::plain("Clean up worktrees");
-    let pane = pane.filter(|pane| parts.state.repository_of(*pane).is_some());
-    let Some(pane) = pane else {
-        return parts.item(text, |_, _| {}).disabled(true);
-    };
-    parts.item(text, move |application, _| {
-        application.want_worktree_list(pane)
-    })
+pub fn clean_up_item(parts: &MenuParts<'_>) -> PopupMenuItem {
+    parts
+        .item(ItemText::plain("Clean up worktrees"), |application, cx| {
+            application.want_worktree_list(cx);
+        })
+        .disabled(!parts.state.has_worktree_projects())
 }
 
 pub fn close_pane_and_remove_item(pane: PaneId, parts: &MenuParts<'_>) -> Option<PopupMenuItem> {

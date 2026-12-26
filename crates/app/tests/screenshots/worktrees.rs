@@ -3,7 +3,8 @@ use omegaterm_app::application::state::Application;
 use omegaterm_app::application::worktrees::making::{WorktreeSource, WorktreeSpot};
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::worktrees::{
-    ChangedFile, CheckedWorktree, WorktreeContents, WorktreeEvent, WorktreeState,
+    ChangedFile, CheckedWorktree, WorktreeContents, WorktreeEntry, WorktreeEvent,
+    WorktreeListRound, WorktreeLock, WorktreeState,
 };
 
 use crate::sample_worktrees::{
@@ -111,11 +112,25 @@ fn show_list(application: &Entity<Application>, cx: &mut App) {
         "agent-7f2c",
         "feature/checkout-address-lookup-for-returning-guests",
     ];
-    let list = WorktreeEvent::ListRead {
+    application.update(cx, Application::want_worktree_list);
+    let answer = WorktreeEvent::ListRead {
         place: main_checkout(),
-        worktrees: names.map(worktree).into(),
+        worktrees: names
+            .map(|name| WorktreeEntry {
+                lock: (name == "agent-7f2c").then_some(WorktreeLock::ByGit),
+                is_folder_missing: name == "old-experiment",
+                ..worktree(name)
+            })
+            .into(),
     };
-    receive(application, Event::Worktrees(list), cx);
+    receive(
+        application,
+        Event::WorktreeListAnswer {
+            round: WorktreeListRound(1),
+            answer,
+        },
+        cx,
+    );
     let ahead = WorktreeContents {
         commits_not_in_main: 2,
         ..clean()

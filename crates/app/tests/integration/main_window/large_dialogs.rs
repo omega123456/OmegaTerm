@@ -7,8 +7,8 @@ use omegaterm_engine::contract::stored_layouts::Snapshots;
 use omegaterm_engine::contract::worktrees::{WorktreeEvent, WorktreeState};
 
 use crate::application::worktrees::support::{
-    check_shows, choose_in_new_tab_menu, choose_in_tab_menu, enter_worktree, main_checkout,
-    open_dialog, window_with, with_changes, worktree,
+    answer_list, check_shows, choose_in_new_tab_menu, choose_in_tab_menu, enter_worktree,
+    main_checkout, open_dialog, window_with, with_changes, worktree,
 };
 use crate::stored_layouts::support::{layout_with_tabs, saved, snapshot};
 use crate::support::sample_application::SampleSetup;
@@ -74,10 +74,13 @@ fn a_long_list_of_worktrees_stays_inside_the_window(cx: &mut TestAppContext) {
     let mut window = large_window(cx);
 
     choose_in_new_tab_menu(&mut window, "Clean up worktrees");
-    window.receive(Event::Worktrees(WorktreeEvent::ListRead {
-        place: main_checkout(),
-        worktrees: MANY_NAMES.map(worktree).into(),
-    }));
+    answer_list(
+        &mut window,
+        WorktreeEvent::ListRead {
+            place: main_checkout(),
+            worktrees: MANY_NAMES.map(worktree).into(),
+        },
+    );
 
     assert_inside_the_window(&mut window, "close-worktrees");
 }

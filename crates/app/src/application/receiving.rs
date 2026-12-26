@@ -70,6 +70,9 @@ impl Application {
                 self.receive_background_agents(agents, cx);
             }
             Event::Worktrees(event) => self.receive_from_worktrees(event, cx),
+            Event::WorktreeListAnswer { round, answer } if self.is_reading_worktree_list(round) => {
+                self.receive_worktree_list_answer(answer, cx);
+            }
             Event::WorktreeListAnswer { .. } => {}
         }
     }

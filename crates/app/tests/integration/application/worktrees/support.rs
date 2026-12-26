@@ -6,9 +6,9 @@ use omegaterm_app::application::feedback::Feedback;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::worktrees::{
-    BranchEnd, ChangedFile, CheckedWorktree, CreatedWorktree, RemovalProblem, StartingPoint,
-    WantedRemoval, WantedWorktree, WorktreeContents, WorktreeEntry, WorktreeEvent,
-    WorktreeOverview, WorktreeRequest, WorktreeState,
+    BranchEnd, ChangedFile, CheckedWorktree, CreatedWorktree, RemovalProblem, RepositoryPlace,
+    StartingPoint, WantedRemoval, WantedWorktree, WorktreeContents, WorktreeEntry, WorktreeEvent,
+    WorktreeListRound, WorktreeOverview, WorktreeRequest, WorktreeState,
 };
 
 use crate::support::sample_application::SampleSetup;
@@ -28,6 +28,23 @@ pub fn worktree(name: &str) -> WorktreeEntry {
         is_main: false,
         lock: None,
         is_folder_missing: false,
+    }
+}
+
+pub fn another_checkout() -> RepositoryPlace {
+    let folder = main_folder().with_file_name("OtherProject");
+    RepositoryPlace {
+        project: "OtherProject".into(),
+        main_folder: folder.clone(),
+        folder,
+        worktree: None,
+    }
+}
+
+pub fn another_worktree(name: &str) -> WorktreeEntry {
+    WorktreeEntry {
+        folder: worktree_folder(name).with_file_name(format!("other-{name}")),
+        ..worktree(name)
     }
 }
 
@@ -98,6 +115,33 @@ pub fn type_name(window: &mut WindowTester<'_>, name: &str) {
 
 pub fn has_asked_for(window: &WindowTester<'_>, wanted: &WorktreeRequest) -> bool {
     window.has_sent(|request| matches!(request, Request::Worktrees(asked) if asked == wanted))
+}
+
+pub fn latest_list_request(window: &WindowTester<'_>) -> WorktreeRequest {
+    window
+        .requests
+        .all()
+        .into_iter()
+        .rev()
+        .find_map(|request| match request {
+            Request::Worktrees(asked @ WorktreeRequest::ReadListsFor { .. }) => Some(asked),
+            _ => None,
+        })
+        .unwrap()
+}
+
+pub fn list_round(window: &WindowTester<'_>) -> WorktreeListRound {
+    let WorktreeRequest::ReadListsFor { round, .. } = latest_list_request(window) else {
+        unreachable!();
+    };
+    round
+}
+
+pub fn answer_list(window: &mut WindowTester<'_>, answer: WorktreeEvent) {
+    window.receive(Event::WorktreeListAnswer {
+        round: list_round(window),
+        answer,
+    });
 }
 
 pub fn wanted_worktree(window: &WindowTester<'_>) -> Option<WantedWorktree> {

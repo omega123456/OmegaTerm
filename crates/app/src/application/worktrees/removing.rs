@@ -242,6 +242,7 @@ impl Application {
             QuestionKind::RemoveWorktree(_) | QuestionKind::CheckWorktreeAgain(_)
         );
         if !is_about_a_worktree {
+            self.stop_reading_worktree_list();
             self.worktrees.list = None;
         }
         let shown = self

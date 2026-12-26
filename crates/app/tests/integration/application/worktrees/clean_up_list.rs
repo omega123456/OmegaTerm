@@ -10,9 +10,9 @@ use omegaterm_engine::contract::worktrees::{
 use crate::support::window_tester::WindowTester;
 
 use super::support::{
-    check_shows, choose_in_new_tab_menu, clean, enter_worktree, finish_removal, has_asked_for,
-    main_checkout, note_of, refuse_removal, wanted_removal, window_in_a_repository, with_changes,
-    worktree,
+    another_checkout, another_worktree, answer_list, check_shows, choose_in_new_tab_menu, clean,
+    enter_worktree, finish_removal, has_asked_for, latest_list_request, list_round, main_checkout,
+    refuse_removal, wanted_removal, window_in_a_repository, with_changes, worktree,
 };
 
 const LIST: &str = "Worktrees of omegaTerm";
@@ -20,19 +20,16 @@ const LIST: &str = "Worktrees of omegaTerm";
 fn list_shows(window: &mut WindowTester<'_>, worktrees: Vec<WorktreeEntry>) {
     choose_in_new_tab_menu(window, "Clean up worktrees");
     let place = main_checkout();
-    assert!(has_asked_for(
-        window,
-        &WorktreeRequest::ReadList(place.clone())
-    ));
+    let WorktreeRequest::ReadListsFor { places, .. } = latest_list_request(window) else {
+        unreachable!();
+    };
+    assert_eq!(places, std::slice::from_ref(&place));
     let main = WorktreeEntry {
         is_main: true,
         ..worktree("main")
     };
     let worktrees = [vec![main], worktrees].concat();
-    window.receive(Event::Worktrees(WorktreeEvent::ListRead {
-        place,
-        worktrees,
-    }));
+    answer_list(window, WorktreeEvent::ListRead { place, worktrees });
 }
 
 fn is_list_open(window: &mut WindowTester<'_>) -> bool {
@@ -42,7 +39,7 @@ fn is_list_open(window: &mut WindowTester<'_>) -> bool {
 fn row(window: &WindowTester<'_>, name: &str) -> (String, Option<&'static str>) {
     window.application.read_with(window.cx, |application, _| {
         let list = application.worktree_list().unwrap();
-        let mut rows = list.rows.iter();
+        let mut rows = list.projects[0].rows().iter();
         let row = rows.find(|row| row.worktree.shown_name() == name).unwrap();
         let text = row.text(&application.panes_in_working_copy(&row.worktree.folder));
         (text.note, text.action.map(|action| action.label()))
@@ -105,6 +102,7 @@ fn the_list_comes_back_after_a_removal(cx: &mut TestAppContext) {
     check_shows(&mut window, "one", WorktreeState::Checked(clean()));
 
     window.click("Remove: one");
+    assert!(!has_asked_for(&window, &WorktreeRequest::StopReadingLists));
     assert!(is_list_open(&mut window));
     check_shows(&mut window, "one", WorktreeState::Checked(clean()));
     assert!(!is_list_open(&mut window));
@@ -162,6 +160,7 @@ fn an_open_worktree_is_shown(cx: &mut TestAppContext) {
     window.click("Show it: one");
 
     assert!(!is_list_open(&mut window));
+    assert!(has_asked_for(&window, &WorktreeRequest::StopReadingLists));
     assert_eq!(window.focused_pane(), pane);
 }
 
@@ -171,6 +170,7 @@ fn closing_the_list_gives_the_keyboard_back(cx: &mut TestAppContext) {
 
     list_shows(&mut window, Vec::new());
     window.click("close-worktrees");
+    assert!(has_asked_for(&window, &WorktreeRequest::StopReadingLists));
     assert!(!is_list_open(&mut window));
     assert!(window.has_keyboard_on("Terminal"));
     list_shows(&mut window, vec![worktree("one")]);
@@ -191,6 +191,7 @@ fn another_question_closes_the_list(cx: &mut TestAppContext) {
     list_shows(&mut window, vec![worktree("one")]);
 
     window.change(Application::quit_when_agreed);
+    assert!(has_asked_for(&window, &WorktreeRequest::StopReadingLists));
     window.click("Cancel");
 
     assert!(!is_list_open(&mut window));
@@ -211,15 +212,117 @@ fn a_worktree_that_is_being_made_waits(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn projects_are_sorted_and_search_matches_names_without_case(cx: &mut TestAppContext) {
+    let mut window = window_in_a_repository(cx);
+    window.press_shortcut(ShortcutAction::NewTerminal);
+    let second = another_checkout();
+    let pane = window.focused_pane();
+    window.receive(super::support::repository_event(pane, second.clone()));
+    choose_in_new_tab_menu(&mut window, "Clean up worktrees");
+    let first_worktrees = vec![worktree("otter"), worktree("seal")];
+    let other_worktrees = vec![another_worktree("otter"), another_worktree("Ant")];
+    answer_list(
+        &mut window,
+        WorktreeEvent::ListRead {
+            place: main_checkout(),
+            worktrees: first_worktrees,
+        },
+    );
+    answer_list(
+        &mut window,
+        WorktreeEvent::ListRead {
+            place: second,
+            worktrees: other_worktrees,
+        },
+    );
+    window.application.read_with(window.cx, |application, _| {
+        let list = application.worktree_list().unwrap();
+        assert_eq!(list.projects[0].place.project, "OtherProject");
+        let names: Vec<_> = list.projects[0]
+            .rows()
+            .iter()
+            .map(|row| row.worktree.shown_name())
+            .collect();
+        assert_eq!(names, ["Ant", "otter"]);
+        assert_eq!(list.count_text(), "4 worktrees, 4 still being checked");
+    });
+
+    for (query, count) in [
+        ("OTTER", "2 of 4 worktrees"),
+        ("otherPROJECT", "2 of 4 worktrees"),
+        ("MISSING", "0 of 4 worktrees"),
+    ] {
+        window.change(|application, cx| application.search_worktrees(query, cx));
+        window.application.read_with(window.cx, |application, _| {
+            assert_eq!(application.worktree_list().unwrap().count_text(), count);
+        });
+    }
+}
+
+#[gpui::test]
+fn an_old_list_does_not_fill_a_new_dialog(cx: &mut TestAppContext) {
+    use omegaterm_app::application::worktrees::list::ProjectState;
+
+    let mut window = window_in_a_repository(cx);
+    choose_in_new_tab_menu(&mut window, "Clean up worktrees");
+    assert!(is_list_open(&mut window));
+    let old_round = list_round(&window);
+    window.press("escape");
+    assert!(has_asked_for(&window, &WorktreeRequest::StopReadingLists));
+    choose_in_new_tab_menu(&mut window, "Clean up worktrees");
+
+    let answer = WorktreeEvent::ListRead {
+        place: main_checkout(),
+        worktrees: vec![worktree("old")],
+    };
+    window.receive(Event::WorktreeListAnswer {
+        round: old_round,
+        answer,
+    });
+    window.application.read_with(window.cx, |application, _| {
+        let list = application.worktree_list().unwrap();
+        assert_eq!(list.projects[0].state, ProjectState::Reading);
+    });
+
+    answer_list(
+        &mut window,
+        WorktreeEvent::ListRead {
+            place: main_checkout(),
+            worktrees: vec![worktree("new")],
+        },
+    );
+    assert!(window.is_on_screen("worktree-new"));
+    assert!(!window.is_on_screen("worktree-old"));
+}
+
+#[gpui::test]
+fn cleanup_is_available_when_another_tab_is_in_a_repository(cx: &mut TestAppContext) {
+    let mut window = window_in_a_repository(cx);
+    window.press_shortcut(ShortcutAction::NewTerminal);
+    list_shows(&mut window, vec![worktree("first")]);
+    assert!(is_list_open(&mut window));
+}
+
+#[gpui::test]
 fn a_list_that_can_not_be_read_says_why(cx: &mut TestAppContext) {
     let mut window = window_in_a_repository(cx);
     choose_in_new_tab_menu(&mut window, "Clean up worktrees");
 
-    window.receive(Event::Worktrees(WorktreeEvent::ListNotRead {
-        place: main_checkout(),
-        problem: WorktreeProblem::NoAnswer,
-    }));
+    answer_list(
+        &mut window,
+        WorktreeEvent::ListNotRead {
+            place: main_checkout(),
+            problem: WorktreeProblem::NoAnswer,
+        },
+    );
 
-    assert_eq!(note_of(&window).as_deref(), Some("git didn't answer."));
-    assert!(!is_list_open(&mut window));
+    assert!(is_list_open(&mut window));
+    window.application.read_with(window.cx, |application, _| {
+        use omegaterm_app::application::worktrees::list::ProjectState;
+        let list = application.worktree_list().unwrap();
+        assert_eq!(
+            list.projects[0].state,
+            ProjectState::NotRead(WorktreeProblem::NoAnswer)
+        );
+    });
 }

@@ -1,5 +1,7 @@
 pub mod folder_notice;
 pub mod list;
+mod list_project;
+mod list_row;
 pub mod making;
 pub mod name_answer;
 mod opening;
@@ -27,6 +29,7 @@ pub struct WorktreeWork {
     to_check: Option<RemovalTarget>,
     being_removed: Vec<RemovalTarget>,
     list: Option<WorktreeList>,
+    last_list_round: u64,
 }
 
 impl WorktreeWork {
@@ -73,12 +76,7 @@ impl Application {
                 self.note_worktree_problem(problem, cx);
             }
             WorktreeEvent::NotCreated { .. } | WorktreeEvent::OverviewNotRead { .. } => {}
-            WorktreeEvent::ListRead { place, worktrees } => {
-                self.show_worktree_list(WorktreeList::of(place, worktrees), cx);
-            }
-            WorktreeEvent::ListNotRead { problem, .. } => {
-                self.show_note(problem_text(problem), cx);
-            }
+            WorktreeEvent::ListRead { .. } | WorktreeEvent::ListNotRead { .. } => {}
             WorktreeEvent::Checked(checked) => self.use_checked_worktree(checked, cx),
             WorktreeEvent::Removed { wanted, branch } => {
                 self.note_removed_worktree(&RemovedWorktree { wanted, branch }, cx);

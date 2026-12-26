@@ -26,7 +26,7 @@ pub fn items(parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
         new_worktree_item(focused_pane, parts),
         parts.item(ItemText::plain("New group"), Application::add_group),
         PopupMenuItem::separator(),
-        clean_up_item(focused_pane, parts),
+        clean_up_item(parts),
         parts.item(
             ItemText::plain("Change the default shell"),
             |application, cx| application.open_settings(SettingsPage::General, cx),

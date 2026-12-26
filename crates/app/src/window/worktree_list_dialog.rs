@@ -3,14 +3,15 @@ use std::path::{Path, PathBuf};
 use gpui::{
     AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement as _,
     IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Window, div,
+    Styled as _, Subscription, Window, div, prelude::FluentBuilder as _,
 };
 use gpui_component::WindowExt as _;
 
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
-use crate::application::worktrees::list::{RowText, WorktreeRow};
+use crate::application::worktrees::list::{ProjectState, ProjectWorktrees, RowText, WorktreeList};
+use crate::application::worktrees::texts::problem_text;
 
 use super::controls::{SMALL_TEXT_SIZE, text_button};
 use super::framed_dialog::{DIALOG_BUTTON_HEIGHT, FramedDialog, show_framed_dialog};
@@ -24,6 +25,11 @@ const HIGHEST_LIST: f32 = 344.0;
 pub struct WorktreeListDialog {
     application: Entity<Application>,
     _changes: Subscription,
+}
+
+struct ListedProject<'list> {
+    project: &'list ProjectWorktrees,
+    list: &'list WorktreeList,
 }
 
 struct ShownRow {
@@ -51,21 +57,39 @@ impl WorktreeListDialog {
         });
     }
 
-    fn rows(&self, cx: &App) -> Vec<ShownRow> {
+    fn project(&self, shown: ListedProject<'_>, cx: &Context<Self>) -> AnyElement {
+        let ListedProject { project, list } = shown;
+        let colours = self.colours(cx);
+        let id = project.place.main_folder.to_string_lossy().into_owned();
         let application = self.application.read(cx);
-        let Some(list) = application.worktree_list() else {
-            return Vec::new();
+        let rows = project
+            .rows()
+            .iter()
+            .filter(|row| list.shows_row(project, row))
+            .map(|row| {
+                let folder = row.worktree.folder.clone();
+                let open_panes = application.panes_in_working_copy(&folder);
+                let shown = ShownRow {
+                    name: row.worktree.shown_name(),
+                    text: row.text(&open_panes),
+                    folder,
+                };
+                self.row(&shown, cx)
+            });
+        let note = match project.state {
+            ProjectState::Reading => Some("Reading…"),
+            ProjectState::NotRead(problem) => Some(problem_text(problem)),
+            ProjectState::Read(ref rows) if rows.is_empty() => Some(NOTHING),
+            ProjectState::Read(_) => None,
         };
-        let shown = |row: &WorktreeRow| {
-            let folder = row.worktree.folder.clone();
-            let open_panes = application.panes_in_working_copy(&folder);
-            ShownRow {
-                name: row.worktree.shown_name(),
-                text: row.text(&open_panes),
-                folder,
-            }
-        };
-        list.rows.iter().map(shown).collect()
+        div()
+            .id(id)
+            .when(list.projects.len() > 1, |section| {
+                section.child(project_heading(project, colours))
+            })
+            .children(note.map(|note| div().text_color(colours.quiet).child(note)))
+            .children(rows)
+            .into_any_element()
     }
 
     fn close(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -100,6 +124,24 @@ impl WorktreeListDialog {
     }
 }
 
+fn project_heading(project: &ProjectWorktrees, colours: &WindowColours) -> Div {
+    div()
+        .min_w_0()
+        .pb(sized(ROW_PADDING))
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(project.place.project.clone()),
+        )
+        .child(
+            div()
+                .text_color(colours.quiet)
+                .child(name_told_whole_when_cut(
+                    project.place.main_folder.display().to_string(),
+                )),
+        )
+}
+
 fn names(row: &ShownRow, colours: &WindowColours) -> Div {
     div()
         .flex()
@@ -118,8 +160,10 @@ fn names(row: &ShownRow, colours: &WindowColours) -> Div {
 impl FramedDialog for WorktreeListDialog {
     fn title(&self, cx: &App) -> SharedString {
         let list = self.application.read(cx).worktree_list();
-        let project = list.map(|list| list.place.project.as_str());
-        format!("Worktrees of {}", project.unwrap_or_default()).into()
+        match list.map(|list| list.projects.as_slice()) {
+            Some([project]) => format!("Worktrees of {}", project.place.project).into(),
+            _ => "Worktrees".into(),
+        }
     }
 
     fn application(&self) -> &Entity<Application> {
@@ -145,16 +189,21 @@ impl FramedDialog for WorktreeListDialog {
 
 impl Render for WorktreeListDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colours = *self.colours(cx);
-        let rows = self.rows(cx);
-        let nothing = rows
-            .is_empty()
-            .then(|| div().text_color(colours.quiet).child(NOTHING));
+        let projects = self
+            .application
+            .read(cx)
+            .worktree_list()
+            .into_iter()
+            .flat_map(|list| {
+                list.projects
+                    .iter()
+                    .filter(|project| list.shows_project(project))
+                    .map(|project| self.project(ListedProject { project, list }, cx))
+            });
         div()
             .id("worktree-list")
             .max_h(sized(HIGHEST_LIST))
             .overflow_y_scroll()
-            .children(nothing)
-            .children(rows.iter().map(|row| self.row(row, cx)))
+            .children(projects)
     }
 }

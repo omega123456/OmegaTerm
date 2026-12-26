@@ -1,12 +1,12 @@
+use std::collections::HashSet;
 use std::path::Path;
-use std::time::{Duration, Instant};
 
 use gpui::Context;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::worktrees::{
-    CheckedWorktree, RepositoryPlace, WorktreeContents, WorktreeEntry, WorktreeLock,
-    WorktreeRequest, WorktreeState,
+    CheckedWorktree, RepositoryPlace, WorktreeEntry, WorktreeEvent, WorktreeListRound,
+    WorktreeProblem, WorktreeRequest,
 };
 
 use crate::application::counted::counted;
@@ -16,7 +16,8 @@ use crate::application::whereabouts::Whereabouts;
 
 use super::removing::RemovalTarget;
 
-const OVERVIEW_COUNT_LIFETIME: Duration = Duration::from_secs(15);
+pub use super::list_project::{ProjectState, ProjectWorktrees};
+pub use super::list_row::{RowAction, RowState, RowText, WorktreeRow};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum ListVisibility {
@@ -25,178 +26,120 @@ pub(super) enum ListVisibility {
     Closed,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum CountFreshness {
-    AwaitingCheck,
-    CheckedAt(Instant),
-    Invalidated,
-}
-
-impl CountFreshness {
-    fn is_current(self) -> bool {
-        match self {
-            Self::CheckedAt(when) => when.elapsed() < OVERVIEW_COUNT_LIFETIME,
-            Self::AwaitingCheck | Self::Invalidated => false,
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorktreeList {
-    pub place: RepositoryPlace,
-    pub rows: Vec<WorktreeRow>,
+    pub projects: Vec<ProjectWorktrees>,
+    search: String,
+    round: WorktreeListRound,
     pub(super) visibility: ListVisibility,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct WorktreeRow {
-    pub worktree: WorktreeEntry,
-    pub state: RowState,
-    count_freshness: CountFreshness,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum RowState {
-    Checking,
-    Known(WorktreeState),
-    BeingRemoved,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RowAction {
-    Show(PaneId),
-    Remove,
-    Forget,
-    CheckAgain,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RowText {
-    pub note: String,
-    pub action: Option<RowAction>,
-}
-
-impl RowAction {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Show(_) => "Show it",
-            Self::Remove => "Remove",
-            Self::Forget => "Forget",
-            Self::CheckAgain => "Check again",
-        }
-    }
-}
-
 impl WorktreeList {
-    pub fn of(place: RepositoryPlace, worktrees: Vec<WorktreeEntry>) -> Self {
-        let rows = worktrees
-            .into_iter()
-            .filter(|worktree| !worktree.is_main)
-            .map(|worktree| WorktreeRow {
-                worktree,
-                state: RowState::Checking,
-                count_freshness: CountFreshness::AwaitingCheck,
-            })
-            .collect();
+    fn new(round: WorktreeListRound, places: Vec<RepositoryPlace>) -> Self {
         Self {
-            place,
-            rows,
+            projects: places.into_iter().map(ProjectWorktrees::reading).collect(),
+            search: String::new(),
+            round,
             visibility: ListVisibility::Shown,
         }
     }
 
-    pub(super) fn set_state(&mut self, folder: &Path, state: RowState) {
-        let row = self
-            .rows
+    pub fn has_search(&self) -> bool {
+        !self.search.is_empty()
+    }
+
+    pub fn shows_row(&self, project: &ProjectWorktrees, row: &WorktreeRow) -> bool {
+        self.matches_project(project)
+            || row
+                .worktree
+                .shown_name()
+                .to_lowercase()
+                .contains(&self.search)
+    }
+
+    pub fn shows_project(&self, project: &ProjectWorktrees) -> bool {
+        self.matches_project(project)
+            || project
+                .rows()
+                .iter()
+                .any(|row| self.shows_row(project, row))
+    }
+
+    fn matches_project(&self, project: &ProjectWorktrees) -> bool {
+        !self.has_search() || project.place.project.to_lowercase().contains(&self.search)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.projects
+            .iter()
+            .all(|project| project.rows().is_empty())
+    }
+
+    pub fn pending_count(&self) -> usize {
+        self.rows()
+            .filter(|row| row.state == RowState::Checking)
+            .count()
+    }
+
+    pub fn count_text(&self) -> String {
+        let total = self.rows().count();
+        if self.has_search() {
+            let shown = self.shown_count();
+            return format!("{shown} of {}", counted(total, "worktree"));
+        }
+        let worktrees = counted(total, "worktree");
+        let checking = self.pending_count();
+        if checking > 0 {
+            return format!("{worktrees}, {checking} still being checked");
+        }
+        worktrees
+    }
+
+    pub fn shown_count(&self) -> usize {
+        self.projects
+            .iter()
+            .map(|project| {
+                project
+                    .rows()
+                    .iter()
+                    .filter(|row| self.shows_row(project, row))
+                    .count()
+            })
+            .sum()
+    }
+
+    fn rows(&self) -> impl Iterator<Item = &WorktreeRow> {
+        self.projects.iter().flat_map(ProjectWorktrees::rows)
+    }
+
+    fn rows_mut(&mut self) -> impl Iterator<Item = &mut WorktreeRow> {
+        self.projects
             .iter_mut()
-            .find(|row| row.worktree.folder == folder);
-        if let Some(row) = row {
-            row.count_freshness = match state {
-                RowState::Checking => CountFreshness::AwaitingCheck,
-                _ => CountFreshness::Invalidated,
-            };
-            row.state = state;
+            .filter_map(ProjectWorktrees::rows_mut)
+            .flatten()
+    }
+
+    pub(super) fn set_state(&mut self, folder: &Path, state: RowState) {
+        if let Some(row) = self.rows_mut().find(|row| row.worktree.folder == folder) {
+            row.change_state(state);
         }
     }
 
     pub(super) fn forget(&mut self, folder: &Path) {
-        self.rows.retain(|row| row.worktree.folder != folder);
-    }
-}
-
-impl WorktreeRow {
-    fn receive_check(&mut self, checked: &CheckedWorktree) {
-        let is_unambiguous = self.worktree == checked.worktree
-            && self.count_freshness == CountFreshness::AwaitingCheck;
-        let is_checked = matches!(checked.state, WorktreeState::Checked(_));
-        self.count_freshness = match is_unambiguous && is_checked {
-            true => CountFreshness::CheckedAt(Instant::now()),
-            false => CountFreshness::Invalidated,
-        };
-        self.state = RowState::Known(checked.state.clone());
-    }
-
-    pub fn text(&self, open_panes: &[PaneId]) -> RowText {
-        if self.state == RowState::BeingRemoved {
-            return waits("Removing\u{2026}");
-        }
-        if let Some(pane) = open_panes.first() {
-            return RowText {
-                note: "Open".into(),
-                action: Some(RowAction::Show(*pane)),
-            };
-        }
-        match &self.state {
-            RowState::BeingRemoved => waits("Removing\u{2026}"),
-            RowState::Checking => waits("Checking\u{2026}"),
-            RowState::Known(state) => self.text_of_state(state),
+        for rows in self
+            .projects
+            .iter_mut()
+            .filter_map(ProjectWorktrees::rows_mut)
+        {
+            rows.retain(|row| row.worktree.folder != folder);
         }
     }
 
-    fn text_of_state(&self, state: &WorktreeState) -> RowText {
-        match state {
-            WorktreeState::Checked(contents) => RowText {
-                note: summary_of(contents),
-                action: Some(RowAction::Remove),
-            },
-            WorktreeState::FolderMissing => RowText {
-                note: "Folder missing".into(),
-                action: Some(RowAction::Forget),
-            },
-            WorktreeState::Locked if self.worktree.lock == Some(WorktreeLock::BeingMade) => {
-                waits("Being created")
-            }
-            WorktreeState::Locked => waits("Locked by git. Unlock it in a shell first."),
-            WorktreeState::Unknown => RowText {
-                note: "Git didn't answer".into(),
-                action: Some(RowAction::CheckAgain),
-            },
-        }
+    fn reading_project(&mut self, folder: &Path) -> Option<&mut ProjectWorktrees> {
+        self.projects.iter_mut().find(|project| {
+            project.place.main_folder == folder && project.state == ProjectState::Reading
+        })
     }
-}
-
-fn waits(note: &str) -> RowText {
-    RowText {
-        note: note.into(),
-        action: None,
-    }
-}
-
-fn summary_of(contents: &WorktreeContents) -> String {
-    let changed_files = contents.changed_files.len();
-    if changed_files > 0 {
-        return counted(changed_files, "changed file");
-    }
-    if contents.commits_on_no_branch > 0 {
-        let commits = counted(contents.commits_on_no_branch, "commit");
-        return format!("{commits} on no branch");
-    }
-    let main = &contents.main_name;
-    if contents.commits_not_in_main > 0 {
-        let commits = counted(contents.commits_not_in_main, "commit");
-        return format!("Clean, {commits} not in {main}");
-    }
-    format!("Clean, everything in {main}")
 }
 
 impl Application {
@@ -207,29 +150,56 @@ impl Application {
             .filter(|list| list.visibility == ListVisibility::Shown)
     }
 
+    fn local_repository_of(&self, pane: PaneId) -> Option<&RepositoryPlace> {
+        let state = self.pane(pane)?;
+        let is_here = !Whereabouts::of(state).is_elsewhere();
+        state.repository.as_ref().filter(|_| is_here)
+    }
+
+    fn open_repositories(&self) -> impl Iterator<Item = &RepositoryPlace> {
+        self.workspace
+            .all_panes()
+            .into_iter()
+            .filter_map(|pane| self.local_repository_of(pane))
+    }
+
+    pub fn has_worktree_projects(&self) -> bool {
+        self.open_repositories().next().is_some()
+    }
+
+    fn worktree_projects(&self) -> Vec<RepositoryPlace> {
+        let first = self
+            .workspace
+            .focused_pane()
+            .and_then(|pane| self.local_repository_of(pane.id));
+        let mut seen = HashSet::new();
+        first
+            .into_iter()
+            .chain(self.open_repositories())
+            .filter(|place| seen.insert(&place.main_folder))
+            .cloned()
+            .collect()
+    }
+
     pub(crate) fn known_worktree_change_count(&self, pane: PaneId) -> Option<usize> {
-        let pane = self.pane(pane)?;
-        let place = pane.repository.as_ref()?;
-        let list = self.worktrees.list.as_ref()?;
-        let is_same_repository = place.main_folder == list.place.main_folder;
-        if !is_same_repository || Whereabouts::of(pane).is_elsewhere() {
-            return None;
-        }
+        let place = self.local_repository_of(pane)?;
         place.worktree.as_ref()?;
-        let mut rows = list
-            .rows
+        let pane = self.pane(pane)?;
+        let list = self.worktrees.list.as_ref()?;
+        let project = list
+            .projects
+            .iter()
+            .find(|project| project.place.main_folder == place.main_folder)?;
+        let mut rows = project
+            .rows()
             .iter()
             .filter(|row| row.worktree.folder == place.folder);
         let row = rows.next()?;
-        let has_one_match = rows.next().is_none();
-        let is_same_branch = row.worktree.branch == pane.branch;
-        let is_current = has_one_match && is_same_branch && row.count_freshness.is_current();
-        match &row.state {
-            RowState::Known(WorktreeState::Checked(contents)) if is_current => {
-                Some(contents.changed_files.len())
-            }
-            _ => None,
+        let is_one_matching_branch = rows.next().is_none() && row.worktree.branch == pane.branch;
+        if !is_one_matching_branch {
+            return None;
         }
+        row.known_change_count()
     }
 
     pub(in crate::application) fn invalidate_worktree_count(&mut self, pane: PaneId) {
@@ -239,34 +209,98 @@ impl Application {
         let Some(list) = &mut self.worktrees.list else {
             return;
         };
-        for row in list
-            .rows
-            .iter_mut()
-            .filter(|row| row.worktree.folder == folder)
-        {
-            row.count_freshness = CountFreshness::Invalidated;
+        for row in list.rows_mut().filter(|row| row.worktree.folder == folder) {
+            row.invalidate_count();
         }
     }
 
-    pub fn want_worktree_list(&self, pane: PaneId) {
-        if let Some(place) = self.repository_of(pane).cloned() {
-            self.request(Request::Worktrees(WorktreeRequest::ReadList(place)));
-        }
-    }
-
-    pub(super) fn show_worktree_list(&mut self, list: WorktreeList, cx: &mut Context<Self>) {
+    pub fn want_worktree_list(&mut self, cx: &mut Context<Self>) {
         if self.is_waiting_for_an_answer() {
             return;
         }
-        self.worktrees.list = Some(list);
+        let places = self.worktree_projects();
+        if places.is_empty() {
+            return;
+        }
+        self.worktrees.last_list_round += 1;
+        let round = WorktreeListRound(self.worktrees.last_list_round);
+        self.worktrees.list = Some(WorktreeList::new(round, places.clone()));
+        self.request(Request::Worktrees(WorktreeRequest::ReadListsFor {
+            round,
+            places,
+        }));
         cx.emit(ApplicationEvent::WorktreeListWanted);
         cx.notify();
     }
 
-    pub fn close_worktree_list(&mut self, cx: &mut Context<Self>) {
-        if let Some(list) = &mut self.worktrees.list {
-            list.visibility = ListVisibility::Closed;
+    pub(in crate::application) fn is_reading_worktree_list(
+        &self,
+        round: WorktreeListRound,
+    ) -> bool {
+        self.worktrees
+            .list
+            .as_ref()
+            .is_some_and(|list| list.round == round && list.visibility != ListVisibility::Closed)
+    }
+
+    pub(in crate::application) fn receive_worktree_list_answer(
+        &mut self,
+        answer: WorktreeEvent,
+        cx: &mut Context<Self>,
+    ) {
+        match answer {
+            WorktreeEvent::ListRead { place, worktrees } => {
+                self.read_project(&place, Ok(worktrees))
+            }
+            WorktreeEvent::ListNotRead { place, problem } => {
+                self.read_project(&place, Err(problem))
+            }
+            WorktreeEvent::Checked(checked) => self.update_row_of_worktree(&checked),
+            _ => return,
         }
+        cx.notify();
+    }
+
+    fn read_project(
+        &mut self,
+        place: &RepositoryPlace,
+        result: Result<Vec<WorktreeEntry>, WorktreeProblem>,
+    ) {
+        let open = self
+            .open_repositories()
+            .map(|place| place.folder.clone())
+            .collect();
+        let Some(list) = &mut self.worktrees.list else {
+            return;
+        };
+        let Some(project) = list.reading_project(&place.main_folder) else {
+            return;
+        };
+        match result {
+            Ok(worktrees) => project.read(worktrees, &open),
+            Err(problem) => project.state = ProjectState::NotRead(problem),
+        }
+    }
+
+    pub fn search_worktrees(&mut self, search: &str, cx: &mut Context<Self>) {
+        if let Some(list) = &mut self.worktrees.list {
+            list.search = search.trim().to_lowercase();
+            cx.notify();
+        }
+    }
+
+    pub(super) fn stop_reading_worktree_list(&mut self) {
+        let Some(list) = &mut self.worktrees.list else {
+            return;
+        };
+        if list.visibility != ListVisibility::Closed {
+            list.visibility = ListVisibility::Closed;
+            self.request(Request::Worktrees(WorktreeRequest::StopReadingLists));
+        }
+    }
+
+    pub fn close_worktree_list(&mut self, cx: &mut Context<Self>) {
+        self.stop_reading_worktree_list();
         self.give_keyboard_back(cx);
         cx.notify();
     }
@@ -287,18 +321,15 @@ impl Application {
         let Some(list) = self.worktree_list() else {
             return;
         };
-        let place = list.place.clone();
-        let mut rows = list.rows.iter();
-        let Some(row) = rows.find(|row| row.worktree.folder == folder).cloned() else {
+        let open_panes = self.panes_in_working_copy(folder);
+        let Some(row) = list
+            .projects
+            .iter()
+            .find_map(|project| action_in(project, folder, &open_panes))
+        else {
             return;
         };
-        let Some(action) = row.text(&self.panes_in_working_copy(folder)).action else {
-            return;
-        };
-        let target = RemovalTarget {
-            main_folder: place.main_folder,
-            worktree: row.worktree,
-        };
+        let ListedAction { action, target } = row;
         match action {
             RowAction::Show(pane) => self.leave_list_for_pane(pane, cx),
             RowAction::Remove | RowAction::Forget => self.check_before_removing(target),
@@ -311,6 +342,7 @@ impl Application {
     }
 
     fn leave_list_for_pane(&mut self, pane: PaneId, cx: &mut Context<Self>) {
+        self.stop_reading_worktree_list();
         self.worktrees.list = None;
         cx.emit(ApplicationEvent::WorktreeDialogDone);
         self.focus_pane(pane, cx);
@@ -335,12 +367,31 @@ impl Application {
         let Some(list) = &mut self.worktrees.list else {
             return;
         };
-        let row = list
-            .rows
-            .iter_mut()
-            .find(|row| row.worktree.folder == *folder);
-        if let Some(row) = row {
+        if let Some(row) = list.rows_mut().find(|row| row.worktree.folder == *folder) {
             row.receive_check(checked);
         }
     }
+}
+
+struct ListedAction {
+    action: RowAction,
+    target: RemovalTarget,
+}
+
+fn action_in(
+    project: &ProjectWorktrees,
+    folder: &Path,
+    open_panes: &[PaneId],
+) -> Option<ListedAction> {
+    let row = project
+        .rows()
+        .iter()
+        .find(|row| row.worktree.folder == folder)?;
+    Some(ListedAction {
+        action: row.text(open_panes).action?,
+        target: RemovalTarget {
+            main_folder: project.place.main_folder.clone(),
+            worktree: row.worktree.clone(),
+        },
+    })
 }

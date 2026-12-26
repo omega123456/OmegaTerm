@@ -5,6 +5,7 @@ use omegaterm_engine::contract::worktrees::{
     ChangedFile, CheckedWorktree, WorktreeContents, WorktreeEntry, WorktreeEvent, WorktreeState,
 };
 
+use crate::application::worktrees::support::{answer_list, choose_in_new_tab_menu};
 use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::{agent_event, branch_event};
 use crate::support::window_tester::WindowTester;
@@ -35,10 +36,14 @@ fn only_a_current_check_of_this_worktree_contributes_a_count(cx: &mut TestAppCon
         lock: None,
         is_folder_missing: false,
     };
-    window.receive(Event::Worktrees(WorktreeEvent::ListRead {
-        place: main_checkout(),
-        worktrees: vec![entry.clone()],
-    }));
+    choose_in_new_tab_menu(&mut window, "Clean up worktrees");
+    answer_list(
+        &mut window,
+        WorktreeEvent::ListRead {
+            place: main_checkout(),
+            worktrees: vec![entry.clone()],
+        },
+    );
     let changed = WorktreeContents {
         changed_files: vec![ChangedFile {
             path: "notes.md".into(),
