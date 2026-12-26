@@ -1,6 +1,9 @@
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+use crate::contract::shells::Platform;
+use crate::network_paths::UntrustedPath;
+
 const REPOSITORY_NAME: &str = ".git";
 const OTHER_PLACE_START: &str = "gitdir:";
 const HEAD_FILE: &str = "HEAD";
@@ -46,21 +49,55 @@ pub struct WorkingCopy {
     pub folder: PathBuf,
     pub checked_out: Option<CheckedOut>,
     pub main_repository: Option<PathBuf>,
+    pub repository: PathBuf,
 }
 
-impl WorkingCopy {
-    pub fn around(folder: &Path) -> Option<Self> {
-        folder.ancestors().find_map(Self::at)
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RepositoryAround {
+    Nowhere,
+    Found(WorkingCopy),
+    Refused(PathBuf),
+}
+
+impl RepositoryAround {
+    pub fn of(folder: &Path, platform: Platform) -> Self {
+        folder
+            .ancestors()
+            .map(|folder| Self::in_folder(folder, platform))
+            .find(|around| *around != Self::Nowhere)
+            .unwrap_or(Self::Nowhere)
     }
 
-    fn at(folder: &Path) -> Option<Self> {
-        let repository = repository_in(folder)?;
-        let head = fs::read_to_string(repository.join(HEAD_FILE)).ok()?;
-        Some(Self {
+    fn in_folder(folder: &Path, platform: Platform) -> Self {
+        match WorkingCopy::at(folder, platform) {
+            Ok(Some(copy)) => Self::Found(copy),
+            Ok(None) => Self::Nowhere,
+            Err(LeadsToAnotherComputer) => Self::Refused(folder.into()),
+        }
+    }
+}
+
+struct LeadsToAnotherComputer;
+
+impl WorkingCopy {
+    fn at(folder: &Path, platform: Platform) -> Result<Option<Self>, LeadsToAnotherComputer> {
+        let Some(repository) = repository_in(folder, platform)? else {
+            return Ok(None);
+        };
+        let main_repository = main_repository_of(&repository, platform)?;
+        let Ok(head) = fs::read_to_string(repository.join(HEAD_FILE)) else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
             folder: folder.into(),
             checked_out: CheckedOut::in_head(head.trim()),
-            main_repository: main_repository_of(&repository),
-        })
+            main_repository,
+            repository,
+        }))
+    }
+
+    pub fn shared_repository(&self) -> &Path {
+        self.main_repository.as_deref().unwrap_or(&self.repository)
     }
 
     pub fn main_folder(&self) -> PathBuf {
@@ -76,19 +113,52 @@ impl WorkingCopy {
     }
 }
 
-fn repository_in(folder: &Path) -> Option<PathBuf> {
+fn repository_in(
+    folder: &Path,
+    platform: Platform,
+) -> Result<Option<PathBuf>, LeadsToAnotherComputer> {
     let place = folder.join(REPOSITORY_NAME);
     if place.is_dir() {
-        return Some(place);
+        return Ok(Some(place));
     }
-    let text = fs::read_to_string(&place).ok()?;
-    let other_place = text.trim().strip_prefix(OTHER_PLACE_START)?.trim();
-    Some(folder.join(other_place))
+    let Some(text) = text_of(&place) else {
+        return Ok(None);
+    };
+    let Some(other_place) = text.trim().strip_prefix(OTHER_PLACE_START) else {
+        return Ok(None);
+    };
+    followed(other_place.trim(), folder, platform).map(Some)
 }
 
-fn main_repository_of(repository: &Path) -> Option<PathBuf> {
-    let place = fs::read_to_string(repository.join(MAIN_REPOSITORY_FILE)).ok()?;
-    Some(without_steps_back(&repository.join(place.trim())))
+fn main_repository_of(
+    repository: &Path,
+    platform: Platform,
+) -> Result<Option<PathBuf>, LeadsToAnotherComputer> {
+    let Some(text) = text_of(&repository.join(MAIN_REPOSITORY_FILE)) else {
+        return Ok(None);
+    };
+    let main_repository = followed(text.trim(), repository, platform)?;
+    Ok(Some(without_steps_back(&main_repository)))
+}
+
+pub fn text_of(file: &Path) -> Option<String> {
+    let bytes = fs::read(file).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+fn followed(
+    written_path: &str,
+    current_folder: &Path,
+    platform: Platform,
+) -> Result<PathBuf, LeadsToAnotherComputer> {
+    let untrusted_path = UntrustedPath {
+        path: Path::new(written_path),
+        current_folder: Some(current_folder),
+    };
+    if !untrusted_path.may_be_looked_up(platform) {
+        return Err(LeadsToAnotherComputer);
+    }
+    Ok(current_folder.join(written_path))
 }
 
 fn without_steps_back(path: &Path) -> PathBuf {
