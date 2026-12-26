@@ -233,10 +233,9 @@ impl PaneSession {
         self.forget_levels(left);
     }
 
-    pub(super) fn go_on_with_plain_shell(&mut self, early_text: &str) {
+    pub(super) fn go_on_with_plain_shell(&mut self) {
         let typed_ahead = std::mem::take(&mut self.held_input);
         self.leave_current_level();
-        self.shell.write(with_enter_keys(early_text));
         self.held_input = typed_ahead;
         self.release_held_input();
     }

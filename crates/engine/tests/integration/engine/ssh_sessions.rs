@@ -28,6 +28,19 @@ const BASH: &str = "/bin/bash";
 const ZSH: &str = "/bin/zsh";
 const LONG_PATIENCE: Duration = Duration::from_secs(60);
 const LONGEST_STOP: Duration = Duration::from_millis(600);
+const SUSPENDED: &str = "[suspend ssh]";
+const SERVER_WITHOUT_HOOKS_THAT_TYPES: &str = r#"#!/bin/sh
+number=${2#*9278\\;}
+number=${number%%\\;*}
+secret=0123456789abcdef0123456789abcdef
+stty -echo
+printf '\033]9278;%s;there;%s;other;me;/home/me\007' "$number" "$secret"
+until [ "$line" = omegaterm-end ]; do read -r line; done
+: >"$HOME/has-read-the-hooks"
+until [ -e "$HOME/may-go-on" ]; do sleep 0.01; done
+printf '\033]9278;%s;early;%%0A~%%1A%%0A\007the server waits\n' "$secret"
+while read -r line; do echo "the server got <$line>"; done
+"#;
 
 macro_rules! checks_that_depend_on_the_shell {
     ($shells:expr) => {
@@ -64,6 +77,7 @@ mod from_zsh {
         a_second_server_can_be_reached_from_the_first,
         a_connection_from_server_to_server_can_be_lost,
         a_server_can_not_speak_for_this_computer,
+        a_server_without_hooks_can_not_type_into_ssh,
         no_script_is_sent_when_the_setting_is_off,
         a_suspended_connection_leaves_a_command_line_and_returns,
         control_c_at_the_password_leaves_nothing_behind,
@@ -173,6 +187,12 @@ fn connected_to(tester: &PaneTester, server: &str) {
 fn leave_server(tester: &PaneTester, back_on: Option<&str>) {
     tester.enter("exit");
     wait_for_server(tester, back_on);
+}
+
+pub fn wait_for_plain_prompt(tester: &PaneTester) {
+    tester.wait_until("a shell without hooks waits", |tester| {
+        tester.output().trim_end().ends_with("\n$")
+    });
 }
 
 pub fn last_status(tester: &PaneTester) -> ExitStatus {
@@ -448,6 +468,7 @@ fn zsh_with_quotes_of_csh_connects_again_after_a_refused_script() {
 fn another_login_shell_makes_a_plain_terminal(shell: &str) {
     let tester = waiting_in(shell);
     begin_ssh_to(&tester, "old-server");
+    wait_for_plain_prompt(&tester);
     tester.enter("echo $((40 + 2)) from ksh");
     tester.wait_for_output("42 from ksh");
     assert_eq!(latest_server(&tester), None);
@@ -571,6 +592,7 @@ fn a_server_can_not_speak_for_this_computer(shell: &str) {
         format!("{secret};disconnected;{number};1"),
         format!(";disconnected;{number};255"),
         format!("{secret};connecting;short;web9;web9;22;me"),
+        format!("{secret};typed;%0A~%1A"),
     ];
     let faked = messages.map(|message| format!("\x1b]9278;{message}\x07"));
     let file = server_home(&tester.home, "web1").join("faked");
@@ -578,6 +600,8 @@ fn a_server_can_not_speak_for_this_computer(shell: &str) {
 
     let finished = tester.run("cat faked");
 
+    let output = tester.output();
+    assert!(!output.contains(SUSPENDED), "{output}");
     assert_eq!(finished.exit_status, ExitStatus::SUCCESS);
     assert_eq!(latest_server(&tester).as_deref(), Some("web1"));
     let command_line = tester.command_line();
@@ -590,7 +614,33 @@ fn a_server_can_not_speak_for_this_computer(shell: &str) {
     assert!(!tester.output().contains("Back on"));
     leave_server(&tester, None);
     tester.run("near-alias");
-    assert!(tester.output().contains("\nfrom here\n"));
+    let output = tester.output();
+    assert!(output.contains("\nfrom here\n"), "{output}");
+    assert!(!output.contains(SUSPENDED), "{output}");
+}
+
+fn a_server_without_hooks_can_not_type_into_ssh(shell: &str) {
+    let tester = waiting_in(shell);
+    let server = server_home(&tester.home, "old-server");
+    let login_shell = server.join("own-shell");
+    write_program(&login_shell, SERVER_WITHOUT_HOOKS_THAT_TYPES);
+    fs::write(server.join("login-shell"), login_shell.to_str().unwrap()).unwrap();
+    begin_ssh_to(&tester, "old-server");
+    tester.wait_until("the server has read the hooks", |_| {
+        server.join("has-read-the-hooks").exists()
+    });
+    tester.enter("typed by the person");
+    fs::write(server.join("may-go-on"), "").unwrap();
+
+    tester.wait_until("the server or ssh has read a line", |tester| {
+        let output = tester.output();
+        output.contains("the server got") || output.contains(SUSPENDED)
+    });
+    let output = tester.output();
+    assert!(!output.contains(SUSPENDED), "{output}");
+    let received = "the server waits\nthe server got <typed by the person>\n";
+    assert!(output.contains(received), "{output}");
+    assert!(tester.activity().is_running());
 }
 
 fn options(uses_ssh_command_line: bool) -> SessionOptions {

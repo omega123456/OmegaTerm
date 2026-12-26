@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::PaneSession;
-use super::levels::{LevelNumber, ShellLevel, ShellLocation};
+use super::levels::{ShellLevel, ShellLocation};
 use super::shell_side::ready_shell;
 use super::stages::{CommandOrigin, Stage};
 use super::typing::HeldInput;
@@ -447,7 +447,7 @@ impl PaneSession {
             "entered" => level.echo.entered(Instant::now()),
             "running" => self.shell_is_running(),
             "unfinished" => self.shell_is_unfinished(),
-            "typed" => self.type_again(message),
+            "typed" if !level.lies_above_another_shell() => self.type_again(message),
             _ => {}
         }
         self.note_change();
@@ -498,9 +498,8 @@ impl PaneSession {
     fn hooks_have_arrived(&mut self, message: &Message) {
         let early_text = message.values().concat();
         let level = self.levels.current_mut();
-        let is_further_shell = level.identity.number != LevelNumber::FIRST;
-        if level.has_become_plain && is_further_shell {
-            self.go_on_with_plain_shell(&early_text);
+        if level.has_become_plain && level.lies_above_another_shell() {
+            self.go_on_with_plain_shell();
             return;
         }
         if level.has_become_plain {

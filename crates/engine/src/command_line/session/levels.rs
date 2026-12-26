@@ -212,6 +212,10 @@ impl ShellLevel {
         self.answers.level = number;
     }
 
+    pub fn lies_above_another_shell(&self) -> bool {
+        self.identity.number != LevelNumber::FIRST
+    }
+
     pub fn has_files_elsewhere(&self) -> bool {
         self.identity.location != ShellLocation::ThisComputer
     }
