@@ -72,5 +72,9 @@ path = "tests/integration/main.rs"
 name = "agent_tracking"
 harness = false
 
+[[bench]]
+name = "output_speed"
+harness = false
+
 [lints]
 workspace = true
