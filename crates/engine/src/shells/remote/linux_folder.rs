@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use crate::contract::shells::ShellId;
+use crate::contract::shells::{Platform, ShellId};
 use crate::shells::posix_paths::has_drive_letter;
+use crate::terminal::network_paths::PathFromOutput;
 
 const NETWORK_PATH_START: &str = "//";
 
@@ -22,6 +23,30 @@ impl WantedFolder<'_> {
             return self.folder.into();
         }
         self.otherwise.into()
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ReportedFolder<'session> {
+    pub folder: &'session Path,
+    pub current_folder: &'session Path,
+    pub is_elsewhere: bool,
+}
+
+impl ReportedFolder<'_> {
+    pub fn usable_on(&self, platform: Platform) -> Option<PathBuf> {
+        let folder = self.as_its_shell_writes_it();
+        let from_output = PathFromOutput {
+            path: &folder,
+            current_folder: Some(self.current_folder),
+        };
+        from_output.may_be_looked_up(platform).then_some(folder)
+    }
+
+    fn as_its_shell_writes_it(&self) -> PathBuf {
+        linux_folder(self.folder)
+            .filter(|_| self.is_elsewhere)
+            .unwrap_or_else(|| self.folder.into())
     }
 }
 

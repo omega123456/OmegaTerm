@@ -25,12 +25,11 @@ use crate::shells::environment::account_name;
 use crate::shells::names::ShellNames;
 use crate::shells::plain::PlainShell;
 use crate::shells::remote::connection::AnnouncedShell;
-use crate::shells::remote::linux_folder::{WantedFolder, linux_folder};
+use crate::shells::remote::linux_folder::{ReportedFolder, WantedFolder};
 use crate::shells::remote::questions::ShellChoices;
 use crate::shells::secret::new_secret;
 use crate::terminal::emulator::{Emulator, EmulatorSetup, Reaction};
 use crate::terminal::messages::{Message, Scanner, StandardMessage, StreamPiece};
-use crate::terminal::network_paths::PathFromOutput;
 use crate::terminal::pseudo_terminal::{OutputReceiver, ProgramEnd, PseudoTerminal};
 use crate::terminal::styled_text::StyledText;
 
@@ -381,7 +380,7 @@ impl PaneSession {
             return;
         }
         match message {
-            StandardMessage::Folder(folder) => self.use_reported_folder(folder),
+            StandardMessage::Folder(folder) => self.use_reported_folder(&folder),
             StandardMessage::CommandStarted(text) => {
                 self.facts.reports_commands = true;
                 self.forget_program_details();
@@ -392,19 +391,18 @@ impl PaneSession {
         }
     }
 
-    fn use_reported_folder(&mut self, folder: PathBuf) {
-        if self.levels.current().has_files_elsewhere() {
-            self.use_folder(linux_folder(&folder).unwrap_or(folder));
-            return;
-        }
-        let from_output = PathFromOutput {
-            path: &folder,
-            current_folder: Some(&self.levels.current().facts.folder),
+    fn use_reported_folder(&mut self, folder: &Path) {
+        let level = self.levels.current();
+        let is_elsewhere = level.has_files_elsewhere();
+        let reported = ReportedFolder {
+            folder,
+            current_folder: &level.facts.folder,
+            is_elsewhere,
         };
-        if !from_output.may_be_looked_up(Platform::current()) {
+        let Some(folder) = reported.usable_on(Platform::current()) else {
             return;
-        }
-        if folder.is_dir() {
+        };
+        if is_elsewhere || folder.is_dir() {
             self.use_folder(folder);
         }
     }

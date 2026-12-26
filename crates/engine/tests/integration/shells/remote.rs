@@ -1,13 +1,13 @@
 use std::path::{Path, PathBuf};
 
 use omegaterm_engine::contract::activity::ExitStatus;
-use omegaterm_engine::contract::shells::ShellId;
+use omegaterm_engine::contract::shells::{Platform, ShellId};
 use omegaterm_engine::folders::BundledFolders;
 use omegaterm_engine::shells::names::{NamesInParts, NamesPart};
 use omegaterm_engine::shells::remote::connection::{
     AnnouncedShell, EndedConnection, FurtherShell, StartedConnection,
 };
-use omegaterm_engine::shells::remote::linux_folder::{WantedFolder, linux_folder};
+use omegaterm_engine::shells::remote::linux_folder::{ReportedFolder, WantedFolder, linux_folder};
 use omegaterm_engine::shells::remote::questions::{
     Marker, MarkerChange, Question, ShellAnswer, ShellChoices,
 };
@@ -78,6 +78,72 @@ fn an_existing_folder_of_this_computer_stays_as_it_is() {
     );
     #[cfg(windows)]
     assert_eq!(start_folder(&ubuntu(), existing.path()), existing.path());
+}
+
+const NETWORK_FOLDERS: [&str; 4] = [
+    r"\\host\share",
+    "//host/share",
+    r"\\wsl.localhost\Ubuntu\home\me",
+    r"\??\UNC\host\share",
+];
+
+fn folder_reported_elsewhere(folder: &str, platform: Platform) -> Option<PathBuf> {
+    let reported = ReportedFolder {
+        folder: Path::new(folder),
+        current_folder: Path::new("/home/me"),
+        is_elsewhere: true,
+    };
+    reported.usable_on(platform)
+}
+
+#[test]
+fn a_network_folder_reported_by_a_shell_elsewhere_is_ignored_on_windows() {
+    for folder in NETWORK_FOLDERS {
+        let used = folder_reported_elsewhere(folder, Platform::Windows);
+        assert_eq!(used, None, "{folder}");
+    }
+}
+
+#[test]
+fn a_network_folder_reported_by_a_shell_on_this_computer_is_ignored_on_windows() {
+    for folder in NETWORK_FOLDERS {
+        let reported = ReportedFolder {
+            folder: Path::new(folder),
+            current_folder: Path::new(r"C:\work"),
+            is_elsewhere: false,
+        };
+        assert_eq!(reported.usable_on(Platform::Windows), None, "{folder}");
+    }
+}
+
+#[test]
+fn a_folder_on_the_share_that_the_pane_is_in_is_used() {
+    let folder = Path::new(r"\\wsl.localhost\Ubuntu\home\me\api");
+    for is_elsewhere in [true, false] {
+        let reported = ReportedFolder {
+            folder,
+            current_folder: Path::new(r"\\wsl.localhost\Ubuntu\home\me"),
+            is_elsewhere,
+        };
+        let used = reported.usable_on(Platform::Windows);
+        assert_eq!(used.as_deref(), Some(folder));
+    }
+}
+
+#[test]
+fn an_ordinary_folder_reported_by_a_shell_elsewhere_is_written_the_linux_way() {
+    for platform in [Platform::Mac, Platform::Windows] {
+        for folder in ["/home/me/api", r"\home\me\api"] {
+            let used = folder_reported_elsewhere(folder, platform);
+            assert_eq!(used, Some("/home/me/api".into()), "{folder}");
+        }
+    }
+}
+
+#[test]
+fn a_reported_folder_that_begins_with_two_slashes_is_used_on_the_mac() {
+    let used = folder_reported_elsewhere("//host/share", Platform::Mac);
+    assert_eq!(used, Some("//host/share".into()));
 }
 
 const NUMBER: &str = "0123456789abcdef0123456789abcdef";
