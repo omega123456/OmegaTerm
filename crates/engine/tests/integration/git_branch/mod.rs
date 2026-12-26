@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 
 use omegaterm_engine::contract::shells::Platform;
-use omegaterm_engine::git_branch::{RepositoryAround, WorkingCopy};
+use omegaterm_engine::git_branch::{RepositoryAround, WorkingCopy, may_run_git_in};
 use tempfile::TempDir;
 
 const PLACES_ON_ANOTHER_COMPUTER: [&str; 4] = [
@@ -207,4 +207,36 @@ fn nothing_is_refused_on_the_mac() {
 
         assert_eq!(around, RepositoryAround::Nowhere, "for {place}");
     }
+}
+
+#[test]
+fn git_is_not_started_where_it_would_follow_a_refused_file() {
+    let files = TempDir::new().unwrap();
+    write_pointer(files.path(), br"\\host\share");
+
+    let inner = files.path().join("deeper");
+
+    assert!(!may_run_git_in(&inner, Platform::Windows));
+    assert!(may_run_git_in(&inner, Platform::Mac));
+}
+
+#[test]
+fn git_is_not_started_in_a_bare_repository_that_names_another_computer() {
+    let files = TempDir::new().unwrap();
+    write_head(files.path(), "ref: refs/heads/main\n");
+    fs::write(files.path().join("commondir"), r"\\host\share").unwrap();
+
+    assert!(!may_run_git_in(files.path(), Platform::Windows));
+    assert!(!may_run_git_in(
+        &files.path().join("deeper"),
+        Platform::Windows
+    ));
+}
+
+#[test]
+fn git_is_started_in_an_ordinary_repository() {
+    let files = TempDir::new().unwrap();
+    write_head(&files.path().join(".git"), "ref: refs/heads/main\n");
+
+    assert!(may_run_git_in(files.path(), Platform::current()));
 }

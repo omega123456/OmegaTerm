@@ -79,13 +79,22 @@ impl RepositoryAround {
 
 struct LeadsToAnotherComputer;
 
+pub fn may_run_git_in(folder: &Path, platform: Platform) -> bool {
+    let around = RepositoryAround::of(folder, platform);
+    let is_refused_around = matches!(around, RepositoryAround::Refused(_));
+    let is_inside_a_refused_repository = folder
+        .ancestors()
+        .any(|ancestor| main_repository_of(ancestor, platform).is_err());
+    !is_refused_around && !is_inside_a_refused_repository
+}
+
 impl WorkingCopy {
     fn at(folder: &Path, platform: Platform) -> Result<Option<Self>, LeadsToAnotherComputer> {
         let Some(repository) = repository_in(folder, platform)? else {
             return Ok(None);
         };
         let main_repository = main_repository_of(&repository, platform)?;
-        let Ok(head) = fs::read_to_string(repository.join(HEAD_FILE)) else {
+        let Some(head) = text_of(&repository.join(HEAD_FILE)) else {
             return Ok(None);
         };
         Ok(Some(Self {
