@@ -1,12 +1,14 @@
 use gpui::{
-    App, BoxShadow, Div, ElementId, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, Svg, Transformation, Window, div, percentage, point, px,
+    App, BoxShadow, Div, ElementId, Entity, FontWeight, InteractiveElement, IntoElement,
+    MouseButton, ParentElement as _, RenderOnce, Role, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Svg, Transformation, Window, div, percentage, point,
+    prelude::FluentBuilder as _, px,
 };
-use gpui_component::Disableable as _;
 use gpui_component::button::Button;
 use gpui_component::checkbox::Checkbox;
+use gpui_component::input::{Input, InputState};
 use gpui_component::tooltip::Tooltip;
+use gpui_component::{Disableable as _, Sizable as _};
 
 use crate::app_zoom::sized;
 use crate::appearance::{FilledColours, WindowColours};
@@ -19,6 +21,8 @@ pub const TOOL_SIZE: f32 = 28.0;
 pub const SMALL_TOOL_SIZE: f32 = 24.0;
 pub const SMALL_TEXT_SIZE: f32 = 12.0;
 const BUTTON_TEXT_SIZE: f32 = 13.0;
+const FILTER_HEIGHT: f32 = 28.0;
+const FILTER_PADDING: f32 = 8.0;
 const TOOL_PADDING: f32 = 4.0;
 const CORNER: f32 = 6.0;
 const CHEVRON_SIZE: f32 = 12.0;
@@ -37,6 +41,33 @@ pub fn focus_outline(colours: &WindowColours) -> Vec<BoxShadow> {
         spread_radius: px(FOCUS_OUTLINE_WIDTH),
         inset: true,
     }]
+}
+
+pub struct FilterLook<'look> {
+    pub label: &'static str,
+    pub colours: &'look WindowColours,
+    pub is_focused: bool,
+}
+
+pub fn filter_field(state: &Entity<InputState>, look: FilterLook<'_>) -> Div {
+    div()
+        .min_w_0()
+        .h(sized(FILTER_HEIGHT))
+        .rounded(sized(CORNER))
+        .border_1()
+        .border_color(look.colours.line)
+        .when(look.is_focused, |field| {
+            field.shadow(focus_outline(look.colours))
+        })
+        .child(
+            Input::new(state)
+                .aria_label(look.label)
+                .appearance(false)
+                .h_full()
+                .px(sized(FILTER_PADDING))
+                .small()
+                .text_size(sized(BUTTON_TEXT_SIZE)),
+        )
 }
 
 pub trait FocusOutline: StatefulInteractiveElement + Styled + Sized {

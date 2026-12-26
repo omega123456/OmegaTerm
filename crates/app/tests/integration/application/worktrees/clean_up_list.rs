@@ -3,8 +3,8 @@ use omegaterm_app::application::state::Application;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::contract::worktrees::{
-    BranchEnd, RemovalProblem, WorktreeContents, WorktreeEntry, WorktreeEvent, WorktreeLock,
-    WorktreeProblem, WorktreeRequest, WorktreeState,
+    BranchEnd, CheckedWorktree, RemovalProblem, WorktreeContents, WorktreeEntry, WorktreeEvent,
+    WorktreeLock, WorktreeProblem, WorktreeRequest, WorktreeState,
 };
 
 use crate::support::window_tester::WindowTester;
@@ -91,7 +91,8 @@ fn rows_appear_at_once_and_get_their_state_one_by_one(cx: &mut TestAppContext) {
     ] {
         assert_eq!(row(&window, name), (note.into(), action), "{name}");
     }
-    window.click("Check again: silent");
+    window.go_to_with_tab_key("Check again, silent");
+    window.press("enter");
     assert_eq!(row(&window, "silent"), ("Checking…".into(), None));
 }
 
@@ -178,6 +179,78 @@ fn closing_the_list_gives_the_keyboard_back(cx: &mut TestAppContext) {
 
     assert!(!is_list_open(&mut window));
     assert!(window.has_keyboard_on("Terminal"));
+}
+
+#[gpui::test]
+fn search_and_scroll_survive_cancelling_and_confirming(cx: &mut TestAppContext) {
+    let mut window = window_in_a_repository(cx);
+    const MATCHES: usize = 24;
+    let mut rows: Vec<_> = (0..MATCHES)
+        .map(|number| worktree(&format!("match-{number:02}")))
+        .collect();
+    rows.push(worktree("elsewhere"));
+    let name = format!("match-{:02}", MATCHES - 1);
+    list_shows(&mut window, rows);
+    check_shows(&mut window, &name, WorktreeState::Checked(clean()));
+    window.press("tab");
+    assert!(window.has_keyboard_on("Search worktrees"));
+    window.type_instead("MATCH");
+    window.press("tab");
+    let button = format!("Remove: {name}");
+    assert!(window.has_keyboard_on(&format!("Remove, {name}")));
+    let before = window.place_of(&button);
+
+    window.click(&button);
+    check_shows(&mut window, &name, WorktreeState::Checked(clean()));
+    window.click("Keep it");
+    assert!(is_list_open(&mut window));
+    assert_eq!(window.place_of(&button), before);
+    assert!(!window.is_on_screen("worktree-elsewhere"));
+
+    window.click(&button);
+    check_shows(&mut window, &name, WorktreeState::Checked(clean()));
+    window.click("Remove worktree");
+    finish_removal(&mut window, BranchEnd::Kept);
+    assert!(is_list_open(&mut window));
+    assert!(!window.is_on_screen("worktree-elsewhere"));
+    let last = format!("worktree-match-{:02}", MATCHES - 2);
+    let rows = window.place_of("worktree-list");
+    assert!(window.place_of(&last).bottom() <= rows.bottom());
+}
+
+#[gpui::test]
+fn the_same_branch_name_in_another_project_uses_that_project(cx: &mut TestAppContext) {
+    let mut window = window_in_a_repository(cx);
+    window.press_shortcut(ShortcutAction::NewTerminal);
+    let pane = window.focused_pane();
+    let other = another_checkout();
+    window.receive(super::support::repository_event(pane, other.clone()));
+    choose_in_new_tab_menu(&mut window, "Clean up worktrees");
+    let first = worktree("otter");
+    let second = another_worktree("otter");
+    for (place, entry) in [(main_checkout(), first), (other.clone(), second.clone())] {
+        answer_list(
+            &mut window,
+            WorktreeEvent::ListRead {
+                place,
+                worktrees: vec![entry.clone()],
+            },
+        );
+        answer_list(
+            &mut window,
+            WorktreeEvent::Checked(CheckedWorktree {
+                worktree: entry,
+                state: WorktreeState::Checked(clean()),
+            }),
+        );
+    }
+    window.go_to_with_tab_key("Remove, otter, OtherProject");
+    window.press("enter");
+    let check = WorktreeRequest::Check {
+        main_folder: other.main_folder,
+        worktree: second,
+    };
+    assert!(has_asked_for(&window, &check));
 }
 
 #[gpui::test]

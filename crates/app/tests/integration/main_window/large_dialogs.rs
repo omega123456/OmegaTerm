@@ -3,12 +3,14 @@ use jiff::civil::datetime;
 use omegaterm_app::application::open_list::OpenList;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::settings::{LookSettings, Settings};
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::contract::stored_layouts::Snapshots;
 use omegaterm_engine::contract::worktrees::{WorktreeEvent, WorktreeState};
 
 use crate::application::worktrees::support::{
-    answer_list, check_shows, choose_in_new_tab_menu, choose_in_tab_menu, enter_worktree,
-    main_checkout, open_dialog, window_with, with_changes, worktree,
+    another_checkout, another_worktree, answer_list, check_shows, choose_in_new_tab_menu,
+    choose_in_tab_menu, clean, enter_worktree, main_checkout, open_dialog, repository_event,
+    window_with, with_changes, worktree,
 };
 use crate::stored_layouts::support::{layout_with_tabs, saved, snapshot};
 use crate::support::sample_application::SampleSetup;
@@ -72,17 +74,43 @@ fn the_question_before_losing_changes_stays_inside_the_window(cx: &mut TestAppCo
 #[gpui::test]
 fn a_long_list_of_worktrees_stays_inside_the_window(cx: &mut TestAppContext) {
     let mut window = large_window(cx);
+    window.press_shortcut(ShortcutAction::NewTerminal);
+    let pane = window.focused_pane();
+    let place = another_checkout();
+    window.receive(repository_event(pane, place.clone()));
 
     choose_in_new_tab_menu(&mut window, "Clean up worktrees");
+    const WORKTREES_PER_PROJECT: usize = 50;
+    let names = || (0..WORKTREES_PER_PROJECT).map(|number| format!("copy-{number:02}"));
+    answer_list(
+        &mut window,
+        WorktreeEvent::ListRead {
+            place,
+            worktrees: names().map(|name| another_worktree(&name)).collect(),
+        },
+    );
     answer_list(
         &mut window,
         WorktreeEvent::ListRead {
             place: main_checkout(),
-            worktrees: MANY_NAMES.map(worktree).into(),
+            worktrees: names().map(|name| worktree(&name)).collect(),
         },
     );
+    let last = names().next_back().unwrap();
+    check_shows(&mut window, &last, WorktreeState::Checked(clean()));
 
     assert_inside_the_window(&mut window, "close-worktrees");
+    window.press("tab");
+    assert!(window.has_keyboard_on("Search worktrees"));
+    window.press("tab");
+    let focus = window
+        .element_with_keyboard()
+        .map(|element| element.label().to_owned());
+    assert_eq!(
+        focus.as_deref(),
+        Some(format!("Remove, {last}, omegaTerm").as_str())
+    );
+    assert_inside_the_window(&mut window, &format!("Remove: {last}"));
 }
 
 #[gpui::test]

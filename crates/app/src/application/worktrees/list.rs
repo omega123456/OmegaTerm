@@ -314,7 +314,7 @@ impl Application {
             return;
         };
         list.visibility = ListVisibility::Shown;
-        cx.emit(ApplicationEvent::WorktreeListWanted);
+        cx.emit(ApplicationEvent::WorktreeListBack);
     }
 
     pub fn use_row_of_worktree(&mut self, folder: &Path, cx: &mut Context<Self>) {

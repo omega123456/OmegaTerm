@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use gpui::{App, Bounds, Entity, Pixels, point, px, size};
 use omegaterm_app::application::state::Application;
 use omegaterm_app::application::worktrees::making::{WorktreeSource, WorktreeSpot};
@@ -101,36 +103,55 @@ fn the_question_before_losing_changes_looks_as_accepted() {
     });
 }
 
-fn show_list(application: &Entity<Application>, cx: &mut App) {
-    first_pane_enters("command-alerts", application, cx);
-    let names = [
-        "command-alerts",
-        "fix-scroll",
-        "prompt-settings",
-        "try-new-font",
-        "old-experiment",
-        "agent-7f2c",
-        "feature/checkout-address-lookup-for-returning-guests",
-    ];
-    application.update(cx, Application::want_worktree_list);
-    let answer = WorktreeEvent::ListRead {
-        place: main_checkout(),
-        worktrees: names
-            .map(|name| WorktreeEntry {
-                lock: (name == "agent-7f2c").then_some(WorktreeLock::ByGit),
-                is_folder_missing: name == "old-experiment",
-                ..worktree(name)
-            })
-            .into(),
+const FIRST_LIST_ROUND: WorktreeListRound = WorktreeListRound(1);
+
+fn receive_list(application: &Entity<Application>, answer: WorktreeEvent, cx: &mut App) {
+    let event = Event::WorktreeListAnswer {
+        round: FIRST_LIST_ROUND,
+        answer,
     };
+    receive(application, event, cx);
+}
+
+fn show_list(application: &Entity<Application>, cx: &mut App) {
+    let first = application.read(cx).workspace().visible_panes()[0];
+    let mut first_project = worktree_place("command-alerts");
+    first_project.main_folder = PathBuf::from("/Projects/omegaTerm");
     receive(
         application,
-        Event::WorktreeListAnswer {
-            round: WorktreeListRound(1),
-            answer,
-        },
+        repository_event(first, first_project.clone()),
         cx,
     );
+    application.update(cx, Application::open_default_tab);
+    let other = application.read(cx).workspace().visible_panes()[0];
+    let mut second_project = main_checkout();
+    second_project.project = "release-tools".into();
+    second_project.main_folder = first_project.main_folder.with_file_name("release-tools");
+    second_project.folder = second_project.main_folder.clone();
+    receive(
+        application,
+        repository_event(other, second_project.clone()),
+        cx,
+    );
+    application.update(cx, |application, cx| application.focus_pane(first, cx));
+    let names = ["command-alerts", "fix-scroll", "prompt-settings"];
+    application.update(cx, Application::want_worktree_list);
+    let answer = WorktreeEvent::ListRead {
+        place: first_project,
+        worktrees: names.map(worktree).into(),
+    };
+    receive_list(application, answer, cx);
+    let answer = WorktreeEvent::ListRead {
+        place: second_project,
+        worktrees: vec![
+            worktree("try-new-font"),
+            WorktreeEntry {
+                lock: Some(WorktreeLock::ByGit),
+                ..worktree("agent-7f2c")
+            },
+        ],
+    };
+    receive_list(application, answer, cx);
     let ahead = WorktreeContents {
         commits_not_in_main: 2,
         ..clean()
@@ -139,7 +160,6 @@ fn show_list(application: &Entity<Application>, cx: &mut App) {
         ("fix-scroll", WorktreeState::Checked(ahead)),
         ("prompt-settings", WorktreeState::Checked(clean())),
         ("try-new-font", WorktreeState::Checked(with_changes())),
-        ("old-experiment", WorktreeState::FolderMissing),
         ("agent-7f2c", WorktreeState::Locked),
     ] {
         receive(application, checked(name, state), cx);

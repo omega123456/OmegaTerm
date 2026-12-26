@@ -92,6 +92,7 @@ pub struct MainWindow {
     split_view: Entity<SplitView>,
     menu: Option<OpenMenu>,
     settings_panel: Option<Entity<SettingsPanel>>,
+    worktree_list_dialog: Option<Entity<WorktreeListDialog>>,
     reopen_focus: FocusHandle,
     alert_centre: Entity<AlertCentre>,
     lists: FloatingLists,
@@ -152,6 +153,7 @@ impl MainWindow {
             split_view,
             menu: None,
             settings_panel: None,
+            worktree_list_dialog: None,
             reopen_focus,
             alert_centre: cx.new(|cx| AlertCentre::new(application, window, cx)),
             lists: FloatingLists {
@@ -261,11 +263,15 @@ impl MainWindow {
                 WorktreeDialog::show(&self.application, window, cx);
             }
             ApplicationEvent::WorktreeListWanted => {
-                self.close_menu(cx);
-                window.close_all_dialogs(cx);
-                WorktreeListDialog::show(&self.application, window, cx);
+                let view = cx.new(|cx| WorktreeListDialog::new(&self.application, window, cx));
+                self.worktree_list_dialog = Some(view);
+                self.show_worktree_list(InWindow { window, cx });
             }
-            ApplicationEvent::WorktreeDialogDone => window.close_all_dialogs(cx),
+            ApplicationEvent::WorktreeListBack => self.show_worktree_list(InWindow { window, cx }),
+            ApplicationEvent::WorktreeDialogDone => {
+                self.worktree_list_dialog = None;
+                window.close_all_dialogs(cx);
+            }
             ApplicationEvent::QuestionAsked => self.show_question(window, cx),
             ApplicationEvent::AppearanceChanged => {
                 self.apply_appearance(window, cx);
@@ -336,6 +342,15 @@ impl MainWindow {
     fn type_in_the_pane(&self, window: &mut Window, cx: &mut Context<Self>) {
         let host = self.split_view.read(cx).host().clone();
         host.update(cx, |host, cx| host.focus_shown_pane(window, cx));
+    }
+
+    fn show_worktree_list(&mut self, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        self.close_menu(cx);
+        window.close_all_dialogs(cx);
+        if let Some(view) = &self.worktree_list_dialog {
+            WorktreeListDialog::show(view, window, cx);
+        }
     }
 
     fn show_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
