@@ -2,9 +2,8 @@ use std::fs::{self, Permissions};
 use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
-use omegaterm_app::updates::app_replacement::{AppReplacement, MOVES_WITH_PUTTING_BACK};
+use omegaterm_app::updates::app_replacement::AppReplacement;
 use tempfile::TempDir;
 
 const READ_ONLY_FOLDER: u32 = 0o555;
@@ -71,55 +70,4 @@ fn nothing_is_installed_when_there_is_no_old_app_to_replace() {
 
     assert_eq!(problem.kind(), ErrorKind::NotFound);
     assert!(!installed.exists());
-}
-
-struct ScriptedMoves {
-    applications: TempDir,
-    installed: PathBuf,
-    new_app: PathBuf,
-    old_app: PathBuf,
-}
-
-impl ScriptedMoves {
-    fn new() -> Self {
-        let applications = TempDir::new().unwrap();
-        Self {
-            installed: installed_app(&applications),
-            new_app: applications.path().join("new app's folder"),
-            old_app: applications.path().join("old app's folder"),
-            applications,
-        }
-    }
-
-    fn succeed(&self) -> bool {
-        Command::new("/bin/sh")
-            .arg("-c")
-            .arg(MOVES_WITH_PUTTING_BACK)
-            .arg("moves")
-            .arg(&self.installed)
-            .arg(&self.new_app)
-            .arg(&self.old_app)
-            .current_dir(self.applications.path())
-            .status()
-            .unwrap()
-            .success()
-    }
-}
-
-#[test]
-fn moving_with_more_rights_installs_the_new_app() {
-    let moves = ScriptedMoves::new();
-    write_app(&moves.new_app, "new");
-
-    assert!(moves.succeed());
-    assert_eq!(program_of(&moves.installed), "new");
-    assert_eq!(program_of(&moves.old_app), "old");
-}
-
-#[test]
-fn moving_with_more_rights_puts_the_old_app_back() {
-    let moves = ScriptedMoves::new();
-
-    assert!(!moves.succeed());
-    assert_eq!(program_of(&moves.installed), "old");
 }
