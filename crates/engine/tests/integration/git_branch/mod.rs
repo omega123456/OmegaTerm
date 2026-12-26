@@ -234,6 +234,16 @@ fn git_is_not_started_in_a_bare_repository_that_names_another_computer() {
 }
 
 #[test]
+fn git_is_not_started_below_a_refused_file_above_a_repository_that_git_may_pass_over() {
+    let files = TempDir::new().unwrap();
+    let inner = files.path().join("inner");
+    write_pointer(files.path(), br"\\host\share");
+    write_head(&inner.join(".git"), "ref: refs/heads/main\n");
+
+    assert!(!may_run_git_in(&inner, Platform::Windows));
+}
+
+#[test]
 fn git_is_started_in_an_ordinary_repository() {
     let files = TempDir::new().unwrap();
     write_head(&files.path().join(".git"), "ref: refs/heads/main\n");

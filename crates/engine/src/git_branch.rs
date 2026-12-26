@@ -80,12 +80,15 @@ impl RepositoryAround {
 struct LeadsToAnotherComputer;
 
 pub fn may_run_git_in(folder: &Path, platform: Platform) -> bool {
-    let around = RepositoryAround::of(folder, platform);
-    let is_refused_around = matches!(around, RepositoryAround::Refused(_));
-    let is_inside_a_refused_repository = folder
+    !folder
         .ancestors()
-        .any(|ancestor| main_repository_of(ancestor, platform).is_err());
-    !is_refused_around && !is_inside_a_refused_repository
+        .any(|ancestor| leads_to_another_computer(ancestor, platform))
+}
+
+fn leads_to_another_computer(folder: &Path, platform: Platform) -> bool {
+    let is_a_refused_working_copy = WorkingCopy::at(folder, platform).is_err();
+    let is_a_refused_repository = main_repository_of(folder, platform).is_err();
+    is_a_refused_working_copy || is_a_refused_repository
 }
 
 impl WorkingCopy {
