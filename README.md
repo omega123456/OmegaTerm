@@ -138,6 +138,7 @@ Claude Code can start more agents in the background, for example with `claude --
 What to know:
 
 - **Only agents that Claude Code starts from a pane** are offered. omegaTerm never guesses who started an agent.
+- **omegaTerm must remember the command** that you started Claude Code with. If it doesn't, for example because the command starts with a space, the agents it starts are not offered.
 - **If the pane that started an agent is closed,** the agent can only open in a new tab.
 - **Agents on a server or in WSL** are not offered, because omegaTerm can't see their programs.
 - omegaTerm reads Claude Code's own records to find these agents. If a new version of Claude Code changes the records, the card may stop appearing. Everything else goes on working.
