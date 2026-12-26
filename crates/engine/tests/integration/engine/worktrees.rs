@@ -4,9 +4,9 @@ use std::sync::Arc;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::worktrees::{
-    BranchEnd, CheckedWorktree, CreatedWorktree, RepositoryPlace, WantedRemoval, WantedWorktree,
-    WorktreeEntry, WorktreeEvent, WorktreeOverview, WorktreeProblem, WorktreeRequest,
-    WorktreeState,
+    BranchEnd, CheckedWorktree, CreatedWorktree, RefusalReason, RepositoryPlace, WantedRemoval,
+    WantedWorktree, WorktreeEntry, WorktreeEvent, WorktreeOverview, WorktreeProblem,
+    WorktreeRequest, WorktreeState,
 };
 
 use super::pane_tester::{PaneTester, Plan, default_shell};
@@ -310,4 +310,37 @@ mod hooks {
         });
         assert!(!worktree_folder(&tester).exists());
     }
+}
+
+fn repository_with_a_filter(home: &Path) {
+    let repository = home.join("shop");
+    let mark = home.join("filter-was-started");
+    create_repository(&repository);
+    let filter = format!("touch '{}'; cat", mark.display());
+    git(&repository, &["config", "filter.marking.clean", &filter]);
+    std::fs::write(repository.join(".gitattributes"), "* filter=marking\n").unwrap();
+    std::fs::write(repository.join("first-file"), "two\n").unwrap();
+}
+
+fn is_told_of_a_program_in_the_settings(tester: &PaneTester) -> bool {
+    tester.pane_events().iter().any(|event| {
+        matches!(
+            event,
+            PaneEvent::RepositoryRefused(Some(refused))
+                if refused.reason == RefusalReason::NamesAProgram
+        )
+    })
+}
+
+#[test]
+fn a_pane_says_why_it_shows_no_changes_of_a_repository_that_names_a_program() {
+    let tester = pane_in_a_repository(repository_with_a_filter);
+
+    tester.wait_until(
+        "the refusal has arrived",
+        is_told_of_a_program_in_the_settings,
+    );
+
+    let mark = tester.home.join("filter-was-started");
+    assert!(!mark.exists());
 }

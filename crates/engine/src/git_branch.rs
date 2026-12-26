@@ -11,6 +11,7 @@ const MAIN_REPOSITORY_FILE: &str = "commondir";
 const BRANCH_START: &str = "ref: refs/heads/";
 const REFERENCE_START: &str = "ref: ";
 const SHORT_COMMIT_LENGTH: usize = 7;
+const LINE_ENDS: [char; 2] = ['\r', '\n'];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CheckedOut {
@@ -136,21 +137,38 @@ fn repository_in(
     let Some(text) = text_of(&place) else {
         return Ok(None);
     };
-    let Some(other_place) = text.trim().strip_prefix(OTHER_PLACE_START) else {
+    let Some(other_place) = text.strip_prefix(OTHER_PLACE_START) else {
         return Ok(None);
     };
-    followed(other_place.trim(), folder, platform).map(Some)
+    let other_place = other_place.strip_prefix(' ').unwrap_or(other_place);
+    followed(without_line_ends(other_place), folder, platform).map(Some)
 }
 
 fn main_repository_of(
     repository: &Path,
     platform: Platform,
 ) -> Result<Option<PathBuf>, LeadsToAnotherComputer> {
+    let main_repository = written_main_repository_of(repository, platform)?;
+    Ok(main_repository.as_deref().map(without_steps_back))
+}
+
+pub fn shared_files_of(repository: &Path, platform: Platform) -> Option<PathBuf> {
+    let main_repository = written_main_repository_of(repository, platform).ok()?;
+    Some(main_repository.unwrap_or_else(|| repository.into()))
+}
+
+fn written_main_repository_of(
+    repository: &Path,
+    platform: Platform,
+) -> Result<Option<PathBuf>, LeadsToAnotherComputer> {
     let Some(text) = text_of(&repository.join(MAIN_REPOSITORY_FILE)) else {
         return Ok(None);
     };
-    let main_repository = followed(text.trim(), repository, platform)?;
-    Ok(Some(without_steps_back(&main_repository)))
+    followed(without_line_ends(&text), repository, platform).map(Some)
+}
+
+fn without_line_ends(text: &str) -> &str {
+    text.trim_end_matches(LINE_ENDS)
 }
 
 pub fn text_of(file: &Path) -> Option<String> {
@@ -164,7 +182,7 @@ fn followed(
     platform: Platform,
 ) -> Result<PathBuf, LeadsToAnotherComputer> {
     let untrusted_path = UntrustedPath {
-        path: Path::new(written_path),
+        path: Path::new(written_path.trim()),
         current_folder: Some(current_folder),
     };
     if !untrusted_path.may_be_looked_up(platform) {

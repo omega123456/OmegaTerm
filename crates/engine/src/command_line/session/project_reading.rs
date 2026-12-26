@@ -94,7 +94,7 @@ impl PaneSession {
             return;
         }
         let is_new_repository = level.facts.place.repository() != read.facts.repository();
-        level.facts.place = read.facts;
+        level.facts.place = read.facts.keeping_the_refusal_of(&level.facts.place);
         self.report_place();
         if !is_current {
             return;
