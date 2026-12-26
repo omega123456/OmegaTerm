@@ -1,3 +1,4 @@
+pub mod agent_offers;
 pub mod app_menu;
 pub mod arc_turn;
 pub mod bringing_layouts;
@@ -11,6 +12,7 @@ pub mod link_opening;
 pub mod naming_layouts;
 mod notices;
 pub mod open_list;
+pub mod opening_agents;
 pub mod own_folders;
 pub mod pane_state;
 pub mod questions;

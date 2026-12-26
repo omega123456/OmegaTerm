@@ -43,7 +43,19 @@ impl Application {
     }
 
     pub fn switch_notice_list(&mut self, cx: &mut Context<Self>) {
+        let is_opening = self.open_list != Some(OpenList::Notices);
+        if is_opening {
+            self.move_agents_under_the_bell(cx);
+        }
         self.switch_list(OpenList::Notices, cx);
+    }
+
+    pub fn go_to_notifications(&mut self, cx: &mut Context<Self>) {
+        if self.can_go_to_agent_card() {
+            cx.emit(ApplicationEvent::KeyboardWantedInAgentCard);
+            return;
+        }
+        self.switch_notice_list(cx);
     }
 
     pub fn mark_all_notices_read(&self) {

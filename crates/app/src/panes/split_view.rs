@@ -9,6 +9,7 @@ use crate::application::changing::PaneMove;
 use crate::application::state::Application;
 use crate::window::in_window::InWindow;
 
+use super::dropping::area_for_agents;
 use super::focus_mark::FocusMark;
 use super::pane_host::PaneHost;
 use super::room::{space_for_panes, tab_room};
@@ -61,6 +62,9 @@ impl Render for SplitView {
         let space = space_for_panes(window, application);
         let keeps_its_width = application.are_settings_arriving();
         let shown_tab = ShownTab::new(application, space, FocusMark::of(window));
+        let colours = *application.appearance().colours();
+        let agents = application.agent_drop_area();
+        let agents = agents.map(|agents| area_for_agents(&agents, &colours));
         let panes = shown_tab.map(|shown| shown.drawn_in(self, InWindow { window, cx }));
         div()
             .id("panes")
@@ -78,5 +82,6 @@ impl Render for SplitView {
                     .when(keeps_its_width, |tab| tab.w(space.width))
                     .children(panes),
             )
+            .children(agents)
     }
 }

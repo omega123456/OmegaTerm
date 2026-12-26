@@ -3,6 +3,7 @@ pub mod alerts;
 pub mod app_zoom;
 pub mod appearance;
 pub mod application;
+pub mod background_agents;
 pub mod bundled_assets;
 pub mod icons;
 pub mod main_window;

@@ -6,6 +6,7 @@ use omegaterm_engine::terminal::keys::{is_control_c, option_key};
 
 use super::composition::Composition;
 use super::keys;
+use super::messages::PaneMessage;
 use super::pane::TerminalPane;
 
 #[derive(Default)]
@@ -28,6 +29,7 @@ impl TerminalPane {
         let Some(press) = press.filter(|press| !press.modifiers.command) else {
             return;
         };
+        cx.emit(PaneMessage::PersonTyped);
         if self.copies_instead(&press) {
             cx.stop_propagation();
             self.copy();

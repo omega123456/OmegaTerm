@@ -150,7 +150,9 @@ impl PaneWindow {
                         view.paste_when_allowed(question, cx);
                     }
                     PaneMessage::AsksForMenu { position } => show_menu_place(*position, window),
-                    PaneMessage::ColourRoleChosen(_) | PaneMessage::LinkChosen(_) => {}
+                    PaneMessage::ColourRoleChosen(_)
+                    | PaneMessage::LinkChosen(_)
+                    | PaneMessage::PersonTyped => {}
                 },
             ),
         ];

@@ -1,17 +1,23 @@
 use gpui::{
-    App, Bounds, Context, Div, DragMoveEvent, InteractiveElement as _, Pixels, Point, Styled as _,
-    div, relative,
+    App, Bounds, Context, Div, DragMoveEvent, FontWeight, InteractiveElement as _,
+    ParentElement as _, Pixels, Point, Styled as _, div, relative,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::workspace::split_tree::{Edge, Neighbour};
 
+use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
+use crate::application::agent_offers::AgentDropArea;
 use crate::application::changing::PaneMove;
 use crate::tab_bar::dragging::DraggedPane;
 
 use super::split_view::SplitView;
 
 const HALF: f32 = 0.5;
+const LABEL_PADDING: f32 = 10.0;
+const SMALL_LABEL_PADDING: f32 = 4.0;
+const LABEL_CORNER: f32 = 6.0;
+const MOST_NAMES: usize = 4;
 
 struct EdgeDistance {
     edge: Edge,
@@ -96,4 +102,33 @@ pub fn drop_area(edge: Edge, colours: &WindowColours) -> Div {
         Edge::Top => area.left_0().right_0().top_0().h(half),
         Edge::Bottom => area.left_0().right_0().bottom_0().h(half),
     }
+}
+
+pub fn area_for_agents(agents: &AgentDropArea, colours: &WindowColours) -> Div {
+    let share = |part: f64| relative(Pixels::from(part).as_f32());
+    let names = agents.names.iter().take(MOST_NAMES).cloned();
+    let label = div()
+        .px(sized(LABEL_PADDING))
+        .py(sized(SMALL_LABEL_PADDING))
+        .rounded(sized(LABEL_CORNER))
+        .bg(colours.accent)
+        .text_color(colours.terminal)
+        .font_weight(FontWeight::SEMIBOLD)
+        .overflow_hidden()
+        .children(names.map(|name| div().truncate().child(name)));
+    div()
+        .debug_selector(|| "area-for-agents".into())
+        .absolute()
+        .left(share(agents.area.left))
+        .top(share(agents.area.top))
+        .w(share(agents.area.width))
+        .h(share(agents.area.height))
+        .flex()
+        .items_center()
+        .justify_center()
+        .overflow_hidden()
+        .border_2()
+        .border_color(colours.accent)
+        .bg(colours.drop_area)
+        .child(label)
 }

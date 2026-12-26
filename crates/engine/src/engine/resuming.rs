@@ -8,6 +8,7 @@ use crate::agents::background::RunningAgents;
 use crate::agents::catalogue::Catalogue;
 use crate::contract::events::{Event, EventReceiver, PaneEvent};
 use crate::contract::layout::PaneAgent;
+use crate::contract::problems::Problem;
 use crate::contract::shells::PaneLaunch;
 
 const LONGEST_WAIT_FOR_CLOSING_PANES: Duration = Duration::from_secs(5);
@@ -47,6 +48,10 @@ impl Resuming<'_> {
                 let agent = agent_to_start(agent.clone(), &RunningAgents::of(catalogue, self.home));
                 catalogue.command_to_start(&agent?, &launch.shell)
             });
+        if command.is_none() && launch.is_agent_wanted_now {
+            let problem = Problem::AgentNotOpened { pane: launch.pane };
+            (self.send_event)(Event::ProblemFound(problem));
+        }
         if command.is_none() {
             (self.send_event)(Event::Pane {
                 pane: launch.pane,

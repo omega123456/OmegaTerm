@@ -26,6 +26,9 @@ impl Application {
     }
 
     pub fn close_list(&mut self, cx: &mut Context<Self>) {
+        if self.open_list == Some(OpenList::Notices) {
+            self.tell_that_agents_still_wait(cx);
+        }
         self.open_list = None;
         self.give_keyboard_back(cx);
         cx.notify();

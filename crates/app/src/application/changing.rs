@@ -66,6 +66,7 @@ impl Application {
             self.start_pane(launch);
         }
         self.name_tabs_after_projects();
+        self.follow_open_agents(cx);
         self.request(Request::SaveLayout(self.workspace.layout().clone()));
         cx.notify();
     }

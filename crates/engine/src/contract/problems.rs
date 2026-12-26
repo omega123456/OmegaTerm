@@ -19,4 +19,5 @@ pub enum Problem {
     SavedLayoutNotChanged { reason: String },
     SnapshotNotKept { reason: String },
     AgentHookNotChanged { reason: String },
+    AgentNotOpened { pane: PaneId },
 }

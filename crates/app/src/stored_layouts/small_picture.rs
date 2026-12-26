@@ -1,4 +1,5 @@
 use gpui::{Div, Hsla, ParentElement as _, Styled as _, div};
+use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::{Layout, Split, SplitDirection, SplitTree, Tab};
 
 use crate::app_zoom::sized;
@@ -25,6 +26,10 @@ pub fn small_picture(layout: &Layout, colours: &WindowColours) -> Div {
         let picture = PanesPicture {
             fill: colour_of_tab(tab, layout, colours).opacity(PANE_STRENGTH),
             line: colours.controls.edge,
+            added: AddedPanes {
+                panes: &[],
+                fill: colours.accent,
+            },
         };
         picture.of(&tab.splits)
     });
@@ -76,17 +81,31 @@ pub fn colour_of_tab(tab: &Tab, layout: &Layout, colours: &WindowColours) -> Hsl
         .map_or(colours.quiet, |group| colours.group_mark(group.colour))
 }
 
-struct PanesPicture {
-    fill: Hsla,
-    line: Hsla,
+pub struct PanesPicture<'panes> {
+    pub fill: Hsla,
+    pub line: Hsla,
+    pub added: AddedPanes<'panes>,
 }
 
-impl PanesPicture {
-    fn of(&self, splits: &SplitTree) -> Div {
+#[derive(Clone, Copy)]
+pub struct AddedPanes<'panes> {
+    pub panes: &'panes [PaneId],
+    pub fill: Hsla,
+}
+
+impl PanesPicture<'_> {
+    pub fn of(&self, splits: &SplitTree) -> Div {
         match splits {
-            SplitTree::Pane(_) => div().size_full().bg(self.fill),
+            SplitTree::Pane(pane) => div().size_full().bg(self.fill_of(pane.id)),
             SplitTree::Split(split) => self.of_split(split),
         }
+    }
+
+    fn fill_of(&self, pane: PaneId) -> Hsla {
+        if self.added.panes.contains(&pane) {
+            return self.added.fill;
+        }
+        self.fill
     }
 
     fn of_split(&self, split: &Split) -> Div {

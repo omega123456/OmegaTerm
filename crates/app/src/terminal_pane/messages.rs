@@ -29,4 +29,5 @@ pub enum PaneMessage {
     AsksForMenu { position: Point<Pixels> },
     ColourRoleChosen(ColourRole),
     LinkChosen(LinkTarget),
+    PersonTyped,
 }

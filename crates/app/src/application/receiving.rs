@@ -66,7 +66,9 @@ impl Application {
             Event::ProblemFound(problem) => self.receive_problem(problem, cx),
             Event::LayoutsChanged(layouts) => self.use_saved_layouts(layouts, cx),
             Event::SnapshotsChanged(snapshots) => self.use_snapshots(snapshots, cx),
-            Event::BackgroundAgentsChanged(_) => {}
+            Event::BackgroundAgentsChanged(agents) => {
+                self.receive_background_agents(agents, cx);
+            }
             Event::Worktrees(event) => self.receive_from_worktrees(event, cx),
         }
     }
@@ -196,6 +198,7 @@ impl Application {
             Problem::SnapshotNotKept { reason } => {
                 self.show_note(format!("The snapshot wasn't kept: {reason}"), cx);
             }
+            Problem::AgentNotOpened { pane } => self.take_back_unopened_agent(pane, cx),
             Problem::AgentHookNotChanged { reason } => {
                 self.show_note(format!("The hook wasn't changed: {reason}"), cx);
             }

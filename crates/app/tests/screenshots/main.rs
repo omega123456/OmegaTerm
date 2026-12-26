@@ -1,6 +1,7 @@
 #![cfg(target_os = "macos")]
 
 mod alerts;
+mod background_agents;
 mod icons;
 mod main_window;
 mod panes;

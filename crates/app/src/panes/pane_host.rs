@@ -249,6 +249,7 @@ impl PaneHost {
                 }
                 PaneMessage::ColourRoleChosen(role) => application.pick_colour_role(role, cx),
                 PaneMessage::LinkChosen(target) => application.open_link(&target, cx),
+                PaneMessage::PersonTyped => application.note_typing(cx),
             });
     }
 }

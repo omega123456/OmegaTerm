@@ -5,5 +5,5 @@ pub mod moment_texts;
 pub mod name_dialog;
 mod open_entry;
 mod renaming;
-mod small_picture;
+pub mod small_picture;
 pub mod snapshots_list;

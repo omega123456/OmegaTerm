@@ -8,6 +8,7 @@ use omegaterm_engine::workspace::reopening::ClosedPart;
 
 use crate::window::staying::{ReasonsToStay, TouchOfMessage};
 
+use super::opening_agents::OpenedAgentsNote;
 use super::state::Application;
 
 const TIME_FOR_A_NOTE: Duration = Duration::from_millis(1800);
@@ -20,6 +21,8 @@ pub enum Feedback {
     Note(String),
     Reopen(ClosedPart),
     Undo(UndoneChange),
+    OpenedAgents(OpenedAgentsNote),
+    AgentsPutAway(String),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -47,6 +50,8 @@ impl Feedback {
             Self::Note(text) => text.clone(),
             Self::Reopen(closed) => closed.message().into(),
             Self::Undo(undone) => undone.text.clone(),
+            Self::OpenedAgents(opened) => opened.text.clone(),
+            Self::AgentsPutAway(text) => text.clone(),
         }
     }
 
@@ -54,7 +59,9 @@ impl Feedback {
         match self {
             Self::Note(text) if text.chars().count() > LONGEST_SHORT_NOTE => TIME_FOR_A_LONG_NOTE,
             Self::Note(_) => TIME_FOR_A_NOTE,
-            Self::Reopen(_) | Self::Undo(_) => TIME_FOR_A_BUTTON,
+            Self::Reopen(_) | Self::Undo(_) | Self::OpenedAgents(_) | Self::AgentsPutAway(_) => {
+                TIME_FOR_A_BUTTON
+            }
         }
     }
 }

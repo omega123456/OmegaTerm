@@ -6,6 +6,7 @@ use omegaterm_engine::contract::notices::NoticeEvent;
 
 use crate::window::update_stage::UpdateRequest;
 
+use super::agent_offers::AgentAnnouncement;
 use super::open_list::OpenList;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -66,6 +67,9 @@ pub enum ApplicationEvent {
     NotificationsAccepted,
     UpdateWanted(UpdateRequest),
     NoticeReceived(NoticeEvent),
+    AgentsAnnounced(AgentAnnouncement),
+    AgentsNoLongerAsked,
+    KeyboardWantedInAgentCard,
     AppearanceChanged,
     ReadyToQuit,
     ReadyToRestart,

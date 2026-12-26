@@ -6,8 +6,12 @@ use omegaterm_engine::contract::activity::{ExitStatus, PaneActivity, RunningComm
 use omegaterm_engine::contract::agents::{
     AgentDescription, AgentId, AgentReport, AgentStatus, PanePlace,
 };
+use omegaterm_engine::contract::background_agents::{
+    BackgroundAgent, BackgroundAgentId, BackgroundStarter,
+};
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::layout::PaneAgent;
 use omegaterm_engine::contract::notices::{CommandNotice, Notice, NoticeEvent, NoticeKind};
 use omegaterm_engine::contract::remote::{ServerName, ShownFolder};
 
@@ -73,6 +77,31 @@ pub fn command_notice_event(pane: PaneId, exit_status: Option<ExitStatus>) -> Ev
         place: sample_place(),
         created: SystemTime::now() - TIME_SINCE_START,
     }))
+}
+
+pub fn background_agent(name: &str, starter: BackgroundStarter) -> BackgroundAgent {
+    let id = BackgroundAgentId {
+        agent: AgentId("claude".into()),
+        login_folder: Some(home().join("a-private-login")),
+        session: format!("job-{name}"),
+    };
+    BackgroundAgent {
+        description: Arc::new(claude()),
+        attached: PaneAgent {
+            agent: id.agent.clone(),
+            launcher: "claude".into(),
+            conversation: Some(format!("conversation-{name}")),
+            login_folder: id.login_folder.clone(),
+            background_session: Some(id.session.clone()),
+        },
+        id,
+        name: name.into(),
+        folder: home(),
+        starter,
+        status: AgentStatus::Working,
+        started: SystemTime::UNIX_EPOCH,
+        is_new: true,
+    }
 }
 
 fn sample_place() -> PanePlace {

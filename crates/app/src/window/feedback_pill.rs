@@ -37,6 +37,16 @@ impl PillButton {
                 label: "Undo",
                 action: Application::undo_layout_change,
             }),
+            Feedback::OpenedAgents(opened) => Some(Self {
+                id: "after-opening-agents",
+                label: opened.button.label(),
+                action: Application::press_button_after_opening_agents,
+            }),
+            Feedback::AgentsPutAway(_) => Some(Self {
+                id: "show-agents-again",
+                label: "Show again",
+                action: Application::show_waiting_agents_again,
+            }),
         }
     }
 }

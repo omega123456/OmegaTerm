@@ -32,6 +32,25 @@ impl Area {
         height: 1.0,
     };
 
+    pub fn around(areas: impl IntoIterator<Item = Self>) -> Option<Self> {
+        areas.into_iter().reduce(|one, other| {
+            let left = one.left.min(other.left);
+            let top = one.top.min(other.top);
+            let right = one
+                .position_of(Edge::Right)
+                .max(other.position_of(Edge::Right));
+            let bottom = one
+                .position_of(Edge::Bottom)
+                .max(other.position_of(Edge::Bottom));
+            Self {
+                left,
+                top,
+                width: right - left,
+                height: bottom - top,
+            }
+        })
+    }
+
     pub fn is_smaller_than(self, other: Self) -> bool {
         let is_narrower = self.width + ROUNDING_ERROR < other.width;
         let is_lower = self.height + ROUNDING_ERROR < other.height;

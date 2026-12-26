@@ -2,18 +2,21 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, AsyncApp, Context, Entity, FocusHandle,
-    HoverListenerMode, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render,
-    StatefulInteractiveElement as _, Styled as _, Subscription, SystemNotification,
+    Animation, AnimationExt as _, AnyElement, App, AppContext as _, AsyncApp, Context, Entity,
+    FocusHandle, HoverListenerMode, InteractiveElement as _, IntoElement, ParentElement as _,
+    Pixels, Render, StatefulInteractiveElement as _, Styled as _, Subscription, SystemNotification,
     SystemNotificationResponse, Task, WeakEntity, Window, div, ease_out_quint, px,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::notices::NoticeEvent;
+use omegaterm_engine::contract::settings::AlertSound;
 
 use crate::app_zoom::sized;
+use crate::application::agent_offers::AgentAnnouncement;
 use crate::application::events::ApplicationEvent;
 use crate::application::state::Application;
 use crate::application::system_link::{PermissionAnswer, SystemLink};
+use crate::background_agents::card::AgentCard;
 use crate::settings_panel::width_covered_by_settings;
 use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::floating::FloatsOverWindow as _;
@@ -38,6 +41,7 @@ pub struct AlertCentre {
     application: Entity<Application>,
     system: Rc<dyn SystemLink>,
     newest_first: Vec<Popup>,
+    agent_card: Entity<AgentCard>,
     _subscriptions: [Subscription; 2],
 }
 
@@ -111,6 +115,7 @@ impl AlertCentre {
             application: application.clone(),
             system: application.read(cx).system(),
             newest_first: Vec::new(),
+            agent_card: cx.new(|cx| AgentCard::new(application, window, cx)),
             _subscriptions: subscriptions,
         };
         alerts.take_permission(alerts.system.look_up_permission(), cx);
@@ -139,6 +144,12 @@ impl AlertCentre {
             }
             ApplicationEvent::NotificationsAccepted => {
                 self.take_permission(self.system.ask_for_permission(), cx);
+            }
+            ApplicationEvent::AgentsAnnounced(announcement) => {
+                self.announce_agents(announcement, cx);
+            }
+            ApplicationEvent::AgentsNoLongerAsked => {
+                self.system.dismiss_notification(&tag_of_agents(), cx);
             }
             _ => {}
         }
@@ -178,6 +189,25 @@ impl AlertCentre {
         if permission.lets_notifications_through() {
             self.system
                 .show_notification(notification_about(notice), cx);
+        }
+    }
+
+    fn announce_agents(&self, announcement: &AgentAnnouncement, cx: &App) {
+        let application = self.application.read(cx);
+        if application.settings().alerts.sound == AlertSound::All {
+            self.system.play(Tune::Done);
+        }
+        let permission = application.notification_permission();
+        let is_told_by_the_system =
+            !application.is_in_front() && permission.lets_notifications_through();
+        if is_told_by_the_system {
+            let notification = SystemNotification {
+                tag: tag_of_agents().into(),
+                title: announcement.headline.clone().into(),
+                body: announcement.invitation.into(),
+                actions: Vec::new(),
+            };
+            self.system.show_notification(notification, cx);
         }
     }
 
@@ -237,7 +267,7 @@ impl AlertCentre {
         let pane = popup.notice.pane;
         let button = notice_button("popup", &popup.notice, &colours)
             .track_focus(&popup.focus)
-            .w_full()
+            .w(sized(WIDTH))
             .p(sized(PADDING))
             .rounded(sized(CORNER))
             .floats_over_window(&colours)
@@ -299,6 +329,11 @@ pub fn tag_of(pane: PaneId) -> String {
     format!("{this_run}-{}", pane.number())
 }
 
+pub fn tag_of_agents() -> String {
+    let this_run = std::process::id();
+    format!("{this_run}-background-agents")
+}
+
 fn notification_about(notice: &ShownNotice) -> SystemNotification {
     SystemNotification {
         tag: tag_of(notice.pane).into(),
@@ -323,6 +358,10 @@ fn open_panes_from_notifications(application: &Entity<Application>, window: &Win
 }
 
 pub fn open_tagged_pane(application: &mut Application, tag: &str, cx: &mut Context<Application>) {
+    if tag == tag_of_agents() {
+        application.go_to_agent_card(cx);
+        return;
+    }
     let panes = application.workspace().all_panes();
     if let Some(pane) = panes.into_iter().find(|pane| tag_of(*pane) == tag) {
         application.open_notice(pane, cx);
@@ -334,6 +373,8 @@ impl Render for AlertCentre {
         let zoom = self.application.read(cx).app_zoom();
         let edge_distance = zoom.enlarge(EDGE_DISTANCE);
         let covered_by_settings = width_covered_by_settings(self.application.read(cx), cx);
+        let is_asking = self.application.read(cx).agent_card().is_some();
+        let agent_card = is_asking.then(|| self.agent_card.clone());
         let popups = self.newest_first.iter().map(|popup| self.drawn(popup, cx));
         div()
             .absolute()
@@ -342,7 +383,8 @@ impl Render for AlertCentre {
             .flex()
             .flex_col()
             .gap(sized(GAP))
-            .w(sized(WIDTH))
+            .items_end()
             .children(popups.collect::<Vec<_>>())
+            .children(agent_card)
     }
 }

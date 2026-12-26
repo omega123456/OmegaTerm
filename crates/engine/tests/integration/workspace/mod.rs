@@ -1,5 +1,6 @@
 mod agent_places;
 mod any_sequence_keeps_every_pane;
+mod area_around_panes;
 mod arranging_panes;
 mod closing_questions;
 mod comparing;

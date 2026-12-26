@@ -10,6 +10,7 @@ use omegaterm_engine::contract::agents::AgentId;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::PaneAgent;
+use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::{SettingChange, Settings, SettingsRequest};
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
@@ -353,6 +354,24 @@ fn an_agent_that_the_person_opens_now_starts_although_resuming_is_switched_off()
 
     app.agent_with_conversation(pane);
     assert_eq!(starts_of(home, "one"), ["--resume worker-1"]);
+}
+
+#[test]
+fn an_agent_that_the_person_opens_now_and_that_is_gone_is_reported() {
+    let home = prepared_home();
+    let home = home.path();
+    let app = RunningApp::start(home);
+    let gone = PaneAgent {
+        conversation: None,
+        ..background_agent(None)
+    };
+
+    let pane = app.open_now(home, &gone);
+
+    let problem = std::iter::from_fn(|| app.events.recv_timeout(LONGEST_WAIT).ok())
+        .find(|event| matches!(event, Event::ProblemFound(_)));
+    let expected = Problem::AgentNotOpened { pane };
+    assert_eq!(problem, Some(Event::ProblemFound(expected)));
 }
 
 #[test]

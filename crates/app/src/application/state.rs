@@ -27,6 +27,7 @@ use crate::app_zoom::AppZoom;
 use crate::appearance::{Appearance, SystemLook};
 use crate::window::update_stage::UpdateStage;
 
+use super::agent_offers::BackgroundWork;
 use super::arc_turn::{ArcTurn, PassingTime};
 use super::engine_link::EngineLink;
 use super::events::ApplicationEvent;
@@ -92,6 +93,7 @@ pub struct Application {
     pub(super) worktrees: WorktreeWork,
     pub(super) permission: NotificationPermission,
     pub(super) spoken: SpokenText,
+    pub(super) agents: BackgroundWork,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -157,6 +159,7 @@ impl Application {
             worktrees: WorktreeWork::default(),
             permission: NotificationPermission::default(),
             spoken: SpokenText::default(),
+            agents: BackgroundWork::default(),
         };
         application.take_step(restored, cx);
         application.note_missing_folders(layout.missing_folders(), cx);

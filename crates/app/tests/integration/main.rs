@@ -2,6 +2,7 @@ mod actions;
 mod alerts;
 mod appearance;
 mod application;
+mod background_agents;
 mod bundled_assets;
 mod icons;
 mod main_window;
