@@ -190,6 +190,9 @@ pub enum WorktreeProblem {
     Stopped,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WorktreeListRound(pub u64);
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WorktreeRequest {
     ReadOverview(RepositoryPlace),
@@ -201,6 +204,12 @@ pub enum WorktreeRequest {
         worktree: WorktreeEntry,
     },
     Remove(WantedRemoval),
+    ReadLists(Vec<RepositoryPlace>),
+    StopReadingLists,
+    ReadListsFor {
+        round: WorktreeListRound,
+        places: Vec<RepositoryPlace>,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

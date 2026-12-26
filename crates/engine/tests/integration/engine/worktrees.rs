@@ -1,3 +1,5 @@
+mod list_rounds;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

@@ -370,6 +370,7 @@ impl Engine {
     }
 
     fn stop_all_panes(&self) {
+        self.worktree_desk.stop_list_reading();
         let panes = self.take_panes();
         let creation = self.worktree_desk.stop();
         let send_event = Arc::clone(&self.send_event);
@@ -415,6 +416,7 @@ impl Engine {
 
 impl Drop for Engine {
     fn drop(&mut self) {
+        self.worktree_desk.stop_list_reading();
         wait_for_end_of(self.take_panes());
         wait_for_end_of_creation(self.worktree_desk.stop());
     }

@@ -147,6 +147,21 @@ fn a_locked_a_missing_and_an_unknown_worktree_are_told_apart() {
 }
 
 #[test]
+fn a_main_without_a_commit_does_not_hide_locked_or_missing_worktrees() {
+    let shop = SampleRepository::new();
+    let locked = shop.add_worktree("locked");
+    let missing = shop.add_worktree("missing");
+    let present = shop.add_worktree("present");
+    shop.git(&["worktree", "lock", &locked.folder.to_string_lossy()]);
+    fs::remove_dir_all(&missing.folder).unwrap();
+    shop.git(&["symbolic-ref", "HEAD", "refs/heads/unborn"]);
+
+    assert_eq!(shop.state_of(&locked), WorktreeState::Locked);
+    assert_eq!(shop.state_of(&missing), WorktreeState::FolderMissing);
+    assert_eq!(shop.state_of(&present), WorktreeState::Unknown);
+}
+
+#[test]
 fn a_worktree_that_git_can_not_read_is_unknown() {
     let shop = SampleRepository::new();
     let otter = shop.add_worktree("otter");
