@@ -1,9 +1,9 @@
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-const ACTION_COUNT: usize = 35;
+const ACTION_COUNT: usize = 36;
 
 #[test]
-fn there_are_thirty_five_shortcuts_with_names_in_snake_case() {
+fn all_shortcut_names_use_snake_case() {
     let is_snake_case = |name: &str| {
         name.chars()
             .all(|character| character.is_ascii_lowercase() || character == '_')
@@ -20,4 +20,5 @@ fn there_are_thirty_five_shortcuts_with_names_in_snake_case() {
         Some(ShortcutAction::SplitRight)
     );
     assert_eq!(ShortcutAction::NextWaiting.to_string(), "next_waiting");
+    assert_eq!(ShortcutAction::AgentOverview.to_string(), "agent_overview");
 }

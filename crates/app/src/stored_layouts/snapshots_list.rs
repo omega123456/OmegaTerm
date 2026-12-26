@@ -89,6 +89,7 @@ impl SnapshotsList {
             width: LIST_WIDTH,
             focus: self.focus.clone(),
             close: Rc::new(move |cx| application.update(cx, Application::close_list)),
+            close_focus: None,
         }
     }
 

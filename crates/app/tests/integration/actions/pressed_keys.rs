@@ -87,6 +87,19 @@ fn removing_or_changing_paste_releases_control_v() {
 }
 
 #[test]
+fn the_agent_overview_uses_the_primary_modifier_and_shift_on_both_platforms() {
+    for (platform, key) in [
+        (Platform::Mac, "cmd-shift-j"),
+        (Platform::Windows, "ctrl-shift-j"),
+    ] {
+        assert_eq!(
+            action_on(platform, &keystroke(key, None)),
+            Some(ShortcutAction::AgentOverview)
+        );
+    }
+}
+
+#[test]
 fn a_bracket_with_shift_is_found_the_way_macos_reports_it() {
     let next_tab = action_on(Platform::Mac, &keystroke("cmd-}", None));
     let previous_tab = action_on(Platform::Mac, &keystroke("cmd-{", None));

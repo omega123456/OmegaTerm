@@ -310,9 +310,11 @@ impl Application {
     }
 
     pub fn shows_passing_time(&self) -> bool {
-        self.panes
-            .values()
-            .any(|pane| pane.status_since().is_some())
+        let overview_is_open = self.open_list == Some(OpenList::Agents);
+        self.panes.values().any(|pane| {
+            let shows_overview_row = overview_is_open && pane.has_agent();
+            shows_overview_row || pane.status_since().is_some()
+        })
     }
 
     pub fn palette_of_tab(&self, tab: TabId) -> ColourPalette {

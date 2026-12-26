@@ -2,7 +2,7 @@ pub mod dragging;
 mod group_view;
 mod renaming;
 mod row_line;
-mod row_text;
+pub(crate) mod row_text;
 mod row_view;
 pub mod rows;
 mod tools;

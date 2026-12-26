@@ -10,6 +10,7 @@ use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::MenuKind;
+use crate::application::open_list::OpenList;
 use crate::application::state::Application;
 use crate::background_agents::agent_group::counted_agents;
 use crate::icons::ControlIcon;
@@ -43,6 +44,7 @@ impl TabBar {
             })
             .when(!is_icon_only, |tools| tools.child(self.filter_field(cx)))
             .child(self.bell(cx))
+            .child(self.agent_overview(cx))
             .child(self.new_tab_buttons(cx))
             .into_any_element()
     }
@@ -98,6 +100,22 @@ impl TabBar {
             .children(waiting_mark)
             .on_click(cx.listener(|tab_bar, _, _, cx| {
                 tab_bar.update_application(cx, Application::switch_notice_list);
+            }))
+            .into_any_element()
+    }
+
+    fn agent_overview(&self, cx: &mut Context<Self>) -> AnyElement {
+        let application = self.application.read(cx);
+        let open = application.open_list() == Some(OpenList::Agents);
+        let look = ToolLook {
+            id: "agent-overview".into(),
+            icon: ControlIcon::Robot,
+            label: application.label_with_keys("Agents", ShortcutAction::AgentOverview),
+        };
+        tool_button(look, application.appearance().colours())
+            .aria_expanded(open)
+            .on_click(cx.listener(|tab_bar, _, _, cx| {
+                tab_bar.update_application(cx, Application::switch_agent_overview);
             }))
             .into_any_element()
     }

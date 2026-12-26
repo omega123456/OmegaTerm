@@ -29,7 +29,7 @@ fn window_with_everything(cx: &mut TestAppContext) -> WindowTester<'_> {
     window
 }
 
-const EXPECTED: [(&str, &str); 16] = [
+const EXPECTED: [(&str, &str); 17] = [
     ("Button", "Shrink or open the tab bar (Cmd+B)"),
     ("Button", "Split right (Cmd+D)"),
     ("Button", "Split down (Cmd+Shift+D)"),
@@ -37,6 +37,7 @@ const EXPECTED: [(&str, &str); 16] = [
     ("Button", "Layouts"),
     ("Button", "Snapshots"),
     ("Button", "Notifications (Cmd+I)"),
+    ("Button", "Agents (Cmd+Shift+J)"),
     ("Button", "New terminal (Cmd+T)"),
     ("Button", "Choose a shell, worktree or group"),
     ("Button", "1 agent needs you"),
