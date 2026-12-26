@@ -7,6 +7,7 @@ use tempfile::TempDir;
 
 const ORDINARY_SETTINGS: &str = "[core]\n\trepositoryformatversion = 0\n\
     \tworktree = ../elsewhere\n[remote \"origin\"]\n\turl = //host/share\n";
+const BOTH_PLATFORMS: [Platform; 2] = [Platform::Mac, Platform::Windows];
 const SETTINGS_THAT_NAME_A_PROGRAM: [&str; 6] = [
     "[filter \"x\"]\n\tclean = run\n",
     "[FILTER.x]\n\tclean = run\n",
@@ -38,6 +39,21 @@ fn folder_with_settings(settings: &str) -> TempDir {
 
 fn write_alternates(folder: &Path, places: &str) {
     fs::write(folder.join(".git/objects/info/alternates"), places).unwrap();
+}
+
+fn folder_with_a_worktree(main_settings: &str) -> TempDir {
+    let files = TempDir::new().unwrap();
+    let main_repository = files.path().join("main/.git");
+    let own_repository = main_repository.join("worktrees/other");
+    let other = files.path().join("other");
+    write_repository(&main_repository, main_settings);
+    fs::create_dir_all(&own_repository).unwrap();
+    fs::write(own_repository.join("HEAD"), "ref: refs/heads/other\n").unwrap();
+    fs::write(own_repository.join("commondir"), "../..\n").unwrap();
+    fs::create_dir_all(&other).unwrap();
+    let pointer = format!("gitdir: {}\n", own_repository.display());
+    fs::write(other.join(".git"), pointer).unwrap();
+    files
 }
 
 #[test]
@@ -78,19 +94,60 @@ fn the_settings_of_the_working_folder_alone_are_read_too() {
 
 #[test]
 fn a_worktree_has_the_settings_of_its_main_repository() {
-    let files = TempDir::new().unwrap();
-    let main_repository = files.path().join("main/.git");
-    let own_repository = main_repository.join("worktrees/other");
-    let other = files.path().join("other");
-    write_repository(&main_repository, "[filter \"x\"]\n");
-    fs::create_dir_all(&own_repository).unwrap();
-    fs::write(own_repository.join("HEAD"), "ref: refs/heads/other\n").unwrap();
-    fs::write(own_repository.join("commondir"), "../..\n").unwrap();
-    fs::create_dir_all(&other).unwrap();
-    let pointer = format!("gitdir: {}\n", own_repository.display());
-    fs::write(other.join(".git"), pointer).unwrap();
+    let files = folder_with_a_worktree("[filter \"x\"]\n");
 
-    assert!(names_a_program(&other, Platform::Mac));
+    assert!(names_a_program(&files.path().join("other"), Platform::Mac));
+}
+
+#[test]
+fn an_ordinary_worktree_names_no_program() {
+    let files = folder_with_a_worktree(ORDINARY_SETTINGS);
+
+    for platform in BOTH_PLATFORMS {
+        assert!(
+            !names_a_program(&files.path().join("other"), platform),
+            "for {platform:?}"
+        );
+    }
+}
+
+#[test]
+fn a_git_file_that_is_no_text_is_refused_though_its_lossy_path_is_harmless() {
+    let files = TempDir::new().unwrap();
+    write_repository(&files.path().join("place\u{fffd}"), ORDINARY_SETTINGS);
+    fs::write(files.path().join(".git"), b"gitdir: place\xff\n").unwrap();
+
+    for platform in BOTH_PLATFORMS {
+        assert!(names_a_program(files.path(), platform), "for {platform:?}");
+    }
+}
+
+#[test]
+fn a_git_file_that_is_no_text_is_not_passed_over_for_a_repository_above() {
+    let files = folder_with_settings(ORDINARY_SETTINGS);
+    let inner = files.path().join("inner");
+    fs::create_dir(&inner).unwrap();
+    fs::write(inner.join(".git"), b"gitdir: place\xff\n").unwrap();
+
+    for platform in BOTH_PLATFORMS {
+        assert!(names_a_program(&inner, platform), "for {platform:?}");
+    }
+}
+
+#[test]
+fn a_commondir_file_that_is_no_text_is_refused() {
+    let files = folder_with_a_worktree(ORDINARY_SETTINGS);
+    let main_repository = files.path().join("main/.git");
+    write_repository(&main_repository.join("shared\u{fffd}"), ORDINARY_SETTINGS);
+    let commondir = main_repository.join("worktrees/other/commondir");
+    fs::write(commondir, b"../../shared\xff\n").unwrap();
+
+    for platform in BOTH_PLATFORMS {
+        assert!(
+            names_a_program(&files.path().join("other"), platform),
+            "for {platform:?}"
+        );
+    }
 }
 
 #[test]

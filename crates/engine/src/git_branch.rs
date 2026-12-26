@@ -4,10 +4,10 @@ use std::path::{Component, Path, PathBuf};
 use crate::contract::shells::Platform;
 use crate::network_paths::UntrustedPath;
 
-const REPOSITORY_NAME: &str = ".git";
+pub const REPOSITORY_NAME: &str = ".git";
 const OTHER_PLACE_START: &str = "gitdir:";
 const HEAD_FILE: &str = "HEAD";
-const MAIN_REPOSITORY_FILE: &str = "commondir";
+pub const MAIN_REPOSITORY_FILE: &str = "commondir";
 const BRANCH_START: &str = "ref: refs/heads/";
 const REFERENCE_START: &str = "ref: ";
 const SHORT_COMMIT_LENGTH: usize = 7;

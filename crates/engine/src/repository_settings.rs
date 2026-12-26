@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::str::Chars;
 
 use crate::contract::shells::Platform;
-use crate::git_branch::{RepositoryAround, shared_files_of};
+use crate::git_branch::{MAIN_REPOSITORY_FILE, REPOSITORY_NAME, RepositoryAround, shared_files_of};
 use crate::network_paths::UntrustedPath;
 
 const HEAD_FILE: &str = "HEAD";
@@ -21,9 +21,13 @@ const QUOTE: char = '"';
 const ESCAPE: char = '\\';
 
 pub fn names_a_program(folder: &Path, platform: Platform) -> bool {
-    possible_repositories(folder, platform)
+    let has_a_pointer_that_is_no_text = folder
+        .ancestors()
+        .any(|ancestor| is_a_file_that_is_no_text(&ancestor.join(REPOSITORY_NAME)));
+    let has_a_refused_repository = possible_repositories(folder, platform)
         .iter()
-        .any(|repository| is_refused_repository(repository, platform))
+        .any(|repository| is_refused_repository(repository, platform));
+    has_a_pointer_that_is_no_text || has_a_refused_repository
 }
 
 fn possible_repositories(folder: &Path, platform: Platform) -> Vec<PathBuf> {
@@ -37,6 +41,9 @@ fn possible_repositories(folder: &Path, platform: Platform) -> Vec<PathBuf> {
 }
 
 fn is_refused_repository(repository: &Path, platform: Platform) -> bool {
+    if is_a_file_that_is_no_text(&repository.join(MAIN_REPOSITORY_FILE)) {
+        return true;
+    }
     let Some(shared_files) = shared_files_of(repository, platform) else {
         return true;
     };
@@ -58,6 +65,10 @@ fn is_refused_file(file: &Path, refuses: impl FnOnce(&str) -> bool) -> bool {
         Ok(text) => refuses(&text),
         Err(error) => !matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory),
     }
+}
+
+fn is_a_file_that_is_no_text(file: &Path) -> bool {
+    file.is_file() && is_refused_file(file, |_| false)
 }
 
 #[derive(Clone, Copy)]
