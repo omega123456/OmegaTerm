@@ -6,4 +6,5 @@ mod keys;
 mod messages;
 mod mouse;
 mod paste;
+mod search;
 mod view;

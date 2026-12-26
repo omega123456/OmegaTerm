@@ -263,8 +263,9 @@ impl PaneSession {
     }
 
     pub(super) fn react_to_output(&mut self, reaction: Reaction) {
+        let history_lines = self.shell.emulator.history_lines();
+        self.view.note_output(&reaction, history_lines);
         self.shell.write(reaction.replies);
-        self.view.note_output(reaction.scrolled_lines);
         if let Some(title) = reaction.title {
             self.use_title(title);
         }

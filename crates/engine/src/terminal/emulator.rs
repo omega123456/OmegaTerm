@@ -67,6 +67,13 @@ pub struct Reaction {
     pub title: Option<String>,
     pub has_rung: bool,
     pub scrolled_lines: usize,
+    pub has_new_layout: bool,
+}
+
+#[derive(Clone, Copy)]
+struct ScreenPlace {
+    lines_below: usize,
+    is_alternate_screen: bool,
 }
 
 pub struct Emulator {
@@ -74,6 +81,7 @@ pub struct Emulator {
     processor: Processor,
     events: Receiver<TerminalEvent>,
     size: PaneSize,
+    scrollback_lines: usize,
     palette: Arc<ColourPalette>,
     shared_rows: SharedRows,
     version: u64,
@@ -88,6 +96,7 @@ impl Emulator {
             processor: Processor::new(),
             events,
             size: setup.size,
+            scrollback_lines: setup.scrollback_lines,
             palette: setup.palette,
             shared_rows: SharedRows::default(),
             version: 0,
@@ -112,27 +121,46 @@ impl Emulator {
     ) -> Reaction {
         self.version += 1;
         self.term.grid_mut().scroll_display(ONE_LINE);
-        let position_before = self.term.grid().display_offset();
+        let place_before = self.screen_place();
         change(&mut self.processor, &mut self.term);
-        let scrolled_lines = self.lines_scrolled_since(position_before);
+        let reaction = self.movement_since(place_before);
         self.term.grid_mut().scroll_display(Scroll::Bottom);
-        self.collect_reaction(scrolled_lines)
+        self.collect_events(reaction)
     }
 
-    fn lines_scrolled_since(&self, position_before: usize) -> usize {
-        let had_no_history = position_before == 0;
+    fn screen_place(&self) -> ScreenPlace {
+        ScreenPlace {
+            lines_below: self.term.grid().display_offset(),
+            is_alternate_screen: self.has_alternate_screen(),
+        }
+    }
+
+    fn movement_since(&self, before: ScreenPlace) -> Reaction {
+        let now = self.screen_place();
+        let scrolled_lines = self.lines_scrolled_since(before);
+        let is_other_screen = now.is_alternate_screen != before.is_alternate_screen;
+        let has_lost_history = now.lines_below < before.lines_below;
+        let has_scrolled = scrolled_lines > 0;
+        let has_replaced_history =
+            has_scrolled && before.lines_below + scrolled_lines >= self.scrollback_lines;
+        Reaction {
+            scrolled_lines,
+            has_new_layout: is_other_screen || has_lost_history || has_replaced_history,
+            ..Reaction::default()
+        }
+    }
+
+    fn lines_scrolled_since(&self, before: ScreenPlace) -> usize {
+        let had_no_history = before.lines_below == 0;
         if had_no_history {
             return self.history_lines();
         }
-        let position = self.term.grid().display_offset();
-        position.saturating_sub(position_before)
+        self.screen_place()
+            .lines_below
+            .saturating_sub(before.lines_below)
     }
 
-    fn collect_reaction(&self, scrolled_lines: usize) -> Reaction {
-        let mut reaction = Reaction {
-            scrolled_lines,
-            ..Reaction::default()
-        };
+    fn collect_events(&self, mut reaction: Reaction) -> Reaction {
         for event in self.events.try_iter() {
             self.react(event, &mut reaction);
         }
@@ -189,6 +217,7 @@ impl Emulator {
 
     pub fn keep_scrollback_lines(&mut self, lines: usize) {
         self.version += 1;
+        self.scrollback_lines = lines;
         self.term.set_options(terminal_settings(lines));
         while self.events.try_recv().is_ok() {}
     }

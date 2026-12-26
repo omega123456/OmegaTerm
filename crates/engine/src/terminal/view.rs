@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::selection::SelectionRange;
-use alacritty_terminal::term::search::Match;
 
 use super::emulator::Emulator;
 use super::search::Search;
@@ -127,12 +126,15 @@ impl VisibleLines {
     }
 
     pub fn search_results(&self, search: &Search) -> SearchResults {
-        let visible = |found: &Match| self.cells(found);
+        let lines = self.first_line..self.first_line + signed(self.rows);
         SearchResults {
-            visible_matches: search.matches().iter().filter_map(visible).collect(),
-            current_match: search.current_match().and_then(visible),
+            visible_matches: search
+                .matches_on(lines)
+                .filter_map(|found| self.cells(&found))
+                .collect(),
+            current_match: search.current_match().and_then(|found| self.cells(&found)),
             current_number: search.current_number(),
-            total: search.matches().len(),
+            total: search.total(),
         }
     }
 

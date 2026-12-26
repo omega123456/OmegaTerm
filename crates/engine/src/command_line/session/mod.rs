@@ -51,6 +51,7 @@ use crate::folders::{BundledFolders, PersonalFolders};
 use crate::shells::power_shell::LinkMessage;
 use crate::shells::remote::questions::ShellChoices;
 use crate::terminal::drawing_clock::DrawingClock;
+use crate::terminal::emulator::Reaction;
 use crate::terminal::pseudo_terminal::TerminalOutput;
 
 #[derive(Clone, Debug)]
@@ -286,6 +287,8 @@ impl PaneSession {
             self.shell
                 .emulator
                 .keep_scrollback_lines(options.scrollback_lines);
+            let history_lines = self.shell.emulator.history_lines();
+            self.view.note_output(&Reaction::default(), history_lines);
         }
         let showed_git_changes = self.setup.options.shows_git_changes();
         self.setup.options = options;

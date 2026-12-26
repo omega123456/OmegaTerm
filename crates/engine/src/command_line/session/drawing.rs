@@ -9,6 +9,7 @@ use crate::contract::snapshot::{
     CommandLineSnapshot, Cursor, PaneSnapshot, SearchResults, TextArea,
 };
 use crate::terminal::drawing_pace::DrawingPace;
+use crate::terminal::emulator::Reaction;
 use crate::terminal::search::Search;
 use crate::terminal::selection;
 use crate::terminal::view::{ContentHeight, OutputRows, VisibleLines, Window, WindowPlace};
@@ -43,11 +44,11 @@ impl PaneView {
         self.pace.note_change(Instant::now());
     }
 
-    pub fn note_output(&mut self, scrolled_lines: usize) {
-        let scrolled = i32::try_from(scrolled_lines).unwrap_or(i32::MAX);
+    pub fn note_output(&mut self, reaction: &Reaction, history_lines: usize) {
+        let scrolled = i32::try_from(reaction.scrolled_lines).unwrap_or(i32::MAX);
         self.reading_from = self.reading_from.map(|line| line.saturating_sub(scrolled));
         if let Some(search) = &mut self.search {
-            search.note_output(scrolled_lines);
+            search.note_output(reaction, history_lines);
         }
     }
 
