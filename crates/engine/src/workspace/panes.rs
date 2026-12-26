@@ -20,10 +20,10 @@ pub struct Divider {
     pub path: Vec<Side>,
 }
 
-struct RearrangedTab {
-    tab: TabId,
-    splits: SplitTree,
-    room: TabRoom,
+pub(super) struct RearrangedTab {
+    pub tab: TabId,
+    pub splits: SplitTree,
+    pub room: TabRoom,
 }
 
 impl Workspace {
@@ -77,7 +77,11 @@ impl Workspace {
         })
     }
 
-    fn accepts(&self, rearranged: &RearrangedTab, touched_panes: [PaneId; 2]) -> bool {
+    pub(super) fn accepts(
+        &self,
+        rearranged: &RearrangedTab,
+        touched_panes: impl IntoIterator<Item = PaneId>,
+    ) -> bool {
         let is_nested_too_deeply = rearranged.splits.nested_splits() > MOST_NESTED_SPLITS;
         let is_any_squeezed = touched_panes
             .into_iter()

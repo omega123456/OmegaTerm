@@ -1,9 +1,11 @@
 use std::collections::BTreeSet;
 
+use omegaterm_engine::contract::background_agents::AgentPlace;
 use omegaterm_engine::contract::identifiers::{GroupId, PaneId, TabId};
 use omegaterm_engine::contract::layout::{Split, SplitTree, Tab};
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::contract::snapshot::PaneSize;
+use omegaterm_engine::workspace::agent_places::AgentPlacement;
 use omegaterm_engine::workspace::panes::{Divider, PanePlacement};
 use omegaterm_engine::workspace::split_tree::{Edge, Neighbour, SMALLEST_SHARE, Side};
 use omegaterm_engine::workspace::state::{Workspace, WorkspaceStep};
@@ -12,6 +14,7 @@ use omegaterm_engine::workspace::tabs::Step;
 use proptest::prelude::{Just, ProptestConfig, Strategy, any, prop_oneof, proptest};
 use proptest::sample::{Index, select};
 
+use super::agent_places::agents;
 use super::support::{ROOMY, active_tab, new_panes, new_workspace, room};
 
 const ROUNDING_ERROR: f64 = 1e-9;
@@ -20,6 +23,7 @@ const NARROW: TabRoom = room(130.0, 40.0);
 #[derive(Clone, Debug)]
 enum Action {
     Split(Index, Edge),
+    OpenAgents(Index, AgentPlace, usize),
     MovePane(Index, Index, Edge),
     MoveToOwnTab(Index),
     ClosePane(Index),
@@ -59,6 +63,8 @@ fn pane_action() -> impl Strategy<Value = Action> {
     let index = any::<Index>;
     prop_oneof![
         6 => (index(), any_edge()).prop_map(|(pane, edge)| Action::Split(pane, edge)),
+        3 => (index(), select(AgentPlace::ALL), 1_usize..7)
+            .prop_map(|(starter, place, count)| Action::OpenAgents(starter, place, count)),
         3 => (index(), index(), any_edge())
             .prop_map(|(moved, target, edge)| Action::MovePane(moved, target, edge)),
         1 => index().prop_map(Action::MoveToOwnTab),
@@ -141,6 +147,9 @@ impl Window {
         let workspace = &self.workspace;
         let step = match action {
             Action::Split(pane, edge) => self.after_split(self.placement(pane, *edge)),
+            Action::OpenAgents(starter, place, count) => {
+                self.after_opening_agents(*count, self.agent_placement(starter, *place))
+            }
             Action::MovePane(moved, target, edge) => workspace
                 .with_pane_moved(self.pane(moved), self.placement(target, *edge))
                 .unwrap_or_else(|| workspace.clone())
@@ -199,6 +208,25 @@ impl Window {
         assert!(columns >= f64::from(PaneSize::SMALLEST.columns));
         assert!(rows >= f64::from(PaneSize::SMALLEST.rows));
         step
+    }
+
+    fn agent_placement(&self, starter: &Index, place: AgentPlace) -> AgentPlacement {
+        AgentPlacement {
+            place,
+            starter: Some(self.pane(starter)),
+            room: self.room,
+        }
+    }
+
+    fn after_opening_agents(&self, count: usize, placement: AgentPlacement) -> WorkspaceStep {
+        let opened = self.workspace.open_agents(&agents(count), placement);
+        opened.map_or_else(
+            || self.workspace.clone().into(),
+            |opened| {
+                assert_eq!(opened.panes.len(), count);
+                opened.step
+            },
+        )
     }
 
     fn dragged(&self, path: &[Side], share: f64) -> Workspace {

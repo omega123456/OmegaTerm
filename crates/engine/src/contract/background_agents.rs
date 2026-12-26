@@ -19,6 +19,20 @@ pub enum BackgroundStarter {
     ClosedPane,
 }
 
+named_choices! {
+    pub enum AgentPlace {
+        BottomOfTab => "bottom",
+        RightOfTab => "right",
+        TopOfTab => "top",
+        LeftOfTab => "left",
+        BelowStarter => "below_starter",
+        RightOfStarter => "right_of_starter",
+        AboveStarter => "above_starter",
+        LeftOfStarter => "left_of_starter",
+        NewTab => "new_tab",
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BackgroundAgent {
     pub id: BackgroundAgentId,

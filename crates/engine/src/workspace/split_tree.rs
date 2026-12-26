@@ -99,17 +99,67 @@ impl SplitTree {
     }
 
     pub fn with_pane_beside(&self, neighbour: Neighbour, added: &LayoutPane) -> Self {
+        self.with_panes_beside(neighbour, &Self::Pane(added.clone()))
+    }
+
+    pub fn with_panes_beside(&self, neighbour: Neighbour, added: &Self) -> Self {
         match self {
             Self::Pane(pane) if pane.id == neighbour.pane => {
-                split_at(neighbour.edge, pane, added).into()
+                self.split_at(neighbour.edge, added).into()
             }
             Self::Pane(_) => self.clone(),
             Self::Split(split) => split
                 .with_sides(
-                    split.first.with_pane_beside(neighbour, added),
-                    split.second.with_pane_beside(neighbour, added),
+                    split.first.with_panes_beside(neighbour, added),
+                    split.second.with_panes_beside(neighbour, added),
                 )
                 .into(),
+        }
+    }
+
+    pub fn with_panes_at(&self, edge: Edge, added: &Self) -> Self {
+        let lanes = as_number(self.lanes_along(edge.direction()));
+        let new_share = 1.0 / (lanes + 1.0);
+        let first_share = match edge.side() {
+            Side::First => new_share,
+            Side::Second => 1.0 - new_share,
+        };
+        self.split_at(edge, added).with_share(first_share).into()
+    }
+
+    pub fn in_equal_parts(direction: SplitDirection, parts: Vec<Self>) -> Option<Self> {
+        parts
+            .into_iter()
+            .rev()
+            .zip(1..)
+            .map(|(tree, parts_from_here)| PartOfRow {
+                tree,
+                share: 1.0 / as_number(parts_from_here),
+            })
+            .reduce(|after, part| PartOfRow {
+                tree: Split::in_half(direction, part.tree, after.tree)
+                    .with_share(part.share)
+                    .into(),
+                share: part.share,
+            })
+            .map(|row| row.tree)
+    }
+
+    fn lanes_along(&self, direction: SplitDirection) -> usize {
+        match self {
+            Self::Split(split) if split.direction == direction => {
+                split.first.lanes_along(direction) + split.second.lanes_along(direction)
+            }
+            _ => 1,
+        }
+    }
+
+    fn split_at(&self, edge: Edge, added: &Self) -> Split {
+        let existing = self.clone();
+        let added = added.clone();
+        match edge.side() {
+            Side::First => Split::in_half(edge.direction(), added, existing),
+            Side::Second => Split::in_half(edge.direction(), existing, added),
         }
     }
 
@@ -191,13 +241,9 @@ fn newer_version<'pane>(pane: &'pane LayoutPane, changed: &'pane LayoutPane) -> 
     pane
 }
 
-fn split_at(edge: Edge, existing: &LayoutPane, added: &LayoutPane) -> Split {
-    let existing = SplitTree::Pane(existing.clone());
-    let added = SplitTree::Pane(added.clone());
-    match edge.side() {
-        Side::First => Split::in_half(edge.direction(), added, existing),
-        Side::Second => Split::in_half(edge.direction(), existing, added),
-    }
+struct PartOfRow {
+    tree: SplitTree,
+    share: f64,
 }
 
 impl Split {

@@ -1,3 +1,4 @@
+pub mod agent_places;
 pub mod areas;
 pub mod closing;
 pub mod comparing;
