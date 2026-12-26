@@ -8,9 +8,9 @@ use regex::Regex;
 use url::Url;
 
 use super::emulator::{Emulator, is_text_cell};
-use super::network_paths::PathFromOutput;
 use crate::contract::shells::Platform;
 use crate::contract::snapshot::{FilePosition, LinkTarget};
+use crate::network_paths::UntrustedPath;
 
 const OPENABLE_SCHEMES: [&str; 4] = ["http", "https", "mailto", "ftp"];
 const FILE_SCHEME: &str = "file";
@@ -41,11 +41,11 @@ pub struct LinkFolders {
 
 impl LinkFolders {
     fn has_found(&self, path: &Path) -> bool {
-        let from_output = PathFromOutput {
+        let untrusted_path = UntrustedPath {
             path,
             current_folder: self.current.as_deref(),
         };
-        from_output.may_be_looked_up(Platform::current()) && path.exists()
+        untrusted_path.may_be_looked_up(Platform::current()) && path.exists()
     }
 }
 

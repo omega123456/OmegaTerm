@@ -7,7 +7,6 @@ mod links;
 mod live_text;
 mod messages;
 mod mouse;
-mod network_paths;
 mod paste;
 mod rows;
 mod search;

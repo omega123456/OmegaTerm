@@ -8,6 +8,7 @@ mod git;
 mod git_branch;
 mod git_changes;
 mod logging;
+mod network_paths;
 mod project;
 mod read_only_file;
 mod real_repository;

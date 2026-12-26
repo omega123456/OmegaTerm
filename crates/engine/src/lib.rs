@@ -9,6 +9,7 @@ pub mod git;
 pub mod git_branch;
 pub mod git_changes;
 pub mod logging;
+pub mod network_paths;
 pub mod project;
 pub mod settings;
 pub mod shells;
