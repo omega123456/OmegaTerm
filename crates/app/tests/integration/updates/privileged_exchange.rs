@@ -274,6 +274,31 @@ fn the_old_app_is_put_back_when_the_exchange_is_stopped() {
 }
 
 #[test]
+fn the_old_app_is_put_back_when_the_exchange_is_stopped_while_the_new_one_arrives() {
+    let computer = Computer::new();
+    let being_stopped_halfway = r#"mv() {
+        [ "$1" != "$checked_app" ] && { /bin/mv "$@"; return; }
+        mkdir "$2"
+        kill -TERM $$
+    }"#;
+
+    computer.assert_old_app_stays(&run_with_stand_in(
+        being_stopped_halfway,
+        computer.exchange(),
+    ));
+}
+
+fn kept_old_app(output: &Output) -> PathBuf {
+    assert!(!output.status.success());
+    let message = errors_of(output);
+    let old_app = message
+        .trim()
+        .strip_prefix("The installed app may be missing or damaged. The old version is in ")
+        .unwrap();
+    old_app.into()
+}
+
+#[test]
 fn an_old_app_that_can_not_be_put_back_is_kept_and_named() {
     let computer = Computer::new();
     let moving_only_once = r#"mv() {
@@ -282,13 +307,35 @@ fn an_old_app_that_can_not_be_put_back_is_kept_and_named() {
 
     let output = run_with_stand_in(moving_only_once, computer.exchange());
 
-    assert!(!output.status.success());
-    let message = errors_of(&output);
-    let old_app = message
-        .trim()
-        .strip_prefix("The old version is in ")
-        .unwrap();
-    assert_eq!(version_of(Path::new(old_app)), "old");
+    assert_eq!(version_of(&kept_old_app(&output)), "old");
+}
+
+#[test]
+fn the_only_whole_copy_of_the_old_app_is_kept_when_deleting_it_fails_halfway() {
+    let computer = Computer::new();
+    let copying_and_deleting_halfway = r#"mv() {
+        cp -R "$1" "$2"
+        rm -rf "$1/Contents/Resources"
+        return 1
+    }"#;
+
+    let output = run_with_stand_in(copying_and_deleting_halfway, computer.exchange());
+
+    assert_eq!(version_of(&kept_old_app(&output)), "old");
+}
+
+#[test]
+fn the_installed_app_stays_when_copying_it_fails_halfway() {
+    let computer = Computer::new();
+    let copying_halfway = r#"mv() {
+        mkdir "$2"
+        return 1
+    }"#;
+
+    let output = run_with_stand_in(copying_halfway, computer.exchange());
+
+    assert!(kept_old_app(&output).exists());
+    assert_eq!(computer.installed_version(), "old");
 }
 
 #[test]
