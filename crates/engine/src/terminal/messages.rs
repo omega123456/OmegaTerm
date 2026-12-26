@@ -65,8 +65,44 @@ pub enum StreamPiece {
 
 pub struct Scanner {
     accepted_secrets: Vec<String>,
-    pending: Vec<u8>,
-    searched_bytes: usize,
+    pending: PendingBytes,
+}
+
+struct PendingBytes {
+    bytes: Vec<u8>,
+    used: usize,
+    searched: usize,
+}
+
+impl Default for PendingBytes {
+    fn default() -> Self {
+        Self {
+            bytes: Vec::new(),
+            used: 0,
+            searched: START.len(),
+        }
+    }
+}
+
+impl PendingBytes {
+    fn add(&mut self, bytes: &[u8]) {
+        self.bytes.drain(..self.used);
+        self.used = 0;
+        self.bytes.extend_from_slice(bytes);
+    }
+
+    fn unused(&self) -> &[u8] {
+        &self.bytes[self.used..]
+    }
+
+    const fn mark_used(&mut self, count: usize) {
+        self.used += count;
+        self.searched = START.len();
+    }
+
+    fn mark_searched(&mut self) {
+        self.searched = self.unused().len().saturating_sub(1).max(START.len());
+    }
 }
 
 enum Recognised {
@@ -83,8 +119,7 @@ impl Scanner {
     pub fn new(secret: String) -> Self {
         Self {
             accepted_secrets: vec![secret],
-            pending: Vec::new(),
-            searched_bytes: START.len(),
+            pending: PendingBytes::default(),
         }
     }
 
@@ -97,7 +132,7 @@ impl Scanner {
     }
 
     pub fn add(&mut self, bytes: &[u8]) {
-        self.pending.extend_from_slice(bytes);
+        self.pending.add(bytes);
     }
 
     pub fn pieces_up_to_a_message(&mut self) -> Vec<StreamPiece> {
@@ -114,33 +149,39 @@ impl Scanner {
     }
 
     fn take_next(&mut self, pieces: &mut Pieces) -> bool {
-        let start = sequence_start(&self.pending);
-        pieces.add_screen(self.pending.drain(..start).as_slice());
-        if !self.pending.starts_with(START) {
+        self.take_text_before_sequence(pieces);
+        if !self.pending.unused().starts_with(START) {
             return false;
         }
-        let Some(sequence) = complete_sequence(&self.pending, self.searched_bytes) else {
-            self.searched_bytes = self.pending.len().saturating_sub(1).max(START.len());
+        let Some(sequence) = complete_sequence(&self.pending) else {
+            self.pending.mark_searched();
             return self.give_up_on_endless_message(pieces);
         };
-        self.searched_bytes = START.len();
-        let bytes: Vec<u8> = self.pending.drain(..sequence.end).collect();
+        let bytes = &self.pending.unused()[..sequence.end];
         let body = String::from_utf8_lossy(&bytes[START.len()..sequence.body_end]);
         match self.recognise(&body) {
             Recognised::Own(message) => pieces.add(message.map(StreamPiece::Message)),
             Recognised::Standard(message) => {
-                pieces.add_screen(&bytes);
+                pieces.add_screen(bytes);
                 pieces.add(message.map(StreamPiece::Standard));
             }
         }
+        self.pending.mark_used(sequence.end);
         true
     }
 
+    fn take_text_before_sequence(&mut self, pieces: &mut Pieces) {
+        let start = sequence_start(self.pending.unused());
+        if start > 0 {
+            pieces.add_screen(&self.pending.unused()[..start]);
+            self.pending.mark_used(start);
+        }
+    }
+
     fn give_up_on_endless_message(&mut self, pieces: &mut Pieces) -> bool {
-        if self.pending.len() > LONGEST_MESSAGE {
-            pieces.add_screen(&self.pending);
-            self.pending.clear();
-            self.searched_bytes = START.len();
+        if self.pending.unused().len() > LONGEST_MESSAGE {
+            pieces.add_screen(self.pending.unused());
+            self.pending = PendingBytes::default();
         }
         false
     }
@@ -215,9 +256,10 @@ fn sequence_start(bytes: &[u8]) -> usize {
     bytes.len()
 }
 
-fn complete_sequence(bytes: &[u8], searched_bytes: usize) -> Option<Sequence> {
+fn complete_sequence(pending: &PendingBytes) -> Option<Sequence> {
+    let bytes = pending.unused();
     let ends_message = |byte: &u8| matches!(*byte, BELL | ESCAPE | CANCEL | SUBSTITUTE);
-    let body_end = searched_bytes + bytes[searched_bytes..].iter().position(ends_message)?;
+    let body_end = pending.searched + bytes[pending.searched..].iter().position(ends_message)?;
     let rest = &bytes[body_end..];
     let is_cut_off = rest.len() < STRING_TERMINATOR.len() && rest[0] == ESCAPE;
     if is_cut_off {

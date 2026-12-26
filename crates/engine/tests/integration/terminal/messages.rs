@@ -164,6 +164,67 @@ fn an_endless_message_is_shown_instead_of_being_kept() {
     assert!(shown > 0);
 }
 
+#[test]
+fn a_message_cut_off_after_a_lot_of_text_is_still_read() {
+    let text = "x".repeat(5_000_000);
+    let mut scanner = Scanner::new(SECRET.into());
+    let before = scanner.split(format!("{text}\x1b]9278;s3cret;rea").as_bytes());
+    assert_eq!(before, [StreamPiece::Screen(text.into_bytes())]);
+
+    let after = scanner.split(b"dy\x07after");
+    assert_eq!(secrets_of_messages(&after), [SECRET]);
+    assert_eq!(screen_text(&after), "after");
+}
+
+fn pieces_with_a_pause_after_each_message(chunks: &[&[u8]]) -> Vec<StreamPiece> {
+    let mut scanner = Scanner::new(SECRET.into());
+    let mut all = Vec::new();
+    for chunk in chunks {
+        scanner.add(chunk);
+        let new_pieces = std::iter::from_fn(|| Some(scanner.pieces_up_to_a_message()));
+        all.extend(new_pieces.take_while(|pieces| !pieces.is_empty()));
+    }
+    assert!(
+        all.iter()
+            .all(|pieces| has_only_one_message_at_its_end(pieces))
+    );
+    all.concat()
+}
+
+fn has_only_one_message_at_its_end(pieces: &[StreamPiece]) -> bool {
+    let first_message = pieces
+        .iter()
+        .position(|piece| matches!(piece, StreamPiece::Message(_)));
+    first_message.is_none_or(|number| number + 1 == pieces.len())
+}
+
+fn joined_screens(pieces: Vec<StreamPiece>) -> Vec<StreamPiece> {
+    let mut joined: Vec<StreamPiece> = Vec::new();
+    for piece in pieces {
+        let last = joined.last_mut();
+        if let (Some(StreamPiece::Screen(earlier)), StreamPiece::Screen(later)) = (last, &piece) {
+            earlier.extend(later);
+            continue;
+        }
+        joined.push(piece);
+    }
+    joined
+}
+
+#[test]
+fn chunks_of_any_size_give_the_same_messages_in_the_same_order() {
+    let stream = "one\x1b]9278;s3cret;entered\x07\x1b]9278;s3cret;running;a%20b\x1b\\two\
+                  \x1b]9278;wrong;ready\x07\x1b]9;4;1;42\x07three\x1b[1m\x1b]2;title\x1b\\\
+                  \x1b]133;D;3\x07\x1b]8;;cut\x1b]9278;s3cret;ready\x07\x1b\x1b]2;t\x18four";
+    let whole = pieces_with_a_pause_after_each_message(&[stream.as_bytes()]);
+    assert_eq!(secrets_of_messages(&whole).len(), 3);
+    for chunk_size in 1..stream.len() {
+        let chunks: Vec<_> = stream.as_bytes().chunks(chunk_size).collect();
+        let pieces = pieces_with_a_pause_after_each_message(&chunks);
+        assert_eq!(joined_screens(pieces), joined_screens(whole.clone()));
+    }
+}
+
 proptest! {
     #[test]
     fn cutting_the_stream_anywhere_changes_nothing(cut in 0_usize..90) {
