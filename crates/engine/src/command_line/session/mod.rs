@@ -52,6 +52,7 @@ use crate::shells::power_shell::LinkMessage;
 use crate::shells::remote::questions::ShellChoices;
 use crate::terminal::drawing_clock::DrawingClock;
 use crate::terminal::emulator::Reaction;
+use crate::terminal::live_text::LiveText;
 use crate::terminal::pseudo_terminal::TerminalOutput;
 
 #[derive(Clone, Debug)]
@@ -141,6 +142,7 @@ pub struct PaneSession {
     shell: ShellSide,
     view: PaneView,
     facts: KnownFacts,
+    live_text: LiveText,
     projects: ProjectReader,
     changes: ChangeReader,
     held_input: Vec<HeldInput>,
@@ -161,6 +163,7 @@ impl PaneSession {
             shell: ShellSide::new(&setup),
             view: PaneView::default(),
             facts: KnownFacts::default(),
+            live_text: LiveText::default(),
             setup,
             events,
             projects,

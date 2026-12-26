@@ -3,6 +3,7 @@ mod drawing_clock;
 mod drawing_pace;
 mod emulator;
 mod keys;
+mod live_text;
 mod messages;
 mod mouse;
 mod paste;

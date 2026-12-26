@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::PaneSession;
@@ -7,7 +6,6 @@ use super::stages::Stage;
 use crate::contract::activity::ExitStatus;
 use crate::contract::agents::{
     CommandFacts, PaneFacts, PanePlace, PaneProcesses, PaneVisibility, Progress, ScreenFacts,
-    ScreenText,
 };
 use crate::contract::events::PaneEvent;
 use crate::contract::shells::{CommandLineKind, ShellId};
@@ -66,7 +64,8 @@ impl KnownFacts {
 }
 
 impl PaneSession {
-    pub(super) fn pane_facts(&self) -> PaneFacts {
+    pub(super) fn pane_facts(&mut self) -> PaneFacts {
+        let live_text = self.live_text.of(&self.shell.emulator);
         let level = self.levels.shown();
         PaneFacts {
             pane: self.setup.launch.pane,
@@ -86,9 +85,7 @@ impl PaneSession {
                 text: self.typed_command_here(),
             },
             screen: ScreenFacts {
-                live_bottom: Arc::new(ScreenText {
-                    lines: self.shell.emulator.live_text(),
-                }),
+                live_bottom: live_text,
                 title: self.facts.title.clone(),
                 progress_code: self.facts.progress_code.clone(),
                 progress: self.facts.progress.clone(),

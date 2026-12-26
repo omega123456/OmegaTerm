@@ -4,6 +4,7 @@ pub mod drawing_pace;
 pub mod emulator;
 pub mod keys;
 pub mod links;
+pub mod live_text;
 pub mod messages;
 pub mod mouse;
 pub mod paste;
