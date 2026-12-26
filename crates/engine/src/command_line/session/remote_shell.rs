@@ -525,15 +525,17 @@ impl PaneSession {
     }
 
     fn hooks_of_further_shell_have_arrived(&mut self, message: &Message) {
+        let commands_stay_in_level = self.levels.only_current_reads_encoded_commands();
         let level = self.levels.current_mut();
         if level.has_become_plain {
             self.go_on_with_plain_shell();
             return;
         }
         let is_starting = matches!(level.stage, Stage::Starting);
+        let may_be_offered = is_starting && commands_stay_in_level;
         if let Some(shell) = &mut level.elsewhere {
             shell.note_arrived_hooks();
-            shell.early_text = is_starting.then(|| EarlyText::in_message(message));
+            shell.early_text = may_be_offered.then(|| EarlyText::in_message(message));
         }
     }
 

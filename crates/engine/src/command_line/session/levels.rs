@@ -299,6 +299,14 @@ impl ShellLevels {
         below.unwrap_or(&self.first).identity.number
     }
 
+    pub fn only_current_reads_encoded_commands(&self) -> bool {
+        let mut readers = self
+            .all()
+            .filter(|level| level.adapter.exchanges_encoded_commands());
+        let lowest_reader = readers.next();
+        lowest_reader.is_some_and(|level| self.is_current(level.identity.number))
+    }
+
     pub fn is_current(&self, number: LevelNumber) -> bool {
         self.current().identity.number == number
     }

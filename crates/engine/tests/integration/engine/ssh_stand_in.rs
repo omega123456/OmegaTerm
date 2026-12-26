@@ -183,6 +183,8 @@ while is_open:
     ready, writable, _ = select.select([0, terminal], [terminal] if waiting_keys else [], [])
     if writable:
         send_waiting_keys()
+    if 0 in ready and read("ends-before-reading"):
+        leave(LOST, "client_loop: send disconnect: Broken pipe")
     if 0 in ready:
         pass_on_keys()
     if terminal in ready:

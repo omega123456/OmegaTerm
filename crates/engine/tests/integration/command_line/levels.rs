@@ -15,6 +15,8 @@ use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::contract::snapshot::Completion;
 use omegaterm_engine::folders::BundledFolders;
 use omegaterm_engine::shells::adapter::adapter_for;
+use omegaterm_engine::shells::remote::adapter::adapter_elsewhere;
+use omegaterm_engine::shells::remote::start::LoginShell;
 use tempfile::TempDir;
 
 use crate::shells::adapters::setup_for;
@@ -150,6 +152,36 @@ fn a_secret_belongs_to_exactly_one_level() {
 
     levels.go_back_to(LevelNumber::FIRST);
     assert_eq!(levels.number_of_secret(&secret_of_second), None);
+}
+
+fn levels_with(login_shells: &[LoginShell]) -> ShellLevels {
+    let mut levels = ShellLevels::new(level(LevelNumber::FIRST));
+    for login_shell in login_shells {
+        let mut further = level(levels.next_number());
+        further.use_adapter(adapter_elsewhere(*login_shell, "/home/me".into()));
+        levels.add(further);
+    }
+    levels
+}
+
+#[test]
+fn encoded_commands_stay_in_a_level_only_if_no_level_below_reads_them() {
+    for login_shell in [LoginShell::Bash, LoginShell::Zsh] {
+        assert!(levels_with(&[login_shell]).only_current_reads_encoded_commands());
+        let above_sh = levels_with(&[LoginShell::Sh, login_shell]);
+        assert!(above_sh.only_current_reads_encoded_commands());
+        for below in [LoginShell::Bash, LoginShell::Zsh] {
+            let directly_above = levels_with(&[below, login_shell]);
+            assert!(!directly_above.only_current_reads_encoded_commands());
+            let further_above = levels_with(&[below, LoginShell::Sh, login_shell]);
+            assert!(!further_above.only_current_reads_encoded_commands());
+        }
+    }
+    for login_shell in [LoginShell::Sh, LoginShell::OldBash] {
+        assert!(!levels_with(&[login_shell]).only_current_reads_encoded_commands());
+        let above_bash = levels_with(&[LoginShell::Bash, login_shell]);
+        assert!(!above_bash.only_current_reads_encoded_commands());
+    }
 }
 
 #[test]

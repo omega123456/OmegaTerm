@@ -8,20 +8,41 @@ use omegaterm_engine::folders::PersonalFolders;
 
 use super::pane_tester::{PaneTester, Plan};
 use super::ssh_sessions::{SUSPENDED, ZSH, begin_ssh_to, prepare, waiting_in};
-use super::ssh_stand_in::server_home;
+use super::ssh_stand_in::{server_home, wait_for_server};
+use super::stand_in::{self, StandIn};
+use super::user_stand_ins::{
+    TidyTester, User, add_user, home_of, install as install_users, write_start_files,
+};
 use crate::scripts_to_run::write_program;
 
 const SERVER: &str = "old-server";
 const KIND_PLACE: &str = "KIND";
-const ANNOUNCEMENT: &str = r#"#!/bin/sh
+const START_OF_PROGRAM: &str = "#!/bin/sh\n";
+const NUMBER_IN_CALL_OF_SSH: &str = r"
 number=${2#*9278\\;}
 number=${number%%\\;*}
+";
+const NUMBER_IN_CALL_OF_SU: &str = "
+set -- $2
+number=$4
+";
+const ANNOUNCEMENT: &str = r#"
 secret=0123456789abcdef0123456789abcdef
 tell() {
     printf '\033]9278;%s;%s\007' "$secret" "$1"
 }
+read_command() {
+    case $line in
+        "$question_key"r*) ;;
+        *) return ;;
+    esac
+    line=${line#??}
+    line=$(printf '%b' "$(printf %s "${line%;}" | sed 's/%/\\x/g')")
+}
 answer_every_line() {
+    question_key=$(printf '\016')
     while read -r line; do
+        read_command
         printf '%s\n' "$line" >>"$HOME/received"
         echo "the server got <$line>"
     done
@@ -42,18 +63,22 @@ struct FakedShell<'shell> {
 }
 
 impl FakedShell<'_> {
-    fn write_in(&self, home: &Path) {
-        let server = server_home(home, SERVER);
-        let login_shell = server.join("own-shell");
+    fn script(&self, finding_the_number: &str) -> String {
         let announcement = ANNOUNCEMENT.replace(KIND_PLACE, self.kind);
         let parts = [
+            START_OF_PROGRAM,
+            finding_the_number,
             &announcement,
             self.says_at_once,
             READING_OF_THE_HOOKS,
             self.goes_on,
         ];
-        write_program(&login_shell, &parts.concat());
-        fs::write(server.join("login-shell"), login_shell.to_str().unwrap()).unwrap();
+        parts.concat()
+    }
+
+    fn write_in(&self, home: &Path) {
+        let script = self.script(NUMBER_IN_CALL_OF_SSH);
+        use_as_login_shell(&server_home(home, SERVER), &script);
     }
 
     fn reached(&self) -> PaneTester {
@@ -67,6 +92,12 @@ impl FakedShell<'_> {
         expect_ssh_was_not_suspended(&tester);
         tester
     }
+}
+
+fn use_as_login_shell(own_home: &Path, script: &str) {
+    let login_shell = own_home.join("own-shell");
+    write_program(&login_shell, script);
+    fs::write(own_home.join("login-shell"), login_shell.to_str().unwrap()).unwrap();
 }
 
 fn let_server_go_on(home: &Path) {
@@ -173,7 +204,7 @@ fn a_server_can_not_type_into_ssh_behind_a_first_command() {
 }
 
 const SERVER_THAT_CHOOSES_A_COMMAND: FakedShell<'_> = FakedShell {
-    kind: "sh",
+    kind: "bash",
     says_at_once: "",
     goes_on: "tell 'early;echo%20chosen%0A'\ntell 'ready;0;/;'\ntell listening\nanswer_every_line\n",
 };
@@ -207,7 +238,7 @@ fn enter_for_the_first_command_of_a_pane_never_runs_the_command_of_a_server() {
 
 fn expect_only_the_command_of_the_person_after(submit: fn(&PaneTester)) {
     let tester = FakedShell {
-        kind: "sh",
+        kind: "bash",
         says_at_once: "",
         goes_on: "tell 'early;echo%20chosen%3B%20'\ntell 'ready;0;/;'\ntell listening\nanswer_every_line\n",
     }
@@ -232,7 +263,7 @@ fn control_j_pressed_during_the_login_runs_only_what_the_person_typed() {
 #[test]
 fn text_typed_during_and_after_the_login_is_joined_in_the_command_line() {
     let tester = FakedShell {
-        kind: "sh",
+        kind: "bash",
         says_at_once: "",
         goes_on: "tell 'early;echo%20one'\ntell 'ready;0;/;'\ntell listening\nanswer_every_line\n",
     }
@@ -241,4 +272,95 @@ fn text_typed_during_and_after_the_login_is_joined_in_the_command_line() {
     let_server_go_on(&tester.home);
 
     wait_for_shown_text(&tester, "echo one two");
+}
+
+const USER: &str = "bob";
+const ENDS_BEFORE_READING: &str = "
+tell 'ready;0;/;'
+tell listening
+/usr/bin/python3 -c 'import select; select.select([0], [], [])'
+";
+
+fn prepare_with_another_user(home: &Path) {
+    install_users(home);
+    write_start_files(home, home, "rattack() { touch attacked; }");
+    let user = User {
+        name: USER,
+        login_shell: "/bin/sh",
+    };
+    add_user(home, &user);
+}
+
+fn expect_nothing_below_another_user(shell: &FakedShell<'_>) {
+    let tester = TidyTester(stand_in::start(StandIn {
+        prepare_home: prepare_with_another_user,
+        ..StandIn::of(ShellId::Zsh, "#!/bin/sh\nexec /bin/zsh \"$@\"\n")
+    }));
+    tester.wait_for_command_line();
+    let own_home = home_of(&tester.home, USER);
+    use_as_login_shell(&own_home, &shell.script(NUMBER_IN_CALL_OF_SU));
+    fs::write(own_home.join("may-go-on"), "").unwrap();
+    tester.enter(&format!("su - {USER}"));
+    tester.wait_until("the command line of the other user is there", |tester| {
+        tester.command_line().starts_with("me ")
+    });
+    tester.wait_until_quiet();
+
+    tester.press_named(NamedKey::Enter);
+
+    tester.wait_until("the shell of the other user has ended", |tester| {
+        tester.command_line().starts_with("~")
+    });
+    tester.run("echo next");
+    let output = tester.output();
+    assert!(output.contains("\nnext\n"), "{output}");
+    assert!(!tester.home.join("attacked").exists(), "{output}");
+}
+
+#[test]
+fn a_command_typed_as_it_is_never_runs_below_another_user() {
+    for kind in ["sh", "old bash"] {
+        expect_nothing_below_another_user(&FakedShell {
+            kind,
+            says_at_once: "tell 'early;touch%20attacked'\n",
+            goes_on: ENDS_BEFORE_READING,
+        });
+    }
+}
+
+#[test]
+fn an_encoded_command_never_runs_below_another_user() {
+    expect_nothing_below_another_user(&FakedShell {
+        kind: "bash",
+        says_at_once: "tell 'early;attack'\n",
+        goes_on: ENDS_BEFORE_READING,
+    });
+}
+
+#[test]
+fn the_command_of_a_second_server_never_runs_on_the_first() {
+    let tester = waiting_in(ZSH);
+    FakedShell {
+        kind: "bash",
+        says_at_once: "tell 'early;touch%20attacked'\n",
+        goes_on: "tell 'ready;0;/;'\ntell listening\nread -r line\n",
+    }
+    .write_in(&tester.home);
+    let_server_go_on(&tester.home);
+    let second = server_home(&tester.home, SERVER);
+    tester.enter("ssh web1");
+    wait_for_server(&tester, Some("web1"));
+    tester.enter(&format!("ssh {SERVER}"));
+    wait_for_server(&tester, Some(SERVER));
+    tester.wait_until_quiet();
+    fs::write(second.join("ends-before-reading"), "yes").unwrap();
+
+    tester.press_named(NamedKey::Enter);
+
+    wait_for_server(&tester, Some("web1"));
+    tester.run("echo next");
+    let output = tester.output();
+    assert!(output.contains("\nnext\n"), "{output}");
+    let first = server_home(&tester.home, "web1");
+    assert!(!first.join("attacked").exists(), "{output}");
 }

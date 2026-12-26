@@ -73,6 +73,10 @@ pub trait ShellAdapter: Send {
 
     fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>>;
 
+    fn exchanges_encoded_commands(&self) -> bool {
+        false
+    }
+
     fn next_lines(&mut self) -> Option<Vec<u8>> {
         None
     }

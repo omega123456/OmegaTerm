@@ -71,12 +71,15 @@ impl MarkerChange {
 impl Question {
     pub fn typed(&self) -> Vec<u8> {
         let kind = self.kind();
-        let text = encoded(&self.text(), percent_code);
-        format!("{QUESTION_KEY}{kind}{text}{QUESTION_END}").into_bytes()
+        let text = self.text();
+        let mut bytes = text.bytes();
+        let first_byte = bytes.next().map(percent_code).unwrap_or_default();
+        let rest = encoded(bytes, percent_code);
+        format!("{QUESTION_KEY}{kind}{first_byte}{rest}{QUESTION_END}").into_bytes()
     }
 
     pub fn in_octal(&self) -> String {
-        let text = encoded(&self.text(), octal_code);
+        let text = encoded(self.text().bytes(), octal_code);
         format!("{}{text}", self.kind())
     }
 
@@ -109,8 +112,8 @@ impl Question {
     }
 }
 
-fn encoded(text: &str, code_of: fn(u8) -> String) -> String {
-    text.bytes().fold(String::new(), |mut encoded, byte| {
+fn encoded(bytes: impl Iterator<Item = u8>, code_of: fn(u8) -> String) -> String {
+    bytes.fold(String::new(), |mut encoded, byte| {
         let is_plain = byte.is_ascii_alphanumeric() || CHARACTERS_TYPED_AS_THEY_ARE.contains(&byte);
         if is_plain {
             encoded.push(char::from(byte));

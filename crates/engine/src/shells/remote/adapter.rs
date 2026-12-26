@@ -88,8 +88,12 @@ impl ShellAdapter for RemoteShell {
         Err(started_by_its_script())
     }
 
+    fn exchanges_encoded_commands(&self) -> bool {
+        matches!(self.login_shell, LoginShell::Bash | LoginShell::Zsh)
+    }
+
     fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>> {
-        if self.login_shell == LoginShell::OldBash {
+        if !self.exchanges_encoded_commands() {
             return Ok(typed_into_bash(&command.text, &[ESCAPE_KEY_OF_SSH]));
         }
         let mut typed = Question::RunCommand(command.text.clone()).typed();

@@ -178,8 +178,8 @@ fn a_shell_elsewhere_gets_commands_the_way_it_understands() {
             .unwrap()
     };
     assert_eq!(typed_for(LoginShell::OldBash), b"\x15a\x16\tb\r");
-    assert_eq!(typed_for(LoginShell::Bash), b"\x0era%09b;\r");
-    assert_eq!(typed_for(LoginShell::Zsh), b"\x0era%09b;");
+    assert_eq!(typed_for(LoginShell::Bash), b"\x0er%61%09b;\r");
+    assert_eq!(typed_for(LoginShell::Zsh), b"\x0er%61%09b;");
 }
 
 #[test]
@@ -228,7 +228,7 @@ fn a_shell_elsewhere_is_asked_for_files_by_typing() {
         cursor: 8,
     };
     let typed = zsh.ask_for_completions(question).unwrap();
-    assert_eq!(typed, b"\x0ef3%20/home/me/ap;");
+    assert_eq!(typed, b"\x0ef%33%20/home/me/ap;");
     assert_eq!(zsh.completions(), CompletionSource::Elsewhere);
     assert_eq!(
         zsh.change_folder(Path::new(r"\home\me")),

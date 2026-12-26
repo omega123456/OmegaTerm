@@ -265,13 +265,13 @@ fn an_announcement_without_a_good_secret_is_refused() {
 #[test]
 fn questions_are_one_control_key_and_printable_text() {
     let run = Question::RunCommand("echo é;\n%".into());
-    assert_eq!(run.typed(), b"\x0erecho%20%C3%A9%3B%0A%25;");
+    assert_eq!(run.typed(), b"\x0er%65cho%20%C3%A9%3B%0A%25;");
     let files = Question::ListFiles {
         number: 7,
         start_of_path: "a b/c".into(),
     };
-    assert_eq!(files.typed(), b"\x0ef7%20a%20b/c;");
-    assert_eq!(Question::ReadChanges { number: 9 }.typed(), b"\x0eg9;");
+    assert_eq!(files.typed(), b"\x0ef%37%20a%20b/c;");
+    assert_eq!(Question::ReadChanges { number: 9 }.typed(), b"\x0eg%39;");
     let switched = |is_on| {
         let change = MarkerChange {
             number: 8,
@@ -282,8 +282,14 @@ fn questions_are_one_control_key_and_printable_text() {
         };
         Question::SwitchMarker(change).typed()
     };
-    assert_eq!(switched(true), b"\x0em8%20on%20shell-prompt;");
-    assert_eq!(switched(false), b"\x0em8%20off%20shell-prompt;");
+    assert_eq!(switched(true), b"\x0em%38%20on%20shell-prompt;");
+    assert_eq!(switched(false), b"\x0em%38%20off%20shell-prompt;");
+}
+
+#[test]
+fn a_question_never_reads_as_a_command_of_a_shell_that_does_not_know_it() {
+    let typed = Question::RunCommand("eboot".into()).typed();
+    assert_eq!(typed, b"\x0er%65boot;");
 }
 
 #[test]
