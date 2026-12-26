@@ -6,6 +6,7 @@ pub mod keys;
 pub mod links;
 pub mod messages;
 pub mod mouse;
+pub mod network_paths;
 pub mod paste;
 pub mod programs;
 pub mod pseudo_terminal;
