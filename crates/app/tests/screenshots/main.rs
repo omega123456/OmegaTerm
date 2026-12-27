@@ -6,6 +6,7 @@ mod background_agents;
 mod icons;
 mod main_window;
 mod panes;
+mod project_commands;
 #[path = "../integration/support/sample_events.rs"]
 mod sample_events;
 mod sample_window;

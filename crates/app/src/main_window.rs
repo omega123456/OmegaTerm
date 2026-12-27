@@ -24,6 +24,7 @@ use crate::application::window_placement::{
     RestoredWindow, SMALLEST_WINDOW_SIZE, placement_of, restored_window,
 };
 use crate::panes::split_view::SplitView;
+use crate::project_commands::ProjectCommandsPalette;
 use crate::settings_panel::SettingsPanel;
 use crate::stored_layouts::layouts_list::LayoutsList;
 use crate::stored_layouts::name_dialog::NameDialog;
@@ -56,6 +57,7 @@ enum PressedCommand {
 struct FloatingLists {
     notices: Entity<BellList>,
     agents: Entity<AgentOverview>,
+    project_commands: Entity<ProjectCommandsPalette>,
     layouts: Entity<LayoutsList>,
     snapshots: Entity<SnapshotsList>,
 }
@@ -65,6 +67,7 @@ impl FloatingLists {
         match list {
             OpenList::Notices => self.notices.clone().into_any_element(),
             OpenList::Agents => self.agents.clone().into_any_element(),
+            OpenList::ProjectCommands => self.project_commands.clone().into_any_element(),
             OpenList::Layouts => self.layouts.clone().into_any_element(),
             OpenList::Snapshots => self.snapshots.clone().into_any_element(),
         }
@@ -79,6 +82,11 @@ impl FloatingLists {
             OpenList::Agents => {
                 self.agents
                     .update(cx, |agents, cx| agents.take_focus(window, cx));
+                return;
+            }
+            OpenList::ProjectCommands => {
+                self.project_commands
+                    .update(cx, |palette, cx| palette.take_focus(window, cx));
                 return;
             }
         };
@@ -159,6 +167,7 @@ impl MainWindow {
             lists: FloatingLists {
                 notices: cx.new(|cx| BellList::new(application, window, cx)),
                 agents: cx.new(|cx| AgentOverview::new(application, window, cx)),
+                project_commands: cx.new(|cx| ProjectCommandsPalette::new(application, window, cx)),
                 layouts: cx.new(|cx| LayoutsList::new(application, window, cx)),
                 snapshots: cx.new(|cx| SnapshotsList::new(application, cx)),
             },
@@ -417,28 +426,31 @@ impl MainWindow {
             return;
         }
         let application = self.application.read(cx);
-        let overview_is_open = application.open_list() == Some(OpenList::Agents);
-        let overview_takes_keys = overview_is_open && !application.is_waiting_for_an_answer();
-        if overview_takes_keys && self.press_overview_key(keystroke, InWindow { window, cx }) {
+        let palette_is_open = matches!(
+            application.open_list(),
+            Some(OpenList::Agents | OpenList::ProjectCommands)
+        );
+        let list_takes_keys = palette_is_open && !application.is_waiting_for_an_answer();
+        if list_takes_keys && self.press_palette_key(keystroke, InWindow { window, cx }) {
             window.prevent_default();
             cx.stop_propagation();
             return;
         }
         match self.command_for(keystroke, cx) {
-            Some(PressedCommand::LeaveThePane) if !overview_is_open => {
+            Some(PressedCommand::LeaveThePane) if !palette_is_open => {
                 self.tab_bar
                     .update(cx, |tab_bar, cx| tab_bar.focus_shown_tab(window, cx));
                 cx.stop_propagation();
             }
             Some(PressedCommand::Shortcut(action))
                 if !belongs_to_text_field(action, window, cx)
-                    && !is_pane_input_behind_overview(action, overview_is_open) =>
+                    && !is_pane_input_behind_overview(action, palette_is_open) =>
             {
                 self.application
                     .update(cx, |application, cx| run_shortcut(application, action, cx));
                 cx.stop_propagation();
             }
-            Some(PressedCommand::ControlPaste) if !overview_is_open => {
+            Some(PressedCommand::ControlPaste) if !palette_is_open => {
                 self.try_control_paste(InWindow { window, cx });
             }
             _ => {}
@@ -455,10 +467,28 @@ impl MainWindow {
         })
     }
 
+    fn press_palette_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
+        let InWindow { window, cx } = place;
+        match self.application.read(cx).open_list() {
+            Some(OpenList::Agents) => self.press_overview_key(keys, InWindow { window, cx }),
+            Some(OpenList::ProjectCommands) => {
+                self.press_project_commands_key(keys, InWindow { window, cx })
+            }
+            _ => false,
+        }
+    }
+
     fn press_overview_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
         let InWindow { window, cx } = place;
         self.lists.agents.update(cx, |agents, cx| {
             agents.press_key(keys, InWindow { window, cx })
+        })
+    }
+
+    fn press_project_commands_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
+        let InWindow { window, cx } = place;
+        self.lists.project_commands.update(cx, |palette, cx| {
+            palette.press_key(keys, InWindow { window, cx })
         })
     }
 

@@ -1,8 +1,15 @@
 use std::fs;
 
 use omegaterm_engine::contract::activity::PaneActivity;
+use omegaterm_engine::contract::events::Event;
+use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::{KeyboardLayout, Modifiers, NamedKey, Paste, PasteStyle};
+use omegaterm_engine::contract::project_commands::{
+    InsertProjectCommand, InsertRefusalReason, LaunchNotRunReason, LaunchProjectCommand,
+    ProjectCommandsEvent, ProjectCommandsRequest,
+};
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSize;
 use omegaterm_engine::folders::PersonalFolders;
 
@@ -275,4 +282,152 @@ fn a_known_keyboard_makes_option_act_as_alt() {
     tester.press(character_with('b', alt, option_character));
     tester.type_text("X");
     tester.wait_for_typed("first Xsecond");
+}
+
+fn request_insert(tester: &PaneTester, shell: ShellId, command: &str) {
+    tester
+        .engine
+        .request(Request::ProjectCommands(ProjectCommandsRequest::Insert(
+            InsertProjectCommand {
+                pane: tester.pane,
+                expected_shell: shell,
+                expected_folder: tester.home.clone(),
+                command: command.into(),
+            },
+        )));
+}
+
+fn wait_for_refusal(tester: &PaneTester, expected: InsertRefusalReason) {
+    tester.wait_until("insert refusal arrives", |tester| {
+        tester.events().iter().any(|event| {
+            matches!(
+                event,
+                Event::ProjectCommands(ProjectCommandsEvent::InsertRefused { reason, .. })
+                    if *reason == expected
+            )
+        })
+    });
+}
+
+#[test]
+fn project_command_insertion_edits_without_running_and_protects_drafts_and_folder() {
+    let tester = waiting_pane();
+    request_insert(&tester, default_shell(), "echo prepared ");
+    tester.wait_for_typed("echo prepared");
+    assert_eq!(tester.activity(), PaneActivity::WaitingForCommand);
+    assert!(tester.finished_commands().is_empty());
+
+    request_insert(&tester, default_shell(), "echo blocked");
+    wait_for_refusal(&tester, InsertRefusalReason::DraftPresent);
+    assert!(tester.command_line().contains("echo prepared"));
+
+    tester.press_control('u');
+    tester.wait_until("line is cleared", |tester| {
+        !tester.command_line().contains("prepared")
+    });
+    let wrong_shell = match default_shell() {
+        ShellId::Zsh => ShellId::Bash,
+        _ => ShellId::Zsh,
+    };
+    request_insert(&tester, wrong_shell, "echo wrong-shell");
+    wait_for_refusal(&tester, InsertRefusalReason::PaneChanged);
+}
+
+#[test]
+fn project_command_insertion_refuses_busy_panes() {
+    let tester = waiting_pane();
+    let sleep_command = match cfg!(windows) {
+        true => "Start-Sleep -Seconds 2",
+        false => "sleep 2",
+    };
+    tester.enter(sleep_command);
+    tester.wait_until("command is running", |tester| {
+        tester.activity().is_running()
+    });
+    tester
+        .engine
+        .request(Request::ProjectCommands(ProjectCommandsRequest::Insert(
+            InsertProjectCommand {
+                pane: tester.pane,
+                expected_shell: default_shell(),
+                expected_folder: tester.home.clone(),
+                command: "echo nope".into(),
+            },
+        )));
+    tester.wait_until("busy refusal arrives", |tester| {
+        tester.events().iter().any(|event| {
+            matches!(
+                event,
+                Event::ProjectCommands(ProjectCommandsEvent::InsertRefused {
+                    reason: InsertRefusalReason::PaneBusy,
+                    ..
+                })
+            )
+        })
+    });
+    tester.press_control('c');
+}
+
+fn launch_in_folder(
+    tester: &PaneTester,
+    folder: std::path::PathBuf,
+    expected_folder: std::path::PathBuf,
+) -> PaneId {
+    let pane = PaneId::unique();
+    tester
+        .engine
+        .request(Request::ProjectCommands(ProjectCommandsRequest::OpenPane(
+            LaunchProjectCommand {
+                launch: PaneLaunch {
+                    pane,
+                    shell: default_shell(),
+                    folder,
+                    first_command: None,
+                    resumed_agent: None,
+                    is_agent_wanted_now: false,
+                },
+                size: PaneSize {
+                    columns: 100,
+                    rows: 30,
+                },
+                command: "echo launched-once".into(),
+                expected_folder,
+            },
+        )));
+    pane
+}
+
+#[test]
+fn project_command_launch_runs_once_in_expected_folder_and_stays_idle_on_wrong_folder() {
+    let tester = waiting_pane();
+    let target = tester.home.join("work");
+    let other = tester.home.join("other");
+    fs::create_dir(&target).unwrap();
+    fs::create_dir(&other).unwrap();
+
+    let good_pane = launch_in_folder(&tester, target.clone(), target);
+    tester.wait_until("one-time launch finishes", |tester| {
+        tester.events().iter().any(|event| {
+            matches!(
+                event,
+                Event::Pane {
+                    pane,
+                    event: omegaterm_engine::contract::events::PaneEvent::CommandFinished(finished),
+                } if *pane == good_pane && finished.text.as_deref() == Some("echo launched-once")
+            )
+        })
+    });
+
+    let wrong_pane = launch_in_folder(&tester, other, tester.home.clone());
+    tester.wait_until("wrong folder leaves shell idle", |tester| {
+        tester.events().iter().any(|event| {
+            matches!(
+                event,
+                Event::ProjectCommands(ProjectCommandsEvent::LaunchNotRun {
+                    pane,
+                    reason: LaunchNotRunReason::WrongFolder,
+                }) if *pane == wrong_pane
+            )
+        })
+    });
 }

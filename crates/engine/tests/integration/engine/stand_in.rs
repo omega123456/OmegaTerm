@@ -114,15 +114,9 @@ pub fn start_in(files: TempDir, stand_in: StandIn<'_>) -> PaneTester {
     let waiting_outputs = record_shell_output(waiting_outputs, Arc::clone(&stand_in.record));
     let options = options(&stand_in);
     let pane = PaneId::unique();
+    let launch = stand_in_launch(pane, &stand_in, &home);
     let setup = SessionSetup {
-        launch: PaneLaunch {
-            pane,
-            shell: stand_in.shell.clone(),
-            folder: stand_in.start_folder.unwrap_or_else(|| home.clone()),
-            first_command: None,
-            resumed_agent: None,
-            is_agent_wanted_now: false,
-        },
+        launch,
         shell: ShellDescription {
             id: stand_in.shell,
             program,
@@ -140,6 +134,7 @@ pub fn start_in(files: TempDir, stand_in: StandIn<'_>) -> PaneTester {
             inputs: inputs.clone(),
             outputs,
         },
+        strict_first_command: None,
     };
     thread::spawn(move || {
         let session = PaneSession::start(setup).unwrap();
@@ -152,5 +147,19 @@ pub fn start_in(files: TempDir, stand_in: StandIn<'_>) -> PaneTester {
         direct_inputs: Some(inputs),
         seen,
         _files: files,
+    }
+}
+
+fn stand_in_launch(pane: PaneId, stand_in: &StandIn<'_>, home: &Path) -> PaneLaunch {
+    PaneLaunch {
+        pane,
+        shell: stand_in.shell.clone(),
+        folder: stand_in
+            .start_folder
+            .clone()
+            .unwrap_or_else(|| home.to_path_buf()),
+        first_command: None,
+        resumed_agent: None,
+        is_agent_wanted_now: false,
     }
 }

@@ -1,6 +1,6 @@
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-const ACTION_COUNT: usize = 36;
+const ACTION_COUNT: usize = 37;
 
 #[test]
 fn all_shortcut_names_use_snake_case() {

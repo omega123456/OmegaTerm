@@ -15,6 +15,7 @@ pub mod open_list;
 pub mod opening_agents;
 pub mod own_folders;
 pub mod pane_state;
+pub mod project_commands;
 pub mod questions;
 mod quitting;
 mod receiving;

@@ -11,6 +11,7 @@ pub mod git_changes;
 pub mod logging;
 pub mod network_paths;
 pub mod project;
+pub mod project_commands;
 pub mod repository_settings;
 pub mod settings;
 pub mod shells;

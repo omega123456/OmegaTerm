@@ -21,6 +21,24 @@ use super::state::Application;
 
 const COPIED_NOTE: &str = "Copied";
 
+struct PaneFolder {
+    pane: PaneId,
+    folder: std::path::PathBuf,
+}
+
+const fn can_change_worktree(event: &PaneEvent) -> bool {
+    matches!(
+        event,
+        PaneEvent::ActivityChanged(_)
+            | PaneEvent::AgentChanged(_)
+            | PaneEvent::BranchChanged(_)
+            | PaneEvent::CommandFinished(_)
+            | PaneEvent::FolderChanged(_)
+            | PaneEvent::RepositoryChanged(_)
+            | PaneEvent::ServerChanged(_)
+    )
+}
+
 impl Application {
     pub fn receive_all(&mut self, events: Vec<Event>, cx: &mut Context<Self>) {
         for event in events {
@@ -74,22 +92,13 @@ impl Application {
                 self.receive_worktree_list_answer(answer, cx);
             }
             Event::WorktreeListAnswer { .. } => {}
+            Event::ProjectCommands(event) => self.receive_project_commands(event, cx),
         }
     }
 
     fn receive_from_pane(&mut self, received: ReceivedPaneEvent, cx: &mut Context<Self>) {
         let ReceivedPaneEvent { pane, event } = received;
-        let can_change_worktree = matches!(
-            event,
-            PaneEvent::ActivityChanged(_)
-                | PaneEvent::AgentChanged(_)
-                | PaneEvent::BranchChanged(_)
-                | PaneEvent::CommandFinished(_)
-                | PaneEvent::FolderChanged(_)
-                | PaneEvent::RepositoryChanged(_)
-                | PaneEvent::ServerChanged(_)
-        );
-        if can_change_worktree {
+        if can_change_worktree(&event) {
             self.invalidate_worktree_count(pane);
         }
         let Some(state) = self.panes.get_mut(&pane) else {
@@ -98,8 +107,13 @@ impl Application {
         state.receive(&event);
         match &event {
             PaneEvent::FolderChanged(folder) => {
-                let next = self.workspace.with_pane_folder(pane, folder.clone());
-                self.change_workspace(next, cx);
+                self.follow_pane_folder(
+                    PaneFolder {
+                        pane,
+                        folder: folder.clone(),
+                    },
+                    cx,
+                );
             }
             PaneEvent::ProjectChanged(_)
             | PaneEvent::RepositoryChanged(_)
@@ -139,6 +153,14 @@ impl Application {
         }));
     }
 
+    fn follow_pane_folder(&mut self, changed: PaneFolder, cx: &mut Context<Self>) {
+        let next = self
+            .workspace
+            .with_pane_folder(changed.pane, changed.folder);
+        self.change_workspace(next, cx);
+        self.follow_pane_change_for_project_commands(changed.pane, cx);
+    }
+
     fn close_ended_pane(&mut self, pane: PaneId, cx: &mut Context<Self>) {
         let has_started = self
             .panes
@@ -147,6 +169,7 @@ impl Application {
         if has_started {
             self.close_now(ClosingTarget::Pane(pane), cx);
         }
+        self.follow_pane_change_for_project_commands(pane, cx);
     }
 
     fn use_installed_shells(&mut self, shells: Vec<ShellDescription>, cx: &mut Context<Self>) {

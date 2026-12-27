@@ -363,13 +363,14 @@ impl PaneSession {
         let facts = &mut self.levels.current_mut().facts;
         facts.shell_prompt = ready.shell_prompt;
         facts.prompt_appeared = Some(ZonedDateTime::now().time());
-        self.use_folder(ready.folder);
+        self.use_folder(ready.folder.clone());
         self.levels.current_mut().stage = Stage::Typing;
         self.report_place();
         self.report_activity();
         self.refresh_prompt();
         self.ask_for_changes();
         self.type_first_command();
+        self.run_strict_first_command(&ready.folder);
         self.release_held_input();
         self.note_change();
     }

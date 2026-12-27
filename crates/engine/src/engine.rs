@@ -1,6 +1,7 @@
 mod agent_hooks;
 mod agent_rules;
 mod agent_watch;
+mod project_commands;
 mod resuming;
 mod saved_files;
 mod worktrees;
@@ -18,6 +19,7 @@ use crate::agents::rule_updates::Publisher;
 use crate::command_line::history_import::{self, HistoryPlaces};
 use crate::command_line::session::{
     PaneInput, PaneSession, SessionLinks, SessionOptions, SessionPlaces, SessionSetup,
+    StrictFirstCommand,
 };
 use crate::contract::agent_hooks::AgentHookRequest;
 use crate::contract::agents::PaneFacts;
@@ -38,6 +40,7 @@ use crate::shells::remote::linux_folder::WantedFolder;
 use agent_hooks::{AgentHooks, HookPlaces};
 use agent_rules::{RefreshSetup, RuleRefresh};
 use agent_watch::{AgentWatch, WatchMessage, WatchSetup, tab_names_in};
+use project_commands::ProjectCommandsDesk;
 use resuming::{ClosingPanes, PaneEnd, Resuming};
 use saved_files::SavedFiles;
 pub use saved_files::SavedState;
@@ -72,6 +75,7 @@ pub struct Engine {
     agent_watch: Option<AgentWatch>,
     rule_refresh: Option<RuleRefresh>,
     worktree_desk: WorktreeDesk,
+    project_commands_desk: ProjectCommandsDesk,
     catalogue: Option<Arc<Catalogue>>,
     agent_hooks: Option<Arc<AgentHooks>>,
 }
@@ -178,6 +182,7 @@ impl Engine {
             agent_watch: None,
             rule_refresh: None,
             worktree_desk: WorktreeDesk::default(),
+            project_commands_desk: ProjectCommandsDesk::default(),
             catalogue: None,
             agent_hooks: None,
         })
@@ -289,6 +294,7 @@ impl Engine {
             Request::AgentHooks(request) => self.change_agent_hooks(request),
             Request::Notices(request) => self.tell_agent_watch(WatchMessage::Notices(request)),
             Request::Worktrees(request) => self.use_worktrees(request),
+            Request::ProjectCommands(request) => self.use_project_commands(request),
         }
     }
 
@@ -324,6 +330,19 @@ impl Engine {
     }
 
     fn open_pane(&self, launch: PaneLaunch, size: PaneSize) {
+        self.open_pane_with(PaneStart {
+            launch,
+            size,
+            strict_first_command: None,
+        });
+    }
+
+    pub(super) fn open_pane_with(&self, start: PaneStart) {
+        let PaneStart {
+            launch,
+            size,
+            strict_first_command,
+        } = start;
         let (inputs, waiting_inputs) = unbounded();
         let (outputs, waiting_outputs) = bounded(WAITING_OUTPUTS);
         let (is_open, end) = bounded(0);
@@ -352,6 +371,7 @@ impl Engine {
                 inputs: inputs.clone(),
                 outputs,
             },
+            strict_first_command,
         };
         let pane = plan.pane;
         let thread = thread::spawn(move || {
@@ -371,6 +391,7 @@ impl Engine {
 
     fn stop_all_panes(&self) {
         self.worktree_desk.stop_list_reading();
+        self.project_commands_desk.stop();
         let panes = self.take_panes();
         let creation = self.worktree_desk.stop();
         let removal = self.worktree_desk.take_clean_removal();
@@ -419,6 +440,7 @@ impl Engine {
 impl Drop for Engine {
     fn drop(&mut self) {
         self.worktree_desk.stop_list_reading();
+        self.project_commands_desk.stop();
         wait_for_end_of(self.take_panes());
         wait_for_end_of_creation(self.worktree_desk.stop());
         wait_for_end_of_clean_removal(self.worktree_desk.take_clean_removal());
@@ -465,6 +487,12 @@ fn wait_for_end_of(panes: Vec<OpenPane>) {
     }
 }
 
+pub(super) struct PaneStart {
+    pub launch: PaneLaunch,
+    pub size: PaneSize,
+    pub strict_first_command: Option<StrictFirstCommand>,
+}
+
 struct PanePlan {
     pane: PaneId,
     launch: PaneLaunch,
@@ -473,6 +501,7 @@ struct PanePlan {
     palette: Arc<ColourPalette>,
     places: SessionPlaces,
     links: SessionLinks,
+    strict_first_command: Option<StrictFirstCommand>,
 }
 
 impl PanePlan {
@@ -523,6 +552,7 @@ impl PanePlan {
             options: self.options,
             places: self.places,
             links: self.links,
+            strict_first_command: self.strict_first_command,
         })
     }
 }

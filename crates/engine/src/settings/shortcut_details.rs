@@ -70,7 +70,8 @@ impl ShortcutAction {
             | Self::ResizeLeft
             | Self::ResizeRight
             | Self::ResizeUp
-            | Self::ResizeDown => ShortcutGroup::Panes,
+            | Self::ResizeDown
+            | Self::ProjectCommands => ShortcutGroup::Panes,
             Self::NewTerminal
             | Self::DuplicateTab
             | Self::CloseTab
@@ -131,6 +132,7 @@ impl ShortcutAction {
             Self::SaveLayout => "Save layout",
             Self::ShowSnapshots => "Show snapshots",
             Self::TakeSnapshot => "Take snapshot",
+            Self::ProjectCommands => "Project commands",
         }
     }
 
@@ -169,6 +171,7 @@ impl ShortcutAction {
             Self::SmallerText => "Cmd+-",
             Self::Settings => "Cmd+,",
             Self::ShowLayouts | Self::SaveLayout | Self::ShowSnapshots | Self::TakeSnapshot => "",
+            Self::ProjectCommands => "Cmd+Shift+P",
         }
     }
 
@@ -207,6 +210,7 @@ impl ShortcutAction {
             Self::SmallerText => "Ctrl+-",
             Self::Settings => "Ctrl+,",
             Self::ShowLayouts | Self::SaveLayout | Self::ShowSnapshots | Self::TakeSnapshot => "",
+            Self::ProjectCommands => "Ctrl+Shift+P",
         }
     }
 }

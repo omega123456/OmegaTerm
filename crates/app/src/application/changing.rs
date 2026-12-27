@@ -71,6 +71,14 @@ impl Application {
         cx.notify();
     }
 
+    pub(super) fn finish_workspace_step(&mut self, cx: &mut Context<Self>) {
+        self.name_tabs_after_projects();
+        self.follow_open_agents(cx);
+        self.request(Request::SaveLayout(self.workspace.layout().clone()));
+        self.give_keyboard_to_pane(cx);
+        cx.notify();
+    }
+
     fn name_tabs_after_projects(&mut self) {
         let name_of = |pane: PaneId| self.panes.get(&pane).map(PaneState::name_for_a_tab);
         self.workspace = self.workspace.with_automatic_names(name_of);

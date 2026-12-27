@@ -423,8 +423,14 @@ impl PaneSession {
     pub(super) fn shell_ended(&mut self, end: &ProgramEnd) {
         let status = end.exit_status;
         if self.starts_plainly_instead(status) {
+            self.cancel_strict_first_command(
+                crate::contract::project_commands::LaunchNotRunReason::ReadinessUncertain,
+            );
             return;
         }
+        self.cancel_strict_first_command(
+            crate::contract::project_commands::LaunchNotRunReason::ReadinessUncertain,
+        );
         self.leave_all_further_shells();
         self.leave_prompt_elsewhere();
         let held_output = self.levels.current_mut().echo.release();

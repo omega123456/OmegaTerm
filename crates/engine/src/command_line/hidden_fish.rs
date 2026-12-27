@@ -435,6 +435,18 @@ impl HiddenFish {
         self.outbox.is_empty()
     }
 
+    pub fn is_command_line_empty(&mut self) -> bool {
+        if !self.has_current_prompt() || !self.is_settled() {
+            return false;
+        }
+        let Some(start) = self.drawn_prompt.command_start else {
+            return false;
+        };
+        let cursor = self.emulator.cursor_position();
+        let is_cursor_at_start = cursor.line.0 == start.line && cursor.column.0 == start.column;
+        is_cursor_at_start && self.drawn_command().is_empty()
+    }
+
     pub fn snapshot(&mut self) -> CommandLineSnapshot {
         let first_row = self.first_row();
         let cursor = self.emulator.shown_cursor();

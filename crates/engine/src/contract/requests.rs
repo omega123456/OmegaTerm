@@ -6,6 +6,7 @@ use super::identifiers::PaneId;
 use super::input::{KeyPress, KeyboardLayout, MouseInput, Paste, WheelTurn};
 use super::layout::Layout;
 use super::notices::NoticeRequest;
+use super::project_commands::ProjectCommandsRequest;
 use super::remembered_state::RememberRequest;
 use super::settings::SettingsRequest;
 use super::shells::PaneLaunch;
@@ -31,6 +32,7 @@ pub enum Request {
     Layouts(LayoutsRequest),
     Snapshots(SnapshotsRequest),
     Worktrees(WorktreeRequest),
+    ProjectCommands(ProjectCommandsRequest),
 }
 
 #[derive(Clone, Debug, PartialEq)]

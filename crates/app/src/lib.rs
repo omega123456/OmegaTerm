@@ -9,6 +9,7 @@ pub mod bundled_assets;
 pub mod icons;
 pub mod main_window;
 pub mod panes;
+pub mod project_commands;
 pub mod settings_panel;
 pub mod stored_layouts;
 pub mod tab_bar;

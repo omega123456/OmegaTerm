@@ -27,6 +27,16 @@ pub struct DrawnCommand {
 }
 
 impl DrawnCommand {
+    pub fn is_empty(&self) -> bool {
+        let Some(start) = self.start else {
+            return false;
+        };
+        !self
+            .characters()
+            .skip(self.characters_before(start))
+            .any(|drawn| !is_blank(&drawn) && !is_suggestion(&drawn))
+    }
+
     pub fn paint(&self, text: &str) -> String {
         let mut painted = StyledText::default();
         for character in self.styled(text) {

@@ -10,6 +10,7 @@ mod git_changes;
 mod logging;
 mod network_paths;
 mod project;
+mod project_commands;
 mod read_only_file;
 mod real_repository;
 mod repository_settings;

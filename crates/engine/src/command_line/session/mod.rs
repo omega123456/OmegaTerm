@@ -9,6 +9,7 @@ mod facts;
 mod fish_side;
 pub mod levels;
 mod pointing;
+pub mod project_commands;
 mod project_reading;
 mod remote_shell;
 pub mod search_path;
@@ -31,6 +32,7 @@ use self::drawing::PaneView;
 use self::events::PaneEvents;
 use self::facts::KnownFacts;
 use self::levels::{Answer, LevelAnswer, LevelNumber, ShellLevels};
+pub use self::project_commands::{PaneProjectContext, StrictFirstCommand};
 use self::project_reading::{ProjectReader, start_project_reader};
 pub use self::remote_shell::Patience;
 use self::search_path::SearchPath;
@@ -43,6 +45,7 @@ use crate::contract::colours::ColourPalette;
 use crate::contract::events::EventReceiver;
 use crate::contract::input::KeyboardLayout;
 use crate::contract::problems::Problem;
+use crate::contract::project_commands::InsertProjectCommand;
 use crate::contract::prompt::{PromptPart, PromptSettings};
 use crate::contract::requests::PaneRequest;
 use crate::contract::settings::{OptionKey, Settings};
@@ -111,6 +114,7 @@ pub struct SessionSetup {
     pub options: SessionOptions,
     pub places: SessionPlaces,
     pub links: SessionLinks,
+    pub strict_first_command: Option<StrictFirstCommand>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -133,6 +137,8 @@ pub enum PaneInput {
     MergeHistory,
     ReportFacts(Sender<PaneFacts>),
     ReportSearchPath(Sender<SearchPath>),
+    ReportProjectCommandsContext(Sender<PaneProjectContext>),
+    InsertProjectCommand(InsertProjectCommand),
     Close,
 }
 
@@ -147,6 +153,7 @@ pub struct PaneSession {
     projects: ProjectReader,
     changes: ChangeReader,
     held_input: Vec<HeldInput>,
+    strict_first_command: Option<StrictFirstCommand>,
     expects_submission: bool,
     is_closed: bool,
 }
@@ -159,6 +166,7 @@ impl PaneSession {
         let messages = folders.create_pane_messages(pane)?;
         let events = PaneEvents::new(pane, Arc::clone(&setup.links.send_event));
         let projects = start_project_reader(setup.places.home.clone())?;
+        let strict_first_command = setup.strict_first_command.clone();
         let mut session = Self {
             levels: ShellLevels::new(setup.first_level(&messages)?),
             shell: ShellSide::new(&setup),
@@ -170,9 +178,11 @@ impl PaneSession {
             projects,
             changes: start_change_reader()?,
             held_input: Vec::new(),
+            strict_first_command,
             expects_submission: false,
             is_closed: false,
         };
+        session.check_strict_first_command_at_start();
         session.ask_for_project_at_start();
         if session.has_hidden_fish() {
             session.start_fish(LevelNumber::FIRST);
@@ -229,6 +239,10 @@ impl PaneSession {
             PaneInput::ReportSearchPath(receiver) => {
                 let _ = receiver.send(self.search_path());
             }
+            PaneInput::ReportProjectCommandsContext(receiver) => {
+                let _ = receiver.send(self.project_commands_context());
+            }
+            PaneInput::InsertProjectCommand(request) => self.insert_project_command(request),
             PaneInput::Close => self.is_closed = true,
         }
     }

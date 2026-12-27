@@ -37,6 +37,7 @@ use super::first_start::FirstStartTips;
 use super::naming_layouts::LayoutToName;
 use super::open_list::OpenList;
 use super::pane_state::PaneState;
+use super::project_commands::ProjectCommandsState;
 use super::questions::Question;
 use super::quitting::Departure;
 use super::shell_choice::ShellChoice;
@@ -93,6 +94,7 @@ pub struct Application {
     pub(super) stored_layouts: StoredLayouts,
     pub(super) layout_to_name: Option<LayoutToName>,
     pub(super) worktrees: WorktreeWork,
+    pub(super) project_commands: ProjectCommandsState,
     pub(super) permission: NotificationPermission,
     pub(super) spoken: SpokenText,
     pub(super) agents: BackgroundWork,
@@ -160,6 +162,7 @@ impl Application {
             stored_layouts: StoredLayouts::default(),
             layout_to_name: None,
             worktrees: WorktreeWork::default(),
+            project_commands: ProjectCommandsState::default(),
             permission: NotificationPermission::default(),
             spoken: SpokenText::default(),
             agents: BackgroundWork::default(),

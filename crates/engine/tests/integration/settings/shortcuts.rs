@@ -260,7 +260,7 @@ fn the_keys_page_groups_every_action_except_the_retired_ones() {
     let counts = groups.each_ref().map(Vec::len);
     let visible: BTreeSet<_> = groups.into_iter().flatten().collect();
 
-    assert_eq!(counts, [13, 8, 3, 5, 5]);
+    assert_eq!(counts, [14, 8, 3, 5, 5]);
     assert_eq!(
         visible.len(),
         ShortcutAction::ALL.len() - RETIRED_ACTIONS.len()

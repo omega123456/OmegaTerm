@@ -9,6 +9,7 @@ use super::identifiers::PaneId;
 use super::layout::{OwnColours, PaneAgent};
 use super::notices::NoticeEvent;
 use super::problems::{Problem, SettingsProblem};
+use super::project_commands::ProjectCommandsEvent;
 use super::remembered_state::RememberedState;
 use super::remote::{ServerName, ShownFolder};
 use super::settings::{Settings, UndoStep};
@@ -46,6 +47,7 @@ pub enum Event {
         round: WorktreeListRound,
         answer: WorktreeEvent,
     },
+    ProjectCommands(ProjectCommandsEvent),
 }
 
 #[derive(Clone, Debug, PartialEq)]

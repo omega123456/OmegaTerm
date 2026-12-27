@@ -45,6 +45,7 @@ named_choices! {
         ShowSnapshots => "show_snapshots",
         TakeSnapshot => "take_snapshot",
         AgentOverview => "agent_overview",
+        ProjectCommands => "project_commands",
     }
 }
 

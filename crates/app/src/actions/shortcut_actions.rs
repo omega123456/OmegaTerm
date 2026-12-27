@@ -60,6 +60,7 @@ pub fn run_shortcut(
         ShortcutAction::NextWaiting => application.go_to_next_waiting(cx),
         ShortcutAction::Notifications => application.go_to_notifications(cx),
         ShortcutAction::AgentOverview => application.switch_agent_overview(cx),
+        ShortcutAction::ProjectCommands => application.switch_project_commands(cx),
         ShortcutAction::Copy => application.send_pane_command(PaneCommand::Copy, cx),
         ShortcutAction::Paste => application.send_pane_command(PaneCommand::Paste, cx),
         ShortcutAction::Find => application.send_pane_command(PaneCommand::Find, cx),

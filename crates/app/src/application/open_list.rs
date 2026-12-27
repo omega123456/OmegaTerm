@@ -11,6 +11,7 @@ pub enum OpenList {
     Layouts,
     Snapshots,
     Agents,
+    ProjectCommands,
 }
 
 impl Application {
@@ -19,6 +20,13 @@ impl Application {
     }
 
     pub fn switch_list(&mut self, wanted: OpenList, cx: &mut Context<Self>) {
+        if wanted == OpenList::ProjectCommands {
+            self.switch_project_commands(cx);
+            return;
+        }
+        if self.open_list == Some(OpenList::ProjectCommands) {
+            self.stop_project_commands();
+        }
         if self.open_list == Some(wanted) {
             self.close_list(cx);
             return;
@@ -47,6 +55,9 @@ impl Application {
     pub fn close_list(&mut self, cx: &mut Context<Self>) {
         if self.open_list == Some(OpenList::Notices) {
             self.tell_that_agents_still_wait(cx);
+        }
+        if self.open_list == Some(OpenList::ProjectCommands) {
+            self.stop_project_commands();
         }
         self.open_list = None;
         self.give_keyboard_back(cx);

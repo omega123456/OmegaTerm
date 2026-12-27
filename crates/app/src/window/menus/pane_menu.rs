@@ -23,6 +23,8 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
         item("Paste", ShortcutAction::Paste),
         item("Find", ShortcutAction::Find),
         PopupMenuItem::separator(),
+        item("Project commands…", ShortcutAction::ProjectCommands),
+        PopupMenuItem::separator(),
         item("Split right", ShortcutAction::SplitRight).disabled(is_too_narrow),
         item("Split down", ShortcutAction::SplitDown).disabled(is_too_low),
         worktree_right,
