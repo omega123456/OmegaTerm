@@ -1,5 +1,10 @@
+mod clean_up;
+pub mod clean_up_question;
 pub mod folder_notice;
 pub mod list;
+pub mod list_filter;
+mod list_project;
+mod list_row;
 pub mod making;
 pub mod name_answer;
 mod opening;
@@ -14,6 +19,7 @@ use gpui::Context;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::worktrees::{RepositoryPlace, WorktreeEvent};
 
+use self::clean_up::CleanUp;
 use self::list::{ListVisibility, WorktreeList};
 use self::making::{WorktreeToMake, WorktreeWish};
 use self::removing::{NotRemovedWorktree, RemovalTarget, RemovedWorktree};
@@ -26,10 +32,16 @@ pub struct WorktreeWork {
     to_make: Option<WorktreeToMake>,
     to_check: Option<RemovalTarget>,
     being_removed: Vec<RemovalTarget>,
+    clean_up: Option<CleanUp>,
     list: Option<WorktreeList>,
+    last_list_round: u64,
 }
 
 impl WorktreeWork {
+    pub(super) const fn is_cleaning_up(&self) -> bool {
+        self.clean_up.is_some()
+    }
+
     pub fn has_dialog(&self) -> bool {
         let shows_list = self
             .list
@@ -73,12 +85,7 @@ impl Application {
                 self.note_worktree_problem(problem, cx);
             }
             WorktreeEvent::NotCreated { .. } | WorktreeEvent::OverviewNotRead { .. } => {}
-            WorktreeEvent::ListRead { place, worktrees } => {
-                self.show_worktree_list(WorktreeList::of(place, worktrees), cx);
-            }
-            WorktreeEvent::ListNotRead { problem, .. } => {
-                self.show_note(problem_text(problem), cx);
-            }
+            WorktreeEvent::ListRead { .. } | WorktreeEvent::ListNotRead { .. } => {}
             WorktreeEvent::Checked(checked) => self.use_checked_worktree(checked, cx),
             WorktreeEvent::Removed { wanted, branch } => {
                 self.note_removed_worktree(&RemovedWorktree { wanted, branch }, cx);

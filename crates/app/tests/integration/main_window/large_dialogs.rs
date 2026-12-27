@@ -3,18 +3,21 @@ use jiff::civil::datetime;
 use omegaterm_app::application::open_list::OpenList;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::settings::{LookSettings, Settings};
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::contract::stored_layouts::Snapshots;
-use omegaterm_engine::contract::worktrees::{WorktreeEvent, WorktreeState};
+use omegaterm_engine::contract::worktrees::{CheckedWorktree, WorktreeEvent, WorktreeState};
 
 use crate::application::worktrees::support::{
-    check_shows, choose_in_new_tab_menu, choose_in_tab_menu, enter_worktree, main_checkout,
-    open_dialog, window_with, with_changes, worktree,
+    another_checkout, another_worktree, answer_list, check_shows, choose_in_new_tab_menu,
+    choose_in_tab_menu, clean, enter_worktree, list_round, main_checkout, open_dialog,
+    repository_event, window_with, with_changes, worktree,
 };
 use crate::stored_layouts::support::{layout_with_tabs, saved, snapshot};
 use crate::support::sample_application::SampleSetup;
 use crate::support::window_tester::WindowTester;
 
 const LARGEST_ZOOM: u16 = 200;
+const WORKTREES_PER_PROJECT: usize = 50;
 const USUAL_WINDOW: Size<Pixels> = size(px(1100.0), px(660.0));
 const MANY_NAMES: [&str; 12] = [
     "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
@@ -69,17 +72,79 @@ fn the_question_before_losing_changes_stays_inside_the_window(cx: &mut TestAppCo
     assert_inside_the_window(&mut window, "Force remove");
 }
 
+fn long_worktree_names() -> impl DoubleEndedIterator<Item = String> {
+    (0..WORKTREES_PER_PROJECT).map(|number| format!("copy-{number:02}"))
+}
+
+fn open_long_worktree_list(window: &mut WindowTester<'_>) {
+    window.press_shortcut(ShortcutAction::NewTerminal);
+    let pane = window.focused_pane();
+    let place = another_checkout();
+    window.receive(repository_event(pane, place.clone()));
+
+    choose_in_new_tab_menu(window, "Clean up worktrees");
+    answer_list(
+        window,
+        WorktreeEvent::ListRead {
+            place,
+            worktrees: long_worktree_names()
+                .map(|name| another_worktree(&name))
+                .collect(),
+        },
+    );
+    answer_list(
+        window,
+        WorktreeEvent::ListRead {
+            place: main_checkout(),
+            worktrees: long_worktree_names().map(|name| worktree(&name)).collect(),
+        },
+    );
+}
+
 #[gpui::test]
 fn a_long_list_of_worktrees_stays_inside_the_window(cx: &mut TestAppContext) {
     let mut window = large_window(cx);
-
-    choose_in_new_tab_menu(&mut window, "Clean up worktrees");
-    window.receive(Event::Worktrees(WorktreeEvent::ListRead {
-        place: main_checkout(),
-        worktrees: MANY_NAMES.map(worktree).into(),
-    }));
+    open_long_worktree_list(&mut window);
+    let last = long_worktree_names().next_back().unwrap();
+    check_shows(&mut window, &last, WorktreeState::Checked(clean()));
 
     assert_inside_the_window(&mut window, "close-worktrees");
+    assert!(window.has_keyboard_on("Search worktrees"));
+    window.press("home");
+    let label = format!("{last}, omegaTerm, Clean, everything in main");
+    let row = window.accessible("ListBoxOption", &label).unwrap();
+    assert_eq!(row.state("selected"), &serde_json::Value::Bool(true));
+    assert_inside_the_window(&mut window, &format!("Remove…: {last}"));
+}
+
+#[gpui::test]
+fn the_question_with_a_hundred_worktrees_stays_inside_the_window(cx: &mut TestAppContext) {
+    let mut window = large_window(cx);
+    open_long_worktree_list(&mut window);
+    let round = list_round(&window);
+    let worktrees =
+        long_worktree_names().flat_map(|name| [worktree(&name), another_worktree(&name)]);
+    let answers = worktrees
+        .map(|worktree| Event::WorktreeListAnswer {
+            round,
+            answer: WorktreeEvent::Checked(CheckedWorktree {
+                worktree,
+                state: WorktreeState::Checked(clean()),
+            }),
+        })
+        .collect();
+    window.change(|application, cx| application.receive_all(answers, cx));
+
+    window.click("remove-all-clean");
+
+    window.application.read_with(window.cx, |application, _| {
+        assert_eq!(
+            application.question().unwrap().title,
+            "Remove 100 clean worktrees?"
+        );
+    });
+    assert_inside_the_window(&mut window, "Keep them");
+    assert_inside_the_window(&mut window, "Remove worktrees");
 }
 
 #[gpui::test]

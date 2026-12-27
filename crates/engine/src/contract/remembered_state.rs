@@ -18,6 +18,15 @@ named_choices! {
     }
 }
 
+named_choices! {
+    #[derive(Default)]
+    pub enum WorktreeGrouping {
+        #[default]
+        State => "state",
+        Project => "project",
+    }
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub struct RememberedState {
@@ -25,6 +34,7 @@ pub struct RememberedState {
     pub tips_shown: bool,
     pub notifications_declined: bool,
     pub last_settings_page: SettingsPage,
+    pub worktree_grouping: WorktreeGrouping,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub agent_hooks: BTreeMap<AgentId, RememberedHook>,
 }
@@ -35,4 +45,5 @@ pub enum RememberRequest {
     TipsShown,
     NotificationsDeclined,
     LastSettingsPage(SettingsPage),
+    WorktreeGrouping(WorktreeGrouping),
 }

@@ -10,14 +10,22 @@ use super::folder::WorktreePlaces;
 use super::listing::worktrees_of;
 use super::small_work::small_work;
 use crate::contract::worktrees::{
-    BranchEnd, RemovalProblem, WantedRemoval, WorktreeFolder, WorktreeState,
+    BranchEnd, RemovalProblem, WantedRemoval, WorktreeContents, WorktreeEntry, WorktreeFolder,
+    WorktreeState,
 };
 use crate::git::{GitProblem, GitWork};
 
 const PATIENCE: Duration = Duration::from_secs(5 * 60);
 const ALLOW_LONG_PATHS: [&str; 2] = ["-c", "core.longpaths=true"];
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum RemovalRule {
+    AsAgreed,
+    OnlyIfAllInMain,
+}
+
 pub struct Removal<'removal> {
+    pub rule: RemovalRule,
     pub wanted: &'removal WantedRemoval,
     pub setting: &'removal WorktreeFolder,
     pub home: &'removal Path,
@@ -36,17 +44,38 @@ impl Removal<'_> {
             main_folder: &self.wanted.main_folder,
             worktree: &self.wanted.worktree,
         };
-        match question.answer().state {
-            WorktreeState::Unknown => Err(RemovalProblem::NoAnswer),
+        let checked = question.answer();
+        match checked.state {
             WorktreeState::Locked => Err(RemovalProblem::Locked),
-            WorktreeState::FolderMissing => Ok(()),
-            WorktreeState::Checked(contents) => {
-                let is_agreed = self.wanted.is_forced || !contents.needs_force();
-                is_agreed
-                    .then_some(())
-                    .ok_or(RemovalProblem::HasNewChanges(contents))
-            }
+            WorktreeState::FolderMissing if self.rule == RemovalRule::AsAgreed => Ok(()),
+            WorktreeState::Unknown | WorktreeState::FolderMissing => Err(RemovalProblem::NoAnswer),
+            WorktreeState::Checked(contents) => self.agrees_with(&checked.worktree, contents),
         }
+    }
+
+    fn agrees_with(
+        &self,
+        worktree: &WorktreeEntry,
+        contents: WorktreeContents,
+    ) -> Result<(), RemovalProblem> {
+        let can_remove = match self.rule {
+            RemovalRule::AsAgreed => self.is_forced() || !contents.needs_force(),
+            RemovalRule::OnlyIfAllInMain => contents.is_all_in_main(),
+        };
+        if !can_remove {
+            return Err(RemovalProblem::HasNewChanges(contents));
+        }
+        let must_name_the_same_branch =
+            self.rule == RemovalRule::OnlyIfAllInMain && self.wanted.deletes_branch;
+        let names_another_branch = worktree.branch != self.wanted.worktree.branch;
+        if must_name_the_same_branch && names_another_branch {
+            return Err(RemovalProblem::NoAnswer);
+        }
+        Ok(())
+    }
+
+    fn is_forced(&self) -> bool {
+        self.rule == RemovalRule::AsAgreed && self.wanted.is_forced
     }
 
     fn remove_worktree(&self) -> Result<(), RemovalProblem> {
@@ -54,7 +83,9 @@ impl Removal<'_> {
         if result.is_ok() {
             return Ok(());
         }
-        if result == Err(GitProblem::Refused) && self.has_git_forgotten_it() {
+        let may_remove_forgotten_folder =
+            self.rule == RemovalRule::AsAgreed && result == Err(GitProblem::Refused);
+        if may_remove_forgotten_folder && self.has_git_forgotten_it() {
             return fs::remove_dir_all(&self.wanted.worktree.folder)
                 .map_err(|_| RemovalProblem::Refused);
         }
@@ -63,7 +94,7 @@ impl Removal<'_> {
 
     fn removing_work(&self) -> Result<(), GitProblem> {
         let command = ALLOW_LONG_PATHS.iter().chain(&["worktree", "remove"]);
-        let force = self.wanted.is_forced.then_some("--force");
+        let force = self.is_forced().then_some("--force");
         let folder = OsString::from(&self.wanted.worktree.folder);
         let work = GitWork {
             folder: &self.wanted.main_folder,

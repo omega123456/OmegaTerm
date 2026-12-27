@@ -64,6 +64,7 @@ pub enum ApplicationEvent {
     WorktreeNameWanted,
     WorktreeDialogDone,
     WorktreeListWanted,
+    WorktreeListBack,
     NotificationsAccepted,
     UpdateWanted(UpdateRequest),
     NoticeReceived(NoticeEvent),

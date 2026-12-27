@@ -17,6 +17,8 @@ const WIDE_BUTTON_HEIGHT: f32 = 32.0;
 const SEGMENT_HEIGHT: f32 = 28.0;
 const SEGMENT_GAP: f32 = 2.0;
 const SEGMENT_PADDING: f32 = 4.0;
+const INLINE_SEGMENT_PADDING: f32 = 9.0;
+const COMPACT_SEGMENT_PADDING: f32 = 6.0;
 const SEGMENTED_CORNER: f32 = 8.0;
 const CORNER: f32 = 6.0;
 const UNDERLINED_SIDE_PADDING: f32 = 8.0;
@@ -26,15 +28,42 @@ const ROOM_BESIDE_SLIDER: f32 = 8.0;
 const SLIDER_HEIGHT: f32 = 24.0;
 const HINT_LINE_HEIGHT: f32 = 1.35;
 
-pub struct Choice<Value> {
-    pub label: &'static str,
+pub struct Choice<Value, Label = &'static str> {
+    pub label: Label,
     pub is_chosen: bool,
     pub value: Value,
+}
+
+pub struct SegmentLabel {
+    pub id: SharedString,
+    pub text: SharedString,
+}
+
+impl<Label: Into<SharedString>> From<Label> for SegmentLabel {
+    fn from(label: Label) -> Self {
+        let shown = label.into();
+        Self {
+            id: shown.clone(),
+            text: shown,
+        }
+    }
 }
 
 pub struct SegmentedLook<'look> {
     pub name: &'static str,
     pub colours: &'look WindowColours,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum SegmentLayout {
+    Even,
+    Snug,
+    CompactEven,
+}
+
+pub struct InlineSegments<'look> {
+    pub look: SegmentedLook<'look>,
+    pub layout: SegmentLayout,
 }
 
 pub fn heading(text: impl Into<SharedString>) -> Div {
@@ -123,7 +152,25 @@ fn underlined_text(name: UnderlinedName, colours: &WindowColours) -> Stateful<Di
 
 pub fn segmented<Value, Handler>(
     look: &SegmentedLook<'_>,
-    choices: impl IntoIterator<Item = Choice<Value>>,
+    choices: impl IntoIterator<Item = Choice<Value, impl Into<SegmentLabel>>>,
+    on_choose: impl Fn(Value) -> Handler,
+) -> Stateful<Div>
+where
+    Handler: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+{
+    let style = InlineSegments {
+        look: SegmentedLook {
+            name: look.name,
+            colours: look.colours,
+        },
+        layout: SegmentLayout::Even,
+    };
+    inline_segmented(&style, choices, on_choose).mb(sized(SMALL_GAP))
+}
+
+pub fn inline_segmented<Value, Handler>(
+    style: &InlineSegments<'_>,
+    choices: impl IntoIterator<Item = Choice<Value, impl Into<SegmentLabel>>>,
     on_choose: impl Fn(Value) -> Handler,
 ) -> Stateful<Div>
 where
@@ -131,52 +178,80 @@ where
 {
     let segments = choices.into_iter().map(|choice| {
         let handler = on_choose(choice.value);
-        segment(choice.label, choice.is_chosen, look)
+        segment(choice.label.into(), choice.is_chosen, style)
             .focusable()
             .tab_stop(true)
             .on_click(handler)
     });
-    segment_group(look).children(segments.collect::<Vec<_>>())
+    segment_group(style).children(segments.collect::<Vec<_>>())
 }
 
 pub fn switched_off_segments<Value>(
     look: &SegmentedLook<'_>,
-    choices: impl IntoIterator<Item = Choice<Value>>,
+    choices: impl IntoIterator<Item = Choice<Value, impl Into<SegmentLabel>>>,
 ) -> Stateful<Div> {
+    let style = InlineSegments {
+        look: SegmentedLook {
+            name: look.name,
+            colours: look.colours,
+        },
+        layout: SegmentLayout::Even,
+    };
     let segments = choices
         .into_iter()
-        .map(|choice| segment(choice.label, choice.is_chosen, look));
-    segment_group(look).children(segments.collect::<Vec<_>>())
+        .map(|choice| segment(choice.label.into(), choice.is_chosen, &style));
+    segment_group(&style)
+        .mb(sized(SMALL_GAP))
+        .children(segments.collect::<Vec<_>>())
 }
 
-fn segment_group(look: &SegmentedLook<'_>) -> Stateful<Div> {
+fn segment_group(style: &InlineSegments<'_>) -> Stateful<Div> {
+    let look = &style.look;
     div()
         .id(look.name)
         .role(Role::RadioGroup)
         .aria_label(look.name)
         .flex()
+        .when(style.layout == SegmentLayout::Snug, |group| {
+            group.flex_none()
+        })
+        .when(style.layout == SegmentLayout::CompactEven, |group| {
+            group.w_full()
+        })
         .gap(sized(SEGMENT_GAP))
         .p(sized(SEGMENT_GAP))
-        .mb(sized(SMALL_GAP))
         .rounded(sized(SEGMENTED_CORNER))
         .bg(look.colours.hover)
 }
 
-fn segment(label: &'static str, is_chosen: bool, look: &SegmentedLook<'_>) -> Stateful<Div> {
+fn segment(label: SegmentLabel, is_chosen: bool, style: &InlineSegments<'_>) -> Stateful<Div> {
+    let SegmentLabel { id, text } = label;
+    let look = &style.look;
     let colours = look.colours;
-    let selector = format!("{}: {label}", look.name);
+    let selector = format!("{}: {id}", look.name);
+    let padding = match style.layout {
+        SegmentLayout::Even => SEGMENT_PADDING,
+        SegmentLayout::Snug => INLINE_SEGMENT_PADDING,
+        SegmentLayout::CompactEven => COMPACT_SEGMENT_PADDING,
+    };
     div()
         .id(SharedString::from(selector.clone()))
         .debug_selector(move || selector)
         .role(Role::RadioButton)
-        .aria_label(label)
+        .aria_label(text.clone())
         .aria_selected(is_chosen)
         .flex()
-        .flex_1()
+        .when(style.layout != SegmentLayout::Snug, |segment| {
+            segment.flex_1()
+        })
+        .when(style.layout == SegmentLayout::Snug, |segment| {
+            segment.flex_none()
+        })
         .items_center()
         .justify_center()
-        .min_h(sized(SEGMENT_HEIGHT))
-        .px(sized(SEGMENT_PADDING))
+        .h(sized(SEGMENT_HEIGHT))
+        .px(sized(padding))
+        .whitespace_nowrap()
         .rounded(sized(CORNER))
         .text_size(sized(SMALL_TEXT_SIZE))
         .text_color(colours.quiet)
@@ -190,7 +265,7 @@ fn segment(label: &'static str, is_chosen: bool, look: &SegmentedLook<'_>) -> St
         })
         .focus_outline(colours)
         .scrolls_into_view()
-        .child(label)
+        .child(text)
 }
 
 pub fn framed_slider(

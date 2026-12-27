@@ -3,8 +3,6 @@ use gpui::{
     ParentElement as _, StatefulInteractiveElement as _, Styled as _, div,
     prelude::FluentBuilder as _,
 };
-use gpui_component::Sizable as _;
-use gpui_component::input::Input;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::app_zoom::sized;
@@ -15,15 +13,12 @@ use crate::application::state::Application;
 use crate::background_agents::agent_group::counted_agents;
 use crate::icons::ControlIcon;
 use crate::window::controls::{
-    ToolLook, ToolName, chevron, focus_outline, tool_button, tool_frame,
+    FilterLook, ToolLook, ToolName, chevron, filter_field, tool_button, tool_frame,
 };
 
-use super::{CORNER, NARROW_LIST_PADDING, TabBar};
+use super::{NARROW_LIST_PADDING, TabBar};
 
 const TOOLS_PADDING: f32 = 8.0;
-const FIELD_HEIGHT: f32 = 28.0;
-const FIELD_PADDING: f32 = 8.0;
-const TEXT_SIZE: f32 = 13.0;
 const ARROW_WIDTH: f32 = 16.0;
 const COUNT_MARK_SIZE: f32 = 16.0;
 const COUNT_MARK_PADDING: f32 = 4.0;
@@ -51,26 +46,12 @@ impl TabBar {
 
     fn filter_field(&self, cx: &Context<Self>) -> AnyElement {
         let colours = self.colours(cx);
-        div()
-            .flex_1()
-            .min_w_0()
-            .h(sized(FIELD_HEIGHT))
-            .rounded(sized(CORNER))
-            .border_1()
-            .border_color(colours.line)
-            .when(self.is_filter_focused, |field| {
-                field.shadow(focus_outline(&colours))
-            })
-            .child(
-                Input::new(&self.filter)
-                    .aria_label("Filter tabs")
-                    .appearance(false)
-                    .h_full()
-                    .px(sized(FIELD_PADDING))
-                    .small()
-                    .text_size(sized(TEXT_SIZE)),
-            )
-            .into_any_element()
+        let look = FilterLook {
+            label: "Filter tabs",
+            colours: &colours,
+            is_focused: self.is_filter_focused,
+        };
+        filter_field(&self.filter, look).flex_1().into_any_element()
     }
 
     fn bell(&self, cx: &mut Context<Self>) -> AnyElement {

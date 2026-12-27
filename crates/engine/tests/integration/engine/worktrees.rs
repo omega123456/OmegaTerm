@@ -1,3 +1,5 @@
+mod list_rounds;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -177,6 +179,48 @@ fn a_worktree_goes_after_its_panes_have_ended() {
     let events = tester.pane_events();
     assert!(events.contains(&PaneEvent::Closed));
     assert!(!worktree.folder.exists());
+}
+
+#[test]
+fn shutdown_waits_for_the_current_clean_removal() {
+    let tester = pane_in_a_repository(|home| create_repository(&home.join("shop")));
+    let place = latest_place(&tester).unwrap();
+    let folder = created(&tester).folder;
+    let wanted = WantedRemoval {
+        main_folder: place.main_folder,
+        worktree: WorktreeEntry {
+            folder: folder.clone(),
+            branch: Some(NAME.into()),
+            is_main: false,
+            lock: None,
+            is_folder_missing: false,
+        },
+        panes: Vec::new(),
+        is_forced: false,
+        deletes_branch: false,
+    };
+    tester
+        .engine
+        .request(Request::Worktrees(WorktreeRequest::RemoveIfAllInMain(
+            wanted.clone(),
+        )));
+    tester.engine.request(Request::StopAllPanes);
+    tester.wait_until("the engine has stopped", |tester| {
+        tester.events().contains(&Event::AllPanesStopped)
+    });
+
+    let removed = Event::Worktrees(WorktreeEvent::Removed {
+        wanted,
+        branch: BranchEnd::Kept,
+    });
+    let events = tester.events();
+    let removal = events.iter().position(|event| *event == removed).unwrap();
+    let stopped = events
+        .iter()
+        .position(|event| *event == Event::AllPanesStopped)
+        .unwrap();
+    assert!(removal < stopped);
+    assert!(!folder.exists());
 }
 
 #[test]

@@ -15,16 +15,21 @@ use super::settings::{Settings, UndoStep};
 use super::shells::{CommandLineKind, ShellDescription};
 use super::snapshot::{Link, PaneSnapshot};
 use super::stored_layouts::{SavedLayout, Snapshots};
-use super::worktrees::{RefusedRepository, RepositoryPlace, WorktreeEvent};
+use super::worktrees::{RefusedRepository, RepositoryPlace, WorktreeEvent, WorktreeListRound};
 
 pub type EventReceiver = Arc<dyn Fn(Event) + Send + Sync>;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    Pane { pane: PaneId, event: PaneEvent },
+    Pane {
+        pane: PaneId,
+        event: PaneEvent,
+    },
     AllPanesStopped,
     ShellsFound(Vec<ShellDescription>),
-    HistoryImported { entries: usize },
+    HistoryImported {
+        entries: usize,
+    },
     Notice(NoticeEvent),
     SettingsChanged(Arc<Settings>),
     RememberedStateChanged(RememberedState),
@@ -37,6 +42,10 @@ pub enum Event {
     Worktrees(WorktreeEvent),
     AgentHooksChanged(Vec<AgentHook>),
     BackgroundAgentsChanged(Vec<BackgroundAgent>),
+    WorktreeListAnswer {
+        round: WorktreeListRound,
+        answer: WorktreeEvent,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]

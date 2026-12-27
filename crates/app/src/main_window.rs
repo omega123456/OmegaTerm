@@ -92,6 +92,7 @@ pub struct MainWindow {
     split_view: Entity<SplitView>,
     menu: Option<OpenMenu>,
     settings_panel: Option<Entity<SettingsPanel>>,
+    worktree_list_dialog: Option<Entity<WorktreeListDialog>>,
     reopen_focus: FocusHandle,
     alert_centre: Entity<AlertCentre>,
     lists: FloatingLists,
@@ -152,6 +153,7 @@ impl MainWindow {
             split_view,
             menu: None,
             settings_panel: None,
+            worktree_list_dialog: None,
             reopen_focus,
             alert_centre: cx.new(|cx| AlertCentre::new(application, window, cx)),
             lists: FloatingLists {
@@ -261,11 +263,15 @@ impl MainWindow {
                 WorktreeDialog::show(&self.application, window, cx);
             }
             ApplicationEvent::WorktreeListWanted => {
-                self.close_menu(cx);
-                window.close_all_dialogs(cx);
-                WorktreeListDialog::show(&self.application, window, cx);
+                let view = cx.new(|cx| WorktreeListDialog::new(&self.application, window, cx));
+                self.worktree_list_dialog = Some(view);
+                self.show_worktree_list(InWindow { window, cx });
             }
-            ApplicationEvent::WorktreeDialogDone => window.close_all_dialogs(cx),
+            ApplicationEvent::WorktreeListBack => self.show_worktree_list(InWindow { window, cx }),
+            ApplicationEvent::WorktreeDialogDone => {
+                self.worktree_list_dialog = None;
+                window.close_all_dialogs(cx);
+            }
             ApplicationEvent::QuestionAsked => self.show_question(window, cx),
             ApplicationEvent::AppearanceChanged => {
                 self.apply_appearance(window, cx);
@@ -338,6 +344,15 @@ impl MainWindow {
         host.update(cx, |host, cx| host.focus_shown_pane(window, cx));
     }
 
+    fn show_worktree_list(&mut self, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        self.close_menu(cx);
+        window.close_all_dialogs(cx);
+        if let Some(view) = &self.worktree_list_dialog {
+            WorktreeListDialog::show(view, window, cx);
+        }
+    }
+
     fn show_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_menu(cx);
         window.close_all_dialogs(cx);
@@ -395,6 +410,13 @@ impl MainWindow {
             return;
         }
         let application = self.application.read(cx);
+        let can_navigate_worktrees = application.worktree_list().is_some();
+        if can_navigate_worktrees && self.press_worktree_key(keystroke, InWindow { window, cx }) {
+            window.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
+        let application = self.application.read(cx);
         let overview_is_open = application.open_list() == Some(OpenList::Agents);
         let overview_takes_keys = overview_is_open && !application.is_waiting_for_an_answer();
         if overview_takes_keys && self.press_overview_key(keystroke, InWindow { window, cx }) {
@@ -421,6 +443,16 @@ impl MainWindow {
             }
             _ => {}
         }
+    }
+
+    fn press_worktree_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
+        let InWindow { window, cx } = place;
+        let Some(dialog) = &self.worktree_list_dialog else {
+            return false;
+        };
+        dialog.update(cx, |dialog, cx| {
+            dialog.press_navigation_key(keys, InWindow { window, cx })
+        })
     }
 
     fn press_overview_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {

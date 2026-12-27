@@ -2,13 +2,17 @@ use std::path::Path;
 
 use super::listing::worktrees_of;
 use super::overview::short_commit;
-use super::reading::read;
+use super::reading::{read, read_here};
+use crate::contract::shells::Platform;
 use crate::contract::worktrees::{
     ChangedFile, CheckedWorktree, WorktreeContents, WorktreeEntry, WorktreeState,
 };
 use crate::git::GitProblem;
+use crate::repository_settings::names_a_program;
 
-const CHANGED_FILES: [&str; 6] = [
+const CHANGED_FILES: [&str; 8] = [
+    "-c",
+    "safe.bareRepository=explicit",
     "status",
     "--porcelain",
     "-z",
@@ -30,7 +34,7 @@ pub struct WorktreeQuestion<'question> {
 
 impl WorktreeQuestion<'_> {
     pub fn answer(&self) -> CheckedWorktree {
-        let worktrees = worktrees_of(self.main_folder).unwrap_or_default();
+        let worktrees = worktrees_to_check(self.main_folder).unwrap_or_default();
         let is_this_one = |worktree: &&WorktreeEntry| worktree.folder == self.worktree.folder;
         let Some(worktree) = worktrees.iter().find(is_this_one) else {
             return CheckedWorktree {
@@ -38,45 +42,91 @@ impl WorktreeQuestion<'_> {
                 state: WorktreeState::Unknown,
             };
         };
-        let main_branch = worktrees.first().and_then(|main| main.branch.clone());
+        let main = MainWork::read(self.main_folder, worktrees.first());
         CheckedWorktree {
             worktree: worktree.clone(),
-            state: self
-                .state_of(worktree, main_branch)
-                .unwrap_or(WorktreeState::Unknown),
+            state: main.state_of(worktree),
+        }
+    }
+}
+
+pub(super) fn worktrees_to_check(main_folder: &Path) -> Result<Vec<WorktreeEntry>, GitProblem> {
+    if names_a_program(main_folder, Platform::current()) {
+        return Err(GitProblem::Refused);
+    }
+    worktrees_of(main_folder)
+}
+
+pub(super) struct MainWork {
+    commit: Option<MainCommit>,
+}
+
+impl MainWork {
+    pub(super) fn read(folder: &Path, main: Option<&WorktreeEntry>) -> Self {
+        Self {
+            commit: MainCommit::read(folder, main).ok(),
         }
     }
 
-    fn state_of(
-        &self,
-        worktree: &WorktreeEntry,
-        main_branch: Option<String>,
-    ) -> Result<WorktreeState, GitProblem> {
+    pub(super) fn state_of(&self, worktree: &WorktreeEntry) -> WorktreeState {
+        if names_a_program(&worktree.folder, Platform::current()) {
+            return WorktreeState::Unknown;
+        }
         if worktree.lock.is_some() {
-            return Ok(WorktreeState::Locked);
+            return WorktreeState::Locked;
         }
         if worktree.is_folder_missing {
-            return Ok(WorktreeState::FolderMissing);
+            return WorktreeState::FolderMissing;
         }
-        self.contents_of(worktree, main_branch)
-            .map(WorktreeState::Checked)
+        let Some(main) = &self.commit else {
+            return WorktreeState::Unknown;
+        };
+        main.contents_of(worktree)
+            .map_or(WorktreeState::Unknown, WorktreeState::Checked)
+    }
+}
+
+struct MainCommit {
+    name: String,
+    commit: String,
+    has_usual_remote_branch: bool,
+}
+
+impl MainCommit {
+    fn read(folder: &Path, main: Option<&WorktreeEntry>) -> Result<Self, GitProblem> {
+        let commit = read(folder, &COMMIT_IN_USE)?;
+        let commit = commit.trim();
+        let branch = main.and_then(|main| main.branch.as_deref());
+        let name = branch.unwrap_or_else(|| short_commit(commit));
+        let has_usual_remote_branch = read(
+            folder,
+            &["rev-parse", "--verify", "--quiet", USUAL_REMOTE_BRANCH],
+        )
+        .is_ok();
+        Ok(Self {
+            name: name.into(),
+            commit: commit.into(),
+            has_usual_remote_branch,
+        })
     }
 
-    fn contents_of(
-        &self,
-        worktree: &WorktreeEntry,
-        main_branch: Option<String>,
-    ) -> Result<WorktreeContents, GitProblem> {
+    fn contents_of(&self, worktree: &WorktreeEntry) -> Result<WorktreeContents, GitProblem> {
         let folder = &worktree.folder;
-        let main_commit = read(self.main_folder, &COMMIT_IN_USE)?;
-        let main_commit = main_commit.trim();
         Ok(WorktreeContents {
-            changed_files: changed_files_in(&read(folder, &CHANGED_FILES)?),
-            commits_not_in_main: commits_missing_in(main_commit, folder)?,
+            changed_files: changed_files_in(&read_here(folder, &CHANGED_FILES)?),
+            commits_not_in_main: self.commits_missing_in(folder)?,
             commits_on_no_branch: commits_on_no_branch(worktree)?,
-            main_name: main_branch.unwrap_or_else(|| short_commit(main_commit).into()),
+            main_name: self.name.clone(),
             has_submodules: has_submodules(folder)?,
         })
+    }
+
+    fn commits_missing_in(&self, folder: &Path) -> Result<usize, GitProblem> {
+        let mut arguments = vec!["rev-list", "--count", "HEAD", "--not", &self.commit];
+        if self.has_usual_remote_branch {
+            arguments.push(USUAL_REMOTE_BRANCH);
+        }
+        count(folder, &arguments)
     }
 }
 
@@ -92,18 +142,6 @@ pub fn changed_files_in(status: &str) -> Vec<ChangedFile> {
             })
         })
         .collect()
-}
-
-fn commits_missing_in(main_commit: &str, folder: &Path) -> Result<usize, GitProblem> {
-    let mut arguments = vec!["rev-list", "--count", "HEAD", "--not", main_commit];
-    let has_usual_remote_branch = read(
-        folder,
-        &["rev-parse", "--verify", "--quiet", USUAL_REMOTE_BRANCH],
-    );
-    if has_usual_remote_branch.is_ok() {
-        arguments.push(USUAL_REMOTE_BRANCH);
-    }
-    count(folder, &arguments)
 }
 
 fn commits_on_no_branch(worktree: &WorktreeEntry) -> Result<usize, GitProblem> {

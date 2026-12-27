@@ -42,6 +42,13 @@ fn the_list_of_git_is_understood() {
 }
 
 #[test]
+fn a_prefix_in_both_the_folder_and_branch_stays_in_the_name() {
+    let folder = Path::new("/worktrees/shop/worktree-cleanup");
+    let name = shown_worktree_name(Some("worktree-cleanup"), folder);
+    assert_eq!(name, "worktree-cleanup");
+}
+
+#[test]
 fn only_the_known_start_is_left_out_of_a_shown_name() {
     let folder = Path::new("/worktrees/shop/copy");
     let shown = |branch| shown_worktree_name(Some(branch), folder);

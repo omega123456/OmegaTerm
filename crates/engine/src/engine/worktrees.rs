@@ -11,17 +11,30 @@ use crate::command_line::session::search_path::SearchPath;
 use crate::contract::events::{Event, EventReceiver};
 use crate::contract::worktrees::{
     RepositoryPlace, WantedRemoval, WantedWorktree, WorktreeEntry, WorktreeEvent, WorktreeFolder,
-    WorktreeRequest,
+    WorktreeListRound, WorktreeRequest,
 };
 use crate::worktrees::checking::WorktreeQuestion;
+use crate::worktrees::checking_round::read_lists;
 use crate::worktrees::creating::Creation;
-use crate::worktrees::listing::worktrees_of;
 use crate::worktrees::overview::OverviewQuestion;
-use crate::worktrees::removing::Removal;
+use crate::worktrees::removing::{Removal, RemovalRule};
 
 #[derive(Default)]
 pub(super) struct WorktreeDesk {
     running: Mutex<Option<RunningCreation>>,
+    reading: Mutex<Option<ListReading>>,
+    clean_removal: Mutex<Option<JoinHandle<()>>>,
+}
+
+struct ListReading {
+    _stops_when_dropped: Sender<()>,
+    read: ListRead,
+}
+
+#[derive(Clone)]
+struct ListRead {
+    stop: Receiver<()>,
+    round: Option<WorktreeListRound>,
 }
 
 struct RunningCreation {
@@ -38,6 +51,38 @@ impl WorktreeDesk {
 
     pub(super) fn stop(&self) -> Option<JoinHandle<()>> {
         self.replace(None)
+    }
+
+    fn replace_list_reading(&self, next: Option<ListReading>) {
+        let mut reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
+        *reading = next;
+    }
+
+    fn read_for(&self, round: WorktreeListRound) -> Option<ListRead> {
+        let reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
+        let current = reading
+            .as_ref()
+            .filter(|reading| reading.read.round == Some(round))?;
+        Some(current.read.clone())
+    }
+
+    pub(super) fn stop_list_reading(&self) {
+        self.replace_list_reading(None);
+    }
+
+    fn keep_clean_removal(&self, removal: JoinHandle<()>) {
+        let mut running = self
+            .clean_removal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *running = Some(removal);
+    }
+
+    pub(super) fn take_clean_removal(&self) -> Option<JoinHandle<()>> {
+        self.clean_removal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
     }
 }
 
@@ -83,26 +128,6 @@ impl WorktreeSetup {
 }
 
 impl WorktreeSetup {
-    fn read_list(&self, place: RepositoryPlace) {
-        let worktrees = match worktrees_of(&place.main_folder) {
-            Ok(worktrees) => worktrees,
-            Err(problem) => {
-                let problem = problem.into();
-                return self.send(WorktreeEvent::ListNotRead { place, problem });
-            }
-        };
-        let main_folder = place.main_folder.clone();
-        let removable: Vec<WorktreeEntry> = worktrees
-            .iter()
-            .filter(|worktree| !worktree.is_main)
-            .cloned()
-            .collect();
-        self.send(WorktreeEvent::ListRead { place, worktrees });
-        for worktree in &removable {
-            self.check(&main_folder, worktree);
-        }
-    }
-
     fn check(&self, main_folder: &Path, worktree: &WorktreeEntry) {
         let question = WorktreeQuestion {
             main_folder,
@@ -111,8 +136,9 @@ impl WorktreeSetup {
         self.send(WorktreeEvent::Checked(question.answer()));
     }
 
-    fn remove(&self, wanted: WantedRemoval) {
+    fn remove(&self, wanted: WantedRemoval, rule: RemovalRule) {
         let removal = Removal {
+            rule,
             wanted: &wanted,
             setting: &self.setting,
             home: &self.home,
@@ -146,10 +172,13 @@ impl Engine {
             }
             WorktreeRequest::Create(wanted) => self.create_worktree(wanted),
             WorktreeRequest::StopCreating => drop(self.worktree_desk.stop()),
-            WorktreeRequest::ReadList(place) => {
-                let setup = self.worktree_setup();
-                thread::spawn(move || setup.read_list(place));
+            WorktreeRequest::ReadList(place) => self.read_worktree_lists(vec![place], None),
+            WorktreeRequest::ReadLists(places) => self.read_worktree_lists(places, None),
+            WorktreeRequest::ReadListsFor { round, places } => {
+                self.read_worktree_lists(places, Some(round));
             }
+            WorktreeRequest::RetryListFor { round, place } => self.retry_list_reading(round, place),
+            WorktreeRequest::StopReadingLists => self.worktree_desk.stop_list_reading(),
             WorktreeRequest::Check {
                 main_folder,
                 worktree,
@@ -158,7 +187,32 @@ impl Engine {
                 thread::spawn(move || setup.check(&main_folder, &worktree));
             }
             WorktreeRequest::Remove(wanted) => self.remove_worktree(wanted),
+            WorktreeRequest::RemoveIfAllInMain(wanted) => self.remove_clean_worktree(wanted),
         }
+    }
+
+    fn read_worktree_lists(&self, places: Vec<RepositoryPlace>, round: Option<WorktreeListRound>) {
+        let (stop_sender, stop) = bounded(1);
+        let read = ListRead { stop, round };
+        self.worktree_desk.replace_list_reading(Some(ListReading {
+            _stops_when_dropped: stop_sender,
+            read: read.clone(),
+        }));
+        self.start_list_reading(places, read);
+    }
+
+    fn retry_list_reading(&self, round: WorktreeListRound, place: RepositoryPlace) {
+        let Some(read) = self.worktree_desk.read_for(round) else {
+            return;
+        };
+        self.start_list_reading(vec![place], read);
+    }
+
+    fn start_list_reading(&self, places: Vec<RepositoryPlace>, read: ListRead) {
+        let ListRead { stop, round } = read;
+        let send_event = Arc::clone(&self.send_event);
+        let send = move |answer| send_event(list_answer(round, answer));
+        thread::spawn(move || read_lists(places, &stop, send));
     }
 
     fn create_worktree(&self, wanted: WantedWorktree) {
@@ -174,12 +228,18 @@ impl Engine {
         }));
     }
 
+    fn remove_clean_worktree(&self, wanted: WantedRemoval) {
+        let setup = self.worktree_setup();
+        let removal = thread::spawn(move || setup.remove(wanted, RemovalRule::OnlyIfAllInMain));
+        self.worktree_desk.keep_clean_removal(removal);
+    }
+
     fn remove_worktree(&self, wanted: WantedRemoval) {
         let closing_panes = self.state().close_and_take(&wanted.panes);
         let setup = self.worktree_setup();
         thread::spawn(move || {
             wait_for_end_of(closing_panes);
-            setup.remove(wanted);
+            setup.remove(wanted, RemovalRule::AsAgreed);
         });
     }
 
@@ -192,8 +252,23 @@ impl Engine {
     }
 }
 
+fn list_answer(round: Option<WorktreeListRound>, answer: WorktreeEvent) -> Event {
+    match round {
+        Some(round) => Event::WorktreeListAnswer { round, answer },
+        None => Event::Worktrees(answer),
+    }
+}
+
 pub(super) fn wait_for_end_of_creation(creation: Option<JoinHandle<()>>) {
-    if creation.is_some_and(|thread| thread.join().is_err()) {
-        log::warn!("making a worktree stopped with a mistake");
+    wait_for_worktree_job(creation, "making a worktree stopped with a mistake");
+}
+
+pub(super) fn wait_for_end_of_clean_removal(removal: Option<JoinHandle<()>>) {
+    wait_for_worktree_job(removal, "removing a clean worktree stopped with a mistake");
+}
+
+fn wait_for_worktree_job(job: Option<JoinHandle<()>>, message: &str) {
+    if job.is_some_and(|thread| thread.join().is_err()) {
+        log::warn!("{message}");
     }
 }

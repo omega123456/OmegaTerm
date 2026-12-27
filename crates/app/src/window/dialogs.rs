@@ -14,8 +14,11 @@ use omegaterm_engine::elapsed::elapsed_text;
 
 use crate::app_zoom::{drawn_length, sized};
 use crate::appearance::WindowColours;
-use crate::application::questions::{Answer, Question, QuestionChoice, StoppedProgram};
+use crate::application::questions::{
+    Answer, Question, QuestionChoice, QuestionKind, StoppedProgram,
+};
 use crate::application::state::Application;
+use crate::application::worktrees::clean_up_question::{CleanProject, CleanWorktrees};
 
 use super::controls::{
     CheckboxName, ROOM_AROUND_CHECKBOX, SMALL_TEXT_SIZE, checkbox, dangerous_button, text_button,
@@ -95,7 +98,7 @@ impl QuestionView {
     fn body(&self) -> AnyElement {
         let colours = &self.colours;
         let question = &self.question;
-        let files = self.changed_files();
+        let details = self.details();
         let notes = question
             .notes
             .iter()
@@ -113,7 +116,7 @@ impl QuestionView {
             .flex()
             .flex_col()
             .gap(sized(GAP))
-            .children(files)
+            .children(details)
             .children(notes)
             .children(preview)
             .when(question.stops_programs(), |body| {
@@ -136,6 +139,15 @@ impl QuestionView {
             .into_any_element()
     }
 
+    fn details(&self) -> Option<AnyElement> {
+        match &self.question.kind {
+            QuestionKind::RemoveCleanWorktrees(selection) => {
+                Some(worktree_names(selection, &self.colours))
+            }
+            _ => self.changed_files(),
+        }
+    }
+
     fn changed_files(&self) -> Option<AnyElement> {
         let files = &self.question.changed_files;
         if files.is_empty() {
@@ -147,12 +159,7 @@ impl QuestionView {
                 .debug_selector(move || selector)
                 .child(text_of_changed_file(file))
         });
-        let list = framed_text(&self.colours)
-            .id("changed-files")
-            .max_h(sized(HIGHEST_LIST_OF_FILES))
-            .overflow_y_scroll()
-            .children(lines);
-        Some(list.into_any_element())
+        Some(scrolling_lines("changed-files", lines, &self.colours))
     }
 
     fn choice(&self, choice: &QuestionChoice) -> AnyElement {
@@ -217,6 +224,38 @@ pub fn looks_like_a_question<AnyDialog: Styled>(
         .shadow(floating_shadow(colours))
         .text_size(sized(TEXT_SIZE))
         .p(sized(PADDING))
+}
+
+fn worktree_names(selection: &CleanWorktrees, colours: &WindowColours) -> AnyElement {
+    let lines = selection.projects.iter().map(worktrees_in_project);
+    scrolling_lines("clean-worktree-names", lines, colours)
+}
+
+fn worktrees_in_project(project: &CleanProject) -> Div {
+    let names = project
+        .worktrees
+        .iter()
+        .map(|worktree| div().pl(sized(GAP)).child(worktree.shown_name()));
+    div()
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(project.name.clone()),
+        )
+        .children(names)
+}
+
+fn scrolling_lines(
+    id: &'static str,
+    lines: impl IntoIterator<Item = Div>,
+    colours: &WindowColours,
+) -> AnyElement {
+    framed_text(colours)
+        .id(id)
+        .max_h(sized(HIGHEST_LIST_OF_FILES))
+        .overflow_y_scroll()
+        .children(lines)
+        .into_any_element()
 }
 
 fn framed_text(colours: &WindowColours) -> Div {
