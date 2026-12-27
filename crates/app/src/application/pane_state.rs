@@ -9,7 +9,7 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::remote::{ServerName, ShownFolder};
 use omegaterm_engine::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSnapshot;
-use omegaterm_engine::contract::worktrees::{RepositoryPlace, shown_branch_name};
+use omegaterm_engine::contract::worktrees::{RepositoryPlace, name_matches_branch};
 use omegaterm_engine::project::{HOME_MARK, ProjectFacts};
 use omegaterm_engine::workspace::closing::PaneWork;
 
@@ -206,8 +206,8 @@ impl PaneState {
 
     fn branch_beside_the_worktree(&self) -> Option<String> {
         let is_told_by_the_worktree = |branch: &String| {
-            let name = self.worktree().map(String::as_str);
-            name == Some(shown_branch_name(branch))
+            self.worktree()
+                .is_some_and(|name| name_matches_branch(name, branch))
         };
         self.branch
             .clone()

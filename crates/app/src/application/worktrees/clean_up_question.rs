@@ -85,9 +85,10 @@ impl CleanWorktrees {
     }
 
     fn notes(&self) -> Vec<String> {
-        let hidden = self
-            .hidden
-            .map(|hidden| format!("{hidden} of them don't match your search."));
+        let hidden = self.hidden.map(|hidden| match hidden {
+            1 => "1 of them is not shown in the list.".into(),
+            count => format!("{count} of them are not shown in the list."),
+        });
         let checking = match self.checking {
             0 => None,
             1 => Some("1 worktree is still being checked. It stays.".into()),

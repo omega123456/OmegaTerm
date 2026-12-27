@@ -85,7 +85,7 @@ fn assert_question_names_the_selection(window: &WindowTester<'_>) {
         assert!(
             question
                 .notes
-                .contains(&"1 of them don't match your search.".into())
+                .contains(&"1 of them is not shown in the list.".into())
         );
         assert!(
             question
@@ -99,6 +99,28 @@ fn assert_question_names_the_selection(window: &WindowTester<'_>) {
                 .any(|note| note.contains("including ignored files such as .env and node_modules"))
         );
     });
+}
+
+#[gpui::test]
+fn changed_and_unmerged_worktrees_leave_bulk_removal_visible_but_disabled(cx: &mut TestAppContext) {
+    let mut window = window_in_a_repository(cx);
+    let ahead = worktree("worktree-cleanup");
+    let changed = worktree("demo-video");
+    show_worktrees(&mut window, vec![ahead.clone(), changed.clone()]);
+    let unmerged = WorktreeContents {
+        commits_not_in_main: 1,
+        ..clean()
+    };
+    checked(&mut window, ahead, WorktreeState::Checked(unmerged));
+    checked(&mut window, changed, WorktreeState::Checked(with_changes()));
+
+    assert!(window.is_on_screen("worktree-worktree-cleanup"));
+    window.click(REMOVE_ALL);
+    window.application.read_with(window.cx, |application, _| {
+        assert_eq!(application.clean_worktree_count(), 0);
+        assert!(application.question().is_none());
+    });
+    assert!(requested(&window).is_empty());
 }
 
 #[gpui::test]
@@ -129,7 +151,7 @@ fn the_question_names_hidden_clean_worktrees_and_leaves_ineligible_ones(cx: &mut
         .chain([locked.clone(), missing.clone()])
         .collect();
     show_worktrees(&mut window, rows);
-    assert!(!window.is_on_screen(REMOVE_ALL));
+    assert!(window.is_on_screen(REMOVE_ALL));
     for name in ["visible", "hidden", "open"] {
         check_shows(&mut window, name, WorktreeState::Checked(clean()));
     }
@@ -145,7 +167,6 @@ fn the_question_names_hidden_clean_worktrees_and_leaves_ineligible_ones(cx: &mut
     check_shows(&mut window, "unmerged", WorktreeState::Checked(unmerged));
     checked(&mut window, locked, WorktreeState::Locked);
     checked(&mut window, missing, WorktreeState::FolderMissing);
-    window.press("tab");
     window.type_instead("VISIBLE");
 
     window.click(REMOVE_ALL);
@@ -157,6 +178,37 @@ fn the_question_names_hidden_clean_worktrees_and_leaves_ineligible_ones(cx: &mut
     assert_eq!(calls[0].worktree, worktree("hidden"));
     assert!(!calls[0].deletes_branch);
     assert!(!calls[0].is_forced);
+}
+
+#[gpui::test]
+fn the_filter_hides_rows_but_does_not_limit_the_cleanup(cx: &mut TestAppContext) {
+    let mut window = window_in_a_repository(cx);
+    show_worktrees(&mut window, vec![worktree("clean"), worktree("changed")]);
+    check_shows(&mut window, "clean", WorktreeState::Checked(clean()));
+    check_shows(
+        &mut window,
+        "changed",
+        WorktreeState::Checked(with_changes()),
+    );
+    window.click("Worktrees shown: Has work");
+    assert!(!window.is_on_screen("worktree-clean"));
+    assert!(window.is_on_screen("worktree-changed"));
+
+    window.click(REMOVE_ALL);
+
+    window.application.read_with(window.cx, |application, _| {
+        let question = application.question().unwrap();
+        let QuestionKind::RemoveCleanWorktrees(selection) = &question.kind else {
+            panic!("unexpected question: {question:?}");
+        };
+        assert_eq!(selection.projects[0].worktrees, vec![worktree("clean")]);
+        assert!(
+            question
+                .notes
+                .iter()
+                .any(|note| note == "1 of them is not shown in the list.")
+        );
+    });
 }
 
 #[gpui::test]
@@ -174,6 +226,7 @@ fn cleanup_continues_after_a_refusal_an_open_worktree_and_close(cx: &mut TestApp
     assert_eq!(first.len(), 1);
     assert!(first[0].deletes_branch);
     assert_eq!(row_note(&window, "a-first"), "Removing…");
+    assert!(window.accessible("Button", "Removing 1 of 4…").is_some());
     assert_eq!(row_note(&window, "b-changed"), "Waiting…");
     check_shows(&mut window, "b-changed", WorktreeState::Checked(clean()));
     assert_eq!(row_note(&window, "b-changed"), "Waiting…");
@@ -197,6 +250,7 @@ fn cleanup_continues_after_a_refusal_an_open_worktree_and_close(cx: &mut TestApp
     let calls = requested(&window);
     assert_eq!(calls.len(), 3);
     assert_eq!(calls[2].worktree, worktree("d-last"));
+    assert!(window.accessible("Button", "Removing 4 of 4…").is_some());
     assert!(calls.iter().all(|wanted| wanted.deletes_branch));
     window.click("close-worktrees");
     complete(&mut window, BranchEnd::Deleted);

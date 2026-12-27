@@ -56,6 +56,7 @@ impl RememberedState {
             RememberRequest::TipsShown => self.tips_shown = true,
             RememberRequest::NotificationsDeclined => self.notifications_declined = true,
             RememberRequest::LastSettingsPage(page) => self.last_settings_page = page,
+            RememberRequest::WorktreeGrouping(grouping) => self.worktree_grouping = grouping,
         }
         self
     }

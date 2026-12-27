@@ -164,6 +164,40 @@ fn two_projects_send_tagged_lists_before_their_checks_and_a_fresh_check_is_untag
     ));
 }
 
+#[test]
+fn retry_uses_the_same_round_and_reads_the_project_again() {
+    let home = TempDir::new().unwrap();
+    let shop = project(home.path(), "shop");
+    git(
+        &shop.main_folder,
+        &["config", "filter.marking.clean", "cat"],
+    );
+    let ListReader { engine, events } = ListReader::start(home.path());
+    engine.request(Request::Worktrees(WorktreeRequest::ReadListsFor {
+        round: FIRST_ROUND,
+        places: vec![shop.clone()],
+    }));
+    assert_eq!(
+        tagged_answers(&events, 1),
+        [WorktreeEvent::ListNotRead {
+            place: shop.clone(),
+            problem: WorktreeProblem::Refused
+        }]
+    );
+
+    git(
+        &shop.main_folder,
+        &["config", "--unset", "filter.marking.clean"],
+    );
+    let folder = add_worktree(&shop, BRANCH);
+    engine.request(Request::Worktrees(WorktreeRequest::RetryListFor {
+        round: FIRST_ROUND,
+        place: shop.clone(),
+    }));
+
+    assert_list_precedes_check(&tagged_answers(&events, 2), &shop, &folder);
+}
+
 fn refuse_linked_status(folder: &Path) {
     let filter = format!("echo started > {FILTER_MARK}; cat");
     git(

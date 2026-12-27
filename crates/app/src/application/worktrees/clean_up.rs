@@ -10,6 +10,7 @@ use crate::application::state::Application;
 
 use super::clean_up_question::{CleanProject, CleanWorktrees};
 use super::list::{KeepReason, ProjectWorktrees, RowState, WorktreeList, WorktreeRow};
+use super::list_filter::WorktreeSection;
 use super::removing::{NotRemovedWorktree, RemovedWorktree};
 
 pub(super) struct CleanUp {
@@ -164,17 +165,15 @@ impl<'app> CleanRows<'app> {
         row.can_remove_in_bulk() && !is_in_use
     }
 
-    fn hidden_count(&self) -> Option<usize> {
-        if !self.list.has_search() {
-            return None;
+    fn hidden_count(&self) -> usize {
+        if !self.list.filter.includes(WorktreeSection::Ready) {
+            return self.count();
         }
-        Some(
-            self.list
-                .projects
-                .iter()
-                .map(|project| self.hidden_in(project))
-                .sum(),
-        )
+        self.list
+            .projects
+            .iter()
+            .map(|project| self.hidden_in(project))
+            .sum()
     }
 
     fn hidden_in(&self, project: &ProjectWorktrees) -> usize {
@@ -206,11 +205,34 @@ impl<'app> CleanRows<'app> {
             .iter()
             .filter_map(|project| self.clean_project(project))
             .collect();
-        CleanWorktrees::from_projects(projects, self.hidden_count(), self.list.pending_count())
+        let hidden = self.hidden_count();
+        CleanWorktrees::from_projects(
+            projects,
+            (hidden > 0).then_some(hidden),
+            self.list.pending_count(),
+        )
     }
 }
 
+pub struct CleanUpProgress {
+    pub current: usize,
+    pub total: usize,
+}
+
 impl Application {
+    pub fn clean_up_progress(&self) -> Option<CleanUpProgress> {
+        let clean_up = self.worktrees.clean_up.as_ref()?;
+        let current = clean_up.results.removed + clean_up.results.kept + 1;
+        Some(CleanUpProgress {
+            current,
+            total: current + clean_up.waiting.len(),
+        })
+    }
+
+    pub fn hidden_clean_worktree_count(&self) -> usize {
+        CleanRows::of(self).map_or(0, |rows| rows.hidden_count())
+    }
+
     pub fn clean_worktree_count(&self) -> usize {
         CleanRows::of(self).map_or(0, |rows| rows.count())
     }
@@ -230,6 +252,9 @@ impl Application {
         if self.worktrees.clean_up.is_some() {
             return;
         }
+        if let Some(list) = &mut self.worktrees.list {
+            list.clean_up_note = None;
+        }
         let clean_up = CleanUp::new(selection);
         for wanted in &clean_up.waiting {
             self.set_row_of_worktree(&wanted.worktree.folder, RowState::WaitingForRemoval);
@@ -239,7 +264,7 @@ impl Application {
 
     fn continue_clean_up(&mut self, mut clean_up: CleanUp, cx: &mut Context<Self>) {
         let Some(wanted) = clean_up.next_for(|wanted| self.worktree_is_closed(wanted)) else {
-            self.show_note(clean_up.results.note(), cx);
+            self.finish_clean_up(clean_up.results, cx);
             return;
         };
         self.set_row_of_worktree(&wanted.worktree.folder, RowState::BeingRemoved);
@@ -248,6 +273,14 @@ impl Application {
             wanted,
         )));
         cx.notify();
+    }
+
+    fn finish_clean_up(&mut self, results: CleanUpResults, cx: &mut Context<Self>) {
+        let note = results.note();
+        if let Some(list) = &mut self.worktrees.list {
+            list.clean_up_note = Some(note.clone());
+        }
+        self.show_note(note, cx);
     }
 
     fn worktree_is_closed(&mut self, wanted: &WantedRemoval) -> bool {

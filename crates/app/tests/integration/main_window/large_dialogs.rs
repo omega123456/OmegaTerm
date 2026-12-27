@@ -109,17 +109,12 @@ fn a_long_list_of_worktrees_stays_inside_the_window(cx: &mut TestAppContext) {
     check_shows(&mut window, &last, WorktreeState::Checked(clean()));
 
     assert_inside_the_window(&mut window, "close-worktrees");
-    window.press("tab");
     assert!(window.has_keyboard_on("Search worktrees"));
-    window.press("tab");
-    let focus = window
-        .element_with_keyboard()
-        .map(|element| element.label().to_owned());
-    assert_eq!(
-        focus.as_deref(),
-        Some(format!("Remove, {last}, omegaTerm").as_str())
-    );
-    assert_inside_the_window(&mut window, &format!("Remove: {last}"));
+    window.press("home");
+    let label = format!("{last}, omegaTerm, Clean, everything in main");
+    let row = window.accessible("ListBoxOption", &label).unwrap();
+    assert_eq!(row.state("selected"), &serde_json::Value::Bool(true));
+    assert_inside_the_window(&mut window, &format!("Remove…: {last}"));
 }
 
 #[gpui::test]

@@ -218,7 +218,7 @@ fn summary_of(contents: &WorktreeContents) -> String {
     let main = &contents.main_name;
     if contents.commits_not_in_main > 0 {
         let commits = counted(contents.commits_not_in_main, "commit");
-        return format!("Clean, {commits} not in {main}");
+        return format!("{commits} not in {main}");
     }
     format!("Clean, everything in {main}")
 }

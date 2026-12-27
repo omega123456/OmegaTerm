@@ -4,7 +4,7 @@ use std::fs;
 use omegaterm_engine::contract::agent_hooks::{HookAnswer, RememberedHook};
 use omegaterm_engine::contract::agents::AgentId;
 use omegaterm_engine::contract::remembered_state::{
-    RememberRequest, RememberedState, SettingsPage,
+    RememberRequest, RememberedState, SettingsPage, WorktreeGrouping,
 };
 use omegaterm_engine::settings::remembered_state_file::RememberedStateFile;
 
@@ -22,6 +22,8 @@ fn everything_remembered_is_there_after_a_restart() {
         .unwrap();
     file.remember(RememberRequest::LastSettingsPage(SettingsPage::Keys))
         .unwrap();
+    file.remember(RememberRequest::WorktreeGrouping(WorktreeGrouping::Project))
+        .unwrap();
     let codex = AgentId("codex".into());
     let hook = RememberedHook {
         answer: Some(HookAnswer::Added),
@@ -36,6 +38,7 @@ fn everything_remembered_is_there_after_a_restart() {
             tips_shown: true,
             notifications_declined: true,
             last_settings_page: SettingsPage::Keys,
+            worktree_grouping: WorktreeGrouping::Project,
             agent_hooks: BTreeMap::from([(codex, hook)]),
         }
     );

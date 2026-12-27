@@ -132,11 +132,15 @@ impl WorktreeEntry {
 }
 
 pub fn shown_worktree_name(branch: Option<&str>, folder: &Path) -> String {
-    let folder_name = || folder.file_name().unwrap_or(folder.as_os_str());
-    branch.map_or_else(
-        || folder_name().to_string_lossy().into_owned(),
-        |branch| shown_branch_name(branch).into(),
-    )
+    let folder_name = folder.file_name().unwrap_or(folder.as_os_str());
+    match branch {
+        Some(branch) if folder_name != branch => shown_branch_name(branch).into(),
+        _ => folder_name.to_string_lossy().into_owned(),
+    }
+}
+
+pub fn name_matches_branch(name: &str, branch: &str) -> bool {
+    name == branch || name == shown_branch_name(branch)
 }
 
 pub fn shown_branch_name(branch: &str) -> &str {
@@ -211,6 +215,10 @@ pub enum WorktreeRequest {
         places: Vec<RepositoryPlace>,
     },
     RemoveIfAllInMain(WantedRemoval),
+    RetryListFor {
+        round: WorktreeListRound,
+        place: RepositoryPlace,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

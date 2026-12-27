@@ -25,8 +25,8 @@ const REMOVAL: Bounds<Pixels> = Bounds {
     size: size(px(440.0), px(480.0)),
 };
 const LIST_OF_WORKTREES: Bounds<Pixels> = Bounds {
-    origin: point(px(330.0), px(85.0)),
-    size: size(px(440.0), px(490.0)),
+    origin: point(px(220.0), px(67.0)),
+    size: size(px(660.0), px(526.0)),
 };
 
 fn first_pane_enters(place: &str, application: &Entity<Application>, cx: &mut App) {
@@ -157,6 +157,7 @@ fn show_list(application: &Entity<Application>, cx: &mut App) {
         ..clean()
     };
     for (name, state) in [
+        ("command-alerts", WorktreeState::Checked(clean())),
         ("fix-scroll", WorktreeState::Checked(ahead)),
         ("prompt-settings", WorktreeState::Checked(clean())),
         ("try-new-font", WorktreeState::Checked(with_changes())),
@@ -164,6 +165,7 @@ fn show_list(application: &Entity<Application>, cx: &mut App) {
     ] {
         receive(application, checked(name, state), cx);
     }
+    press_in_window("home", cx);
 }
 
 #[test]

@@ -410,6 +410,13 @@ impl MainWindow {
             return;
         }
         let application = self.application.read(cx);
+        let can_navigate_worktrees = application.worktree_list().is_some();
+        if can_navigate_worktrees && self.press_worktree_key(keystroke, InWindow { window, cx }) {
+            window.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
+        let application = self.application.read(cx);
         let overview_is_open = application.open_list() == Some(OpenList::Agents);
         let overview_takes_keys = overview_is_open && !application.is_waiting_for_an_answer();
         if overview_takes_keys && self.press_overview_key(keystroke, InWindow { window, cx }) {
@@ -436,6 +443,16 @@ impl MainWindow {
             }
             _ => {}
         }
+    }
+
+    fn press_worktree_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
+        let InWindow { window, cx } = place;
+        let Some(dialog) = &self.worktree_list_dialog else {
+            return false;
+        };
+        dialog.update(cx, |dialog, cx| {
+            dialog.press_navigation_key(keys, InWindow { window, cx })
+        })
     }
 
     fn press_overview_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {

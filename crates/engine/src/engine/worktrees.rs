@@ -22,8 +22,19 @@ use crate::worktrees::removing::{Removal, RemovalRule};
 #[derive(Default)]
 pub(super) struct WorktreeDesk {
     running: Mutex<Option<RunningCreation>>,
-    reading: Mutex<Option<Sender<()>>>,
+    reading: Mutex<Option<ListReading>>,
     clean_removal: Mutex<Option<JoinHandle<()>>>,
+}
+
+struct ListReading {
+    _stops_when_dropped: Sender<()>,
+    read: ListRead,
+}
+
+#[derive(Clone)]
+struct ListRead {
+    stop: Receiver<()>,
+    round: Option<WorktreeListRound>,
 }
 
 struct RunningCreation {
@@ -42,9 +53,17 @@ impl WorktreeDesk {
         self.replace(None)
     }
 
-    fn replace_list_reading(&self, next: Option<Sender<()>>) {
+    fn replace_list_reading(&self, next: Option<ListReading>) {
         let mut reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
         *reading = next;
+    }
+
+    fn read_for(&self, round: WorktreeListRound) -> Option<ListRead> {
+        let reading = self.reading.lock().unwrap_or_else(PoisonError::into_inner);
+        let current = reading
+            .as_ref()
+            .filter(|reading| reading.read.round == Some(round))?;
+        Some(current.read.clone())
     }
 
     pub(super) fn stop_list_reading(&self) {
@@ -158,6 +177,7 @@ impl Engine {
             WorktreeRequest::ReadListsFor { round, places } => {
                 self.read_worktree_lists(places, Some(round));
             }
+            WorktreeRequest::RetryListFor { round, place } => self.retry_list_reading(round, place),
             WorktreeRequest::StopReadingLists => self.worktree_desk.stop_list_reading(),
             WorktreeRequest::Check {
                 main_folder,
@@ -173,7 +193,23 @@ impl Engine {
 
     fn read_worktree_lists(&self, places: Vec<RepositoryPlace>, round: Option<WorktreeListRound>) {
         let (stop_sender, stop) = bounded(1);
-        self.worktree_desk.replace_list_reading(Some(stop_sender));
+        let read = ListRead { stop, round };
+        self.worktree_desk.replace_list_reading(Some(ListReading {
+            _stops_when_dropped: stop_sender,
+            read: read.clone(),
+        }));
+        self.start_list_reading(places, read);
+    }
+
+    fn retry_list_reading(&self, round: WorktreeListRound, place: RepositoryPlace) {
+        let Some(read) = self.worktree_desk.read_for(round) else {
+            return;
+        };
+        self.start_list_reading(vec![place], read);
+    }
+
+    fn start_list_reading(&self, places: Vec<RepositoryPlace>, read: ListRead) {
+        let ListRead { stop, round } = read;
         let send_event = Arc::clone(&self.send_event);
         let send = move |answer| send_event(list_answer(round, answer));
         thread::spawn(move || read_lists(places, &stop, send));

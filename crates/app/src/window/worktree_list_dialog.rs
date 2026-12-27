@@ -1,51 +1,78 @@
-use std::path::{Path, PathBuf};
+mod footer;
+mod row;
+mod view_rows;
 
 use gpui::{
     AnyElement, App, AppContext as _, Context, Div, Entity, Focusable as _, FontWeight,
-    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Render, ScrollHandle,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    prelude::FluentBuilder as _, px,
+    InteractiveElement as _, IntoElement, Keystroke, ParentElement as _, Pixels, Render, Role,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    div, prelude::FluentBuilder as _, px,
 };
-use gpui_component::WindowExt as _;
-use gpui_component::input::{InputEvent, InputState};
+use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::scroll::ScrollableElement as _;
+use gpui_component::{Sizable as _, WindowExt as _};
+use omegaterm_engine::contract::remembered_state::WorktreeGrouping;
 
 use crate::app_zoom::{drawn_length, sized};
-use crate::appearance::WindowColours;
+use crate::appearance::{WindowColours, exact_colour};
 use crate::application::state::Application;
-use crate::application::worktrees::list::{ProjectState, ProjectWorktrees, RowText, WorktreeList};
-use crate::application::worktrees::texts::problem_text;
+use crate::application::worktrees::list_filter::WorktreeFilter;
+use crate::icons::ControlIcon;
+use crate::settings_panel::controls::{
+    Choice, InlineSegments, SegmentLabel, SegmentLayout, SegmentedLook, inline_segmented,
+};
+use crate::window::in_window::InWindow;
 
-use super::controls::{FilterLook, SMALL_TEXT_SIZE, filter_field, text_button};
-use super::framed_dialog::{DIALOG_BUTTON_HEIGHT, FramedDialog, show_framed_dialog};
+use self::view_rows::{ListedSection, ListedWorktrees, RowId};
+use super::controls::{SMALL_TEXT_SIZE, ToolLook, focus_outline, tool_button};
+use super::framed_dialog::{FramedDialog, show_framed_dialog};
 use super::revealing::RevealFocusedControl;
-use super::whole_name::name_told_whole_when_cut;
 
-const NOTHING: &str = "There are no worktrees to clean up.";
 const SEARCH_LABEL: &str = "Search worktrees";
-const GAP: f32 = 12.0;
-const ROW_PADDING: f32 = 6.0;
-const ROOM_FOR_SCROLLBAR: f32 = 12.0;
-const HIGHEST_LIST: f32 = 296.0;
-const ROOM_OUTSIDE_LIST: f32 = 180.0;
+const WIDTH: f32 = 640.0;
+const STACKED_TOOLS_WIDTH: f32 = 540.0;
+const STACKED_STATUS_WIDTH: f32 = 470.0;
+const HEIGHT_SHARE: f32 = 0.8;
+const ROOM_OUTSIDE_LIST: f32 = 166.0;
+const ROOM_FOR_STACKED_TOOLS: f32 = 44.0;
+const HEADER_PADDING_Y: f32 = 12.0;
+const HEADER_PADDING_RIGHT: f32 = 12.0;
+const HEADER_GAP: f32 = 12.0;
+const GROUP_BY_PULL: f32 = -4.0;
+const TITLE_TEXT_SIZE: f32 = 15.0;
+const CLOSE_ICON_PADDING: f32 = 5.0;
+const SIDE_PADDING: f32 = 20.0;
+const TOOLS_PADDING_TOP: f32 = 12.0;
+const TOOLS_PADDING_BOTTOM: f32 = 8.0;
+const TOOLS_GAP: f32 = 10.0;
+const SEARCH_HEIGHT: f32 = 32.0;
+const SEARCH_PADDING_X: f32 = 10.0;
+const SEARCH_TEXT_SIZE: f32 = 13.0;
+const CONTROL_CORNER: f32 = 6.0;
+const LIST_SIDE_PADDING: f32 = 8.0;
+const LIST_BOTTOM_PADDING: f32 = 10.0;
+const EMPTY_PADDING_Y: f32 = 52.0;
+const EMPTY_TITLE_SIZE: f32 = 14.0;
+const EMPTY_TITLE_GAP: f32 = 4.0;
 
 pub struct WorktreeListDialog {
     application: Entity<Application>,
-    filter: Entity<InputState>,
+    search: Entity<InputState>,
     scroll: ScrollHandle,
+    selection: Selection,
     _subscriptions: [Subscription; 2],
 }
 
-struct ListedProject<'list> {
-    project: &'list ProjectWorktrees,
-    list: &'list WorktreeList,
+#[derive(Default)]
+struct Selection {
+    selected: Option<VisibleRow>,
+    reveal: bool,
 }
 
-struct ShownRow {
-    name: String,
-    spoken_name: String,
-    folder: PathBuf,
-    text: RowText,
+#[derive(Clone, PartialEq)]
+struct VisibleRow {
+    id: RowId,
+    scroll_position: usize,
 }
 
 impl WorktreeListDialog {
@@ -54,120 +81,267 @@ impl WorktreeListDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH_LABEL));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH_LABEL));
         let subscriptions = [
             cx.observe(application, |_, _, cx| cx.notify()),
-            cx.subscribe(&filter, |dialog, _, event, cx| {
-                dialog.search_changed(event, cx)
+            cx.subscribe(&search, |dialog, _, event, cx| {
+                dialog.search_event(event, cx)
             }),
         ];
         Self {
             application: application.clone(),
-            filter,
+            search,
             scroll: ScrollHandle::new(),
+            selection: Selection::default(),
             _subscriptions: subscriptions,
         }
     }
 
     pub fn show(view: &Entity<Self>, window: &mut Window, cx: &mut App) {
         show_framed_dialog(view, window, cx);
+        let search = view.read(cx).search.clone();
+        Self::focus_search(&search, window, cx);
     }
 
-    fn search_changed(&self, event: &InputEvent, cx: &mut Context<Self>) {
+    fn focus_search(search: &Entity<InputState>, window: &mut Window, cx: &mut App) {
+        let focus = search.read(cx).focus_handle(cx);
+        window.focus(&focus, cx);
+    }
+
+    fn search_event(&mut self, event: &InputEvent, cx: &mut Context<Self>) {
+        match event {
+            InputEvent::Change => {
+                let search = self.search.read(cx).value();
+                self.search_for(&search, cx);
+            }
+            InputEvent::PressEnter { .. } => self.use_selected_row(cx),
+            InputEvent::Focus | InputEvent::Blur => {}
+        }
         cx.notify();
-        if !matches!(event, InputEvent::Change) {
+    }
+
+    fn search_for(&mut self, search: &str, cx: &mut Context<Self>) {
+        self.selection = Selection::default();
+        self.application.update(cx, |application, cx| {
+            application.search_worktrees(search, cx)
+        });
+    }
+
+    fn use_selected_row(&self, cx: &mut Context<Self>) {
+        if let Some(selected) = &self.selection.selected {
+            self.use_row(&selected.id, cx);
+        }
+    }
+
+    fn use_row(&self, id: &RowId, cx: &mut Context<Self>) {
+        self.application.update(cx, |application, cx| match id {
+            RowId::Worktree(folder) => application.use_row_of_worktree(folder, cx),
+            RowId::Project(folder) => application.retry_worktree_project(folder, cx),
+        });
+    }
+
+    fn narrow(window: &Window, width: f32) -> bool {
+        window.viewport_size().width < drawn_length(width, window)
+    }
+
+    fn grouping(&self, cx: &App) -> WorktreeGrouping {
+        self.application.read(cx).remembered().worktree_grouping
+    }
+
+    fn filter(&self, cx: &App) -> WorktreeFilter {
+        self.application
+            .read(cx)
+            .worktree_list()
+            .map_or(WorktreeFilter::All, |list| list.filter)
+    }
+
+    fn colours(&self, cx: &App) -> WindowColours {
+        let colours = *self.application.read(cx).appearance().colours();
+        WindowColours {
+            quiet: colours.group_mark(exact_colour(colours.quiet)),
+            ..colours
+        }
+    }
+
+    fn pick_grouping(&mut self, grouping: WorktreeGrouping, cx: &mut Context<Self>) {
+        self.application.update(cx, |application, cx| {
+            application.group_worktrees(grouping, cx)
+        });
+    }
+
+    fn pick_filter(&mut self, filter: WorktreeFilter, cx: &mut Context<Self>) {
+        if self.filter(cx) == filter {
             return;
         }
-        let search = self.filter.read(cx).value();
+        self.selection = Selection::default();
         self.application.update(cx, |application, cx| {
-            application.search_worktrees(&search, cx)
+            application.filter_worktrees(filter, cx)
         });
     }
 
-    fn colours<'app>(&self, cx: &'app App) -> &'app WindowColours {
-        self.application.read(cx).appearance().colours()
-    }
-
-    fn use_row(&self, folder: &Path, cx: &mut Context<Self>) {
-        self.application.update(cx, |application, cx| {
-            application.use_row_of_worktree(folder, cx);
-        });
-    }
-
-    fn project(&self, shown: ListedProject<'_>, cx: &Context<Self>) -> AnyElement {
-        let ListedProject { project, list } = shown;
+    fn header(&self, has_rows: bool, place: Drawing<'_, '_>) -> Div {
+        let Drawing { window, cx } = place;
         let colours = self.colours(cx);
-        let id = project.place.main_folder.to_string_lossy().into_owned();
-        let application = self.application.read(cx);
-        let has_headings = list.projects.len() > 1;
-        let project_name = has_headings.then_some(project.place.project.as_str());
-        let rows = project
-            .rows()
-            .iter()
-            .filter(|row| list.shows_row(project, row))
-            .map(|row| {
-                let folder = row.worktree.folder.clone();
-                let open_panes = application.panes_in_working_copy(&folder);
-                let name = row.worktree.shown_name();
-                let spoken_name = spoken_row_name(&name, project_name);
-                let shown = ShownRow {
-                    name,
-                    spoken_name,
-                    text: row.text(&open_panes),
-                    folder,
-                };
-                self.row(&shown, cx)
-            });
+        let application = self.application.clone();
+        let close = tool_button(
+            ToolLook {
+                id: "close-worktrees".into(),
+                icon: ControlIcon::Close,
+                label: "Close".into(),
+            },
+            &colours,
+        )
+        .p(sized(CLOSE_ICON_PADDING))
+        .on_click(move |_, window, cx| {
+            window.close_dialog(cx);
+            application.update(cx, Application::close_worktree_list);
+        });
+        let show_group_label = has_rows && !Self::narrow(window, STACKED_TOOLS_WIDTH);
+        let title = div()
+            .flex_1()
+            .text_size(sized(TITLE_TEXT_SIZE))
+            .font_weight(FontWeight::BOLD)
+            .child(self.title(cx));
         div()
-            .id(id)
-            .when(has_headings, |section| {
-                section.child(project_heading(project, colours))
-            })
-            .children(project_note(project).map(|note| quiet_line(note, colours)))
-            .children(rows)
-            .into_any_element()
-    }
-
-    fn close(&self, window: &mut Window, cx: &mut Context<Self>) {
-        window.close_dialog(cx);
-        self.application
-            .update(cx, Application::close_worktree_list);
-    }
-
-    fn row(&self, row: &ShownRow, cx: &Context<Self>) -> Div {
-        let colours = *self.colours(cx);
-        let button = self.action_button(row, cx);
-        let selector = format!("worktree-{}", row.name);
-        div()
-            .debug_selector(move || selector)
             .flex()
             .items_center()
-            .gap(sized(GAP))
-            .py(sized(ROW_PADDING))
-            .min_h(sized(DIALOG_BUTTON_HEIGHT + ROW_PADDING + ROW_PADDING))
-            .child(names(row, &colours))
-            .children(button)
+            .gap(sized(HEADER_GAP))
+            .w_full()
+            .py(sized(HEADER_PADDING_Y))
+            .pl(sized(SIDE_PADDING))
+            .pr(sized(HEADER_PADDING_RIGHT))
+            .border_b_1()
+            .border_color(colours.line)
+            .child(title)
+            .when(show_group_label, |header| {
+                header.child(quiet_line("Group by", &colours).mr(sized(GROUP_BY_PULL)))
+            })
+            .when(has_rows, |header| header.child(self.grouping_switch(cx)))
+            .child(close)
     }
 
-    fn action_button(&self, row: &ShownRow, cx: &Context<Self>) -> Option<AnyElement> {
-        let colours = *self.colours(cx);
-        let folder = row.folder.clone();
-        let label = row.text.action?.label();
-        let button = text_button(format!("{label}: {}", row.name), label, &colours)
-            .aria_label(format!("{label}, {}", row.spoken_name))
-            .on_click(cx.listener(move |dialog, _, _, cx| dialog.use_row(&folder, cx)));
-        Some(button.into_any_element())
-    }
-
-    fn rows(&self, height: Pixels, cx: &Context<Self>) -> AnyElement {
-        let list = self.application.read(cx).worktree_list();
-        let projects = list.into_iter().flat_map(|list| {
-            list.projects
-                .iter()
-                .filter(|project| list.shows_project(project))
-                .map(|project| self.project(ListedProject { project, list }, cx))
+    fn grouping_switch(&self, cx: &Context<Self>) -> AnyElement {
+        let colours = self.colours(cx);
+        let grouping = self.grouping(cx);
+        let style = InlineSegments {
+            look: SegmentedLook {
+                name: "Group by",
+                colours: &colours,
+            },
+            layout: SegmentLayout::Snug,
+        };
+        let choices = [
+            (WorktreeGrouping::State, "State"),
+            (WorktreeGrouping::Project, "Project"),
+        ]
+        .map(|(value, label)| Choice {
+            value,
+            label,
+            is_chosen: grouping == value,
         });
-        let has_no_match = list.is_some_and(|list| list.has_search() && list.shown_count() == 0);
+        inline_segmented(&style, choices, |value| {
+            cx.listener(move |view, _, _, cx| view.pick_grouping(value, cx))
+        })
+        .into_any_element()
+    }
+
+    fn search_input(&self, colours: &WindowColours, is_focused: bool) -> Div {
+        div()
+            .debug_selector(|| "worktree-search".into())
+            .min_w_0()
+            .h(sized(SEARCH_HEIGHT))
+            .rounded(sized(CONTROL_CORNER))
+            .border_1()
+            .border_color(colours.line)
+            .when(is_focused, |field| field.shadow(focus_outline(colours)))
+            .child(
+                Input::new(&self.search)
+                    .aria_label(SEARCH_LABEL)
+                    .appearance(false)
+                    .h_full()
+                    .px(sized(SEARCH_PADDING_X))
+                    .small()
+                    .text_size(sized(SEARCH_TEXT_SIZE)),
+            )
+    }
+
+    fn tools(&self, worktrees: &ListedWorktrees, place: Drawing<'_, '_>) -> Div {
+        let Drawing { window, cx } = place;
+        let colours = self.colours(cx);
+        let is_focused = self.search.read(cx).focus_handle(cx).is_focused(window);
+        let stack = Self::narrow(window, STACKED_TOOLS_WIDTH);
+        let search = self
+            .search_input(&colours, is_focused)
+            .when(stack, |field| field.flex_none().w_full())
+            .when(!stack, |field| field.flex_1());
+        let style = InlineSegments {
+            look: SegmentedLook {
+                name: "Worktrees shown",
+                colours: &colours,
+            },
+            layout: match stack {
+                true => SegmentLayout::CompactEven,
+                false => SegmentLayout::Snug,
+            },
+        };
+        let current = self.filter(cx);
+        let choices = WorktreeFilter::ALL.map(|filter| Choice {
+            label: SegmentLabel {
+                id: filter.label().into(),
+                text: format!("{} {}", filter.label(), worktrees.count(filter)).into(),
+            },
+            is_chosen: filter == current,
+            value: filter,
+        });
+        let filters = inline_segmented(&style, choices, |filter| {
+            cx.listener(move |view, _, _, cx| view.pick_filter(filter, cx))
+        });
+        div()
+            .flex()
+            .gap(sized(TOOLS_GAP))
+            .pt(sized(TOOLS_PADDING_TOP))
+            .pb(sized(TOOLS_PADDING_BOTTOM))
+            .px(sized(SIDE_PADDING))
+            .when(stack, |tools| tools.flex_col())
+            .when(!stack, |tools| tools.items_center())
+            .child(search)
+            .child(filters)
+    }
+
+    pub fn press_navigation_key(
+        &mut self,
+        keys: &Keystroke,
+        place: InWindow<'_, '_, Self>,
+    ) -> bool {
+        let InWindow { window, cx } = place;
+        let search_has_focus = self.search.read(cx).focus_handle(cx).is_focused(window);
+        let moves_selection = matches!(keys.key.as_str(), "up" | "down" | "home" | "end");
+        let handles_key = moves_selection && search_has_focus && !keys.modifiers.modified();
+        if !handles_key {
+            return false;
+        }
+        let worktrees = ListedWorktrees::of(self.application.read(cx));
+        let sections = worktrees.sections(self.grouping(cx), self.filter(cx));
+        let rows = visible_rows(&sections);
+        let current = self
+            .selection
+            .selected
+            .as_ref()
+            .and_then(|selected| rows.iter().position(|row| row.id == selected.id));
+        let Some(index) = keyboard_position(&keys.key, current, rows.len()) else {
+            return true;
+        };
+        self.selection.selected = rows.get(index).cloned();
+        self.selection.reveal = true;
+        cx.notify();
+        true
+    }
+
+    fn rows(&self, sections: &[ListedSection<'_>], place: Drawing<'_, '_>) -> AnyElement {
+        let window = place.window;
+        let children = sections
+            .iter()
+            .flat_map(|section| self.section_elements(section, place));
         let scroll = self.scroll.clone();
         div()
             .relative()
@@ -179,72 +353,144 @@ impl WorktreeListDialog {
                 div()
                     .id("worktree-list")
                     .debug_selector(|| "worktree-list".into())
-                    .max_h(height)
+                    .role(Role::ListBox)
+                    .aria_label("Worktrees")
+                    .max_h(list_height(window))
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .pr(sized(ROOM_FOR_SCROLLBAR))
-                    .children(projects)
-                    .when(has_no_match, |rows| {
-                        rows.child(quiet_line("No worktree matches.", self.colours(cx)))
-                    }),
+                    .px(sized(LIST_SIDE_PADDING))
+                    .pb(sized(LIST_BOTTOM_PADDING))
+                    .children(children),
             )
             .vertical_scrollbar(&self.scroll)
             .into_any_element()
     }
 
-    fn search_field(&self, window: &Window, cx: &App) -> Div {
-        let is_focused = self.filter.read(cx).focus_handle(cx).is_focused(window);
-        let look = FilterLook {
-            label: SEARCH_LABEL,
-            colours: self.colours(cx),
-            is_focused,
+    fn section_elements(
+        &self,
+        section: &ListedSection<'_>,
+        place: Drawing<'_, '_>,
+    ) -> Vec<AnyElement> {
+        let Drawing { window, cx } = place;
+        let show_hint = !Self::narrow(window, STACKED_TOOLS_WIDTH);
+        let stacked = Self::narrow(window, STACKED_STATUS_WIDTH);
+        let colours = self.colours(cx);
+        let heading = row::heading(section, &colours, show_hint).into_any_element();
+        let rows = section.rows.iter().map(|view| {
+            let layout = row::RowLayout {
+                view,
+                colours: &colours,
+                stacked,
+            };
+            self.draw_row(layout, cx)
+        });
+        std::iter::once(heading).chain(rows).collect()
+    }
+
+    fn empty(&self, has_rows: bool, cx: &App) -> Div {
+        let search = self.search.read(cx).value();
+        let (title, help) = match (has_rows, search.trim().is_empty()) {
+            (false, _) => (
+                "There are no worktrees to clean up.".into(),
+                "Only projects with an open pane are listed.",
+            ),
+            (true, false) => (
+                format!("No worktree matches “{search}”."),
+                "Press Esc to clear the search.",
+            ),
+            (true, true) => (
+                "Nothing here.".into(),
+                "Choose All to see the other worktrees.",
+            ),
         };
-        filter_field(&self.filter, look).debug_selector(|| "worktree-search".into())
+        let colours = self.colours(cx);
+        div()
+            .py(sized(EMPTY_PADDING_Y))
+            .px(sized(SIDE_PADDING))
+            .text_center()
+            .child(
+                div()
+                    .text_size(sized(EMPTY_TITLE_SIZE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(colours.ink)
+                    .mb(sized(EMPTY_TITLE_GAP))
+                    .child(title),
+            )
+            .child(div().text_color(colours.quiet).child(help))
+    }
+
+    fn select_row(&mut self, id: &RowId, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        let worktrees = ListedWorktrees::of(self.application.read(cx));
+        let sections = worktrees.sections(self.grouping(cx), self.filter(cx));
+        self.selection.selected = visible_rows(&sections)
+            .into_iter()
+            .find(|row| row.id == *id);
+        Self::focus_search(&self.search, window, cx);
+        cx.notify();
+    }
+
+    fn update_selection(&mut self, rows: &[VisibleRow]) {
+        let previous = self.selection.selected.as_ref();
+        let selected = match previous {
+            Some(previous) => keep_selection(previous, rows),
+            None => rows.first(),
+        };
+        self.selection.reveal |= previous != selected;
+        self.selection.selected = selected.cloned();
+        if !std::mem::take(&mut self.selection.reveal) {
+            return;
+        }
+        let position = selected.map_or(0, |row| row.scroll_position);
+        self.scroll.scroll_to_item(position);
     }
 }
 
-fn spoken_row_name(name: &str, project: Option<&str>) -> String {
-    match project {
-        Some(project) => format!("{name}, {project}"),
-        None => name.into(),
+fn keep_selection<'rows>(
+    previous: &VisibleRow,
+    rows: &'rows [VisibleRow],
+) -> Option<&'rows VisibleRow> {
+    if let Some(kept) = rows.iter().find(|row| row.id == previous.id) {
+        return Some(kept);
+    }
+    let nearby = rows.partition_point(|row| row.scroll_position < previous.scroll_position);
+    rows.get(nearby).or_else(|| rows.last())
+}
+
+fn list_height(window: &Window) -> Pixels {
+    let outside = match WorktreeListDialog::narrow(window, STACKED_TOOLS_WIDTH) {
+        true => ROOM_OUTSIDE_LIST + ROOM_FOR_STACKED_TOOLS,
+        false => ROOM_OUTSIDE_LIST,
+    };
+    (window.viewport_size().height * HEIGHT_SHARE - drawn_length(outside, window)).max(px(0.0))
+}
+
+fn keyboard_position(key: &str, current: Option<usize>, len: usize) -> Option<usize> {
+    let last = len.checked_sub(1)?;
+    let current = current.unwrap_or(0);
+    match key {
+        "up" => Some(current.saturating_sub(1)),
+        "down" => Some(current.saturating_add(1).min(last)),
+        "home" => Some(0),
+        "end" => Some(last),
+        _ => None,
     }
 }
 
-fn project_note(project: &ProjectWorktrees) -> Option<&'static str> {
-    match &project.state {
-        ProjectState::Reading => Some("Reading…"),
-        ProjectState::NotRead(problem) => Some(problem_text(*problem)),
-        ProjectState::Read(rows) if rows.is_empty() => Some(NOTHING),
-        ProjectState::Read(_) => None,
+fn visible_rows(sections: &[ListedSection<'_>]) -> Vec<VisibleRow> {
+    let mut position = 0;
+    let mut rows = Vec::new();
+    for section in sections {
+        position += 1;
+        for view in &section.rows {
+            rows.push(VisibleRow {
+                id: view.row.id.clone(),
+                scroll_position: position,
+            });
+            position += 1;
+        }
     }
-}
-
-fn project_heading(project: &ProjectWorktrees, colours: &WindowColours) -> Div {
-    div()
-        .min_w_0()
-        .py(sized(ROW_PADDING))
-        .child(
-            div()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(project.place.project.clone()),
-        )
-        .child(
-            div()
-                .text_color(colours.quiet)
-                .child(name_told_whole_when_cut(
-                    project.place.main_folder.display().to_string(),
-                )),
-        )
-}
-
-fn names(row: &ShownRow, colours: &WindowColours) -> Div {
-    div()
-        .flex()
-        .flex_1()
-        .flex_col()
-        .min_w_0()
-        .child(name_told_whole_when_cut(row.name.clone()).font_weight(FontWeight::MEDIUM))
-        .child(quiet_line(row.text.note.clone(), colours))
+    rows
 }
 
 fn quiet_line(text: impl Into<SharedString>, colours: &WindowColours) -> Div {
@@ -255,12 +501,16 @@ fn quiet_line(text: impl Into<SharedString>, colours: &WindowColours) -> Div {
 }
 
 impl FramedDialog for WorktreeListDialog {
-    fn title(&self, cx: &App) -> SharedString {
-        let list = self.application.read(cx).worktree_list();
-        match list.map(|list| list.projects.as_slice()) {
-            Some([project]) => format!("Worktrees of {}", project.place.project).into(),
-            _ => "Worktrees".into(),
-        }
+    fn title(&self, _cx: &App) -> SharedString {
+        "Worktrees".into()
+    }
+
+    fn width(&self) -> f32 {
+        WIDTH
+    }
+
+    fn draws_own_frame(&self) -> bool {
+        true
     }
 
     fn application(&self) -> &Entity<Application> {
@@ -271,66 +521,42 @@ impl FramedDialog for WorktreeListDialog {
         application.update(cx, Application::close_worktree_list);
     }
 
-    fn footer(view: &Entity<Self>, cx: &App) -> Option<AnyElement> {
-        let dialog = view.read(cx);
-        let colours = *dialog.colours(cx);
-        let application = dialog.application.clone();
-        let clean = remove_all_button(&application, &colours, cx);
-        let view = view.clone();
-        let close = text_button("close-worktrees", "Close", &colours)
-            .min_h(sized(DIALOG_BUTTON_HEIGHT))
-            .on_click(move |_, window, cx| {
-                view.update(cx, |dialog, cx| dialog.close(window, cx));
-            });
-        let footer = div()
-            .flex()
-            .w_full()
-            .justify_end()
-            .gap(sized(GAP))
-            .children(clean)
-            .child(close);
-        Some(footer.into_any_element())
+    fn keep_open_on_cancel(view: &Entity<Self>, window: &mut Window, cx: &mut App) -> bool {
+        let search = view.read(cx).search.clone();
+        if search.read(cx).value().is_empty() {
+            return false;
+        }
+        search.update(cx, |search, cx| search.set_value("", window, cx));
+        view.update(cx, |dialog, cx| dialog.search_for("", cx));
+        Self::focus_search(&search, window, cx);
+        true
     }
 }
 
-fn remove_all_button(
-    application: &Entity<Application>,
-    colours: &WindowColours,
-    cx: &App,
-) -> Option<AnyElement> {
-    let count = application.read(cx).clean_worktree_count();
-    if count == 0 {
-        return None;
-    }
-    let application = application.clone();
-    let label = format!("Remove all clean ({count})");
-    let button = text_button("remove-all-clean", label, colours)
-        .min_h(sized(DIALOG_BUTTON_HEIGHT))
-        .on_click(move |_, _, cx| {
-            application.update(cx, Application::ask_to_remove_clean_worktrees)
-        });
-    Some(button.into_any_element())
+#[derive(Clone, Copy)]
+struct Drawing<'draw, 'view> {
+    window: &'draw Window,
+    cx: &'draw Context<'view, WorktreeListDialog>,
 }
 
 impl Render for WorktreeListDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let list = self
-            .application
-            .read(cx)
-            .worktree_list()
-            .filter(|list| !list.is_empty());
-        let count = list.map(WorktreeList::count_text);
-        let colours = self.colours(cx);
-        let available = window.viewport_size().height - drawn_length(ROOM_OUTSIDE_LIST, window);
-        let height = available.clamp(px(0.0), drawn_length(HIGHEST_LIST, window));
+        let worktrees = ListedWorktrees::of(self.application.read(cx));
+        let sections = worktrees.sections(self.grouping(cx), self.filter(cx));
+        self.update_selection(&visible_rows(&sections));
+        let has_rows = worktrees.count(WorktreeFilter::All) > 0;
+        let place = Drawing { window, cx };
+        let list = match sections.is_empty() {
+            true => self.empty(has_rows, cx).into_any_element(),
+            false => self.rows(&sections, place),
+        };
         div()
             .flex()
             .flex_col()
-            .gap(sized(ROW_PADDING))
-            .when(list.is_some(), |body| {
-                body.child(self.search_field(window, cx))
-            })
-            .children(count.map(|count| quiet_line(count, colours)))
-            .child(self.rows(height, cx))
+            .min_h_0()
+            .child(self.header(has_rows, place))
+            .when(has_rows, |body| body.child(self.tools(&worktrees, place)))
+            .child(list)
+            .child(footer::draw(self, has_rows, place))
     }
 }

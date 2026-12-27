@@ -3,6 +3,7 @@ use std::path::Path;
 
 use gpui::Context;
 use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::remembered_state::{RememberRequest, WorktreeGrouping};
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::worktrees::{
     CheckedWorktree, RepositoryPlace, WorktreeEntry, WorktreeEvent, WorktreeListRound,
@@ -15,6 +16,7 @@ use crate::application::state::Application;
 use crate::application::whereabouts::Whereabouts;
 
 use super::clean_up::CleanUp;
+use super::list_filter::WorktreeFilter;
 use super::removing::RemovalTarget;
 
 pub use super::list_project::{ProjectState, ProjectWorktrees};
@@ -31,6 +33,8 @@ pub(super) enum ListVisibility {
 pub struct WorktreeList {
     pub projects: Vec<ProjectWorktrees>,
     search: String,
+    pub filter: WorktreeFilter,
+    pub(super) clean_up_note: Option<String>,
     round: WorktreeListRound,
     pub(super) visibility: ListVisibility,
 }
@@ -40,6 +44,8 @@ impl WorktreeList {
         Self {
             projects: places.into_iter().map(ProjectWorktrees::reading).collect(),
             search: String::new(),
+            filter: WorktreeFilter::All,
+            clean_up_note: None,
             round,
             visibility: ListVisibility::Shown,
         }
@@ -50,12 +56,9 @@ impl WorktreeList {
     }
 
     pub fn shows_row(&self, project: &ProjectWorktrees, row: &WorktreeRow) -> bool {
-        self.matches_project(project)
-            || row
-                .worktree
-                .shown_name()
-                .to_lowercase()
-                .contains(&self.search)
+        let name = row.worktree.shown_name();
+        let project = &project.place.project;
+        self.matches_name(&format!("{name} {project}"))
     }
 
     pub fn shows_project(&self, project: &ProjectWorktrees) -> bool {
@@ -67,13 +70,21 @@ impl WorktreeList {
     }
 
     fn matches_project(&self, project: &ProjectWorktrees) -> bool {
-        !self.has_search() || project.place.project.to_lowercase().contains(&self.search)
+        self.matches_name(&project.place.project)
+    }
+
+    fn matches_name(&self, name: &str) -> bool {
+        !self.has_search() || name.to_lowercase().contains(&self.search)
     }
 
     pub fn is_empty(&self) -> bool {
         self.projects
             .iter()
             .all(|project| project.rows().is_empty())
+    }
+
+    pub fn clean_up_note(&self) -> Option<&str> {
+        self.clean_up_note.as_deref()
     }
 
     pub fn pending_count(&self) -> usize {
@@ -295,6 +306,53 @@ impl Application {
         }
     }
 
+    pub fn filter_worktrees(&mut self, filter: WorktreeFilter, cx: &mut Context<Self>) {
+        if let Some(list) = &mut self.worktrees.list {
+            list.filter = filter;
+            cx.notify();
+        }
+    }
+
+    pub fn group_worktrees(&mut self, grouping: WorktreeGrouping, cx: &mut Context<Self>) {
+        if self.remembered.worktree_grouping == grouping {
+            return;
+        }
+        self.remembered.worktree_grouping = grouping;
+        self.request(Request::Remember(RememberRequest::WorktreeGrouping(
+            grouping,
+        )));
+        cx.notify();
+    }
+
+    pub fn retry_worktree_project(&mut self, main_folder: &Path, cx: &mut Context<Self>) {
+        let place = self
+            .open_repositories()
+            .find(|place| place.main_folder == main_folder)
+            .cloned();
+        let Some(place) = place else {
+            return;
+        };
+        let Some(list) = &mut self.worktrees.list else {
+            return;
+        };
+        if list.visibility != ListVisibility::Shown {
+            return;
+        }
+        let Some(project) = list.projects.iter_mut().find(|project| {
+            project.place.main_folder == main_folder
+                && matches!(project.state, ProjectState::NotRead(_))
+        }) else {
+            return;
+        };
+        project.state = ProjectState::Reading;
+        let round = list.round;
+        self.request(Request::Worktrees(WorktreeRequest::RetryListFor {
+            round,
+            place,
+        }));
+        cx.notify();
+    }
+
     pub(super) fn stop_reading_worktree_list(&mut self) {
         let Some(list) = &mut self.worktrees.list else {
             return;
@@ -360,7 +418,7 @@ impl Application {
         }
     }
 
-    pub(super) fn is_removing_worktree(&self, folder: &Path) -> bool {
+    pub(crate) fn is_removing_worktree(&self, folder: &Path) -> bool {
         self.worktrees
             .being_removed
             .iter()

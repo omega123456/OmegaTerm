@@ -18,7 +18,7 @@ use crate::contract::identifiers::PaneId;
 use crate::contract::layout::{Layout, Tab};
 use crate::contract::notices::{NoticeEvent, NoticeRequest};
 use crate::contract::requests::VisiblePanes;
-use crate::contract::worktrees::shown_branch_name;
+use crate::contract::worktrees::name_matches_branch;
 
 const TIME_FOR_OUTPUT_TO_SETTLE: Duration = Duration::from_millis(80);
 const TIME_FOR_A_PANE_TO_END: Duration = Duration::from_millis(100);
@@ -64,7 +64,7 @@ impl TabName {
     }
 
     fn tells(&self, branch: &str) -> bool {
-        self.is_automatic && self.name == shown_branch_name(branch)
+        self.is_automatic && name_matches_branch(&self.name, branch)
     }
 }
 

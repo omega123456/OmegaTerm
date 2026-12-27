@@ -71,7 +71,11 @@ impl WorktreeOverview {
         let has_branch = |worktree: &&WorktreeEntry| worktree.branch.as_deref() == Some(name);
         let has_free_shown_name = !self.local_branches.iter().any(|branch| branch == name);
         let is_shown_as = |worktree: &&WorktreeEntry| {
-            has_free_shown_name && !worktree.is_main && worktree.shown_name() == name
+            let matches = match worktree.branch.as_deref() {
+                Some(branch) => crate::contract::worktrees::name_matches_branch(name, branch),
+                None => worktree.shown_name() == name,
+            };
+            has_free_shown_name && !worktree.is_main && matches
         };
         let worktrees = || self.worktrees.iter();
         worktrees()
