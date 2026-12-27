@@ -17,7 +17,8 @@ use crate::support::sample_events::agent_event;
 use crate::support::window_tester::WindowTester;
 
 const BUTTON: &str = "agent-overview";
-const FILTER: &str = "Filter by project or agent";
+const CLOSE_BUTTON: &str = "close-agents";
+const FILTER: &str = "Find an agent";
 const LIST: &str = "agents-overview-list";
 
 fn row_selector(pane: PaneId) -> String {
@@ -42,7 +43,7 @@ fn empty_and_no_matches_have_different_messages_and_can_be_closed(cx: &mut TestA
     let mut window = WindowTester::open(SampleSetup::default(), cx);
     let original = window.focused_pane();
     window.click(BUTTON);
-    assert!(has_text(&mut window, "No agents in open panes"));
+    assert!(has_text(&mut window, "No agents yet"));
     assert!(!has_text(&mut window, FILTER));
     window.press("tab");
     assert!(window.has_keyboard_on("Close agents"));
@@ -53,16 +54,27 @@ fn empty_and_no_matches_have_different_messages_and_can_be_closed(cx: &mut TestA
     window.receive(agent_event(original, AgentStatus::NeedsYou));
     window.press_shortcut(ShortcutAction::AgentOverview);
     window.type_instead("rust");
-    assert!(has_text(&mut window, "No matches for “rust”"));
+    assert!(has_text(&mut window, "No agent matches “rust”"));
     assert!(window.has_keyboard_on(FILTER));
     window.press("enter");
     assert!(window.is_on_screen(LIST));
 
+    window.press("escape");
+    assert!(window.is_on_screen(LIST));
+    assert!(window.is_on_screen(&row_selector(original)));
+    assert!(window.has_keyboard_on(FILTER));
+
+    window.type_instead("rust");
+    window.click(CLOSE_BUTTON);
+    assert!(!window.is_on_screen(LIST));
+    assert!(window.has_keyboard_on("Terminal"));
+
+    window.press_shortcut(ShortcutAction::AgentOverview);
     window.receive(Event::Pane {
         pane: original,
         event: PaneEvent::AgentChanged(None),
     });
-    assert!(has_text(&mut window, "No agents in open panes"));
+    assert!(has_text(&mut window, "No agents yet"));
     assert!(!has_text(&mut window, FILTER));
     window.press("escape");
     assert!(!window.is_on_screen(LIST));

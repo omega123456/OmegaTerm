@@ -13,7 +13,7 @@ use crate::support::worktrees::{main_checkout, place_in_worktree, repository_eve
 use super::{BUTTON, selected};
 
 const BRANCH: &str = "review";
-const NO_COUNT: &str = "Claude Code, omegaTerm, Done, review";
+const NO_COUNT: &str = "Done, Editing the tab bar, Claude Code, omegaTerm, review";
 
 #[gpui::test]
 fn only_a_current_check_of_this_worktree_contributes_a_count(cx: &mut TestAppContext) {
@@ -55,7 +55,7 @@ fn only_a_current_check_of_this_worktree_contributes_a_count(cx: &mut TestAppCon
 
     assert!(selected(
         &mut window,
-        "Claude Code, omegaTerm, Done, review, Worktree: 1 changed"
+        "Done, Editing the tab bar, Claude Code, omegaTerm, review, 1 changed"
     ));
     window.receive(branch_event(pane, "other"));
     window.receive(branch_event(pane, BRANCH));
