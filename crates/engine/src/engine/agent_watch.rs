@@ -10,10 +10,11 @@ use super::agent_rules::AgentRules;
 use super::{EngineState, SessionPlaces, collect_facts, lock};
 use crate::agents::resumable::{AgentLogin, ConversationPlaces};
 use crate::agents::rules::RuleLibrary;
-use crate::agents::tracker::{AgentTracker, Moment, PaneReport};
+use crate::agents::tracker::{AgentTracker, Moment, PaneReport, TrackedWorktree, TrackingPanes};
+use crate::command_line::session::PaneWatchFacts;
 use crate::contract::activity::FinishedCommand;
 use crate::contract::agents::{PaneFacts, PanePlace, PaneVisibility};
-use crate::contract::events::{Event, EventReceiver, PaneEvent};
+use crate::contract::events::{AgentWorktree, Event, EventReceiver, PaneEvent};
 use crate::contract::identifiers::PaneId;
 use crate::contract::layout::{Layout, Tab};
 use crate::contract::notices::{NoticeEvent, NoticeRequest};
@@ -136,18 +137,19 @@ fn message_about(event: &Event) -> Option<WatchMessage> {
         }),
         PaneEvent::ActivityChanged(_)
         | PaneEvent::ProjectChanged(_)
-        | PaneEvent::BranchChanged(_) => Some(WatchMessage::FactsChanged),
-        PaneEvent::FolderChanged(_)
-        | PaneEvent::AgentChanged(_)
+        | PaneEvent::BranchChanged(_)
+        | PaneEvent::FolderChanged(_)
+        | PaneEvent::ServerChanged(_) => Some(WatchMessage::FactsChanged),
+        PaneEvent::AgentChanged(_)
         | PaneEvent::BellRang
         | PaneEvent::SelectionCopied(_)
         | PaneEvent::LinkFound(_)
-        | PaneEvent::ServerChanged(_)
         | PaneEvent::ShownFolderChanged(_)
         | PaneEvent::RepositoryChanged(_)
         | PaneEvent::RepositoryRefused(_)
         | PaneEvent::CommandLineChanged(_)
-        | PaneEvent::ResumableAgentChanged(_) => None,
+        | PaneEvent::ResumableAgentChanged(_)
+        | PaneEvent::AgentWorktreeChanged(_) => None,
     }
 }
 
@@ -186,7 +188,8 @@ struct Watcher {
     hooks: Option<Arc<AgentHooks>>,
     visible: VisiblePanes,
     tab_names: TabNames,
-    known_facts: HashMap<PaneId, PaneFacts>,
+    known_facts: HashMap<PaneId, PaneWatchFacts>,
+    worktrees: HashMap<PaneId, TrackedWorktree>,
     panes_with_agent: HashSet<PaneId>,
     next_update: Option<Instant>,
     is_stopped: bool,
@@ -202,6 +205,7 @@ impl Watcher {
             visible: VisiblePanes::default(),
             tab_names: TabNames::new(),
             known_facts: HashMap::new(),
+            worktrees: HashMap::new(),
             panes_with_agent: HashSet::new(),
             next_update: None,
             is_stopped: false,
@@ -286,11 +290,21 @@ impl Watcher {
 
     fn update(&mut self) {
         let facts = self.facts_of_open_panes();
-        let update = self.tracker.update(&facts, Moment::now());
+        let local_folders = self
+            .known_facts
+            .iter()
+            .filter_map(|(pane, facts)| Some((*pane, facts.local_folder.clone()?)))
+            .collect();
+        let panes = TrackingPanes {
+            facts: &facts,
+            local_folders: &local_folders,
+        };
+        let update = self.tracker.update_with_folders(panes, Moment::now());
         self.next_update = update.next_update;
         for report in update.reports {
             self.send_report(report);
         }
+        self.send_worktrees(update.worktrees);
         for change in update.resumable {
             (self.send_event)(Event::Pane {
                 pane: change.pane,
@@ -318,11 +332,11 @@ impl Watcher {
         self.known_facts
             .retain(|pane, _| collected.asked_panes.contains(pane));
         for facts in collected.answers {
-            self.known_facts.insert(facts.pane, facts);
+            self.known_facts.insert(facts.pane.pane, facts);
         }
         self.known_facts
             .values()
-            .map(|facts| self.with_place_and_visibility(facts))
+            .map(|facts| self.with_place_and_visibility(&facts.pane))
             .collect()
     }
 
@@ -346,6 +360,66 @@ impl Watcher {
         (self.send_event)(Event::Pane {
             pane,
             event: PaneEvent::AgentChanged(report),
+        });
+    }
+
+    fn send_worktrees(&mut self, mut worktrees: HashMap<PaneId, TrackedWorktree>) {
+        self.drop_unconfirmed_worktrees(&mut worktrees);
+        let before = std::mem::replace(&mut self.worktrees, worktrees);
+        for pane in before
+            .keys()
+            .filter(|pane| !self.worktrees.contains_key(pane))
+        {
+            self.send_worktree(*pane, None);
+        }
+        for (pane, place) in self
+            .worktrees
+            .iter()
+            .filter(|(pane, place)| before.get(pane) != Some(place))
+        {
+            self.send_worktree(*pane, Some(place.place.clone()));
+        }
+    }
+
+    fn drop_unconfirmed_worktrees(&self, worktrees: &mut HashMap<PaneId, TrackedWorktree>) {
+        let has_new_place = worktrees
+            .iter()
+            .any(|(pane, place)| self.worktrees.get(pane) != Some(place));
+        if !has_new_place {
+            return;
+        }
+        let fresh = collect_facts(&self.state);
+        worktrees.retain(|pane, place| {
+            let is_known = self.worktrees.get(pane) == Some(place);
+            is_known || self.can_publish_worktree(*pane, &fresh.answers)
+        });
+    }
+
+    fn can_publish_worktree(&self, pane: PaneId, fresh: &[PaneWatchFacts]) -> bool {
+        self.still_has_same_shell(pane, fresh) && self.tracker.worktree_is_current(pane)
+    }
+
+    fn still_has_same_shell(&self, pane: PaneId, fresh: &[PaneWatchFacts]) -> bool {
+        let Some(before) = self.known_facts.get(&pane) else {
+            return false;
+        };
+        fresh
+            .iter()
+            .filter(|facts| facts.pane.pane == pane)
+            .any(|now| {
+                let same_place = now.local_folder == before.local_folder;
+                let same_command =
+                    now.pane.command.running_since == before.pane.command.running_since;
+                let same_foreground =
+                    now.pane.processes.foreground_group == before.pane.processes.foreground_group;
+                same_place && same_command && same_foreground
+            })
+    }
+
+    fn send_worktree(&self, pane: PaneId, place: Option<AgentWorktree>) {
+        (self.send_event)(Event::Pane {
+            pane,
+            event: PaneEvent::AgentWorktreeChanged(place),
         });
     }
 

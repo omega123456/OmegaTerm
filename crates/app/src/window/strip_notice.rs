@@ -103,13 +103,16 @@ fn notification_question(application: &Application) -> Option<StripNotice> {
     })
 }
 
+const CLAUDE: &str = "claude";
+const CLAUDE_QUESTION: &str = "Show Claude Code's worktree in tabs and panes? This adds a hook to Claude Code's settings that reports its current folder. Claude Code can resume without it.";
+
 fn hook_question(application: &Application) -> Option<StripNotice> {
     let resumes_agents = application.settings().general.resume_agents;
     let is_open = |hook: &&AgentHook| hook.has_run && hook.state == HookState::NotAnswered;
     let hook = application
         .agent_hooks()
         .iter()
-        .filter(|_| resumes_agents)
+        .filter(|hook| resumes_agents || hook.agent.0 == CLAUDE)
         .find(is_open)?;
     Some(StripNotice {
         icon: ControlIcon::Sliders,
@@ -129,10 +132,18 @@ fn hook_question(application: &Application) -> Option<StripNotice> {
 }
 
 fn hook_question_text(hook: &AgentHook) -> String {
+    if hook.agent.0 == CLAUDE {
+        return CLAUDE_QUESTION.into();
+    }
     let name = &hook.name;
-    let question = format!(
+    let mut question = format!(
         "Let omegaTerm resume {name} after a restart? This adds a small hook to {name}'s settings."
     );
+    if hook.agent.0 == "pi" {
+        question.push_str(
+            " The hook also reports Pi's current folder so the tab can show its worktree.",
+        );
+    }
     if hook.asks_for_approval {
         return format!("{question} {name} may then ask you to approve it.");
     }

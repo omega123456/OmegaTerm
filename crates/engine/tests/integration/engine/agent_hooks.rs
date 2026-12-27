@@ -90,7 +90,7 @@ fn agents_on_this_computer_are_listed_with_what_they_need() {
         .map(|hook| (hook.name.as_str(), hook.state))
         .collect();
     let expected = [
-        ("Claude Code", HookState::NotNeeded),
+        ("Claude Code", HookState::NotAnswered),
         ("Codex", HookState::NotAnswered),
     ];
     assert_eq!(states, expected);

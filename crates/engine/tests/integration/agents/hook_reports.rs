@@ -1,10 +1,12 @@
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::process;
 
 use omegaterm_engine::agents::conversations::hook_reports::ConversationReport;
-use omegaterm_engine::agents::hooks::reporter::{ReportCall, ReportScene};
+use omegaterm_engine::agents::hooks::reporter::{ClaudeSession, ReportCall, ReportScene};
 use omegaterm_engine::agents::programs::{RunningProgram, programs_above};
 use omegaterm_engine::contract::agents::AgentId;
+use serde_json::json;
 
 use super::stage::{built_in_catalogue, program};
 
@@ -23,6 +25,14 @@ fn above(id: u32, command_line: &[&str]) -> RunningProgram {
 }
 
 fn report_from(words: &[&str], input: &str) -> Option<ConversationReport> {
+    report_in_session(words, input, None)
+}
+
+fn report_in_session(
+    words: &[&str],
+    input: &str,
+    claude: Option<ClaudeSession>,
+) -> Option<ConversationReport> {
     let agent = AgentId(words[1].into());
     let catalogue = built_in_catalogue();
     call(words).unwrap().report(ReportScene {
@@ -35,6 +45,7 @@ fn report_from(words: &[&str], input: &str) -> Option<ConversationReport> {
             above(1, &["zsh"]),
         ],
         input: &mut input.as_bytes(),
+        claude,
     })
 }
 
@@ -57,10 +68,107 @@ fn a_report_is_about_the_nearest_program_of_the_agent() {
     let expected = ConversationReport {
         agent: AgentId("codex".into()),
         conversation: Some("one".into()),
+        folder: None,
         program: 3,
         program_started: STARTED,
     };
     assert_eq!(report, Some(expected));
+}
+
+#[test]
+fn pi_can_report_a_folder_before_it_has_a_conversation() {
+    let folder = std::env::temp_dir();
+    let words = ["report-conversation", "pi", "", folder.to_str().unwrap()];
+    let report = report_from(&words, "").unwrap();
+    assert_eq!(report.conversation, None);
+    assert_eq!(report.folder, Some(folder));
+}
+
+const CLAUDE_CALL: &[&str] = &["report-conversation", "claude"];
+const CLAUDE_PROCESS: u32 = 3;
+const CLAUDE_SESSION: &str = "foreground";
+
+fn claude_session(program: u32, attended: &str) -> Option<ClaudeSession> {
+    let variables = std::collections::BTreeMap::from([
+        ("CLAUDE_PID", program.to_string()),
+        ("CLAUDE_CODE_SESSION_ATTENDED", attended.to_owned()),
+        ("CLAUDE_CODE_SESSION_ID", CLAUDE_SESSION.to_owned()),
+    ]);
+    ClaudeSession::from_environment(|name| variables.get(name).cloned())
+}
+
+fn claude_report(input: &serde_json::Value) -> Option<ConversationReport> {
+    let session = claude_session(CLAUDE_PROCESS, "1");
+    report_in_session(CLAUDE_CALL, &input.to_string(), session)
+}
+
+#[test]
+fn claude_reports_only_the_destination_not_the_conversation_or_tool_input() {
+    let main = std::env::temp_dir();
+    let first = main.join("first");
+    let second = main.join("second");
+    let events = [
+        json!({"hook_event_name":"SessionStart", "cwd":main}),
+        json!({"hook_event_name":"CwdChanged", "new_cwd":first, "cwd":first}),
+        json!({"hook_event_name":"PostToolUse", "tool_name":"EnterWorktree",
+            "tool_response":{"worktreePath":second}, "cwd":second}),
+        json!({"hook_event_name":"PostToolUse", "tool_name":"ExitWorktree",
+            "tool_response":{"worktreePath":second, "restoredCwd":main}, "cwd":main}),
+    ];
+    for mut event in events {
+        event["session_id"] = json!(CLAUDE_SESSION);
+        event["tool_input"] = json!({"text":"private"});
+        let report = claude_report(&event).unwrap();
+        assert_eq!(report.program, CLAUDE_PROCESS);
+        assert_eq!(report.program_started, STARTED);
+        assert_eq!(report.conversation, None);
+        assert_eq!(json!(report.folder), event["cwd"]);
+    }
+}
+
+#[test]
+fn claude_ignores_unattended_subagent_and_unconfirmed_switches() {
+    let folder = std::env::temp_dir();
+    let initial =
+        json!({"session_id":CLAUDE_SESSION, "hook_event_name":"SessionStart", "cwd":folder});
+    assert!(report_from(CLAUDE_CALL, &initial.to_string()).is_none());
+    assert!(claude_session(CLAUDE_PROCESS, "0").is_none());
+    let other = claude_session(CLAUDE_PROCESS + 1, "1");
+    assert!(report_in_session(CLAUDE_CALL, &initial.to_string(), other).is_none());
+    let changes = [
+        json!({"session_id":"another"}),
+        json!({"agent_id":"subagent"}),
+        json!({"cwd":"relative"}),
+        json!({"hook_event_name":"WorktreeCreate"}),
+        json!({"hook_event_name":"CwdChanged", "new_cwd":folder.join("different")}),
+        json!({"hook_event_name":"PostToolUse", "tool_name":"EnterWorktree",
+            "tool_response":{"worktreePath":folder.join("different")}}),
+        json!({"hook_event_name":"PostToolUse", "tool_name":"ExitWorktree",
+            "tool_response":{"worktreePath":folder}}),
+        json!({"hook_event_name":"PostToolUse", "tool_name":"Bash"}),
+    ];
+    for change in changes {
+        let mut event = initial.clone();
+        event
+            .as_object_mut()
+            .unwrap()
+            .extend(change.as_object().unwrap().clone());
+        assert!(claude_report(&event).is_none());
+    }
+}
+
+#[test]
+fn only_approved_report_formats_accept_absolute_folders() {
+    let folder: PathBuf = std::env::temp_dir();
+    let written = folder.to_str().unwrap();
+    for words in [
+        ["report-conversation", "pi", "session", "relative"],
+        ["report-conversation", "codex", "session", written],
+    ] {
+        let report = report_from(&words, "").unwrap();
+        assert_eq!(report.folder, None);
+        assert_eq!(report.conversation.as_deref(), Some("session"));
+    }
 }
 
 #[test]
@@ -178,6 +286,7 @@ fn nothing_is_reported_outside_of_the_agent() {
             catalogue: &catalogue,
             programs_above: &[above(3, &["codex"])],
             input: &mut "".as_bytes(),
+            claude: None,
         });
     assert_eq!(report, None);
 }

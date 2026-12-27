@@ -8,13 +8,10 @@ use crate::application::state::Application;
 
 const PART_SEPARATOR: &str = " · ";
 
-pub fn status_text(pane: &PaneState, application: &Application) -> String {
+fn status_text(pane: &PaneState, application: &Application) -> String {
     let status = pane.status();
     if status == AgentStatus::Idle {
-        return pane.shown_worktree().map_or_else(
-            || pane.place(application.home()),
-            |worktree| worktree.note(),
-        );
+        return idle_text(pane, application);
     }
     [
         Some(status_label(pane)),
@@ -28,6 +25,16 @@ pub fn status_text(pane: &PaneState, application: &Application) -> String {
     .filter(|part| !part.is_empty())
     .collect::<Vec<_>>()
     .join(PART_SEPARATOR)
+}
+
+fn idle_text(pane: &PaneState, application: &Application) -> String {
+    if let Some(worktree) = pane.shown_worktree() {
+        return worktree.note();
+    }
+    if let Some(place) = &pane.agent_worktree {
+        return place.name.clone();
+    }
+    pane.place(application.home())
 }
 
 fn status_label(pane: &PaneState) -> String {

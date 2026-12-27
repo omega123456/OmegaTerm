@@ -107,6 +107,7 @@ fn codex_report(program: u32) -> ConversationReport {
     ConversationReport {
         agent: AgentId("codex".into()),
         conversation: Some("codex-1".into()),
+        folder: None,
         program,
         program_started: STARTED,
     }

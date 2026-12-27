@@ -18,11 +18,20 @@ pub struct HookRules {
     #[serde(default)]
     pub drops_variables: bool,
     #[serde(default)]
+    pub folder_report: Option<FolderReport>,
+    #[serde(default)]
     pub main_conversation: Option<MainConversation>,
     #[serde(default)]
     pub files: Vec<OwnFileRules>,
     #[serde(default)]
     pub entries: Vec<EntryRules>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum FolderReport {
+    Argument,
+    Claude,
 }
 
 #[derive(Clone, Debug, Deserialize)]

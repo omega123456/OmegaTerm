@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -11,9 +12,11 @@ use super::programs::ProgramSource;
 use super::resumable::{AgentLogin, AgentSight, ConversationPlaces, ResumableAgents};
 use super::rules::RuleLibrary;
 use super::tracked_pane::{FoundAgent, Scene, Search, TrackedPane};
+use super::worktree_display::{WorktreeReports, WorktreeSight};
 use crate::contract::activity::FinishedCommand;
 use crate::contract::agents::{AgentReport, PaneFacts, PaneProcesses};
 use crate::contract::background_agents::BackgroundAgent;
+use crate::contract::events::AgentWorktree;
 use crate::contract::identifiers::PaneId;
 use crate::contract::layout::PaneAgent;
 use crate::contract::notices::{CommandNotice, Notice, NoticeEvent, NoticeKind, NoticeRequest};
@@ -57,10 +60,29 @@ pub struct ResumableChange {
 pub struct TrackerUpdate {
     pub reports: Vec<PaneReport>,
     pub resumable: Vec<ResumableChange>,
+    pub worktrees: HashMap<PaneId, TrackedWorktree>,
     pub new_logins: Vec<AgentLogin>,
     pub background_agents: Option<Vec<BackgroundAgent>>,
     pub notices: Vec<NoticeEvent>,
     pub next_update: Option<Instant>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TrackedWorktree {
+    pub place: AgentWorktree,
+    pub(super) program: u32,
+    pub(super) program_started: u64,
+    pub(super) command_started: Option<Instant>,
+}
+
+pub struct TrackingPanes<'pass> {
+    pub facts: &'pass [PaneFacts],
+    pub local_folders: &'pass HashMap<PaneId, PathBuf>,
+}
+
+struct BusyPane<'pass> {
+    facts: &'pass PaneFacts,
+    local_folder: Option<&'pass Path>,
 }
 
 pub struct AgentTracker {
@@ -71,6 +93,7 @@ pub struct AgentTracker {
     panes: HashMap<PaneId, TrackedPane>,
     notices: NoticeBoard,
     resumable: Option<ResumableAgents>,
+    worktrees: Option<WorktreeReports>,
     background: Option<BackgroundAgents>,
     closed_conversations: HashSet<String>,
 }
@@ -85,6 +108,7 @@ impl AgentTracker {
             panes: HashMap::new(),
             notices: NoticeBoard::default(),
             resumable: None,
+            worktrees: None,
             background: None,
             closed_conversations: HashSet::new(),
         }
@@ -93,6 +117,7 @@ impl AgentTracker {
     pub fn remember_conversations(&mut self, places: ConversationPlaces) {
         let catalogue = Arc::clone(&self.knowledge.catalogue);
         let home = places.home.clone();
+        self.worktrees = Some(WorktreeReports::new(places.reports.clone(), home.clone()));
         self.background = Some(BackgroundAgents::new(Arc::clone(&catalogue), home));
         self.resumable = Some(ResumableAgents::new(catalogue, places));
     }
@@ -117,27 +142,57 @@ impl AgentTracker {
     }
 
     pub fn update(&mut self, panes: &[PaneFacts], moment: Moment) -> TrackerUpdate {
+        self.update_with_folders(
+            TrackingPanes {
+                facts: panes,
+                local_folders: &HashMap::new(),
+            },
+            moment,
+        )
+    }
+
+    pub fn update_with_folders(
+        &mut self,
+        panes: TrackingPanes<'_>,
+        moment: Moment,
+    ) -> TrackerUpdate {
         let mut update = TrackerUpdate {
-            notices: self.forget_closed_panes(panes),
+            notices: self.forget_closed_panes(panes.facts),
             ..TrackerUpdate::default()
         };
-        for facts in panes {
-            self.tracked(facts.pane)
-                .check_command(facts, moment.instant);
+        for facts in panes.facts {
+            let folder = panes.local_folders.get(&facts.pane).map(PathBuf::as_path);
+            let tracked = self.tracked(facts.pane);
+            tracked.check_command(facts, moment.instant);
+            tracked
+                .worktree
+                .keep_while_in(folder, facts.command.running_since);
         }
-        update.new_logins = self.look_for_agents_when_due(panes, moment.instant);
+        update.new_logins = self.look_for_agents_when_due(&panes, moment.instant);
         self.look_for_background_agents_in(&update.new_logins);
         update.background_agents = self.changed_background_agents(moment);
         self.learn_conversations();
-        for facts in panes {
+        for facts in panes.facts {
             let change = self.update_pane(facts, moment);
             update.reports.extend(change.report);
             update.notices.extend(change.notice);
             update.resumable.extend(self.resumable_change(facts));
         }
+        update.worktrees = self
+            .panes
+            .iter()
+            .filter_map(|(pane, tracked)| Some((*pane, tracked.worktree.display()?)))
+            .collect();
         self.must_read_all_screens = false;
-        update.next_update = self.next_update(panes);
+        update.next_update = self.next_update(panes.facts);
         update
+    }
+
+    pub(crate) fn worktree_is_current(&self, pane: PaneId) -> bool {
+        let sources = self.panes.get(&pane).zip(self.worktrees.as_ref());
+        sources.is_some_and(|(tracked, reports)| {
+            tracked.worktree.is_current(reports, self.programs.as_ref())
+        })
     }
 
     fn tracked(&mut self, pane: PaneId) -> &mut TrackedPane {
@@ -204,10 +259,19 @@ impl AgentTracker {
         })
     }
 
-    fn look_for_agents_when_due(&mut self, panes: &[PaneFacts], now: Instant) -> Vec<AgentLogin> {
-        let busy_panes: Vec<&PaneFacts> = panes
+    fn look_for_agents_when_due(
+        &mut self,
+        panes: &TrackingPanes<'_>,
+        now: Instant,
+    ) -> Vec<AgentLogin> {
+        let busy_panes: Vec<BusyPane<'_>> = panes
+            .facts
             .iter()
             .filter(|facts| has_something_running(facts))
+            .map(|facts| BusyPane {
+                facts,
+                local_folder: panes.local_folders.get(&facts.pane).map(PathBuf::as_path),
+            })
             .collect();
         let is_too_early = self
             .last_pass
@@ -219,14 +283,21 @@ impl AgentTracker {
         self.look_for_agents(&busy_panes, now)
     }
 
-    fn look_for_agents(&mut self, busy_panes: &[&PaneFacts], now: Instant) -> Vec<AgentLogin> {
+    fn look_for_agents(&mut self, busy_panes: &[BusyPane<'_>], now: Instant) -> Vec<AgentLogin> {
         let processes: Vec<PaneProcesses> = busy_panes
             .iter()
-            .map(|facts| facts.processes.clone())
+            .map(|pane| pane.facts.processes.clone())
             .collect();
         let programs = self.programs.programs_in(&processes);
         let mut new_logins = Vec::new();
-        for (facts, running) in busy_panes.iter().zip(&programs) {
+        let can_report = |found: &&FoundAgent| {
+            self.knowledge
+                .catalogue
+                .hook_rules(&found.agent.id)
+                .is_some_and(|rules| rules.folder_report.is_some())
+        };
+        for (pane, running) in busy_panes.iter().zip(&programs) {
+            let facts = pane.facts;
             let found = FoundAgent::among(running, &self.knowledge.catalogue);
             let sight = AgentSight {
                 agents: self.resumable.as_ref(),
@@ -240,6 +311,14 @@ impl AgentTracker {
             };
             let tracked = self.panes.entry(facts.pane).or_default();
             new_logins.extend(tracked.look_at(&sight));
+            tracked.worktree.read(
+                self.worktrees.as_ref(),
+                WorktreeSight {
+                    folder: pane.local_folder,
+                    found: sight.found.filter(can_report),
+                    search: &sight.search,
+                },
+            );
         }
         new_logins
     }

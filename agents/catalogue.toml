@@ -89,6 +89,24 @@ words_for_one_answer = [
   "rm",
 ]
 
+[agents.resume.hook]
+folder_report = "claude"
+
+[[agents.resume.hook.entries]]
+file = "settings.json"
+list = ["hooks", "SessionStart"]
+entry = '{ "hooks": [{ "type": "command", "command": {{command}}, "timeout": 10 }] }'
+
+[[agents.resume.hook.entries]]
+file = "settings.json"
+list = ["hooks", "CwdChanged"]
+entry = '{ "hooks": [{ "type": "command", "command": {{command}}, "timeout": 10 }] }'
+
+[[agents.resume.hook.entries]]
+file = "settings.json"
+list = ["hooks", "PostToolUse"]
+entry = '{ "matcher": "^(EnterWorktree|ExitWorktree)$", "hooks": [{ "type": "command", "command": {{command}}, "timeout": 10 }] }'
+
 [agents.background]
 attach = "attach {session}"
 records = "sessions"
@@ -563,6 +581,7 @@ kept_options = [
 words_for_one_answer = ["-p", "--print", "--mode", "--no-session", "--export"]
 
 [agents.resume.hook]
+folder_report = "argument"
 files = [{ file = "extensions/omegaterm-conversation.ts", template = "pi.ts" }]
 
 [[agents]]

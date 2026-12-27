@@ -233,7 +233,7 @@ impl PaneTester {
         if let Some(inputs) = &self.direct_inputs {
             let (sender, answers) = bounded(1);
             inputs.send(PaneInput::ReportFacts(sender)).unwrap();
-            return answers.recv_timeout(LONGEST_WAIT).unwrap();
+            return answers.recv_timeout(LONGEST_WAIT).unwrap().pane;
         }
         self.engine.pane_facts().remove(0)
     }

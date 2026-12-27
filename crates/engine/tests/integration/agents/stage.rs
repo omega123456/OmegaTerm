@@ -1,14 +1,17 @@
 use std::collections::HashMap;
 use std::iter;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use omegaterm_engine::agents::catalogue::Catalogue;
+use omegaterm_engine::agents::conversations::hook_reports::{ConversationReport, HookReports};
 use omegaterm_engine::agents::login::Variables;
 use omegaterm_engine::agents::programs::{FollowedProgram, ProgramSource, RunningProgram};
 use omegaterm_engine::agents::rules::{RuleFolders, RuleLibrary};
-use omegaterm_engine::agents::tracker::{AgentKnowledge, AgentTracker, Moment, TrackerUpdate};
+use omegaterm_engine::agents::tracker::{
+    AgentKnowledge, AgentTracker, Moment, TrackedWorktree, TrackerUpdate, TrackingPanes,
+};
 use omegaterm_engine::contract::activity::{ExitStatus, FinishedCommand};
 use omegaterm_engine::contract::agents::{
     AgentReport, AgentStatus, PaneFacts, PaneProcesses, PaneVisibility, ScreenText,
@@ -73,6 +76,13 @@ struct ProgramScript {
     exit_status: Option<ExitStatus>,
     variables: Option<Variables>,
     background_programs: HashMap<u32, u64>,
+    late_report: Option<LateReport>,
+}
+
+#[derive(Debug)]
+pub struct LateReport {
+    pub reports: HookReports,
+    pub report: ConversationReport,
 }
 
 impl ProgramSource for ScriptedPrograms {
@@ -95,8 +105,22 @@ impl ProgramSource for ScriptedPrograms {
     }
 
     fn second_of_start(&self, program: u32) -> Option<u64> {
-        let script = self.script.lock().unwrap();
-        script.background_programs.get(&program).copied()
+        let mut script = self.script.lock().unwrap();
+        if let Some(late) = script.late_report.take() {
+            late.reports.keep(&late.report).unwrap();
+        }
+        script
+            .background_programs
+            .get(&program)
+            .copied()
+            .or_else(|| {
+                script
+                    .programs_by_shell
+                    .values()
+                    .flatten()
+                    .find(|running| running.id == program)
+                    .map(|running| running.started)
+            })
     }
 }
 
@@ -116,6 +140,8 @@ pub struct Stage {
     pub next_update: Option<Instant>,
     pub clock: SystemTime,
     pub other_panes: Vec<PaneFacts>,
+    pub local_folders: HashMap<PaneId, PathBuf>,
+    pub worktrees: HashMap<PaneId, TrackedWorktree>,
     programs: ScriptedPrograms,
     now: Instant,
 }
@@ -139,6 +165,8 @@ impl Stage {
             next_update: None,
             clock: SystemTime::UNIX_EPOCH,
             other_panes: Vec::new(),
+            local_folders: HashMap::new(),
+            worktrees: HashMap::new(),
             programs,
             now: Instant::now(),
         }
@@ -184,6 +212,10 @@ impl Stage {
         let mut script = self.programs.script.lock().unwrap();
         let owned = |(name, value): &(&str, &str)| ((*name).into(), (*value).into());
         script.variables = Some(variables.iter().map(owned).collect());
+    }
+
+    pub fn change_report_when_confirming_process(&self, late: LateReport) {
+        self.programs.script.lock().unwrap().late_report = Some(late);
     }
 
     pub fn start_in_background(&self, program: u32, second: u64) {
@@ -286,7 +318,11 @@ impl Stage {
             .chain(&self.other_panes)
             .cloned()
             .collect();
-        let update = self.tracker.update(&panes, moment);
+        let panes = TrackingPanes {
+            facts: &panes,
+            local_folders: &self.local_folders,
+        };
+        let update = self.tracker.update_with_folders(panes, moment);
         self.keep(update);
     }
 
@@ -310,7 +346,11 @@ impl Stage {
             instant: self.now,
             clock: self.clock,
         };
-        let update = self.tracker.update(&self.other_panes, moment);
+        let panes = TrackingPanes {
+            facts: &self.other_panes,
+            local_folders: &self.local_folders,
+        };
+        let update = self.tracker.update_with_folders(panes, moment);
         self.keep(update);
     }
 
@@ -322,6 +362,7 @@ impl Stage {
         self.resumable.extend(resumable);
         self.background_agents.extend(update.background_agents);
         self.next_update = update.next_update;
+        self.worktrees = update.worktrees;
     }
 
     pub fn report(&self) -> Option<&AgentReport> {

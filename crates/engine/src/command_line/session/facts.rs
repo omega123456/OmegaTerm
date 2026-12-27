@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use super::PaneSession;
@@ -63,8 +64,23 @@ impl KnownFacts {
     }
 }
 
+pub struct PaneWatchFacts {
+    pub pane: PaneFacts,
+    pub local_folder: Option<PathBuf>,
+}
+
 impl PaneSession {
-    pub(super) fn pane_facts(&mut self) -> PaneFacts {
+    pub(super) fn pane_facts(&mut self) -> PaneWatchFacts {
+        let level = self.levels.shown();
+        let local_folder =
+            (!level.is_asked_through_the_terminal()).then(|| level.facts.folder.clone());
+        PaneWatchFacts {
+            pane: self.agent_facts(),
+            local_folder,
+        }
+    }
+
+    fn agent_facts(&mut self) -> PaneFacts {
         let live_text = self.live_text.of(&self.shell.emulator);
         let level = self.levels.shown();
         PaneFacts {

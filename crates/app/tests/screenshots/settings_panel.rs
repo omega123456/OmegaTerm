@@ -20,7 +20,7 @@ use crate::scene::Scene;
 use crate::support::{Screen, bring_to_the_front, press_in_window};
 
 const FONTS_OF_PICTURES: [&str; 4] = ["Wingdings", "Wingdings 2", "Wingdings 3", "Webdings"];
-const CONTROLS_UP_TO_THE_UPDATE_BUTTON: usize = 20;
+const CONTROLS_UP_TO_THE_UPDATE_BUTTON: usize = 21;
 const CONTROLS_UP_TO_THE_COMMAND_COLOUR: usize = 25;
 const REFUSED_HEX_VALUE: &str =
     "tab tab tab enter shift-tab shift-tab shift-tab cmd-a b l u e enter";
@@ -61,7 +61,7 @@ fn agent_hook(name: &str, state: HookState) -> AgentHook {
 fn agent_hooks() -> Vec<AgentHook> {
     let damaged = "~/.gemini/settings.json has a mistake in it, so it was left as it is";
     vec![
-        agent_hook("Claude Code", HookState::NotNeeded),
+        agent_hook("Claude Code", HookState::NotAnswered),
         agent_hook("Codex", HookState::NotAnswered),
         AgentHook {
             problem: Some(damaged.into()),
