@@ -4,10 +4,10 @@ mod view;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext as _, ClickEvent, Context, Entity, FocusHandle, Focusable as _,
-    InteractiveElement as _, IntoElement, Keystroke, ParentElement as _, Render, Role,
-    ScrollHandle, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div,
-    prelude::FluentBuilder as _, px,
+    AnyElement, App, AppContext as _, ClickEvent, Context, Div, Entity, FocusHandle,
+    Focusable as _, InteractiveElement as _, IntoElement, Keystroke, ParentElement as _, Render,
+    ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    div, px,
 };
 use gpui_component::input::InputState;
 use gpui_component::live_region::LiveRegion;
@@ -16,15 +16,16 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use crate::app_zoom::sized;
 use crate::application::open_list::OpenList;
 use crate::application::state::Application;
-use crate::window::controls::{SMALL_TEXT_SIZE, focus_outline};
-use crate::window::filter_field::clearable_filter_field;
-use crate::window::floating_list::{ListFrame, ListSide, WIDE_LIST_WIDTH, scrolling_rows};
 use crate::window::in_window::InWindow;
+use crate::window::revealing::RevealFocusedControl;
 
-use model::{AgentList, Movement};
-use view::{Row, empty, keyboard_guide, project_heading};
+use model::{AgentList, Movement, StatusFilter};
+use view::{
+    CloseAction, EmptyState, FilterChip, PaletteFrame, ROWS_PADDING, Row, SEARCH_LABEL, SearchBar,
+    empty_state, filter_chips, is_narrow_window, is_short_window, keyboard_guide, search_bar,
+};
 
-const FILTER_LABEL: &str = "Filter by project or agent";
+pub use view::{ACTIVE_CHIP_TINT, SELECTED_TINT};
 
 pub struct AgentOverview {
     application: Entity<Application>,
@@ -32,6 +33,7 @@ pub struct AgentOverview {
     filter: Entity<InputState>,
     focus: FocusHandle,
     close_focus: FocusHandle,
+    chip_focuses: [FocusHandle; 4],
     scroll: ScrollHandle,
     reveal_selection: bool,
     _subscriptions: [Subscription; 2],
@@ -43,7 +45,7 @@ impl AgentOverview {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(FILTER_LABEL));
+        let filter = cx.new(|cx| InputState::new(window, cx).placeholder(SEARCH_LABEL));
         let subscriptions = [
             cx.observe_in(application, window, |overview, _, window, cx| {
                 overview.follow(InWindow { window, cx });
@@ -56,6 +58,7 @@ impl AgentOverview {
             filter,
             focus: cx.focus_handle(),
             close_focus: cx.focus_handle(),
+            chip_focuses: std::array::from_fn(|_| cx.focus_handle()),
             scroll: ScrollHandle::new(),
             reveal_selection: false,
             _subscriptions: subscriptions,
@@ -80,7 +83,7 @@ impl AgentOverview {
     fn has_agents(&self) -> bool {
         self.list
             .as_ref()
-            .is_some_and(|list| !list.projects.is_empty())
+            .is_some_and(|list| !list.items.is_empty())
     }
 
     fn follow(&mut self, place: InWindow<'_, '_, Self>) {
@@ -113,6 +116,33 @@ impl AgentOverview {
         cx.notify();
     }
 
+    fn choose_filter(&mut self, filter: StatusFilter, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        let Some(list) = &self.list else {
+            return;
+        };
+        let next = list.with_filter(filter, self.application.read(cx));
+        self.reveal_selection |= list.selected_position() != next.selected_position();
+        self.list = Some(next);
+        window.focus(&self.chip_focuses[filter.position()], cx);
+        cx.notify();
+    }
+
+    fn step_filter(&mut self, forward: bool, place: InWindow<'_, '_, Self>) {
+        let current = self.active_filter();
+        let next = match forward {
+            true => current.next(),
+            false => current.previous(),
+        };
+        self.choose_filter(next, place);
+    }
+
+    fn active_filter(&self) -> StatusFilter {
+        self.list
+            .as_ref()
+            .map_or(StatusFilter::All, |list| list.filter)
+    }
+
     fn open_pane(&self, pane: PaneId, cx: &mut Context<Self>) {
         self.application.update(cx, |application, cx| {
             application.open_overview_pane(pane, cx)
@@ -122,15 +152,18 @@ impl AgentOverview {
     pub fn press_key(&mut self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
         let InWindow { window, cx } = place;
         if keys.key == "tab" && tab_stays_inside(&keys.modifiers) {
-            self.move_keyboard_focus(InWindow { window, cx });
+            self.move_keyboard_focus(keys.modifiers.shift, InWindow { window, cx });
             return true;
         }
         if keys.modifiers.modified() {
             return false;
         }
         if keys.key == "escape" {
-            self.application.update(cx, Application::close_list);
+            self.press_escape(InWindow { window, cx });
             return true;
+        }
+        if self.is_chip_focused(window) {
+            return self.press_chip_key(keys.key.as_str(), InWindow { window, cx });
         }
         let is_filter_focused = self.filter.read(cx).focus_handle(cx).is_focused(window);
         let has_list_focus = self.focus.is_focused(window);
@@ -148,12 +181,57 @@ impl AgentOverview {
         true
     }
 
-    fn move_keyboard_focus(&self, place: InWindow<'_, '_, Self>) {
+    fn press_escape(&mut self, place: InWindow<'_, '_, Self>) {
         let InWindow { window, cx } = place;
-        let use_filter = self.has_agents() && self.close_focus.is_focused(window);
-        let target = match use_filter {
-            true => self.filter.read(cx).focus_handle(cx),
-            false => self.close_focus.clone(),
+        let has_query = self.has_agents() && !self.filter.read(cx).value().is_empty();
+        if has_query {
+            self.filter
+                .update(cx, |input, cx| input.set_value("", window, cx));
+            let search = self.filter.read(cx).focus_handle(cx);
+            window.focus(&search, cx);
+            self.refresh(cx);
+            return;
+        }
+        self.application.update(cx, Application::close_list);
+    }
+
+    fn press_chip_key(&mut self, key: &str, place: InWindow<'_, '_, Self>) -> bool {
+        match key {
+            "left" => self.step_filter(false, place),
+            "right" => self.step_filter(true, place),
+            _ => return false,
+        }
+        true
+    }
+
+    fn is_chip_focused(&self, window: &Window) -> bool {
+        self.chip_focuses
+            .iter()
+            .any(|focus| focus.is_focused(window))
+    }
+
+    fn move_keyboard_focus(&self, backwards: bool, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        if !self.has_agents() {
+            window.focus(&self.close_focus, cx);
+            return;
+        }
+        let search = self.filter.read(cx).focus_handle(cx);
+        let active_chip = self.chip_focuses[self.active_filter().position()].clone();
+        let close = self.close_focus.clone();
+        let target = match (
+            search.is_focused(window),
+            self.is_chip_focused(window),
+            close.is_focused(window),
+            backwards,
+        ) {
+            (true, _, _, false) => active_chip,
+            (true, _, _, true) => close,
+            (_, true, _, false) => close,
+            (_, true, _, true) => search,
+            (_, _, true, false) => search,
+            (_, _, true, true) => active_chip,
+            _ => search,
         };
         window.focus(&target, cx);
     }
@@ -173,65 +251,65 @@ impl AgentOverview {
         }
     }
 
-    fn frame(&self) -> ListFrame {
+    fn close_action(&self) -> CloseAction {
         let application = self.application.clone();
-        ListFrame {
-            id: "agents-overview-list",
-            name: "Agents",
-            side: ListSide::Center,
-            width: WIDE_LIST_WIDTH,
-            focus: self.focus.clone(),
-            close: Rc::new(move |cx| application.update(cx, Application::close_list)),
-            close_focus: Some(self.close_focus.clone()),
-        }
+        Rc::new(move |cx| application.update(cx, Application::close_list))
     }
 
     fn rows(&self, list: &AgentList, cx: &Context<Self>) -> Vec<AnyElement> {
-        list.projects
+        let application = self.application.read(cx);
+        list.matches
             .iter()
-            .flat_map(|project| self.project_rows(project, cx))
-            .collect()
-    }
-
-    fn project_rows(&self, project: &model::Project, cx: &Context<Self>) -> Vec<AnyElement> {
-        let Some(list) = &self.list else {
-            return Vec::new();
-        };
-        let mut rows = list
-            .visible_panes(project)
             .filter_map(|pane| {
+                let item = list.item(*pane)?;
                 let row = Row {
-                    application: self.application.read(cx),
-                    pane,
-                    project: &project.label,
-                    selected: list.selected_pane() == Some(pane),
+                    application,
+                    item,
+                    selected: list.selected_pane() == Some(*pane),
                 };
                 self.clickable_row(&row, cx)
             })
-            .peekable();
-        let heading = rows
-            .peek()
-            .map(|_| project_heading(&project.label, project.panes[0]));
-        heading.into_iter().chain(rows).collect()
+            .collect()
     }
 
     fn clickable_row(&self, row: &Row<'_>, cx: &Context<Self>) -> Option<AnyElement> {
-        let pane = row.pane;
+        let pane = row.item.pane;
         let open_row =
             cx.listener(move |overview, _: &ClickEvent, _, cx| overview.open_pane(pane, cx));
         Some(row.drawn()?.on_click(open_row).into_any_element())
     }
 
+    fn chips(&self, list: &AgentList, cx: &Context<Self>) -> Vec<Stateful<Div>> {
+        let application = self.application.read(cx);
+        StatusFilter::ALL
+            .into_iter()
+            .map(|filter| {
+                let chip = FilterChip {
+                    filter,
+                    count: list.count_for(filter, application),
+                    is_active: list.filter == filter,
+                    focus: self.chip_focuses[filter.position()].clone(),
+                };
+                self.clickable_chip(chip, cx)
+            })
+            .collect()
+    }
+
+    fn clickable_chip(&self, chip: FilterChip, cx: &Context<Self>) -> Stateful<Div> {
+        let colours = self.application.read(cx).appearance().colours();
+        let filter = chip.filter;
+        let choose = cx.listener(move |overview, _: &ClickEvent, window, cx| {
+            overview.choose_filter(filter, InWindow { window, cx });
+        });
+        chip.drawn(colours).on_click(choose)
+    }
+
     fn selection_announcement(&self, list: &AgentList, cx: &App) -> Option<LiveRegion> {
         let pane = list.selected_pane()?;
-        let project = list
-            .projects
-            .iter()
-            .find(|project| project.panes.contains(&pane))?;
+        let item = list.item(pane)?;
         let row = Row {
             application: self.application.read(cx),
-            pane,
-            project: &project.label,
+            item,
             selected: true,
         };
         Some(
@@ -242,72 +320,70 @@ impl AgentOverview {
         )
     }
 
-    fn content(&self, frame: &ListFrame, place: InWindow<'_, '_, Self>) -> Vec<AnyElement> {
+    fn content(&self, place: InWindow<'_, '_, Self>) -> Vec<AnyElement> {
         let InWindow { window, cx } = place;
-        let application = self.application.read(cx);
-        let colours = application.appearance().colours();
+        let colours = *self.application.read(cx).appearance().colours();
         let Some(list) = &self.list else {
             return Vec::new();
         };
-        let query = self.filter.read(cx).value();
-        let total = list
-            .projects
-            .iter()
-            .map(|project| project.panes.len())
-            .sum::<usize>();
-        let found = list.matches.len();
-        let count = match query.trim().is_empty() {
-            true => format!("{total} open"),
-            false => format!("{found} of {total}"),
-        };
-        let count = div()
-            .id("overview-result-count")
-            .role(Role::Status)
-            .aria_label(count.clone())
-            .text_size(sized(SMALL_TEXT_SIZE))
-            .text_color(colours.quiet)
-            .child(count);
-        let filter = (total > 0).then(|| {
-            let focused = self.filter.read(cx).focus_handle(cx).is_focused(window);
-            clearable_filter_field(&self.filter, FILTER_LABEL, colours)
-                .when(focused, |field| field.shadow(focus_outline(colours)))
-                .into_any_element()
-        });
-        let rows = match found {
-            0 => vec![empty(&query, total > 0, colours)],
-            _ => self.rows(list, cx),
-        };
-        let rows = scrolling_rows("overview-rows", &self.scroll)
-            .children(rows)
-            .into_any_element();
-        [frame.header(count, colours)]
+        if list.items.is_empty() {
+            let state = EmptyState::WithoutAgents {
+                close_focus: self.close_focus.clone(),
+                close: self.close_action(),
+            };
+            return vec![empty_state(state, &colours)];
+        }
+        let header = search_bar(
+            SearchBar {
+                input: &self.filter,
+                close_focus: self.close_focus.clone(),
+                close: self.close_action(),
+            },
+            &colours,
+        );
+        let chips = filter_chips(self.chips(list, cx), &colours);
+        let body = self.rows_area(list, cx);
+        let footer =
+            (!is_short_window(window)).then(|| keyboard_guide(is_narrow_window(window), &colours));
+        [header, chips, body]
             .into_iter()
-            .chain(filter)
-            .chain([rows, keyboard_guide(found > 0, colours)])
+            .chain(footer)
             .chain(
                 self.selection_announcement(list, cx)
                     .map(IntoElement::into_any_element),
             )
             .collect()
     }
-}
 
-impl Render for AgentOverview {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.reveal_selected_row();
-        let colours = *self.application.read(cx).appearance().colours();
-        let frame = self.frame();
-        let parts = self.content(&frame, InWindow { window, cx });
-        frame.around(parts, &colours)
+    fn rows_area(&self, list: &AgentList, cx: &Context<Self>) -> AnyElement {
+        let colours = self.application.read(cx).appearance().colours();
+        let query = self.filter.read(cx).value();
+        let trimmed = query.trim();
+        let rows = match list.matches.is_empty() {
+            true => {
+                let state = match trimmed.is_empty() {
+                    true => EmptyState::FilterMiss,
+                    false => EmptyState::SearchMiss(trimmed.to_owned()),
+                };
+                vec![empty_state(state, colours)]
+            }
+            false => self.rows(list, cx),
+        };
+        let area = self.scroll.clone();
+        div()
+            .id("overview-rows")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .on_action(move |request: &RevealFocusedControl, window, _| {
+                request.scroll(&area, window);
+            })
+            .p(sized(ROWS_PADDING))
+            .children(rows)
+            .into_any_element()
     }
-}
 
-fn tab_stays_inside(modifiers: &gpui::Modifiers) -> bool {
-    let has_command_modifier = modifiers.platform || modifiers.control || modifiers.alt;
-    !has_command_modifier && !modifiers.function
-}
-
-impl AgentOverview {
     fn reveal_selected_row(&mut self) {
         if !std::mem::take(&mut self.reveal_selection) {
             return;
@@ -316,4 +392,23 @@ impl AgentOverview {
             self.scroll.scroll_to_item(position);
         }
     }
+}
+
+impl Render for AgentOverview {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.reveal_selected_row();
+        let colours = *self.application.read(cx).appearance().colours();
+        let frame = PaletteFrame {
+            focus: self.focus.clone(),
+            close: self.close_action(),
+            colours,
+        };
+        let parts = self.content(InWindow { window, cx });
+        frame.around(parts, window)
+    }
+}
+
+fn tab_stays_inside(modifiers: &gpui::Modifiers) -> bool {
+    let has_command_modifier = modifiers.platform || modifiers.control || modifiers.alt;
+    !has_command_modifier && !modifiers.function
 }

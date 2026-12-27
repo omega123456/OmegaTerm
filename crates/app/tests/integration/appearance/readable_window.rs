@@ -1,4 +1,5 @@
 use gpui::Hsla;
+use omegaterm_app::agent_overview::{ACTIVE_CHIP_TINT, SELECTED_TINT};
 use omegaterm_app::appearance::{WindowColours, exact_colour};
 use omegaterm_app::panes::focus_mark::FocusMark;
 use omegaterm_engine::contract::layout::GROUP_COLOURS;
@@ -66,7 +67,7 @@ fn plain_surfaces(colours: &WindowColours) -> [Surface; 4] {
     ]
 }
 
-fn tinted_surfaces(colours: &WindowColours) -> [Surface; 7] {
+fn tinted_surfaces(colours: &WindowColours) -> [Surface; 9] {
     let waiting_text = ("needs you", colours.statuses.needs_you);
     let typed_text = ("text", colours.ink);
     [
@@ -79,6 +80,16 @@ fn tinted_surfaces(colours: &WindowColours) -> [Surface; 7] {
             "pointed-at menu item",
             colours.raised.blend(colours.hover),
             texts(colours),
+        ),
+        surface(
+            "selected overview row",
+            colours.tab_bar.blend(colours.accent.opacity(SELECTED_TINT)),
+            [texts(colours), marks(colours)].concat(),
+        ),
+        surface(
+            "active overview filter",
+            colours.tab_bar.blend(colours.ink.opacity(ACTIVE_CHIP_TINT)),
+            vec![typed_text, waiting_text],
         ),
         surface(
             "label in a header",

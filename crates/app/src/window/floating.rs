@@ -6,6 +6,10 @@ const WIDE_SHADOW_DROP: f32 = 8.0;
 const WIDE_SHADOW_BLUR: f32 = 14.0;
 const CLOSE_SHADOW_DROP: f32 = 2.0;
 const CLOSE_SHADOW_BLUR: f32 = 3.0;
+const DEEP_WIDE_SHADOW_DROP: f32 = 24.0;
+const DEEP_WIDE_SHADOW_BLUR: f32 = 60.0;
+const DEEP_CLOSE_SHADOW_DROP: f32 = 4.0;
+const DEEP_CLOSE_SHADOW_BLUR: f32 = 12.0;
 const EDGE_WIDTH: f32 = 1.0;
 
 pub trait FloatsOverWindow: Styled + Sized {
@@ -24,6 +28,13 @@ pub fn floating_shadow(colours: &WindowColours) -> Vec<BoxShadow> {
     vec![
         falling_shadow(WIDE_SHADOW_DROP, WIDE_SHADOW_BLUR, colours),
         falling_shadow(CLOSE_SHADOW_DROP, CLOSE_SHADOW_BLUR, colours),
+    ]
+}
+
+pub fn deep_floating_shadow(colours: &WindowColours) -> Vec<BoxShadow> {
+    vec![
+        falling_shadow(DEEP_WIDE_SHADOW_DROP, DEEP_WIDE_SHADOW_BLUR, colours),
+        falling_shadow(DEEP_CLOSE_SHADOW_DROP, DEEP_CLOSE_SHADOW_BLUR, colours),
     ]
 }
 
