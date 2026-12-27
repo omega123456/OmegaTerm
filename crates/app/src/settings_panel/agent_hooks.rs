@@ -11,7 +11,7 @@ use crate::window::controls::{SMALL_TEXT_SIZE, text_button};
 
 use super::controls::hint;
 
-const HOOKS_HINT: &str = "A small hook in an agent's own settings tells omegaTerm which conversation it has. It works from the agent's next start.";
+const HOOKS_HINT: &str = "After you restart the agent, its hook reports the conversation to resume. Pi also reports its folder. Claude Code reports only its folder. Tabs and panes use it to show the worktree.";
 const NEEDS_NO_HOOK: &str = "Needs no hook";
 const STARTS_ANEW: &str = "Can't tell its conversation, so it starts a new one";
 const ROW_GAP: f32 = 8.0;

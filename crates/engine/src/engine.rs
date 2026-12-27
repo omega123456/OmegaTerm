@@ -17,7 +17,8 @@ use crate::agents::catalogue::Catalogue;
 use crate::agents::rule_updates::Publisher;
 use crate::command_line::history_import::{self, HistoryPlaces};
 use crate::command_line::session::{
-    PaneInput, PaneSession, SessionLinks, SessionOptions, SessionPlaces, SessionSetup,
+    PaneInput, PaneSession, PaneWatchFacts, SessionLinks, SessionOptions, SessionPlaces,
+    SessionSetup,
 };
 use crate::contract::agent_hooks::AgentHookRequest;
 use crate::contract::agents::PaneFacts;
@@ -105,7 +106,7 @@ impl EngineState {
         }
     }
 
-    fn ask_for_facts(&self, receiver: &Sender<PaneFacts>) -> HashSet<PaneId> {
+    fn ask_for_facts(&self, receiver: &Sender<PaneWatchFacts>) -> HashSet<PaneId> {
         let question = PaneInput::ReportFacts(receiver.clone());
         self.panes
             .iter()
@@ -304,7 +305,11 @@ impl Engine {
     }
 
     pub fn pane_facts(&self) -> Vec<PaneFacts> {
-        collect_facts(&self.state).answers
+        collect_facts(&self.state)
+            .answers
+            .into_iter()
+            .map(|facts| facts.pane)
+            .collect()
     }
 
     fn state(&self) -> MutexGuard<'_, EngineState> {
@@ -427,7 +432,7 @@ impl Drop for Engine {
 
 struct CollectedFacts {
     asked_panes: HashSet<PaneId>,
-    answers: Vec<PaneFacts>,
+    answers: Vec<PaneWatchFacts>,
 }
 
 fn collect_facts(state: &Mutex<EngineState>) -> CollectedFacts {

@@ -44,6 +44,7 @@ pub struct TabRow {
     pub picture: Picture,
     pub whereabouts: Whereabouts,
     pub worktree: Option<ShownWorktree>,
+    pub agent_folder_name: Option<String>,
     pub mark: Mark,
     pub subtitle: String,
     pub agents_beside: Vec<Arc<AgentDescription>>,
@@ -143,6 +144,11 @@ impl TabRow {
         [self.name.clone()]
             .into_iter()
             .chain(worktree.map(|worktree| worktree.spoken_beside(&self.name)))
+            .chain(
+                self.agent_folder_name
+                    .clone()
+                    .filter(|name| name != &self.name),
+            )
             .chain(place)
             .collect::<Vec<String>>()
             .join(SPOKEN_SEPARATOR)
@@ -152,6 +158,7 @@ impl TabRow {
         [self.whereabouts.full_name()]
             .into_iter()
             .chain(self.worktree.as_ref().map(ShownWorktree::spoken))
+            .chain(self.agent_folder_name.clone())
             .collect::<Vec<String>>()
             .join(SPOKEN_SEPARATOR)
     }
@@ -233,6 +240,7 @@ impl RowSource<'_> {
         .into_iter()
         .chain(pane.project.clone())
         .chain(pane.worktree().cloned())
+        .chain(pane.agent_worktree.as_ref().map(|place| place.name.clone()))
         .collect()
     }
 
@@ -255,10 +263,19 @@ impl RowSource<'_> {
         let pane_rows = Some(tab)
             .filter(|tab| tab.lists_panes && tab.splits.has_several_panes())
             .map(|tab| self.pane_rows(tab));
+        let focused = self.application.pane(tab.focused_pane);
+        let agent_place = focused.and_then(|pane| pane.agent_worktree.as_ref());
+        let worktree = focused.and_then(PaneState::shown_worktree);
+        let automatic_place = agent_place.filter(|_| tab.has_automatic_name());
+        let name = automatic_place.map_or_else(|| tab.name.clone(), |place| place.name.clone());
+        let agent_folder_name = agent_place
+            .filter(|_| worktree.is_none())
+            .map(|place| place.name.clone());
         Some(TabRow {
             id: tab.id,
-            name: tab.name.clone(),
-            worktree: self.worktree_of(tab),
+            name,
+            worktree,
+            agent_folder_name,
             mark: self.mark_of(&panes),
             subtitle: tab_subtitle(&panes, self.application),
             agents_beside: agents_beside(&picture, &panes),
@@ -269,10 +286,6 @@ impl RowSource<'_> {
             is_shown: self.is_shown(tab),
             panes: pane_rows.unwrap_or_default(),
         })
-    }
-
-    fn worktree_of(&self, tab: &Tab) -> Option<ShownWorktree> {
-        self.application.pane(tab.focused_pane)?.shown_worktree()
     }
 
     fn mark_of(&self, panes: &[&PaneState]) -> Mark {

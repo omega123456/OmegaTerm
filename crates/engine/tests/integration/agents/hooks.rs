@@ -179,14 +179,24 @@ fn text_of_all_files(folder: &Path) -> String {
 }
 
 #[test]
-fn every_agent_but_claude_gets_a_hook() {
-    let without_a_hook: Vec<String> = built_in_catalogue()
-        .descriptions()
-        .map(|description| description.id.clone())
-        .filter(|agent| built_in_catalogue().hook_rules(agent).is_none())
-        .map(|agent| agent.0)
-        .collect();
-    assert_eq!(without_a_hook, ["claude"]);
+fn claude_observes_switches_without_taking_over_worktree_creation() {
+    const SETTINGS: &str = "settings.json";
+    const PROGRAM: &str = "/apps/omegaterm";
+    let login = Login::of("claude");
+    let own = json!({"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"mine"}]}]}});
+    login.write(SETTINGS, &own.to_string());
+    login.change(HookChange::Add, PROGRAM);
+    let hooks = &login.json(SETTINGS)["hooks"];
+    assert_eq!(hooks_naming(hooks, "report-conversation claude"), 3);
+    assert!(hooks.get("WorktreeCreate").is_none());
+    assert_eq!(
+        hooks["PostToolUse"][1]["matcher"],
+        "^(EnterWorktree|ExitWorktree)$"
+    );
+    assert!(hooks["SessionStart"].is_array());
+    assert!(hooks["CwdChanged"].is_array());
+    login.change(HookChange::Remove, PROGRAM);
+    assert_eq!(login.json(SETTINGS), own);
 }
 
 #[test]
@@ -338,6 +348,26 @@ fn opencode_keeps_its_plugins_and_waits_until_it_has_moved_its_settings() {
     login.change(HookChange::Add, "/apps/omegaterm");
     let plugins = &login.json("cli.json")["plugins"];
     assert_eq!(*plugins, json!(["./omegaterm-conversation"]));
+}
+
+#[test]
+fn pi_updates_an_approved_hook_without_adding_a_missing_one() {
+    const HOOK_FILE: &str = "extensions/omegaterm-conversation.ts";
+    const UNRELATED_FILE: &str = "extensions/other.ts";
+    const PROGRAM: &str = "/apps/omegaterm";
+    let login = Login::of("pi");
+    fs::create_dir(login.file("extensions")).unwrap();
+    login.write(UNRELATED_FILE, "export default function () {}\n");
+    login.change(HookChange::Update, PROGRAM);
+    assert!(!login.file(HOOK_FILE).exists());
+    login.write(HOOK_FILE, "// omegaterm report-conversation pi\n");
+    login.change(HookChange::Update, PROGRAM);
+
+    assert_eq!(login.text(HOOK_FILE).matches("ctx.cwd").count(), 2);
+    assert_eq!(
+        login.text(UNRELATED_FILE),
+        "export default function () {}\n"
+    );
 }
 
 #[test]

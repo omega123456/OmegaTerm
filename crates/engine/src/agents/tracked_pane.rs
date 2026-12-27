@@ -6,6 +6,7 @@ use super::pane_watch::{PaneWatch, was_control_c_just_pressed};
 use super::programs::{ProgramSource, RunningProgram};
 use super::resumable::{AgentLogin, AgentSight, ResumableMemory};
 use super::rules::RuleLibrary;
+use super::worktree_display::WorktreeDisplay;
 use crate::contract::activity::FinishedCommand;
 use crate::contract::agents::{AgentDescription, AgentReport, PaneFacts};
 
@@ -25,6 +26,7 @@ pub(super) struct TrackedPane {
     watch: Option<PaneWatch>,
     last_report: Option<AgentReport>,
     pub(super) resumable: ResumableMemory,
+    pub(super) worktree: WorktreeDisplay,
     agent_last_seen: Option<Instant>,
     finished_command: Option<FinishedCommand>,
 }

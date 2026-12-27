@@ -2,6 +2,7 @@ pub mod installer;
 pub mod reporter;
 pub mod rules;
 
+mod claude;
 mod hook_text;
 mod json_settings;
 mod settings_list;

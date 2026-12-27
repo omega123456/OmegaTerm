@@ -24,3 +24,4 @@ mod secrets;
 mod signature;
 mod status_history;
 mod tracked_pane;
+mod worktree_display;

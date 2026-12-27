@@ -221,12 +221,12 @@ impl AgentHooks {
     }
 
     fn state_of(&self, agent: &AgentId, remembered: &RememberedHook) -> HookState {
-        let rules = self.catalogue.resume_rules(agent);
-        if rules.is_some_and(|rules| rules.keeps_own_records) {
-            return HookState::NotNeeded;
-        }
         if self.catalogue.hook_rules(agent).is_none() {
-            return HookState::NotOffered;
+            let rules = self.catalogue.resume_rules(agent);
+            return match rules.is_some_and(|rules| rules.keeps_own_records) {
+                true => HookState::NotNeeded,
+                false => HookState::NotOffered,
+            };
         }
         match remembered.answer {
             Some(HookAnswer::Added) => HookState::Added,

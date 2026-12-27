@@ -30,6 +30,7 @@ pub use self::completing::{AnsweredCompletions, CompletionState};
 use self::drawing::PaneView;
 use self::events::PaneEvents;
 use self::facts::KnownFacts;
+pub use self::facts::PaneWatchFacts;
 use self::levels::{Answer, LevelAnswer, LevelNumber, ShellLevels};
 use self::project_reading::{ProjectReader, start_project_reader};
 pub use self::remote_shell::Patience;
@@ -38,7 +39,6 @@ use self::shell_side::ShellSide;
 use self::typing::HeldInput;
 use super::outbox::FishMessage;
 use crate::contract::activity::ExitStatus;
-use crate::contract::agents::PaneFacts;
 use crate::contract::colours::ColourPalette;
 use crate::contract::events::EventReceiver;
 use crate::contract::input::KeyboardLayout;
@@ -131,7 +131,7 @@ pub enum PaneInput {
     UseOptions(SessionOptions),
     Answer(LevelAnswer),
     MergeHistory,
-    ReportFacts(Sender<PaneFacts>),
+    ReportFacts(Sender<PaneWatchFacts>),
     ReportSearchPath(Sender<SearchPath>),
     Close,
 }

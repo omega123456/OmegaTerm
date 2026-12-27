@@ -17,3 +17,4 @@ mod screen_reading_times;
 mod screen_regions;
 mod stage;
 mod statuses;
+mod worktree_display;

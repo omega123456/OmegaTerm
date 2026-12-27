@@ -1,3 +1,5 @@
+use omegaterm_engine::contract::worktrees::RepositoryPlace;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ShownWorktree {
     pub name: String,
@@ -5,6 +7,13 @@ pub struct ShownWorktree {
 }
 
 impl ShownWorktree {
+    pub fn of(place: &RepositoryPlace) -> Option<Self> {
+        Some(Self {
+            name: place.worktree.clone()?,
+            project: place.project.clone(),
+        })
+    }
+
     pub fn note(&self) -> String {
         format!("Worktree of {}", self.project)
     }

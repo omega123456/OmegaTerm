@@ -71,7 +71,15 @@ pub fn close_tab_and_remove_item(tab: &Tab, parts: &MenuParts<'_>) -> Option<Pop
 }
 
 fn removing_item(label: &'static str, pane: PaneId, parts: &MenuParts<'_>) -> PopupMenuItem {
-    parts.item(ItemText::plain(label), move |application, _| {
+    let shell_worktree = parts
+        .state
+        .pane(pane)
+        .and_then(|state| state.shell_worktree_beside_agent());
+    let text = ItemText {
+        label: label.into(),
+        note: shell_worktree.map(|name| format!("Shell worktree: {name}").into()),
+    };
+    parts.item(text, move |application, _| {
         application.want_worktree_removed(pane);
     })
 }

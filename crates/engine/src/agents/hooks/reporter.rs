@@ -1,12 +1,13 @@
 use std::env;
 use std::ffi::OsString;
 use std::io::{self, Read};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process;
 
 use serde_json::Value;
 
-use super::rules::HookRules;
+pub use super::claude::ClaudeSession;
+use super::rules::{FolderReport, HookRules};
 use crate::agents::catalogue::Catalogue;
 use crate::agents::conversations::hook_reports::{ConversationReport, HookReports};
 use crate::agents::conversations::is_usable;
@@ -25,6 +26,7 @@ const LONGEST_INPUT: u64 = 16 * 1024 * 1024;
 pub struct ReportCall {
     agent: AgentId,
     conversation: Option<String>,
+    folder: Option<PathBuf>,
 }
 
 pub struct ReportScene<'call> {
@@ -32,6 +34,12 @@ pub struct ReportScene<'call> {
     pub catalogue: &'call Catalogue,
     pub programs_above: &'call [RunningProgram],
     pub input: &'call mut dyn Read,
+    pub claude: Option<ClaudeSession>,
+}
+
+struct ReportDetails {
+    conversation: Option<String>,
+    folder: Option<PathBuf>,
 }
 
 enum NamedConversation {
@@ -43,10 +51,15 @@ enum NamedConversation {
 impl ReportCall {
     pub fn from_arguments(mut arguments: impl Iterator<Item = OsString>) -> Option<Self> {
         arguments.next().filter(|word| word == REPORT_WORD)?;
-        let mut texts = arguments.map(|argument| argument.to_string_lossy().into_owned());
+        let agent = AgentId(arguments.next()?.into_string().ok()?);
+        let conversation = arguments
+            .next()
+            .map(|text| text.to_string_lossy().into_owned());
+        let folder = arguments.next().map(PathBuf::from);
         Some(Self {
-            agent: AgentId(texts.next()?),
-            conversation: texts.next(),
+            agent,
+            conversation,
+            folder,
         })
     }
 
@@ -65,6 +78,7 @@ impl ReportCall {
                 catalogue: &catalogue,
                 programs_above: &programs_above(process::id()),
                 input: &mut io::stdin().lock(),
+                claude: ClaudeSession::from_environment(|name| env::var(name).ok()),
             });
             let _ = report.map(|report| HookReports::in_folder(reports).keep(&report));
         }
@@ -75,20 +89,42 @@ impl ReportCall {
     }
 
     pub fn report(&self, scene: ReportScene<'_>) -> Option<ConversationReport> {
+        let program = scene.programs_above.iter().find(|program| {
+            let agent = scene.catalogue.agent_running_as(program);
+            agent.is_some_and(|agent| agent.id == self.agent)
+        })?;
+        let details = self.details(scene, program.id)?;
+        Some(ConversationReport {
+            agent: self.agent.clone(),
+            conversation: details.conversation,
+            folder: details.folder,
+            program: program.id,
+            program_started: program.started,
+        })
+    }
+
+    fn details(&self, scene: ReportScene<'_>, program: u32) -> Option<ReportDetails> {
+        if scene.rules.folder_report == Some(FolderReport::Claude) {
+            let input = scene.input.take(LONGEST_INPUT);
+            let folder = scene.claude?.folder_for(program, input)?;
+            return valid_folder(&folder).then_some(ReportDetails {
+                conversation: None,
+                folder: Some(folder),
+            });
+        }
         let conversation = match self.named_conversation(scene.rules, scene.input) {
             NamedConversation::Unknown => return None,
             NamedConversation::NotUsedYet => None,
             NamedConversation::Used(conversation) => Some(conversation),
         };
-        let program = scene.programs_above.iter().find(|program| {
-            let agent = scene.catalogue.agent_running_as(program);
-            agent.is_some_and(|agent| agent.id == self.agent)
-        })?;
-        Some(ConversationReport {
-            agent: self.agent.clone(),
+        let from_argument = scene.rules.folder_report == Some(FolderReport::Argument);
+        let folder = self
+            .folder
+            .clone()
+            .filter(|folder| from_argument && valid_folder(folder));
+        Some(ReportDetails {
             conversation,
-            program: program.id,
-            program_started: program.started,
+            folder,
         })
     }
 
@@ -103,6 +139,16 @@ impl ReportCall {
             Some(_) | None => NamedConversation::Unknown,
         }
     }
+}
+
+fn valid_folder(folder: &Path) -> bool {
+    folder.is_absolute() && has_no_control_characters(folder)
+}
+
+fn has_no_control_characters(folder: &Path) -> bool {
+    folder
+        .to_str()
+        .is_some_and(|folder| !folder.chars().any(char::is_control))
 }
 
 fn reports_folder(rules: &HookRules) -> Option<PathBuf> {

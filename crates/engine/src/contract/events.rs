@@ -69,4 +69,11 @@ pub enum PaneEvent {
     CommandLineChanged(CommandLineKind),
     Closed,
     ResumableAgentChanged(Option<PaneAgent>),
+    AgentWorktreeChanged(Option<AgentWorktree>),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AgentWorktree {
+    pub name: String,
+    pub repository: Option<RepositoryPlace>,
 }
