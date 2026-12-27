@@ -1,20 +1,18 @@
 ### Features
 
-- Agent overview: a new button and shortcut show all open agents in one list. The shortcut is Cmd+Shift+J on a Mac and Ctrl+Shift+J on Windows.
+- Agent overview: filter chips All, Needs you, Working and Finished, each with its count. Rows lead with the task title, then project, branch and time in status. Escape clears the search first.
+- Worktree list: filter and group worktrees from the keyboard. Your chosen grouping is remembered. The list shows worktrees from all open local projects, each project in its own group, and it opens before git answers.
 
 ### Fixes
 
-- On a Mac, an update that needs administrator rights keeps the old app when it cannot tell that the installed one is whole. It checks the new app before replacing the old one, and installs only the version that was downloaded.
-- On Windows, omegaTerm no longer looks up network folders that you point at, or that WSL and servers report. This keeps the start quick and stops sending a hash of your login to the network folder.
-- On Windows, cmd shows omegaTerm only its prompt, so programs running in cmd cannot read omegaTerm's secret.
-- On Windows, a listing of PowerShell's module commands stops after one minute, and it stops its programs too.
-- Text that a server or another shell offers to type into the terminal appears only in the command line. Enter is never pressed for it.
-- A launcher whose names or values hold a secret is not remembered. A plain shell opens instead.
+- Repositories whose settings name a program or another file are no longer read in the background. This includes WSL, servers and after switching users. The tab bar strip says when a repository is held back.
+- omegaTerm no longer starts git in a folder where a file above it leads to another computer, because git could then pick up a different repository.
+- On Windows, omegaTerm checks where a .git file leads before touching it, so it contacts no other computer.
 
 ### Improvements
 
-- Output stays fast while the find bar is open, and search matches no longer stay marked after the text has moved away.
-- Many messages that arrive together are handled as quickly as single ones.
-- While the window is busy, each pane keeps only its newest waiting screen.
+- Worktree lists load faster, because several repositories are read at once.
+- Removing all clean worktrees asks once first. It names every worktree, including those hidden by search, and checks each one again before removing it. Quitting waits for a removal in progress.
+- New worktrees default to ~/.worktrees/<project> instead of ~/worktrees/<project>, so they stay out of sight with other dotfiles.
 
 Install steps for macOS and Windows are in the [README](https://github.com/omega123456/OmegaTerm#installing-it).
