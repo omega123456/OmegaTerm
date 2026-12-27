@@ -50,7 +50,7 @@ impl SampleRepository {
     }
 
     pub fn worktree_folder(&self, name: &str) -> PathBuf {
-        self.home.join("worktrees").join(PROJECT).join(name)
+        self.home.join(".worktrees").join(PROJECT).join(name)
     }
 
     pub fn place_of(&self, folder: &Path) -> RepositoryPlace {

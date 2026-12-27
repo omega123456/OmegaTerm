@@ -332,7 +332,7 @@ fn a_folder_for_worktrees_that_leads_nowhere_is_reported() {
     assert_eq!(
         messages_of("[general]\nworktree_folder = \"../copies\"\n"),
         [
-            "2: \"worktree_folder\" can be a folder in quotes, such as ~/worktrees/$project. It stays \"~/worktrees/$project\"."
+            "2: \"worktree_folder\" can be a folder in quotes, such as ~/.worktrees/$project. It stays \"~/.worktrees/$project\"."
         ]
     );
 }

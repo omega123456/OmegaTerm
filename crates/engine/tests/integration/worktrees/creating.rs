@@ -135,7 +135,7 @@ fn a_repository_without_commits_has_nothing_to_start_from() {
 #[test]
 fn a_folder_that_can_not_be_made_is_reported() {
     let shop = SampleRepository::new();
-    fs::write(shop.home.join("worktrees"), "a file, not a folder").unwrap();
+    fs::write(shop.home.join(".worktrees"), "a file, not a folder").unwrap();
 
     assert_eq!(
         create_called(&shop, "otter"),

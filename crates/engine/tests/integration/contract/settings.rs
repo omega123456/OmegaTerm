@@ -31,7 +31,7 @@ ssh_command_line = true
 sudo_command_line = true
 ask_before_stopping = true
 update_checks = "daily"
-worktree_folder = "~/worktrees/$project"
+worktree_folder = "~/.worktrees/$project"
 resume_agents = true
 new_agents = "ask"
 "#;

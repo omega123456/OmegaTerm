@@ -8,8 +8,8 @@ use crate::support::sample_application::SampleSetup;
 use super::panel_tester::PanelTester;
 
 const LABEL: &str = "Worktree folder";
-const USUAL_FOLDER: &str = "~/worktrees/$project";
-const REFUSAL: &str = "Not saved. Type a folder such as ~/worktrees/$project. The folder in use is still ~/worktrees/$project.";
+const USUAL_FOLDER: &str = "~/.worktrees/$project";
+const REFUSAL: &str = "Not saved. Type a folder such as ~/.worktrees/$project. The folder in use is still ~/.worktrees/$project.";
 
 fn field(cx: &mut TestAppContext) -> PanelTester<'_> {
     let setup = SampleSetup::default();

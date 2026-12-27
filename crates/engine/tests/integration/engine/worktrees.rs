@@ -80,7 +80,7 @@ fn created(tester: &PaneTester) -> CreatedWorktree {
 }
 
 fn worktree_folder(tester: &PaneTester) -> PathBuf {
-    tester.home.join("worktrees").join("shop").join(NAME)
+    tester.home.join(".worktrees").join("shop").join(NAME)
 }
 
 #[test]

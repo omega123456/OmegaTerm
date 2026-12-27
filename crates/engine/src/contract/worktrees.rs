@@ -7,7 +7,7 @@ use thiserror::Error;
 
 use super::identifiers::PaneId;
 
-const DEFAULT_WORKTREE_FOLDER: &str = "~/worktrees/$project";
+const DEFAULT_WORKTREE_FOLDER: &str = "~/.worktrees/$project";
 const VARIABLE_MARK: char = '$';
 const REPOSITORY_FILES: &str = ".git";
 const PREFIX_OF_CLAUDE_CODE: &str = "worktree-";

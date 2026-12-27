@@ -29,7 +29,7 @@ fn a_folder_can_start_at_home_anywhere_or_in_the_repository() {
     let usual = WorktreeFolder::default();
     assert_eq!(
         folder_for(usual.as_str(), &shop),
-        home().join("worktrees").join("shop")
+        home().join(".worktrees").join("shop")
     );
     assert_eq!(folder_for("~", &shop), home());
     assert_eq!(folder_for(&anywhere_text, &shop), anywhere);
@@ -49,7 +49,7 @@ fn a_repository_without_files_gives_its_name_without_the_ending() {
     let usual = WorktreeFolder::default();
     assert_eq!(
         folder_for(usual.as_str(), &bare),
-        home().join("worktrees").join("shop")
+        home().join(".worktrees").join("shop")
     );
 }
 

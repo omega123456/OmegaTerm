@@ -11,7 +11,7 @@ pub fn main_folder() -> PathBuf {
 }
 
 pub fn worktree_folder(name: &str) -> PathBuf {
-    home().join("worktrees").join("omegaTerm").join(name)
+    home().join(".worktrees").join("omegaTerm").join(name)
 }
 
 pub fn main_checkout() -> RepositoryPlace {

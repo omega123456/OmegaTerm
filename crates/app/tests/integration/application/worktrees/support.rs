@@ -54,7 +54,7 @@ pub fn overview() -> WorktreeOverview {
         ],
         local_branches: names(&["main", "command-alerts", "old-experiment", "fix-scroll"]),
         remote_branches: names(&["main", "windows-arm"]),
-        new_folders_in: home().join("worktrees").join("omegaTerm"),
+        new_folders_in: home().join(".worktrees").join("omegaTerm"),
         taken_folder_names: names(&["command-alerts", "taken"]),
         suggested_name: SUGGESTED_NAME.into(),
     }

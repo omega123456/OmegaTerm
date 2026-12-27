@@ -77,7 +77,7 @@ fn a_worktree_is_made_used_and_removed_with_force(cx: &mut TestAppContext) {
     window.wait_until("the tab is open", |window| {
         window.workspace().layout().tabs.len() == 2
     });
-    let worktree = folder.join("worktrees").join("shop").join(NAME);
+    let worktree = folder.join(".worktrees").join("shop").join(NAME);
     assert!(worktree.join("notes.txt").is_file());
     let new_pane = wait_for_place(&mut window, Some(NAME));
     assert_ne!(new_pane, first_pane);

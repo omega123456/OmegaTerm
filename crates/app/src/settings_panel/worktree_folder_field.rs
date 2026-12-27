@@ -57,7 +57,8 @@ pub(super) fn worktree_folder_row(
         explanation: EXPLANATION.into(),
         refusal: |folder: &WorktreeFolder| {
             format!(
-                "Not saved. Type a folder such as ~/worktrees/$project. The folder in use is still {folder}."
+                "Not saved. Type a folder such as {}. The folder in use is still {folder}.",
+                WorktreeFolder::default()
             )
         },
     };
