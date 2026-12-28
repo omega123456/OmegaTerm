@@ -1,6 +1,13 @@
 ### Features
 
-- Project commands: a new palette lists the tasks found in your project files. Pick one to type it into the pane, or to run it. Nothing is typed or started while the pane is busy, while a draft is waiting in the command line, or after the folder or shell has changed.
-- Worktrees in tabs and panes: Pi and Claude Code agents now show their worktree in the tab bar and pane rows. It follows the agent running in the foreground.
+- The command palette searches panes, actions and commands together, and now also finds the new-tab entries for each shell and the settings pages.
+- New shortcuts for worktrees, groups and moving a pane, and for find next and find previous. All of them can be set on the Keys page.
+- A split of a server pane logs in to the same server again. The README explains how it works.
+- The pane header shows when a login is running, when it failed, when the connection was lost and when the folder was not found.
+- Background Claude Code sessions: the session you follow is shown in the tab, the pane row and the saved layout.
+
+### Fixes
+
+- A plain `ssh` command is repeated as you typed it, also when a shell alias adds options to it.
 
 Install steps for macOS and Windows are in the [README](https://github.com/omega123456/OmegaTerm#installing-it).
