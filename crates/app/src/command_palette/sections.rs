@@ -7,6 +7,7 @@ use crate::application::state::Application;
 use super::action_rows::{is_listed, offered_actions, words_related_to};
 use super::filter::PaletteFilter;
 use super::opening_order::OpeningOrder;
+use super::palette_only_rows::PaletteOnlyRow;
 use super::pane_rows::searched_texts;
 use super::project_commands::{KnownCommands, related_texts, section_of_source};
 use super::ranking::{MatchRank, SearchedTexts};
@@ -155,6 +156,7 @@ impl RowSource<'_> {
         let everything = self
             .panes()
             .chain(self.actions().map(RowContent::Action))
+            .chain(self.palette_only_rows().map(RowContent::PaletteOnly))
             .chain(self.commands.all().map(RowContent::command));
         let mut ranked: Vec<(MatchRank, RowContent)> = everything
             .filter_map(|content| Some((self.rank(&content, query)?, content)))
@@ -171,6 +173,7 @@ impl RowSource<'_> {
         let related = match content {
             RowContent::Pane(row) => searched_texts(row.pane, self.application),
             RowContent::Action(action) => vec![words_related_to(*action).into()],
+            RowContent::PaletteOnly(row) => row.related_texts(),
             RowContent::ProjectCommand(command) => related_texts(command),
         };
         let searched = SearchedTexts {
@@ -191,6 +194,10 @@ impl RowSource<'_> {
                 .availability_of(*action, self.order.source_pane());
             !availability.is_hidden()
         })
+    }
+
+    fn palette_only_rows(&self) -> impl Iterator<Item = PaletteOnlyRow> {
+        PaletteOnlyRow::all_in(self.application)
     }
 
     fn sections_of_everything(&self) -> Vec<Section> {
@@ -282,6 +289,10 @@ impl RowSource<'_> {
                 .actions()
                 .find(|offered| offered == action)
                 .map(RowContent::Action),
+            RecentChoice::PaletteOnly(action) => self
+                .palette_only_rows()
+                .find(|offered| offered.action == *action)
+                .map(RowContent::PaletteOnly),
             RecentChoice::ProjectCommand(chosen) => self
                 .commands
                 .all()

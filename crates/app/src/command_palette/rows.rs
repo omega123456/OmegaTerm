@@ -2,10 +2,11 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::project_commands::ProjectCommand;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-use crate::application::command_palette::ChosenProjectCommand;
+use crate::application::command_palette::{ChosenProjectCommand, PaletteOnlyAction};
 
 use super::action_rows::name_of_action;
 use super::filter::PaletteFilter;
+use super::palette_only_rows::PaletteOnlyRow;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum RowKind {
@@ -18,6 +19,7 @@ pub(super) enum RowKind {
 pub(super) enum RowIdentity {
     Pane(PaneId),
     Action(ShortcutAction),
+    PaletteOnly(PaletteOnlyAction),
     ProjectCommand(ChosenProjectCommand),
 }
 
@@ -31,6 +33,7 @@ pub(super) struct PaneRow {
 pub(super) enum RowContent {
     Pane(PaneRow),
     Action(ShortcutAction),
+    PaletteOnly(PaletteOnlyRow),
     ProjectCommand(Box<ProjectCommand>),
 }
 
@@ -59,7 +62,7 @@ impl RowContent {
     pub const fn kind(&self) -> RowKind {
         match self {
             Self::Pane(_) => RowKind::Pane,
-            Self::Action(_) => RowKind::Action,
+            Self::Action(_) | Self::PaletteOnly(_) => RowKind::Action,
             Self::ProjectCommand(_) => RowKind::ProjectCommand,
         }
     }
@@ -68,6 +71,7 @@ impl RowContent {
         match self {
             Self::Pane(row) => RowIdentity::Pane(row.pane),
             Self::Action(action) => RowIdentity::Action(*action),
+            Self::PaletteOnly(row) => RowIdentity::PaletteOnly(row.action.clone()),
             Self::ProjectCommand(command) => {
                 RowIdentity::ProjectCommand(ChosenProjectCommand::of(command))
             }
@@ -78,6 +82,7 @@ impl RowContent {
         match self {
             Self::Pane(row) => &row.name,
             Self::Action(action) => name_of_action(*action),
+            Self::PaletteOnly(row) => &row.name,
             Self::ProjectCommand(command) => &command.name,
         }
     }

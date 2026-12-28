@@ -71,7 +71,7 @@ pub fn width_covered_by_settings(application: &Application, cx: &App) -> Pixels 
     whole_width * application.share_of_settings_arrived(cx)
 }
 
-const fn label_of(page: SettingsPage) -> &'static str {
+pub(crate) const fn label_of(page: SettingsPage) -> &'static str {
     match page {
         SettingsPage::General => "General",
         SettingsPage::Look => "Look",

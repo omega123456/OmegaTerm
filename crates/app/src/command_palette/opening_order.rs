@@ -73,7 +73,7 @@ impl OpeningOrder {
 
     pub fn was_usable(&self, content: &RowContent) -> bool {
         match content {
-            RowContent::Pane(_) => true,
+            RowContent::Pane(_) | RowContent::PaletteOnly(_) => true,
             RowContent::Action(action) => !self.unusable_actions.contains(action),
             RowContent::ProjectCommand(command) => command.is_safe_name,
         }
@@ -83,6 +83,7 @@ impl OpeningOrder {
         let choice = match content.identity() {
             RowIdentity::Pane(_) => return false,
             RowIdentity::Action(action) => RecentChoice::Action(action),
+            RowIdentity::PaletteOnly(action) => RecentChoice::PaletteOnly(action),
             RowIdentity::ProjectCommand(command) => RecentChoice::ProjectCommand(command),
         };
         self.recent_choices.contains(&choice)

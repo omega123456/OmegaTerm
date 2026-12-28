@@ -8,8 +8,9 @@ use crate::support::sample_project::{package_command, package_source};
 use crate::support::window_tester::WindowTester;
 
 use super::support::{
-    ReadProject, deliver, folder_of, has_text, names, open_named_tab, open_palette, position_of,
-    rename_shown_tab, run, search_and_choose, selected_row,
+    NEW_TABS_ON_A_MAC, ReadProject, SETTINGS_PAGES, deliver, folder_of, has_text, names,
+    open_named_tab, open_palette, position_of, rename_shown_tab, run, search_and_choose,
+    selected_row,
 };
 
 fn rank(name: &str, query: &str) -> Option<MatchRank> {
@@ -140,4 +141,53 @@ fn a_new_search_starts_at_its_first_row(cx: &mut TestAppContext) {
 
     let first = names(&mut window)[0].clone();
     assert!(selected_row(&mut window).unwrap().starts_with(&first));
+}
+
+#[gpui::test]
+fn new_tabs_and_settings_pages_show_and_count_only_in_a_search(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    open_palette(&mut window);
+    window.press("shift-tab");
+    let listed = names(&mut window);
+
+    for name in NEW_TABS_ON_A_MAC.into_iter().chain(SETTINGS_PAGES) {
+        assert!(!listed.contains(&name.into()), "{name}");
+    }
+    assert!(has_text(&format!("Actions, {}", listed.len()), &mut window));
+
+    window.type_instead("settings:");
+    assert_eq!(names(&mut window), SETTINGS_PAGES);
+    assert!(has_text("Actions, 6", &mut window));
+    assert!(has_text("All, 6", &mut window));
+
+    window.press("escape");
+    assert_eq!(names(&mut window), listed);
+}
+
+#[gpui::test]
+fn new_tabs_and_settings_pages_are_found_by_name_and_by_related_words(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    open_palette(&mut window);
+
+    window.type_instead("new ba");
+    assert_eq!(names(&mut window), ["New bash tab"]);
+    window.type_instead("keys");
+    assert_eq!(names(&mut window)[0], "Settings: Keys");
+    window.type_instead("shortcuts");
+    assert_eq!(names(&mut window), ["Settings: Keys"]);
+
+    for related in ["terminal", "shell"] {
+        window.type_instead(related);
+        let found = names(&mut window);
+        let has_all = NEW_TABS_ON_A_MAC
+            .iter()
+            .all(|name| found.contains(&(*name).into()));
+        assert!(has_all, "{related}: {found:?}");
+    }
+    for related in ["preferences", "options"] {
+        window.type_instead(related);
+        let found = names(&mut window);
+        assert_eq!(found[0], "Settings", "{related}");
+        assert_eq!(found[1..], SETTINGS_PAGES, "{related}");
+    }
 }

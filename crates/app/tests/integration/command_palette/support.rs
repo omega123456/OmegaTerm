@@ -11,6 +11,7 @@ use omegaterm_engine::contract::project_commands::{
     ProjectCommandsRequest, ProjectCommandsResult, ProjectCommandsRound, ProjectCommandsSnapshot,
 };
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::support::window_tester::{AccessibleElement, WindowTester};
@@ -19,6 +20,15 @@ pub const PALETTE: &str = "command-palette-list";
 pub const ROWS: &str = "command-palette-rows";
 pub const SEARCH: &str = "Find a pane, action or command";
 const ROW_ID: &str = "palette-row-";
+pub const NEW_TABS_ON_A_MAC: [&str; 3] = ["New zsh tab", "New bash tab", "New fish tab"];
+pub const SETTINGS_PAGES: [&str; 6] = [
+    "Settings: General",
+    "Settings: Look",
+    "Settings: Prompt",
+    "Settings: Keys",
+    "Settings: Mouse",
+    "Settings: Alerts",
+];
 
 pub struct ReadProject {
     pub availability: ProjectCommandsAvailability,
@@ -158,6 +168,14 @@ pub fn open_named_tab(name: &'static str, window: &mut WindowTester<'_>) -> Pane
     window.change(Application::open_default_tab);
     rename_shown_tab(name, window);
     window.focused_pane()
+}
+
+pub fn shells_of_panes(window: &WindowTester<'_>) -> Vec<ShellId> {
+    let workspace = window.workspace();
+    let panes = workspace.all_panes().into_iter();
+    panes
+        .map(|pane| workspace.pane(pane).unwrap().shell.clone())
+        .collect()
 }
 
 pub fn types_into_a_pane(request: &Request) -> bool {

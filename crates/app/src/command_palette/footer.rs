@@ -19,6 +19,7 @@ const ROW_GAP: f32 = 6.0;
 const CAP_HEIGHT: f32 = 20.0;
 const DISABLED_OPACITY: f32 = 0.45;
 const ESCAPE_LABEL: &str = "esc";
+const RUN_LABEL: &str = "Run";
 
 pub(super) struct FooterButton {
     pub id: &'static str,
@@ -45,13 +46,18 @@ pub(super) struct Footer {
 impl Footer {
     pub fn of(content: &RowContent, application: &Application) -> Self {
         match content {
-            RowContent::Pane(_) => Self {
-                buttons: vec![enter_button("Go to pane", application)],
-                reason: None,
-                has_room_for_the_filters: true,
-            },
+            RowContent::Pane(_) => Self::with_enter("Go to pane", application),
             RowContent::Action(action) => Self::of_action(*action, application),
+            RowContent::PaletteOnly(_) => Self::with_enter(RUN_LABEL, application),
             RowContent::ProjectCommand(command) => Self::of_command(command, application),
+        }
+    }
+
+    fn with_enter(label: &'static str, application: &Application) -> Self {
+        Self {
+            buttons: vec![enter_button(label, application)],
+            reason: None,
+            has_room_for_the_filters: true,
         }
     }
 
@@ -61,7 +67,7 @@ impl Footer {
         Self {
             buttons: vec![FooterButton {
                 is_enabled: availability.is_available(),
-                ..enter_button("Run", application)
+                ..enter_button(RUN_LABEL, application)
             }],
             reason: availability.reason().map(str::to_owned),
             has_room_for_the_filters: true,

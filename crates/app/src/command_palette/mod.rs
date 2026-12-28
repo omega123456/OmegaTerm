@@ -6,6 +6,7 @@ mod footer;
 mod key_labels;
 mod list;
 mod opening_order;
+mod palette_only_rows;
 mod pane_rows;
 mod preview;
 mod project_commands;
@@ -27,6 +28,7 @@ use omegaterm_engine::contract::project_commands::ProjectCommand;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::actions::pressed_action;
+use crate::application::command_palette::PaletteOnlyAction;
 use crate::application::open_list::OpenList;
 use crate::application::project_commands::WantedProjectLaunch;
 use crate::application::state::Application;
@@ -302,6 +304,7 @@ impl CommandPalette {
                 self.browse_project_commands(place);
             }
             RowContent::Action(action) => self.run_action(*action, place.cx),
+            RowContent::PaletteOnly(row) => self.run_palette_only_action(&row.action, place.cx),
         }
     }
 
@@ -314,6 +317,12 @@ impl CommandPalette {
     fn run_action(&self, action: ShortcutAction, cx: &mut Context<Self>) {
         self.application.update(cx, |application, cx| {
             application.run_palette_action(action, cx);
+        });
+    }
+
+    fn run_palette_only_action(&self, action: &PaletteOnlyAction, cx: &mut Context<Self>) {
+        self.application.update(cx, |application, cx| {
+            application.run_palette_only_action(action, cx);
         });
     }
 

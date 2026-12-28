@@ -1,7 +1,9 @@
 use gpui::{KeyDownEvent, KeyUpEvent, Keystroke, TestAppContext};
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::input::{Key, NamedKey};
+use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::application::worktrees::support::{answer_with, overview};
@@ -13,7 +15,7 @@ use crate::support::worktrees::{main_checkout, repository_event};
 
 use super::support::{
     PALETTE, ReadProject, deliver, folder_of, open_named_tab, open_palette, open_project_filter,
-    types_into_a_pane,
+    shells_of_panes, types_into_a_pane,
 };
 
 const REPEATS: usize = 5;
@@ -179,4 +181,36 @@ fn a_held_enter_does_not_answer_a_question(cx: &mut TestAppContext) {
     window.go_to_with_tab_key("Close and stop");
     window.press("enter");
     assert!(window.workspace().pane(busy).is_none());
+}
+
+#[gpui::test]
+fn a_held_enter_opens_one_tab_and_never_reaches_it(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    open_palette(&mut window);
+    window.type_instead("new bash tab");
+
+    send_enter("enter", false, &mut window);
+    repeat_enter("enter", &mut window);
+    let_go_of_enter(&mut window);
+
+    assert_eq!(shells_of_panes(&window), [ShellId::Zsh, ShellId::Bash]);
+    assert!(!window.has_sent(types_into_a_pane));
+}
+
+#[gpui::test]
+fn a_held_enter_changes_nothing_in_the_settings_that_open(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    open_palette(&mut window);
+    window.type_instead("settings: mouse");
+    send_enter("enter", false, &mut window);
+    let before = window.requests.all();
+
+    repeat_enter("enter", &mut window);
+    let_go_of_enter(&mut window);
+
+    let page = window
+        .application
+        .read_with(&*window.cx, |application, _| application.settings_page());
+    assert_eq!(page, Some(SettingsPage::Mouse));
+    assert_eq!(window.requests.all(), before);
 }

@@ -1,6 +1,6 @@
 use gpui::{
-    AnyElement, Div, FontWeight, IntoElement as _, ParentElement as _, Stateful, Styled as _, div,
-    prelude::FluentBuilder as _, relative,
+    AnyElement, Div, FontWeight, IntoElement as _, ParentElement as _, Stateful, Styled as _, Svg,
+    div, prelude::FluentBuilder as _, relative,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::TabIcon;
@@ -8,6 +8,7 @@ use omegaterm_engine::contract::project_commands::ProjectCommand;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::app_zoom::sized;
+use crate::application::command_palette::PaletteOnlyAction;
 use crate::application::pane_state::{PART_SEPARATOR, PaneState};
 use crate::application::state::Application;
 use crate::icons::tab_icon;
@@ -101,6 +102,7 @@ impl RowDrawing<'_> {
         match content {
             RowContent::Pane(row) => self.pane_parts(row),
             RowContent::Action(action) => self.action_parts(*action),
+            RowContent::PaletteOnly(row) => self.palette_only_parts(&row.action),
             RowContent::ProjectCommand(command) => self.command_parts(command),
         }
     }
@@ -151,13 +153,9 @@ impl RowDrawing<'_> {
     fn action_parts(&self, action: ShortcutAction) -> RowParts {
         let availability = self.application.availability_of(action, self.source_pane);
         let is_usable = availability.is_available();
-        let picture = picture_slot()
-            .when(!is_usable, |slot| slot.opacity(DISABLED_PICTURE_OPACITY))
-            .child(
-                icon_of_action(action)
-                    .size(sized(ICON_SIZE))
-                    .text_color(self.style.colours.quiet),
-            );
+        let picture = self
+            .icon_in_slot(icon_of_action(action))
+            .when(!is_usable, |slot| slot.opacity(DISABLED_PICTURE_OPACITY));
         let keys = key_label(self.application, action);
         RowParts {
             picture: picture.into_any_element(),
@@ -167,6 +165,23 @@ impl RowDrawing<'_> {
                 .map(|keys| self.at_the_end().child(keys).into_any_element())
                 .into_iter()
                 .collect(),
+        }
+    }
+
+    fn palette_only_parts(&self, action: &PaletteOnlyAction) -> RowParts {
+        let picture = match action {
+            PaletteOnlyAction::NewTab(shell) => {
+                Picture::of_shell(shell).in_pane_slot(&self.style.colours)
+            }
+            PaletteOnlyAction::SettingsPage(_) => {
+                self.icon_in_slot(icon_of_action(ShortcutAction::Settings))
+            }
+        };
+        RowParts {
+            picture: picture.into_any_element(),
+            is_usable: true,
+            detail: String::new(),
+            end: Vec::new(),
         }
     }
 
@@ -184,15 +199,20 @@ impl RowDrawing<'_> {
             .at_the_end()
             .child(source_tag(command))
             .into_any_element();
-        let prompt = tab_icon(TabIcon::Prompt)
-            .size(sized(ICON_SIZE))
-            .text_color(colours.quiet);
+        let picture = self.icon_in_slot(tab_icon(TabIcon::Prompt));
         RowParts {
-            picture: picture_slot().child(prompt).into_any_element(),
+            picture: picture.into_any_element(),
             is_usable,
             detail: subtitle.unwrap_or_default(),
             end: badge.into_iter().chain([tag]).collect(),
         }
+    }
+
+    fn icon_in_slot(&self, icon: Svg) -> Div {
+        let icon = icon
+            .size(sized(ICON_SIZE))
+            .text_color(self.style.colours.quiet);
+        picture_slot().child(icon)
     }
 
     fn at_the_end(&self) -> Div {
@@ -208,6 +228,7 @@ impl RowDrawing<'_> {
         let details = match content {
             RowContent::Pane(row) => self.spoken_details_of_pane(row),
             RowContent::Action(action) => self.spoken_details_of_action(*action),
+            RowContent::PaletteOnly(_) => Vec::new(),
             RowContent::ProjectCommand(command) => {
                 vec![Some(command.source_label.clone()), row_badge(command)]
             }

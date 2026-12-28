@@ -199,3 +199,22 @@ fn the_filter_the_selection_and_the_count_are_announced(cx: &mut TestAppContext)
         .find(|element| element.id().contains("command-palette-selection"));
     assert_eq!(announced.unwrap().label(), "Panes, Notes, zsh, ~, 1 of 1");
 }
+
+#[gpui::test]
+fn new_tabs_are_in_the_filters_all_and_actions(cx: &mut TestAppContext) {
+    let mut window = window_with_a_project(cx);
+    open_palette(&mut window);
+    deliver_one_command(&mut window);
+    window.type_instead("new bash");
+
+    let expected = ["New bash tab"];
+    assert_eq!(names(&mut window), expected);
+    for filter in ["Project", "Panes"] {
+        window.press("tab");
+        assert_eq!(chosen_filter(&mut window), filter);
+        assert!(names(&mut window).is_empty(), "{filter}");
+    }
+    window.press("tab");
+    assert_eq!(chosen_filter(&mut window), "Actions");
+    assert_eq!(names(&mut window), expected);
+}

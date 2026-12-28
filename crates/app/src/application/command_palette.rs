@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use gpui::Context;
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::project_commands::ProjectCommand;
+use omegaterm_engine::contract::remembered_state::SettingsPage;
+use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::actions::{PaneShortcut, run_in_pane, run_shortcut};
@@ -21,8 +23,15 @@ pub struct ChosenProjectCommand {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PaletteOnlyAction {
+    NewTab(ShellId),
+    SettingsPage(SettingsPage),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RecentChoice {
     Action(ShortcutAction),
+    PaletteOnly(PaletteOnlyAction),
     ProjectCommand(ChosenProjectCommand),
 }
 
@@ -160,6 +169,28 @@ impl Application {
             return;
         };
         run_in_pane(self, PaneShortcut { pane, action }, cx);
+    }
+
+    pub(crate) fn run_palette_only_action(
+        &mut self,
+        action: &PaletteOnlyAction,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(opened) = self.opened_palette() else {
+            return;
+        };
+        if self.closes_without_its_pane(cx) {
+            return;
+        }
+        self.remember_choice(RecentChoice::PaletteOnly(action.clone()));
+        self.close_list(cx);
+        if let Some(pane) = opened.pane {
+            self.focus_pane(pane, cx);
+        }
+        match action {
+            PaletteOnlyAction::NewTab(shell) => self.open_tab(shell, cx),
+            PaletteOnlyAction::SettingsPage(page) => self.open_settings(*page, cx),
+        }
     }
 
     pub(crate) fn closes_without_its_pane(&mut self, cx: &mut Context<Self>) -> bool {

@@ -224,3 +224,24 @@ fn without_a_pane_only_what_needs_none_is_available(cx: &mut TestAppContext) {
         assert_eq!(reason_for(action), None, "{action}");
     }
 }
+
+#[gpui::test]
+fn new_tabs_and_settings_pages_do_nothing_when_their_pane_has_closed(cx: &mut TestAppContext) {
+    for name in ["New bash tab", "Settings: Keys"] {
+        let mut window = WindowTester::open(SampleSetup::default(), cx);
+        let source = open_named_tab("Work", &mut window);
+        open_palette(&mut window);
+        window.type_instead(name);
+        close(source, &mut window);
+        let before = window.workspace();
+
+        window.press("enter");
+
+        assert!(!window.is_on_screen(PALETTE), "{name}");
+        assert_eq!(window.workspace(), before, "{name}");
+        let has_settings = window.application.read_with(&*window.cx, |application, _| {
+            application.settings_page().is_some()
+        });
+        assert!(!has_settings, "{name}");
+    }
+}

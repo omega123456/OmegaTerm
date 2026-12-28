@@ -6,8 +6,9 @@ use omegaterm_app::application::open_list::OpenList;
 use omegaterm_app::application::state::Application;
 use omegaterm_app::command_palette::action_rows::{ActionPlace, place_of_action};
 use omegaterm_engine::contract::agents::AgentStatus;
+use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::requests::Request;
-use omegaterm_engine::contract::shells::Platform;
+use omegaterm_engine::contract::shells::{Platform, ShellId};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::settings::shortcut_details::ShortcutGroup;
 
@@ -18,7 +19,8 @@ use crate::support::window_tester::WindowTester;
 use crate::support::worktrees::worktree_event;
 
 use super::support::{
-    PALETTE, click_row, open_named_tab, open_palette, rename_shown_tab, run, search_and_choose,
+    PALETTE, SETTINGS_PAGES, click_row, has_text, open_named_tab, open_palette, rename_shown_tab,
+    run, search_and_choose, shells_of_panes,
 };
 
 const ACTIONS_IN_A_PART: usize = 5;
@@ -265,5 +267,89 @@ fn shortcuts_that_have_nothing_to_do_stay_as_quiet_as_before(cx: &mut TestAppCon
         window.press_shortcut(action);
         assert_eq!(note_of(&window), None, "{action}");
         assert_eq!(window.workspace(), before, "{action}");
+    }
+}
+
+fn assert_a_new_tab_opens_as_from_the_menu(name: &str, shell: &ShellId, cx: &mut TestAppContext) {
+    let platform = shell.platform();
+    let mut with_menu = busy_window(platform, cx);
+    with_menu.change(|application, cx| application.open_tab(shell, cx));
+    let expected = outcome_in(&with_menu);
+
+    let mut with_palette = busy_window(platform, cx);
+    open_palette(&mut with_palette);
+    search_and_choose(name, &mut with_palette);
+
+    assert_eq!(outcome_in(&with_palette), expected, "{name}");
+    let workspace = with_palette.workspace();
+    assert_eq!(workspace.focused_pane().unwrap().shell, *shell);
+    assert!(with_palette.has_keyboard_on("Terminal"));
+}
+
+#[gpui::test]
+fn each_shell_of_a_mac_opens_one_tab_as_from_the_menu(cx: &mut TestAppContext) {
+    assert_a_new_tab_opens_as_from_the_menu("New zsh tab", &ShellId::Zsh, cx);
+    assert_a_new_tab_opens_as_from_the_menu("New bash tab", &ShellId::Bash, cx);
+    assert_a_new_tab_opens_as_from_the_menu("New fish tab", &ShellId::Fish, cx);
+}
+
+#[gpui::test]
+fn each_shell_of_windows_opens_one_tab_as_from_the_menu(cx: &mut TestAppContext) {
+    let ubuntu = ShellId::Wsl("Ubuntu".into());
+    assert_a_new_tab_opens_as_from_the_menu("New PowerShell tab", &ShellId::PowerShell, cx);
+    assert_a_new_tab_opens_as_from_the_menu("New cmd tab", &ShellId::Cmd, cx);
+    assert_a_new_tab_opens_as_from_the_menu("New Git Bash tab", &ShellId::GitBash, cx);
+    assert_a_new_tab_opens_as_from_the_menu("New Ubuntu (WSL) tab", &ubuntu, cx);
+}
+
+#[gpui::test]
+fn each_settings_page_opens_also_when_another_one_is_open(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+
+    for (name, page) in SETTINGS_PAGES.into_iter().zip(SettingsPage::ALL) {
+        open_palette(&mut window);
+        search_and_choose(name, &mut window);
+
+        let shown = window
+            .application
+            .read_with(&*window.cx, |application, _| application.settings_page());
+        assert_eq!(shown, Some(*page), "{name}");
+        assert!(!window.is_on_screen(PALETTE), "{name}");
+    }
+    assert_eq!(window.tab_names().len(), 1);
+}
+
+#[gpui::test]
+fn a_click_opens_a_new_tab_and_a_settings_page(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    open_palette(&mut window);
+    window.type_instead("new");
+    click_row("New bash tab", &mut window);
+    assert_eq!(shells_of_panes(&window), [ShellId::Zsh, ShellId::Bash]);
+
+    open_palette(&mut window);
+    window.type_instead("settings");
+    click_row("Settings: Alerts", &mut window);
+    let shown = window
+        .application
+        .read_with(&*window.cx, |application, _| application.settings_page());
+    assert_eq!(shown, Some(SettingsPage::Alerts));
+}
+
+#[gpui::test]
+fn enter_runs_a_new_tab_and_a_settings_page_but_the_keys_for_a_new_pane_do_not(
+    cx: &mut TestAppContext,
+) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let before = window.workspace();
+    open_palette(&mut window);
+
+    for name in ["New bash tab", "Settings: Look"] {
+        window.type_instead(name);
+        assert!(has_text("Run", &mut window), "{name}");
+        window.press("cmd-enter");
+        window.press("cmd-d");
+        assert!(window.is_on_screen(PALETTE), "{name}");
+        assert_eq!(window.workspace(), before, "{name}");
     }
 }
