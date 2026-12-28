@@ -10,6 +10,7 @@ use crate::application::naming_layouts::LayoutSource;
 use crate::application::open_list::OpenList;
 use crate::application::questions::ClosingTarget;
 use crate::application::state::Application;
+use crate::application::worktrees::making::{WorktreeSource, WorktreeSpot};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PaneShortcut {
@@ -30,6 +31,19 @@ pub fn run_in_pane(
 }
 
 pub fn run_shortcut(
+    application: &mut Application,
+    action: ShortcutAction,
+    cx: &mut Context<Application>,
+) {
+    let pane = application.workspace().focused_pane().map(|pane| pane.id);
+    if let Some(reason) = application.availability_of(action, pane).reason() {
+        application.show_note(reason, cx);
+        return;
+    }
+    run_available_action(application, action, cx);
+}
+
+fn run_available_action(
     application: &mut Application,
     action: ShortcutAction,
     cx: &mut Context<Application>,
@@ -75,6 +89,18 @@ pub fn run_shortcut(
         ShortcutAction::SaveLayout => application.ask_for_layout_name(LayoutSource::OpenTabs, cx),
         ShortcutAction::ShowSnapshots => application.switch_list(OpenList::Snapshots, cx),
         ShortcutAction::TakeSnapshot => application.take_snapshot(cx),
+        ShortcutAction::NewWorktree => application.want_worktree_at(WorktreeSpot::Tab, cx),
+        ShortcutAction::SplitRightInWorktree => {
+            application.want_worktree_at(WorktreeSpot::Beside(Edge::Right), cx);
+        }
+        ShortcutAction::SplitDownInWorktree => {
+            application.want_worktree_at(WorktreeSpot::Beside(Edge::Bottom), cx);
+        }
+        ShortcutAction::CleanUpWorktrees => application.want_worktree_list(cx),
+        ShortcutAction::ClosePaneAndRemoveWorktree => application.want_focused_worktree_removed(),
+        ShortcutAction::MovePaneToOwnTab => application.move_focused_pane_to_own_tab(cx),
+        ShortcutAction::NewGroup => application.add_group(cx),
+        ShortcutAction::MoveTabToNewGroup => application.move_shown_tab_to_new_group(cx),
     }
 }
 
@@ -88,6 +114,24 @@ impl Application {
     fn close_focused_pane(&mut self, cx: &mut Context<Self>) {
         if let Some(pane) = self.workspace().focused_pane().map(|pane| pane.id) {
             self.close_when_agreed(ClosingTarget::Pane(pane), cx);
+        }
+    }
+
+    fn want_worktree_at(&mut self, spot: WorktreeSpot, cx: &mut Context<Self>) {
+        if let Some(pane) = self.workspace().focused_pane().map(|pane| pane.id) {
+            self.want_worktree(WorktreeSource { pane, spot }, cx);
+        }
+    }
+
+    fn want_focused_worktree_removed(&mut self) {
+        if let Some(pane) = self.workspace().focused_pane().map(|pane| pane.id) {
+            self.want_worktree_removed(pane);
+        }
+    }
+
+    fn move_focused_pane_to_own_tab(&mut self, cx: &mut Context<Self>) {
+        if let Some(pane) = self.workspace().focused_pane().map(|pane| pane.id) {
+            self.move_pane_to_own_tab(pane, cx);
         }
     }
 
@@ -116,6 +160,12 @@ impl Application {
     fn close_shown_tab(&mut self, cx: &mut Context<Self>) {
         if let Some(tab) = self.workspace().active_tab().map(|tab| tab.id) {
             self.close_when_agreed(ClosingTarget::Tab(tab), cx);
+        }
+    }
+
+    fn move_shown_tab_to_new_group(&mut self, cx: &mut Context<Self>) {
+        if let Some(tab) = self.workspace().active_tab().map(|tab| tab.id) {
+            self.change_workspace(self.workspace().with_tab_in_new_group(tab), cx);
         }
     }
 

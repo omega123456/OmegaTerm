@@ -2,6 +2,7 @@ use gpui::{Div, ParentElement as _, SharedString, Styled as _, div};
 use gpui_component::menu::PopupMenuItem;
 use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::shells::{CommandLineKind, ShellId};
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::app_zoom::{drawn_length, sized};
 use crate::application::state::Application;
@@ -9,7 +10,7 @@ use crate::icons::{ControlIcon, control_icon};
 use crate::window::picture::Picture;
 use crate::window::whole_name::NamePlace;
 
-use super::menu_parts::{ItemText, MenuParts, clickable_line, line_with, quiet_note};
+use super::menu_parts::{ActionOfPane, ItemText, MenuParts, clickable_line, line_with, quiet_note};
 use super::widest_shell_menu;
 use super::worktree_items::{clean_up_item, new_worktree_item};
 
@@ -21,10 +22,14 @@ pub fn items(parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     let shells = parts.state.shells().installed();
     let shell_items = shells.iter().map(|shell| shell_item(&shell.id, parts));
     let focused_pane = parts.state.workspace().focused_pane().map(|pane| pane.id);
+    let new_group = ActionOfPane {
+        action: ShortcutAction::NewGroup,
+        pane: focused_pane,
+    };
     let new_things = [
         PopupMenuItem::separator(),
         new_worktree_item(focused_pane, parts),
-        parts.item(ItemText::plain("New group"), Application::add_group),
+        parts.action_item(new_group, Application::add_group),
         PopupMenuItem::separator(),
         clean_up_item(parts),
         parts.item(

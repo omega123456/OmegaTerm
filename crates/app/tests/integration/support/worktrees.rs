@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use omegaterm_engine::contract::events::{Event, PaneEvent};
+use omegaterm_engine::contract::events::{AgentWorktree, Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::worktrees::RepositoryPlace;
 
@@ -40,4 +40,19 @@ pub fn repository_event(pane: PaneId, place: RepositoryPlace) -> Event {
 
 pub fn worktree_event(pane: PaneId, name: &str) -> Event {
     repository_event(pane, place_in_worktree(name))
+}
+
+pub fn agent_place_event(pane: PaneId, repository: RepositoryPlace) -> Event {
+    let name = repository
+        .worktree
+        .as_ref()
+        .unwrap_or(&repository.project)
+        .clone();
+    Event::Pane {
+        pane,
+        event: PaneEvent::AgentWorktreeChanged(Some(AgentWorktree {
+            name,
+            repository: Some(repository),
+        })),
+    }
 }

@@ -18,7 +18,7 @@ use super::pane_state::PaneState;
 use super::questions::{ClosingTarget, PastedLines};
 use super::state::Application;
 
-pub(super) const NO_ROOM_NOTE: &str = "There is no room for another pane";
+pub(crate) const NO_ROOM_NOTE: &str = "There is no room for another pane";
 const TEXT_SIZE_STEP: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

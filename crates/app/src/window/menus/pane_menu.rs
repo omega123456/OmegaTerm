@@ -5,7 +5,7 @@ use omegaterm_engine::workspace::split_tree::{Edge, Neighbour};
 
 use crate::actions::{PaneShortcut, run_in_pane};
 
-use super::menu_parts::{ItemText, MenuParts};
+use super::menu_parts::{ActionOfPane, MenuParts};
 use super::worktree_items::{close_pane_and_remove_item, worktree_split_items};
 
 pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
@@ -17,6 +17,10 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     let is_too_narrow = !has_room(Edge::Right);
     let is_too_low = !has_room(Edge::Bottom);
     let item = |label, action| shortcut_item(label, PaneShortcut { pane, action }, parts);
+    let to_own_tab = ActionOfPane {
+        action: ShortcutAction::MovePaneToOwnTab,
+        pane: Some(pane),
+    };
     let [worktree_right, worktree_below] = worktree_split_items(pane, parts);
     let items = [
         item("Copy", ShortcutAction::Copy),
@@ -32,12 +36,9 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
         item("Zoom", ShortcutAction::Zoom).disabled(is_alone),
         item("Make all panes equal", ShortcutAction::EqualPanes).disabled(is_alone),
         PopupMenuItem::separator(),
-        parts
-            .item(
-                ItemText::plain("Move to its own tab"),
-                move |application, cx| application.move_pane_to_own_tab(pane, cx),
-            )
-            .disabled(is_alone),
+        parts.action_item(to_own_tab, move |application, cx| {
+            application.move_pane_to_own_tab(pane, cx);
+        }),
         item("Close pane", ShortcutAction::ClosePane),
     ];
     let removing = close_pane_and_remove_item(pane, parts);

@@ -10,7 +10,9 @@ use crate::application::events::{ApplicationEvent, RenamedItem};
 use crate::application::questions::ClosingTarget;
 use crate::icons::tab_icon;
 
-use super::menu_parts::{ChoiceName, ChoiceParts, ItemText, MenuParts, row_of_choices};
+use super::menu_parts::{
+    ActionOfPane, ChoiceName, ChoiceParts, ItemText, MenuParts, row_of_choices,
+};
 use super::worktree_items::{close_tab_and_remove_item, new_worktree_item, worktree_split_items};
 
 const ICON_SIZE: f32 = 20.0;
@@ -111,12 +113,13 @@ fn grouping_items(tab: &Tab, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
                 application.change_workspace(next, cx);
             })
         });
-    let new_group = parts.item(
-        ItemText::plain("Move to a new group"),
-        move |application, cx| {
-            application.change_workspace(application.workspace().with_tab_in_new_group(id), cx);
-        },
-    );
+    let to_new_group = ActionOfPane {
+        action: ShortcutAction::MoveTabToNewGroup,
+        pane: Some(tab.focused_pane),
+    };
+    let new_group = parts.action_item(to_new_group, move |application, cx| {
+        application.change_workspace(application.workspace().with_tab_in_new_group(id), cx);
+    });
     let leaving = tab.group.map(|_| {
         parts.item(
             ItemText::plain("Take out of the group"),

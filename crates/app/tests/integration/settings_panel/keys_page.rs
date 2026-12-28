@@ -213,6 +213,37 @@ fn a_shortcut_without_default_keys_goes_back_to_none(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn commands_that_were_only_in_menus_take_keys(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Keys, cx);
+
+    for (action, label) in [
+        (
+            ShortcutAction::SplitRightInWorktree,
+            "Split right in a new worktree",
+        ),
+        (
+            ShortcutAction::SplitDownInWorktree,
+            "Split down in a new worktree",
+        ),
+        (
+            ShortcutAction::ClosePaneAndRemoveWorktree,
+            "Close pane and remove worktree",
+        ),
+        (ShortcutAction::MovePaneToOwnTab, "Move to its own tab"),
+        (ShortcutAction::NewWorktree, "New worktree"),
+        (ShortcutAction::NewGroup, "New group"),
+        (ShortcutAction::MoveTabToNewGroup, "Move to a new group"),
+        (ShortcutAction::CleanUpWorktrees, "Clean up worktrees"),
+    ] {
+        window.use_control(&format!("{label}: None. Change"), "enter");
+        window.press("cmd-shift-k");
+
+        let new_keys = ShortcutKeys::Changed(keys("Cmd+Shift+K"));
+        window.assert_changed(&SettingChange::Shortcut(change(action, new_keys)));
+    }
+}
+
+#[gpui::test]
 fn the_search_finds_actions_and_keys(cx: &mut TestAppContext) {
     let mut window = PanelTester::open(SettingsPage::Keys, cx);
     window.go_to_with_tab_key("Find an action or keys");

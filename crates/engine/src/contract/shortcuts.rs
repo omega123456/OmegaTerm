@@ -48,6 +48,14 @@ named_choices! {
         ProjectCommands => "project_commands",
         FindNext => "find_next",
         FindPrevious => "find_previous",
+        NewWorktree => "new_worktree",
+        SplitRightInWorktree => "split_right_in_worktree",
+        SplitDownInWorktree => "split_down_in_worktree",
+        CleanUpWorktrees => "clean_up_worktrees",
+        ClosePaneAndRemoveWorktree => "close_pane_and_remove_worktree",
+        MovePaneToOwnTab => "move_pane_to_own_tab",
+        NewGroup => "new_group",
+        MoveTabToNewGroup => "move_tab_to_new_group",
     }
 }
 

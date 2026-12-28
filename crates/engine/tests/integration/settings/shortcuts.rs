@@ -18,11 +18,19 @@ new_agent = "Cmd+Shift+K" # my old agent shortcut
 duplicate_pane = "Ctrl+Shift+M" # my old Windows shortcut
 new_agent = "Ctrl+Shift+K" # my old Windows agent shortcut
 "#;
-const ACTIONS_WITHOUT_DEFAULT_KEYS: [ShortcutAction; 4] = [
+const ACTIONS_WITHOUT_DEFAULT_KEYS: [ShortcutAction; 12] = [
     ShortcutAction::ShowLayouts,
     ShortcutAction::SaveLayout,
     ShortcutAction::ShowSnapshots,
     ShortcutAction::TakeSnapshot,
+    ShortcutAction::NewWorktree,
+    ShortcutAction::SplitRightInWorktree,
+    ShortcutAction::SplitDownInWorktree,
+    ShortcutAction::CleanUpWorktrees,
+    ShortcutAction::ClosePaneAndRemoveWorktree,
+    ShortcutAction::MovePaneToOwnTab,
+    ShortcutAction::NewGroup,
+    ShortcutAction::MoveTabToNewGroup,
 ];
 const RETIRED_ACTIONS: [ShortcutAction; 2] =
     [ShortcutAction::DuplicatePane, ShortcutAction::NewAgent];
@@ -112,7 +120,7 @@ fn actions_with_default_keys() -> impl Iterator<Item = ShortcutAction> {
 }
 
 #[test]
-fn only_the_actions_for_stored_layouts_have_no_default_keys() {
+fn only_actions_for_stored_layouts_and_from_the_menus_have_no_default_keys() {
     for platform in Platform::ALL {
         let shortcuts = Shortcuts::on(*platform, &Settings::default());
         for action in actions_with_default_keys() {
@@ -186,6 +194,48 @@ fn find_next_and_previous_have_the_planned_keys() {
     assert_eq!(previous.default_keys_text(Platform::Mac), "Cmd+Shift+G");
     assert_eq!(next.default_keys_text(Platform::Windows), "F3");
     assert_eq!(previous.default_keys_text(Platform::Windows), "Shift+F3");
+}
+
+#[test]
+fn commands_from_the_menus_are_listed_with_what_they_change() {
+    let last_of = |group: ShortcutGroup, count| {
+        let actions = group.actions();
+        actions[actions.len() - count..].to_vec()
+    };
+
+    assert_eq!(
+        last_of(ShortcutGroup::Panes, 4),
+        [
+            ShortcutAction::SplitRightInWorktree,
+            ShortcutAction::SplitDownInWorktree,
+            ShortcutAction::ClosePaneAndRemoveWorktree,
+            ShortcutAction::MovePaneToOwnTab,
+        ]
+    );
+    assert_eq!(
+        last_of(ShortcutGroup::Tabs, 3),
+        [
+            ShortcutAction::NewWorktree,
+            ShortcutAction::NewGroup,
+            ShortcutAction::MoveTabToNewGroup,
+        ]
+    );
+    assert_eq!(
+        last_of(ShortcutGroup::Window, 1),
+        [ShortcutAction::CleanUpWorktrees]
+    );
+}
+
+#[test]
+fn the_settings_file_gives_keys_to_actions_without_default_keys() {
+    for platform in Platform::ALL {
+        for action in ACTIONS_WITHOUT_DEFAULT_KEYS {
+            let saved = read(&format!("[shortcuts.{platform}]\n{action} = \"F9\"\n"));
+            let shortcuts = Shortcuts::on(*platform, &saved.settings);
+            assert!(saved.problems.is_empty(), "{action}");
+            assert_eq!(shortcuts.action_for(keys("F9")), Some(action));
+        }
+    }
 }
 
 #[test]
@@ -310,7 +360,7 @@ fn the_keys_page_groups_every_action_except_the_retired_ones() {
     let counts = groups.each_ref().map(Vec::len);
     let visible: BTreeSet<_> = groups.into_iter().flatten().collect();
 
-    assert_eq!(counts, [14, 8, 3, 7, 5]);
+    assert_eq!(counts, [18, 11, 3, 7, 6]);
     assert_eq!(
         visible.len(),
         ShortcutAction::ALL.len() - RETIRED_ACTIONS.len()

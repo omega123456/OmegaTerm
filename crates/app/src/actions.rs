@@ -1,7 +1,9 @@
+mod availability;
 mod control_paste;
 mod keys;
 mod shortcut_actions;
 
+pub use availability::Availability;
 pub use control_paste::{ClipboardFormats, ClipboardInspection};
 pub(crate) use control_paste::{ControlPaste, read_control_paste};
 pub use keys::{

@@ -80,7 +80,11 @@ impl ShortcutAction {
             | Self::ResizeRight
             | Self::ResizeUp
             | Self::ResizeDown
-            | Self::ProjectCommands => ShortcutGroup::Panes,
+            | Self::ProjectCommands
+            | Self::SplitRightInWorktree
+            | Self::SplitDownInWorktree
+            | Self::ClosePaneAndRemoveWorktree
+            | Self::MovePaneToOwnTab => ShortcutGroup::Panes,
             Self::NewTerminal
             | Self::DuplicateTab
             | Self::CloseTab
@@ -88,7 +92,10 @@ impl ShortcutAction {
             | Self::NextTab
             | Self::PreviousTab
             | Self::RenameTab
-            | Self::Sidebar => ShortcutGroup::Tabs,
+            | Self::Sidebar
+            | Self::NewWorktree
+            | Self::NewGroup
+            | Self::MoveTabToNewGroup => ShortcutGroup::Tabs,
             Self::NewAgent | Self::NextWaiting | Self::Notifications | Self::AgentOverview => {
                 ShortcutGroup::Agents
             }
@@ -103,7 +110,8 @@ impl ShortcutAction {
             | Self::ShowLayouts
             | Self::SaveLayout
             | Self::ShowSnapshots
-            | Self::TakeSnapshot => ShortcutGroup::Window,
+            | Self::TakeSnapshot
+            | Self::CleanUpWorktrees => ShortcutGroup::Window,
         }
     }
 
@@ -148,6 +156,14 @@ impl ShortcutAction {
             Self::ShowSnapshots => "Show snapshots",
             Self::TakeSnapshot => "Take snapshot",
             Self::ProjectCommands => "Project commands",
+            Self::NewWorktree => "New worktree",
+            Self::SplitRightInWorktree => "Split right in a new worktree",
+            Self::SplitDownInWorktree => "Split down in a new worktree",
+            Self::CleanUpWorktrees => "Clean up worktrees",
+            Self::ClosePaneAndRemoveWorktree => "Close pane and remove worktree",
+            Self::MovePaneToOwnTab => "Move to its own tab",
+            Self::NewGroup => "New group",
+            Self::MoveTabToNewGroup => "Move to a new group",
         }
     }
 
@@ -185,7 +201,18 @@ impl ShortcutAction {
             Self::BiggerText => "Cmd+=",
             Self::SmallerText => "Cmd+-",
             Self::Settings => "Cmd+,",
-            Self::ShowLayouts | Self::SaveLayout | Self::ShowSnapshots | Self::TakeSnapshot => "",
+            Self::ShowLayouts
+            | Self::SaveLayout
+            | Self::ShowSnapshots
+            | Self::TakeSnapshot
+            | Self::NewWorktree
+            | Self::SplitRightInWorktree
+            | Self::SplitDownInWorktree
+            | Self::CleanUpWorktrees
+            | Self::ClosePaneAndRemoveWorktree
+            | Self::MovePaneToOwnTab
+            | Self::NewGroup
+            | Self::MoveTabToNewGroup => "",
             Self::ProjectCommands => "Cmd+Shift+P",
             Self::FindNext => "Cmd+G",
             Self::FindPrevious => "Cmd+Shift+G",
@@ -226,7 +253,18 @@ impl ShortcutAction {
             Self::BiggerText => "Ctrl+=",
             Self::SmallerText => "Ctrl+-",
             Self::Settings => "Ctrl+,",
-            Self::ShowLayouts | Self::SaveLayout | Self::ShowSnapshots | Self::TakeSnapshot => "",
+            Self::ShowLayouts
+            | Self::SaveLayout
+            | Self::ShowSnapshots
+            | Self::TakeSnapshot
+            | Self::NewWorktree
+            | Self::SplitRightInWorktree
+            | Self::SplitDownInWorktree
+            | Self::CleanUpWorktrees
+            | Self::ClosePaneAndRemoveWorktree
+            | Self::MovePaneToOwnTab
+            | Self::NewGroup
+            | Self::MoveTabToNewGroup => "",
             Self::ProjectCommands => "Ctrl+Shift+P",
             Self::FindNext => "F3",
             Self::FindPrevious => "Shift+F3",

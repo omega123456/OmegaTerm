@@ -6,6 +6,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, actions, div, rems,
 };
 use gpui_component::menu::PopupMenuItem;
+use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::app_zoom::sized;
@@ -43,6 +44,11 @@ pub struct ChoiceParts {
     pub colours: WindowColours,
 }
 
+pub struct ActionOfPane {
+    pub action: ShortcutAction,
+    pub pane: Option<PaneId>,
+}
+
 pub struct ItemText {
     pub label: SharedString,
     pub note: Option<SharedString>,
@@ -72,6 +78,21 @@ impl MenuParts<'_> {
             label: label.into(),
             note: self.state.keys_text(action).map(SharedString::from),
         }
+    }
+
+    pub fn action_text(&self, action: ShortcutAction) -> ItemText {
+        self.with_keys(action.label(), action)
+    }
+
+    pub fn action_item(
+        &self,
+        wanted: ActionOfPane,
+        run: impl Fn(&mut Application, &mut Context<Application>) + 'static,
+    ) -> PopupMenuItem {
+        let ActionOfPane { action, pane } = wanted;
+        let availability = self.state.availability_of(action, pane);
+        self.item(self.action_text(action), run)
+            .disabled(!availability.is_available())
     }
 
     pub fn item(
@@ -174,7 +195,10 @@ pub fn clickable_line(
 
 pub fn item_line(text: &ItemText, colours: &WindowColours) -> AnyElement {
     let label = div().min_w_0().truncate().child(text.label.clone());
-    let note = text.note.clone().map(|note| quiet_note(note, colours));
+    let note = text.note.clone().map(|note| {
+        let selector = format!("{}: {note}", text.label);
+        quiet_note(note, colours).debug_selector(move || selector)
+    });
     line_with(label, note)
 }
 

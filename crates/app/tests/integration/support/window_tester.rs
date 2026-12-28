@@ -32,7 +32,7 @@ const HALF: f32 = 0.5;
 const HAND_MOVEMENT: f32 = 4.0;
 const LONGEST_WAIT: Duration = Duration::from_secs(8);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(5);
-const MOST_KEY_PRESSES: usize = 60;
+const MOST_KEY_PRESSES: usize = 80;
 
 fn record_events(
     application: &Entity<Application>,
