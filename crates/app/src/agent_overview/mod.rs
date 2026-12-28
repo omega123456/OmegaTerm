@@ -26,6 +26,8 @@ use view::{
     keyboard_guide, search_bar,
 };
 
+pub use model::task_name;
+
 pub struct AgentOverview {
     application: Entity<Application>,
     list: Option<AgentList>,

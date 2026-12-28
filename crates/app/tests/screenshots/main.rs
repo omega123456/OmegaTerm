@@ -3,12 +3,14 @@
 mod agent_overview;
 mod alerts;
 mod background_agents;
+mod command_palette;
 mod icons;
 mod main_window;
 mod panes;
-mod project_commands;
 #[path = "../integration/support/sample_events.rs"]
 mod sample_events;
+#[path = "../integration/support/sample_project.rs"]
+mod sample_project;
 mod sample_window;
 mod sample_worktrees;
 mod scene;

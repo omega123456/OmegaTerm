@@ -28,6 +28,14 @@ fn the_app_menu_offers_the_usual_commands() {
     );
 }
 
+#[test]
+fn the_view_menu_starts_with_the_command_palette() {
+    let menus = app_menu::menus();
+    let view = menus.iter().find(|menu| menu.name == "View").unwrap();
+
+    assert_eq!(names_in(view)[0], "Command palette");
+}
+
 #[cfg(target_os = "macos")]
 #[gpui::test]
 fn quitting_from_the_menu_ends_the_app_when_nothing_runs(cx: &mut gpui::TestAppContext) {

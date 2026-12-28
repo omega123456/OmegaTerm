@@ -358,7 +358,7 @@ fn pane_status(application: &Application, pane: PaneId) -> AgentStatus {
         .map_or(AgentStatus::Idle, PaneState::status)
 }
 
-fn task_name(pane: &PaneState, tab_name: &str, application: &Application) -> String {
+pub fn task_name(pane: &PaneState, tab_name: &str, application: &Application) -> String {
     let Some(report) = &pane.agent else {
         return tab_name.to_owned();
     };

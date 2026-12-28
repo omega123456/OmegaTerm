@@ -1,8 +1,12 @@
+use std::collections::BTreeMap;
+
 use enum_map::{EnumMap, enum_map};
 
 use crate::contract::settings::{Settings, ShortcutChange, ShortcutKeys};
 use crate::contract::shells::Platform;
 use crate::contract::shortcuts::{KeyCombination, ShortcutAction, ShortcutChanges};
+
+type PlatformChanges = BTreeMap<ShortcutAction, Option<KeyCombination>>;
 
 const FISH_MODIFIER_NAMES: Platform = Platform::Windows;
 
@@ -103,10 +107,24 @@ fn shortcut_keys(
     if action.is_retired() {
         return None;
     }
-    changes[platform]
-        .get(&action)
-        .copied()
-        .unwrap_or_else(|| action.default_keys(platform))
+    if let Some(changed_keys) = changes[platform].get(&action) {
+        return *changed_keys;
+    }
+    action
+        .default_keys(platform)
+        .filter(|keys| !gives_way(action, *keys, &changes[platform]))
+}
+
+fn gives_way(
+    action: ShortcutAction,
+    default_keys: KeyCombination,
+    changes: &PlatformChanges,
+) -> bool {
+    let is_chosen_for_another_action = changes
+        .iter()
+        .filter(|(changed, _)| !changed.is_retired())
+        .any(|(_, chosen_keys)| *chosen_keys == Some(default_keys));
+    action == ShortcutAction::CommandPalette && is_chosen_for_another_action
 }
 
 impl KeysVerdict {

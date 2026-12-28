@@ -247,7 +247,7 @@ fn three_panes() -> SplitTree {
     SplitTree::Split(Box::new(whole))
 }
 
-fn sample_events(application: &Application) -> Vec<Event> {
+pub fn sample_events(application: &Application) -> Vec<Event> {
     let pane_of = |name: &str, position: usize| {
         let tabs = &application.workspace().layout().tabs;
         let tab = tabs.iter().find(|tab| tab.name == name).unwrap();

@@ -7,12 +7,11 @@ use omegaterm_engine::contract::requests::Request;
 use crate::alerts::notice_list::NoticeList;
 use crate::alerts::permission::NotificationPermission;
 
+use super::changing::NOBODY_WAITS_NOTE;
 use super::events::ApplicationEvent;
 use super::open_list::OpenList;
 use super::pane_state::PaneState;
 use super::state::Application;
-
-const NOBODY_WAITS_NOTE: &str = "No agent is waiting for you";
 
 impl Application {
     pub const fn notices(&self) -> &NoticeList {
@@ -69,14 +68,20 @@ impl Application {
     }
 
     pub fn go_to_next_waiting(&mut self, cx: &mut Context<Self>) {
-        let next = self
-            .next_pane_that_needs_the_person()
-            .or_else(|| self.notices.first_unread_pane());
-        let Some(pane) = next else {
+        let Some(pane) = self.next_waiting_pane() else {
             self.show_note(NOBODY_WAITS_NOTE, cx);
             return;
         };
         self.focus_pane(pane, cx);
+    }
+
+    pub(crate) fn has_next_waiting(&self) -> bool {
+        self.next_waiting_pane().is_some()
+    }
+
+    fn next_waiting_pane(&self) -> Option<PaneId> {
+        self.next_pane_that_needs_the_person()
+            .or_else(|| self.notices.first_unread_pane())
     }
 
     fn next_pane_that_needs_the_person(&self) -> Option<PaneId> {

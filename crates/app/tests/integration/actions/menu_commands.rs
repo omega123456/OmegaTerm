@@ -436,3 +436,35 @@ fn the_worktree_that_goes_is_named_instead_of_the_keys(cx: &mut TestAppContext) 
     let item = "Close pane and remove worktree";
     assert!(window.is_on_screen(&format!("{item}: Shell worktree: {WORKTREE}")));
 }
+
+#[gpui::test]
+fn the_pane_menu_offers_what_is_available(cx: &mut TestAppContext) {
+    let items = [
+        ("Split right", ShortcutAction::SplitRight),
+        ("Split down", ShortcutAction::SplitDown),
+        ("Zoom", ShortcutAction::Zoom),
+        ("Make all panes equal", ShortcutAction::EqualPanes),
+    ];
+    for has_two_panes in [false, true] {
+        let mut window = WindowTester::open(SampleSetup::default(), cx);
+        if has_two_panes {
+            window.split_to_the_right();
+        }
+        let pane = window.focused_pane();
+        open_menu(MenuPlace::Pane, &mut window);
+        let elements = window.accessible_elements();
+        for (label, action) in items {
+            let item = elements
+                .iter()
+                .find(|item| item.role() == "MenuItem" && item.label().starts_with(label));
+            let availability = window.application.read_with(window.cx, |application, _| {
+                application.availability_of(action, Some(pane))
+            });
+            assert_eq!(
+                item.unwrap().can_be_used(),
+                availability.is_available(),
+                "{label}"
+            );
+        }
+    }
+}

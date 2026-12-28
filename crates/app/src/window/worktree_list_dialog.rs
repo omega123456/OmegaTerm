@@ -26,6 +26,7 @@ use crate::window::in_window::InWindow;
 use self::view_rows::{ListedSection, ListedWorktrees, RowId};
 use super::controls::{SMALL_TEXT_SIZE, ToolLook, focus_outline, tool_button};
 use super::framed_dialog::{FramedDialog, show_framed_dialog};
+use super::held_enter::HearsReleasedEnter as _;
 use super::revealing::RevealFocusedControl;
 
 const SEARCH_LABEL: &str = "Search worktrees";
@@ -551,6 +552,7 @@ impl Render for WorktreeListDialog {
             false => self.rows(&sections, place),
         };
         div()
+            .hears_released_enter()
             .flex()
             .flex_col()
             .min_h_0()

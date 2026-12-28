@@ -1,6 +1,6 @@
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-const ACTION_COUNT: usize = 47;
+const ACTION_COUNT: usize = 48;
 const COUNT_BEFORE_MENU_COMMANDS: usize = 39;
 
 #[test]
@@ -27,7 +27,7 @@ fn all_shortcut_names_use_snake_case() {
 }
 
 #[test]
-fn commands_from_the_menus_are_added_at_the_end() {
+fn commands_from_the_menus_and_the_palette_are_added_at_the_end() {
     let names: Vec<&str> = ShortcutAction::ALL
         .iter()
         .skip(COUNT_BEFORE_MENU_COMMANDS)
@@ -45,6 +45,7 @@ fn commands_from_the_menus_are_added_at_the_end() {
             "move_pane_to_own_tab",
             "new_group",
             "move_tab_to_new_group",
+            "command_palette",
         ]
     );
 }

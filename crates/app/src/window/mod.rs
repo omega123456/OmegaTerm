@@ -7,6 +7,7 @@ pub mod filter_field;
 pub mod floating;
 pub mod floating_list;
 pub mod framed_dialog;
+pub mod held_enter;
 pub mod in_window;
 pub mod list_wheel;
 pub mod marks;

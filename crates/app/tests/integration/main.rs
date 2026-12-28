@@ -5,10 +5,11 @@ mod appearance;
 mod application;
 mod background_agents;
 mod bundled_assets;
+mod command_palette;
 mod icons;
 mod main_window;
 mod panes;
-mod project_commands;
+
 #[cfg(unix)]
 #[path = "../../../engine/tests/integration/scripts_to_run.rs"]
 mod scripts_to_run;

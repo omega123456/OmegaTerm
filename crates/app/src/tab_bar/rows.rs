@@ -222,26 +222,11 @@ impl RowSource<'_> {
         let pane_texts = self
             .panes_of(tab)
             .into_iter()
-            .flat_map(|pane| self.texts_of(pane));
+            .flat_map(|pane| pane.searched_texts(self.application.home()));
         [tab.name.clone()]
             .into_iter()
             .chain(pane_texts)
             .any(|text| text.to_lowercase().contains(&self.wanted_text))
-    }
-
-    fn texts_of(&self, pane: &PaneState) -> Vec<String> {
-        let server = pane.server.as_ref().map(ToString::to_string);
-        let server_or_shell = server.unwrap_or_else(|| pane.shell.label());
-        [
-            pane.title(),
-            pane.place(self.application.home()),
-            server_or_shell,
-        ]
-        .into_iter()
-        .chain(pane.project.clone())
-        .chain(pane.worktree().cloned())
-        .chain(pane.agent_worktree.as_ref().map(|place| place.name.clone()))
-        .collect()
     }
 
     fn panes_of(&self, tab: &Tab) -> Vec<&PaneState> {

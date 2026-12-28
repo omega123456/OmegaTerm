@@ -3,6 +3,7 @@ pub mod app_menu;
 pub mod arc_turn;
 pub mod bringing_layouts;
 pub mod changing;
+pub mod command_palette;
 pub mod counted;
 pub mod engine_link;
 pub mod events;

@@ -19,6 +19,7 @@ use super::questions::{ClosingTarget, PastedLines};
 use super::state::Application;
 
 pub(crate) const NO_ROOM_NOTE: &str = "There is no room for another pane";
+pub(crate) const NOBODY_WAITS_NOTE: &str = "No agent is waiting for you";
 const TEXT_SIZE_STEP: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -65,6 +66,7 @@ impl Application {
         for launch in step.panes_to_start {
             self.start_pane(launch);
         }
+        self.note_visited_pane();
         self.name_tabs_after_projects();
         self.follow_open_agents(cx);
         self.request(Request::SaveLayout(self.workspace.layout().clone()));
@@ -72,6 +74,7 @@ impl Application {
     }
 
     pub(super) fn finish_workspace_step(&mut self, cx: &mut Context<Self>) {
+        self.note_visited_pane();
         self.name_tabs_after_projects();
         self.follow_open_agents(cx);
         self.request(Request::SaveLayout(self.workspace.layout().clone()));

@@ -111,7 +111,8 @@ impl ShortcutAction {
             | Self::SaveLayout
             | Self::ShowSnapshots
             | Self::TakeSnapshot
-            | Self::CleanUpWorktrees => ShortcutGroup::Window,
+            | Self::CleanUpWorktrees
+            | Self::CommandPalette => ShortcutGroup::Window,
         }
     }
 
@@ -164,6 +165,7 @@ impl ShortcutAction {
             Self::MovePaneToOwnTab => "Move to its own tab",
             Self::NewGroup => "New group",
             Self::MoveTabToNewGroup => "Move to a new group",
+            Self::CommandPalette => "Command palette",
         }
     }
 
@@ -212,8 +214,9 @@ impl ShortcutAction {
             | Self::ClosePaneAndRemoveWorktree
             | Self::MovePaneToOwnTab
             | Self::NewGroup
-            | Self::MoveTabToNewGroup => "",
-            Self::ProjectCommands => "Cmd+Shift+P",
+            | Self::MoveTabToNewGroup
+            | Self::ProjectCommands => "",
+            Self::CommandPalette => "Cmd+Shift+P",
             Self::FindNext => "Cmd+G",
             Self::FindPrevious => "Cmd+Shift+G",
         }
@@ -264,8 +267,9 @@ impl ShortcutAction {
             | Self::ClosePaneAndRemoveWorktree
             | Self::MovePaneToOwnTab
             | Self::NewGroup
-            | Self::MoveTabToNewGroup => "",
-            Self::ProjectCommands => "Ctrl+Shift+P",
+            | Self::MoveTabToNewGroup
+            | Self::ProjectCommands => "",
+            Self::CommandPalette => "Ctrl+Shift+P",
             Self::FindNext => "F3",
             Self::FindPrevious => "Shift+F3",
         }

@@ -1,7 +1,8 @@
 use gpui::{
     AnyElement, App, AppContext as _, Context, DragMoveEvent, Entity, FocusHandle, Focusable as _,
-    InteractiveElement as _, IntoElement, Keystroke, ParentElement as _, Render, Styled as _,
-    Subscription, Task, TitlebarOptions, Window, WindowHandle, WindowOptions, div, px, relative,
+    InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, ParentElement as _, Render,
+    Styled as _, Subscription, Task, TitlebarOptions, Window, WindowHandle, WindowOptions, div, px,
+    relative,
 };
 use gpui_component::live_region::LiveRegion;
 use gpui_component::{Root, TitleBar, WindowExt as _};
@@ -23,8 +24,8 @@ use crate::application::state::Application;
 use crate::application::window_placement::{
     RestoredWindow, SMALLEST_WINDOW_SIZE, placement_of, restored_window,
 };
+use crate::command_palette::CommandPalette;
 use crate::panes::split_view::SplitView;
-use crate::project_commands::ProjectCommandsPalette;
 use crate::settings_panel::SettingsPanel;
 use crate::stored_layouts::layouts_list::LayoutsList;
 use crate::stored_layouts::name_dialog::NameDialog;
@@ -33,6 +34,10 @@ use crate::tab_bar::TabBar;
 use crate::tab_bar::dragging::DraggedTabBarEdge;
 use crate::window::dialogs::show_question;
 use crate::window::feedback_pill::feedback_pill;
+use crate::window::held_enter::{
+    HearsReleasedEnter as _, finish_pressing_enter, is_ignored_enter,
+    is_new_press_of_an_ignored_enter,
+};
 use crate::window::in_window::InWindow;
 use crate::window::list_wheel::whole_notches_for_lists;
 use crate::window::menus::OpenMenu;
@@ -57,7 +62,7 @@ enum PressedCommand {
 struct FloatingLists {
     notices: Entity<BellList>,
     agents: Entity<AgentOverview>,
-    project_commands: Entity<ProjectCommandsPalette>,
+    command_palette: Entity<CommandPalette>,
     layouts: Entity<LayoutsList>,
     snapshots: Entity<SnapshotsList>,
 }
@@ -67,7 +72,7 @@ impl FloatingLists {
         match list {
             OpenList::Notices => self.notices.clone().into_any_element(),
             OpenList::Agents => self.agents.clone().into_any_element(),
-            OpenList::ProjectCommands => self.project_commands.clone().into_any_element(),
+            OpenList::CommandPalette => self.command_palette.clone().into_any_element(),
             OpenList::Layouts => self.layouts.clone().into_any_element(),
             OpenList::Snapshots => self.snapshots.clone().into_any_element(),
         }
@@ -84,8 +89,8 @@ impl FloatingLists {
                     .update(cx, |agents, cx| agents.take_focus(window, cx));
                 return;
             }
-            OpenList::ProjectCommands => {
-                self.project_commands
+            OpenList::CommandPalette => {
+                self.command_palette
                     .update(cx, |palette, cx| palette.take_focus(window, cx));
                 return;
             }
@@ -167,7 +172,7 @@ impl MainWindow {
             lists: FloatingLists {
                 notices: cx.new(|cx| BellList::new(application, window, cx)),
                 agents: cx.new(|cx| AgentOverview::new(application, window, cx)),
-                project_commands: cx.new(|cx| ProjectCommandsPalette::new(application, window, cx)),
+                command_palette: cx.new(|cx| CommandPalette::new(application, window, cx)),
                 layouts: cx.new(|cx| LayoutsList::new(application, window, cx)),
                 snapshots: cx.new(|cx| SnapshotsList::new(application, cx)),
             },
@@ -411,8 +416,22 @@ impl MainWindow {
         });
     }
 
+    fn press_enter_again(&self, event: &KeyDownEvent, place: InWindow<'_, '_, Self>) {
+        let InWindow { window, cx } = place;
+        if is_new_press_of_an_ignored_enter(event, cx) {
+            cx.propagate();
+            self.press_shortcut(&event.keystroke, InWindow { window, cx });
+        }
+        finish_pressing_enter(cx);
+    }
+
     fn press_shortcut(&self, keystroke: &Keystroke, place: InWindow<'_, '_, Self>) {
         let InWindow { window, cx } = place;
+        if is_ignored_enter(keystroke, cx) {
+            window.prevent_default();
+            cx.stop_propagation();
+            return;
+        }
         if let Some(panel) = self.panel_that_records_keys(cx) {
             panel.update(cx, |panel, cx| panel.record_keys(keystroke, cx));
             cx.stop_propagation();
@@ -428,7 +447,7 @@ impl MainWindow {
         let application = self.application.read(cx);
         let palette_is_open = matches!(
             application.open_list(),
-            Some(OpenList::Agents | OpenList::ProjectCommands)
+            Some(OpenList::Agents | OpenList::CommandPalette)
         );
         let list_takes_keys = palette_is_open && !application.is_waiting_for_an_answer();
         if list_takes_keys && self.press_palette_key(keystroke, InWindow { window, cx }) {
@@ -471,8 +490,8 @@ impl MainWindow {
         let InWindow { window, cx } = place;
         match self.application.read(cx).open_list() {
             Some(OpenList::Agents) => self.press_overview_key(keys, InWindow { window, cx }),
-            Some(OpenList::ProjectCommands) => {
-                self.press_project_commands_key(keys, InWindow { window, cx })
+            Some(OpenList::CommandPalette) => {
+                self.press_command_palette_key(keys, InWindow { window, cx })
             }
             _ => false,
         }
@@ -485,9 +504,9 @@ impl MainWindow {
         })
     }
 
-    fn press_project_commands_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
+    fn press_command_palette_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
         let InWindow { window, cx } = place;
-        self.lists.project_commands.update(cx, |palette, cx| {
+        self.lists.command_palette.update(cx, |palette, cx| {
             palette.press_key(keys, InWindow { window, cx })
         })
     }
@@ -591,6 +610,10 @@ impl Render for MainWindow {
         let open_list = open_list.map(|list| self.lists.drawn(list));
         div()
             .id("main-window")
+            .hears_released_enter()
+            .capture_key_down(cx.listener(|main_window, event, window, cx| {
+                main_window.press_enter_again(event, InWindow { window, cx });
+            }))
             .relative()
             .flex()
             .flex_col()

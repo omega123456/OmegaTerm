@@ -11,7 +11,7 @@ pub enum OpenList {
     Layouts,
     Snapshots,
     Agents,
-    ProjectCommands,
+    CommandPalette,
 }
 
 impl Application {
@@ -20,11 +20,11 @@ impl Application {
     }
 
     pub fn switch_list(&mut self, wanted: OpenList, cx: &mut Context<Self>) {
-        if wanted == OpenList::ProjectCommands {
-            self.switch_project_commands(cx);
+        if wanted == OpenList::CommandPalette {
+            self.switch_command_palette(cx);
             return;
         }
-        if self.open_list == Some(OpenList::ProjectCommands) {
+        if self.open_list == Some(OpenList::CommandPalette) {
             self.stop_project_commands();
         }
         if self.open_list == Some(wanted) {
@@ -56,7 +56,7 @@ impl Application {
         if self.open_list == Some(OpenList::Notices) {
             self.tell_that_agents_still_wait(cx);
         }
-        if self.open_list == Some(OpenList::ProjectCommands) {
+        if self.open_list == Some(OpenList::CommandPalette) {
             self.stop_project_commands();
         }
         self.open_list = None;

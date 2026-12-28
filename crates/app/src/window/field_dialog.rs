@@ -4,6 +4,7 @@ use gpui_component::input::InputState;
 use crate::app_zoom::sized;
 
 use super::framed_dialog::{FramedDialog, show_framed_dialog};
+use super::held_enter::HearsReleasedEnter as _;
 
 const GAP: f32 = 12.0;
 const LABEL_GAP: f32 = 4.0;
@@ -47,6 +48,7 @@ impl FieldDialogBody {
             .gap(sized(BUTTON_GAP))
             .children(self.buttons);
         div()
+            .hears_released_enter()
             .flex()
             .flex_col()
             .gap(sized(GAP))

@@ -406,6 +406,17 @@ impl PaneState {
             .join(PART_SEPARATOR)
     }
 
+    pub fn searched_texts(&self, home: &Path) -> Vec<String> {
+        let server = self.server.as_ref().map(ToString::to_string);
+        let server_or_shell = server.unwrap_or_else(|| self.shell.label());
+        [self.title(), self.place(home), server_or_shell]
+            .into_iter()
+            .chain(self.project.clone())
+            .chain(self.worktree().cloned())
+            .chain(self.agent_worktree.as_ref().map(|place| place.name.clone()))
+            .collect()
+    }
+
     pub fn short_folder(&self, home: &Path) -> String {
         self.shown_folder.as_ref().map_or_else(
             || short_folder(&self.folder, home),

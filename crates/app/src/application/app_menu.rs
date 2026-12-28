@@ -112,6 +112,8 @@ pub fn menus() -> Vec<Menu> {
             shortcut(ShortcutAction::Find),
         ]),
         Menu::new("View").items([
+            shortcut(ShortcutAction::CommandPalette),
+            MenuItem::separator(),
             shortcut(ShortcutAction::Sidebar),
             shortcut(ShortcutAction::Zoom),
             MenuItem::separator(),

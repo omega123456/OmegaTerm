@@ -12,6 +12,8 @@ use crate::application::questions::ClosingTarget;
 use crate::application::state::Application;
 use crate::application::worktrees::making::{WorktreeSource, WorktreeSpot};
 
+use super::availability::explains_a_refused_shortcut;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PaneShortcut {
     pub pane: PaneId,
@@ -36,7 +38,9 @@ pub fn run_shortcut(
     cx: &mut Context<Application>,
 ) {
     let pane = application.workspace().focused_pane().map(|pane| pane.id);
-    if let Some(reason) = application.availability_of(action, pane).reason() {
+    let reason = application.availability_of(action, pane).reason();
+    let refusal = reason.filter(|_| explains_a_refused_shortcut(action));
+    if let Some(reason) = refusal {
         application.show_note(reason, cx);
         return;
     }
@@ -75,6 +79,7 @@ fn run_available_action(
         ShortcutAction::Notifications => application.go_to_notifications(cx),
         ShortcutAction::AgentOverview => application.switch_agent_overview(cx),
         ShortcutAction::ProjectCommands => application.switch_project_commands(cx),
+        ShortcutAction::CommandPalette => application.switch_command_palette(cx),
         ShortcutAction::Copy => application.send_pane_command(PaneCommand::Copy, cx),
         ShortcutAction::Paste => application.send_pane_command(PaneCommand::Paste, cx),
         ShortcutAction::Find => application.send_pane_command(PaneCommand::Find, cx),

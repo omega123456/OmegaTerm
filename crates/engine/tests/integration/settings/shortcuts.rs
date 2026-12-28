@@ -18,7 +18,7 @@ new_agent = "Cmd+Shift+K" # my old agent shortcut
 duplicate_pane = "Ctrl+Shift+M" # my old Windows shortcut
 new_agent = "Ctrl+Shift+K" # my old Windows agent shortcut
 "#;
-const ACTIONS_WITHOUT_DEFAULT_KEYS: [ShortcutAction; 12] = [
+const ACTIONS_WITHOUT_DEFAULT_KEYS: [ShortcutAction; 13] = [
     ShortcutAction::ShowLayouts,
     ShortcutAction::SaveLayout,
     ShortcutAction::ShowSnapshots,
@@ -31,6 +31,19 @@ const ACTIONS_WITHOUT_DEFAULT_KEYS: [ShortcutAction; 12] = [
     ShortcutAction::MovePaneToOwnTab,
     ShortcutAction::NewGroup,
     ShortcutAction::MoveTabToNewGroup,
+    ShortcutAction::ProjectCommands,
+];
+const PALETTE_KEYS: [PaletteKeys; 2] = [
+    PaletteKeys {
+        platform: Platform::Mac,
+        default: "Cmd+Shift+P",
+        other: "Cmd+Shift+L",
+    },
+    PaletteKeys {
+        platform: Platform::Windows,
+        default: "Ctrl+Shift+P",
+        other: "Ctrl+Shift+L",
+    },
 ];
 const RETIRED_ACTIONS: [ShortcutAction; 2] =
     [ShortcutAction::DuplicatePane, ShortcutAction::NewAgent];
@@ -85,6 +98,18 @@ const FISH_KEYS: [&str; 22] = [
     "Ctrl+Shift+Z",
 ];
 
+struct PaletteKeys {
+    platform: Platform,
+    default: &'static str,
+    other: &'static str,
+}
+
+impl PaletteKeys {
+    fn default_keys(&self) -> KeyCombination {
+        KeyCombination::read(self.default, self.platform).unwrap()
+    }
+}
+
 struct LegacyKeys {
     action: ShortcutAction,
     platform: Platform,
@@ -120,7 +145,7 @@ fn actions_with_default_keys() -> impl Iterator<Item = ShortcutAction> {
 }
 
 #[test]
-fn only_actions_for_stored_layouts_and_from_the_menus_have_no_default_keys() {
+fn only_actions_for_stored_layouts_project_commands_and_from_the_menus_have_no_default_keys() {
     for platform in Platform::ALL {
         let shortcuts = Shortcuts::on(*platform, &Settings::default());
         for action in actions_with_default_keys() {
@@ -221,8 +246,11 @@ fn commands_from_the_menus_are_listed_with_what_they_change() {
         ]
     );
     assert_eq!(
-        last_of(ShortcutGroup::Window, 1),
-        [ShortcutAction::CleanUpWorktrees]
+        last_of(ShortcutGroup::Window, 2),
+        [
+            ShortcutAction::CleanUpWorktrees,
+            ShortcutAction::CommandPalette,
+        ]
     );
 }
 
@@ -259,6 +287,85 @@ fn a_persons_own_use_of_a_find_key_wins_over_the_new_default() {
                 .is_some()
         );
     }
+}
+
+#[test]
+fn the_palette_takes_the_keys_that_project_commands_had() {
+    let palette = ShortcutAction::CommandPalette;
+    assert_eq!(palette.label(), "Command palette");
+    assert_eq!(ShortcutAction::ProjectCommands.label(), "Project commands");
+
+    for keys in PALETTE_KEYS {
+        let shortcuts = Shortcuts::on(keys.platform, &Settings::default());
+        assert_eq!(palette.default_keys_text(keys.platform), keys.default);
+        assert_eq!(shortcuts.action_for(keys.default_keys()), Some(palette));
+        assert_eq!(shortcuts.keys_for(ShortcutAction::ProjectCommands), None);
+        assert!(!shortcuts.is_changed(ShortcutAction::ProjectCommands));
+    }
+}
+
+#[test]
+fn a_persons_own_use_of_the_palette_keys_wins_without_a_reported_problem() {
+    for keys in PALETTE_KEYS {
+        for chosen in [ShortcutAction::Zoom, ShortcutAction::ProjectCommands] {
+            let platform = keys.platform;
+            let saved = read(&format!(
+                "[shortcuts.{platform}]\n{chosen} = \"{}\"\n",
+                keys.default
+            ));
+            let shortcuts = Shortcuts::on(platform, &saved.settings);
+            assert!(saved.problems.is_empty(), "{chosen}");
+            assert_eq!(shortcuts.shared_keys(), []);
+            assert_eq!(shortcuts.action_for(keys.default_keys()), Some(chosen));
+            assert_eq!(shortcuts.keys_for(ShortcutAction::CommandPalette), None);
+        }
+    }
+}
+
+#[test]
+fn a_clash_that_the_person_wrote_with_the_palette_is_still_reported() {
+    let saved = read("[shortcuts.mac]\nzoom = \"Cmd+K\"\ncommand_palette = \"Cmd+K\"\n");
+
+    assert_eq!(saved.problems.len(), 1);
+}
+
+#[test]
+fn a_changed_project_commands_key_keeps_working_beside_the_palette() {
+    for keys in PALETTE_KEYS {
+        let platform = keys.platform;
+        let saved = read(&format!(
+            "[shortcuts.{platform}]\nproject_commands = \"{}\"\n",
+            keys.other
+        ));
+        let shortcuts = Shortcuts::on(platform, &saved.settings);
+        let other = KeyCombination::read(keys.other, platform).unwrap();
+        assert!(saved.problems.is_empty());
+        assert_eq!(
+            shortcuts.action_for(other),
+            Some(ShortcutAction::ProjectCommands)
+        );
+        assert_eq!(
+            shortcuts.action_for(keys.default_keys()),
+            Some(ShortcutAction::CommandPalette)
+        );
+    }
+}
+
+#[test]
+fn the_palette_gets_its_keys_back_when_they_are_free_or_reset() {
+    let palette = ShortcutAction::CommandPalette;
+    let zoom = ShortcutAction::Zoom;
+    let palette_keys = keys("Cmd+Shift+P");
+    let mut taken = ShortcutChanges::default();
+    taken[Platform::Mac].insert(zoom, Some(palette_keys));
+
+    let freed = with_shortcut(taken.clone(), change(zoom, ShortcutKeys::Default));
+    assert_eq!(with_changes(freed).keys_for(palette), Some(palette_keys));
+
+    assert!(with_changes(taken.clone()).is_changed(palette));
+    let reset = with_changes(with_shortcut(taken, change(palette, ShortcutKeys::Default)));
+    assert_eq!(reset.keys_for(palette), Some(palette_keys));
+    assert_eq!(reset.keys_for(zoom), None);
 }
 
 #[test]
@@ -360,7 +467,7 @@ fn the_keys_page_groups_every_action_except_the_retired_ones() {
     let counts = groups.each_ref().map(Vec::len);
     let visible: BTreeSet<_> = groups.into_iter().flatten().collect();
 
-    assert_eq!(counts, [18, 11, 3, 7, 6]);
+    assert_eq!(counts, [18, 11, 3, 7, 7]);
     assert_eq!(
         visible.len(),
         ShortcutAction::ALL.len() - RETIRED_ACTIONS.len()

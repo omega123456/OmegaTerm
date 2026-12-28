@@ -56,6 +56,7 @@ named_choices! {
         MovePaneToOwnTab => "move_pane_to_own_tab",
         NewGroup => "new_group",
         MoveTabToNewGroup => "move_tab_to_new_group",
+        CommandPalette => "command_palette",
     }
 }
 
