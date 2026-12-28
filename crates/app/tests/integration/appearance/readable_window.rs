@@ -1,7 +1,7 @@
 use gpui::Hsla;
-use omegaterm_app::agent_overview::{ACTIVE_CHIP_TINT, SELECTED_TINT};
 use omegaterm_app::appearance::{WindowColours, exact_colour};
 use omegaterm_app::panes::focus_mark::FocusMark;
+use omegaterm_app::window::search_popup::{ACTIVE_CHIP_TINT, SELECTED_TINT};
 use omegaterm_engine::contract::layout::GROUP_COLOURS;
 use omegaterm_engine::contract::settings::ThemeName;
 use omegaterm_engine::settings::contrast::{READABLE_RATIO, contrast_ratio};

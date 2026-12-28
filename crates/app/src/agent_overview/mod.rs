@@ -18,14 +18,13 @@ use crate::application::open_list::OpenList;
 use crate::application::state::Application;
 use crate::window::in_window::InWindow;
 use crate::window::revealing::RevealFocusedControl;
+use crate::window::search_popup::{Movement, ROWS_PADDING, filter_chips, is_short_window};
 
-use model::{AgentList, Movement, StatusFilter};
+use model::{AgentList, StatusFilter};
 use view::{
-    CloseAction, EmptyState, FilterChip, PaletteFrame, ROWS_PADDING, Row, SEARCH_LABEL, SearchBar,
-    empty_state, filter_chips, is_narrow_window, is_short_window, keyboard_guide, search_bar,
+    Closing, EmptyState, Row, SEARCH_LABEL, StatusChip, empty_state, frame, is_narrow_window,
+    keyboard_guide, search_bar,
 };
-
-pub use view::{ACTIVE_CHIP_TINT, SELECTED_TINT};
 
 pub struct AgentOverview {
     application: Entity<Application>,
@@ -251,9 +250,12 @@ impl AgentOverview {
         }
     }
 
-    fn close_action(&self) -> CloseAction {
+    fn closing_with(&self, focus: &FocusHandle) -> Closing {
         let application = self.application.clone();
-        Rc::new(move |cx| application.update(cx, Application::close_list))
+        Closing {
+            focus: focus.clone(),
+            close: Rc::new(move |cx| application.update(cx, Application::close_list)),
+        }
     }
 
     fn rows(&self, list: &AgentList, cx: &Context<Self>) -> Vec<AnyElement> {
@@ -284,7 +286,7 @@ impl AgentOverview {
         StatusFilter::ALL
             .into_iter()
             .map(|filter| {
-                let chip = FilterChip {
+                let chip = StatusChip {
                     filter,
                     count: list.count_for(filter, application),
                     is_active: list.filter == filter,
@@ -295,7 +297,7 @@ impl AgentOverview {
             .collect()
     }
 
-    fn clickable_chip(&self, chip: FilterChip, cx: &Context<Self>) -> Stateful<Div> {
+    fn clickable_chip(&self, chip: StatusChip, cx: &Context<Self>) -> Stateful<Div> {
         let colours = self.application.read(cx).appearance().colours();
         let filter = chip.filter;
         let choose = cx.listener(move |overview, _: &ClickEvent, window, cx| {
@@ -327,21 +329,11 @@ impl AgentOverview {
             return Vec::new();
         };
         if list.items.is_empty() {
-            let state = EmptyState::WithoutAgents {
-                close_focus: self.close_focus.clone(),
-                close: self.close_action(),
-            };
+            let state = EmptyState::WithoutAgents(self.closing_with(&self.close_focus));
             return vec![empty_state(state, &colours)];
         }
-        let header = search_bar(
-            SearchBar {
-                input: &self.filter,
-                close_focus: self.close_focus.clone(),
-                close: self.close_action(),
-            },
-            &colours,
-        );
-        let chips = filter_chips(self.chips(list, cx), &colours);
+        let header = search_bar(&self.filter, self.closing_with(&self.close_focus), &colours);
+        let chips = filter_chips(self.chips(list, cx), &colours).into_any_element();
         let body = self.rows_area(list, cx);
         let footer =
             (!is_short_window(window)).then(|| keyboard_guide(is_narrow_window(window), &colours));
@@ -398,13 +390,8 @@ impl Render for AgentOverview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.reveal_selected_row();
         let colours = *self.application.read(cx).appearance().colours();
-        let frame = PaletteFrame {
-            focus: self.focus.clone(),
-            close: self.close_action(),
-            colours,
-        };
         let parts = self.content(InWindow { window, cx });
-        frame.around(parts, window)
+        frame(self.closing_with(&self.focus), colours).around(parts, window)
     }
 }
 

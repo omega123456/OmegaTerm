@@ -11,7 +11,6 @@ use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::project_commands::{SourceNotice, SourceNoticeKind};
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-use crate::agent_overview::SELECTED_TINT;
 use crate::app_zoom::{drawn_length, sized};
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
@@ -20,6 +19,7 @@ use crate::window::click_look::{ClickLook, ReactsToClicks as _, edge_inside};
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, focus_outline};
 use crate::window::floating::deep_floating_shadow;
 use crate::window::revealing::ScrollsIntoView as _;
+use crate::window::search_popup::SELECTED_TINT;
 
 use super::model::{
     ActionAvailability, CommandPreview, ListedRow, PreviewFact, enter_key_label, key_label,

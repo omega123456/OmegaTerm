@@ -15,6 +15,7 @@ pub mod name_field;
 pub mod notice_strip;
 pub mod picture;
 pub mod revealing;
+pub mod search_popup;
 pub mod shell_letters;
 pub mod shown_line;
 pub mod staying;

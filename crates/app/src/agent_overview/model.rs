@@ -7,6 +7,7 @@ use omegaterm_engine::contract::identifiers::{PaneId, TabId};
 use crate::application::pane_state::{PART_SEPARATOR, PaneState, short_folder};
 use crate::application::state::Application;
 use crate::application::whereabouts::Whereabouts;
+use crate::window::search_popup::Movement;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum StatusFilter {
@@ -107,13 +108,6 @@ pub(super) struct AgentList {
     pinned_in_filter: Vec<PaneId>,
     last_query: String,
     has_opened: bool,
-}
-
-pub(super) enum Movement {
-    Up,
-    Down,
-    First,
-    Last,
 }
 
 impl ProjectId {
