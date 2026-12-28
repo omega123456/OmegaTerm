@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 
 use super::completing::CompletionState;
 use super::levels::{
-    Answer, AnswerSender, LevelIdentity, LevelNumber, LevelSetup, ShellLevel, ShellLocation,
+    Answer, AnswerSender, LevelIdentity, LevelNumber, LevelSetup, ReportedCommand, ShellLevel,
+    ShellLocation,
 };
 use super::remote_shell::ShellElsewhere;
 use super::stages::{ReadyShell, Stage};
@@ -328,9 +329,12 @@ impl PaneSession {
             "typed" => self.type_again(message),
             "first-prompt" => self.write_plain_first_command(),
             "command" => {
-                self.levels.current_mut().reported_command = message.values().into_iter().next();
+                let text = message.values().into_iter().next();
+                self.levels.current_mut().reported_command = ReportedCommand::new(text);
             }
-            "command-ended" => self.levels.current_mut().reported_command = None,
+            "command-ended" => {
+                self.levels.current_mut().reported_command = ReportedCommand::default();
+            }
             _ => {}
         }
     }
@@ -392,7 +396,14 @@ impl PaneSession {
         }
         match message {
             StandardMessage::Folder(folder) => self.use_reported_folder(&folder),
+            StandardMessage::PromptStarted => {
+                self.levels.current_mut().reported_command.note_prompt();
+            }
             StandardMessage::CommandStarted(text) => {
+                self.levels
+                    .current_mut()
+                    .reported_command
+                    .note_started_command();
                 self.facts.reports_commands = true;
                 self.forget_program_details();
                 self.note_plain_command(true, text);

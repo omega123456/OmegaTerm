@@ -1,5 +1,8 @@
 function omegaterm_tell
-    read --local secret <$omegaterm_folder/secret
+    set --local fish_trace
+    set --local secret_file $omegaterm_folder/secret
+    builtin test -r $secret_file; or return
+    read --local secret <$secret_file
     set -l values (string escape --style=url -- $argv)
     builtin printf '\e]9278;%s;%s\a' $secret (string join ';' -- $values)
 end

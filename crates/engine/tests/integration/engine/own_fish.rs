@@ -4,10 +4,13 @@ use std::process::Command;
 use omegaterm_engine::contract::activity::{ExitStatus, PaneActivity};
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::shells::{Platform, ShellId};
+use omegaterm_engine::contract::snapshot::PaneSize;
 use omegaterm_engine::shells::catalogue::PlacesToLook;
 
 use super::pane_tester::{PaneTester, Plan};
 
+const USUAL_ROWS: u16 = 30;
+const ROWS_FOR_A_WHOLE_TRACE: u16 = 500;
 const START_FILE: &str = "function fish_prompt; echo 'own> '; end
 set -g fish_greeting
 env > from-the-start-file
@@ -30,6 +33,10 @@ pub fn is_fish_missing() -> bool {
 }
 
 fn waiting_fish() -> Option<PaneTester> {
+    waiting_fish_with_rows(USUAL_ROWS)
+}
+
+fn waiting_fish_with_rows(rows: u16) -> Option<PaneTester> {
     if is_fish_missing() {
         return None;
     }
@@ -39,6 +46,7 @@ fn waiting_fish() -> Option<PaneTester> {
             fs::create_dir_all(&folder).unwrap();
             fs::write(folder.join("config.fish"), START_FILE).unwrap();
         },
+        size: PaneSize { columns: 100, rows },
         ..Plan::for_shell(ShellId::Fish)
     });
     tester.wait_for_output("own>");
@@ -94,6 +102,14 @@ fn printed_text_never_replaces_the_command_that_the_person_typed() {
 }
 
 #[test]
+fn printed_marks_of_a_new_prompt_and_command_only_make_the_typed_command_forgotten() {
+    let Some(tester) = waiting_fish() else { return };
+    tester.enter(r"printf '\e]133;A\a\e]133;C;cmdline_url=planted\a'; read answer");
+    wait_until_shown_as_running(&tester, "planted");
+    assert_eq!(typed_command(&tester), None);
+}
+
+#[test]
 fn text_that_is_printed_at_the_prompt_of_fish_does_not_count_as_typed() {
     let Some(tester) = waiting_fish() else { return };
     let pipe = tester.home.join("pipe");
@@ -113,12 +129,11 @@ fn text_that_is_printed_at_the_prompt_of_fish_does_not_count_as_typed() {
 #[test]
 fn commands_of_a_shell_inside_fish_are_shown_but_do_not_count_as_typed_here() {
     let Some(tester) = waiting_fish() else { return };
-    let inner_fish = "fish --no-config --init-command 'echo inside'";
-    tester.enter(inner_fish);
+    tester.enter("fish --no-config --init-command 'echo inside'");
     tester.wait_for_output("inside");
     tester.enter("read answer");
     wait_until_shown_as_running(&tester, "read answer");
-    assert_eq!(typed_command(&tester).as_deref(), Some(inner_fish));
+    assert_eq!(typed_command(&tester), None);
 }
 
 #[test]
@@ -142,13 +157,34 @@ fn programs_of_fish_find_neither_the_secret_nor_its_folder() {
 
 #[test]
 fn tracing_the_commands_of_fish_shows_no_secret() {
+    for trace in ["1", "all"] {
+        let Some(tester) = waiting_fish_with_rows(ROWS_FOR_A_WHOLE_TRACE) else {
+            return;
+        };
+        tester.enter(&format!("set fish_trace {trace}"));
+        tester.enter("echo traced");
+        tester.wait_for_output("\ntraced\n");
+        let secret = tester.pane_file("secret");
+        assert!(tester.output().contains("> echo traced"));
+        assert!(
+            !tester.output().contains(secret.trim_end()),
+            "with fish_trace={trace}"
+        );
+    }
+}
+
+#[test]
+fn a_missing_secret_file_disturbs_neither_the_output_nor_the_exit_status() {
     let Some(tester) = waiting_fish() else { return };
-    tester.enter("set fish_trace 1");
-    tester.enter("echo traced");
-    tester.wait_for_output("\ntraced\n");
-    let secret = tester.pane_file("secret");
-    assert!(tester.output().contains("> echo traced"));
-    assert!(!tester.output().contains(secret.trim_end()));
+    fs::remove_file(tester.pane_path("secret")).unwrap();
+    tester.enter("false | true | false");
+    tester.enter("echo pipes $pipestatus");
+    tester.wait_for_output("\npipes 1 0 1\n");
+    tester.enter("false");
+    tester.enter("echo status $status");
+    tester.wait_for_output("\nstatus 1\n");
+    assert!(!tester.output().contains("hooks.fish"));
+    assert!(!tester.output().contains("warning"));
 }
 
 #[test]

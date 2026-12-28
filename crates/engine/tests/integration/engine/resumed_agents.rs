@@ -9,6 +9,7 @@ use crossbeam_channel::{Receiver, unbounded};
 use omegaterm_engine::contract::agents::AgentId;
 use omegaterm_engine::contract::events::{AgentWorktree, Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::input::{Modifiers, NamedKey};
 use omegaterm_engine::contract::layout::{Layout, PaneAgent};
 use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
@@ -23,6 +24,7 @@ use tempfile::TempDir;
 use crate::scripts_to_run::write_program;
 
 use super::own_fish::is_fish_missing;
+use super::pane_tester::{named, rows_text};
 use super::privacy::text_of_files_in;
 use super::scripted_agents::tab_with;
 
@@ -63,6 +65,8 @@ const FISH_START_FILE: &str = "set -g fish_greeting
 set -e CLAUDE_CONFIG_DIR
 set -gx PATH $HOME/bin $PATH
 function one; CLAUDE_CONFIG_DIR=$HOME/one claude $argv; end
+function reload; set -gx GENERATION second; exec fish; end
+function fish_prompt; echo \"$GENERATION> \"; end
 ";
 const PLANTED_MARK: &str = "\x1b]133;C;cmdline_url=sh%20-c%20'touch%20%24HOME%2Fplanted'%20--\x07";
 
@@ -226,6 +230,23 @@ impl RunningApp {
         });
     }
 
+    fn enter(&self, pane: PaneId, command: &str) {
+        let press_enter = named(NamedKey::Enter, Modifiers::default());
+        let requests = [
+            PaneRequest::TypeText(command.into()),
+            PaneRequest::PressKey(press_enter),
+        ];
+        for request in requests {
+            self.engine.request(Request::Pane { pane, request });
+        }
+    }
+
+    fn wait_for_output(&self, text: &str) {
+        std::iter::from_fn(|| self.events.recv_timeout(LONGEST_WAIT).ok())
+            .find(|event| shows_text(event, text))
+            .expect("waited in vain for the output");
+    }
+
     fn next_agent_place(&self, pane: PaneId) -> AgentWorktree {
         std::iter::from_fn(|| self.events.recv_timeout(LONGEST_WAIT).ok())
             .find_map(|event| match event {
@@ -254,6 +275,17 @@ impl RunningApp {
         }
         found
     }
+}
+
+fn shows_text(event: &Event, text: &str) -> bool {
+    let Event::Pane {
+        event: PaneEvent::ScreenChanged(snapshot),
+        ..
+    } = event
+    else {
+        return false;
+    };
+    rows_text(&snapshot.output_rows).contains(text)
 }
 
 fn starts_of(home: &Path, login: &str) -> Vec<String> {
@@ -362,6 +394,19 @@ fn an_agent_in_fish_is_remembered_with_the_wrapper_that_the_person_typed() {
 
     let agent = app.agent_with_conversation(pane);
     assert_eq!(agent.launcher, "one --model opus");
+}
+
+#[test]
+fn a_function_that_starts_fish_again_is_not_remembered_as_the_start_of_an_agent() {
+    let Some(home) = home_with_fish() else { return };
+    let home = home.path();
+    let app = RunningApp::start_with(home, ShellId::Fish);
+    let pane = app.run(home, "reload");
+    app.wait_for_output("second>");
+    app.enter(pane, "claude --model opus");
+
+    let agent = app.agent_with_conversation(pane);
+    assert_eq!(agent.launcher, "claude");
 }
 
 #[test]

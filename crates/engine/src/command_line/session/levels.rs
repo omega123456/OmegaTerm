@@ -128,6 +128,31 @@ impl AnswerSender {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct ReportedCommand {
+    text: Option<String>,
+    has_prompt_appeared_since: bool,
+}
+
+impl ReportedCommand {
+    pub const fn new(text: Option<String>) -> Self {
+        Self {
+            text,
+            has_prompt_appeared_since: false,
+        }
+    }
+
+    pub const fn note_prompt(&mut self) {
+        self.has_prompt_appeared_since = true;
+    }
+
+    pub fn note_started_command(&mut self) {
+        if self.has_prompt_appeared_since {
+            *self = Self::default();
+        }
+    }
+}
+
 pub struct LevelSetup {
     pub identity: LevelIdentity,
     pub folder: PathBuf,
@@ -143,7 +168,7 @@ pub struct ShellLevel {
     pub started: Instant,
     pub start_folder: PathBuf,
     pub stage: Stage,
-    pub reported_command: Option<String>,
+    pub reported_command: ReportedCommand,
     pub facts: ShellFacts,
     pub has_become_plain: bool,
     pub elsewhere: Option<ShellElsewhere>,
@@ -170,7 +195,7 @@ impl ShellLevel {
             started: Instant::now(),
             start_folder: setup.folder.clone(),
             stage: Stage::Starting,
-            reported_command: None,
+            reported_command: ReportedCommand::default(),
             facts: ShellFacts {
                 folder: setup.folder,
                 ..ShellFacts::default()
@@ -196,12 +221,13 @@ impl ShellLevel {
         self.use_adapter(adapter);
         self.started = Instant::now();
         self.stage = self.first_stage();
-        self.reported_command = None;
+        self.reported_command = ReportedCommand::default();
     }
 
     pub fn typed_command(&self) -> Option<&str> {
         let reported = self
             .reported_command
+            .text
             .as_deref()
             .filter(|_| self.stage.is_running());
         self.stage.submitted_text().or(reported)

@@ -332,9 +332,14 @@ impl PaneTester {
     }
 
     #[cfg(unix)]
-    pub fn pane_file(&self, name: &str) -> String {
+    pub fn pane_path(&self, name: &str) -> PathBuf {
         let folder = PersonalFolders::in_home(&self.home).pane_messages(self.pane);
-        fs::read_to_string(folder.join(name)).unwrap()
+        folder.join(name)
+    }
+
+    #[cfg(unix)]
+    pub fn pane_file(&self, name: &str) -> String {
+        fs::read_to_string(self.pane_path(name)).unwrap()
     }
 
     pub fn has_output_colour(&self, text: &str, role: &str) -> bool {
