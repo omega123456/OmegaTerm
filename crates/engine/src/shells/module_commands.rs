@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::Command;
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use crate::background_programs::{read_in_background, stop_with_its_programs, wait_for_end_until};
-use crate::terminal::programs::StartedPrograms;
+use crossbeam_channel::never;
+
+use crate::background_programs::BackgroundQuestion;
 
 const LIST_COMMANDS: &str = "Get-Command -CommandType Cmdlet,Function,Alias -ErrorAction Ignore | ForEach-Object { $_.Name }";
 
@@ -45,43 +46,19 @@ impl ModuleSearch {
             .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"])
             .arg(LIST_COMMANDS)
             .env("USERPROFILE", &self.home)
-            .env("PSModulePath", &self.module_path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .env("PSModulePath", &self.module_path);
         run_unnoticed(&mut command);
-        let output = self.output_of(command.spawn()?)?;
-        Ok(output
+        let question = BackgroundQuestion {
+            program: command,
+            patience: self.patience,
+            stop: &never(),
+        };
+        Ok(question
+            .answer()?
             .lines()
             .map(|line| line.trim().to_owned())
             .filter(|name| is_readable(name))
             .collect())
-    }
-
-    fn output_of(&self, mut listing: Child) -> io::Result<String> {
-        let programs = match StartedPrograms::of_shell(listing.id()) {
-            Ok(programs) => programs,
-            Err(error) => {
-                stop_with_its_programs(listing, None);
-                return Err(error);
-            }
-        };
-        let output = self.output_in_time(&mut listing);
-        let has_ended = matches!(listing.try_wait(), Ok(Some(_)));
-        let is_finished = output.is_ok() && has_ended;
-        if !is_finished {
-            stop_with_its_programs(listing, Some(programs));
-        }
-        output
-    }
-
-    fn output_in_time(&self, listing: &mut Child) -> io::Result<String> {
-        let give_up = Instant::now() + self.patience;
-        let output = read_in_background(listing)?
-            .recv_deadline(give_up)
-            .map_err(io::Error::other)?;
-        wait_for_end_until(give_up, listing);
-        Ok(output)
     }
 }
 

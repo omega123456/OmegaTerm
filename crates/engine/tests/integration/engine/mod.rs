@@ -18,7 +18,7 @@ mod panes_on_servers;
 #[cfg(unix)]
 mod plain_terminals;
 #[cfg(unix)]
-mod privacy;
+pub mod privacy;
 #[cfg(unix)]
 mod programs;
 mod project_names;

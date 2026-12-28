@@ -2,22 +2,26 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use crossbeam_channel::{Receiver, Sender, bounded};
 
 use super::{Engine, LONGEST_WAIT_FOR_FACTS, wait_for_end_of};
+use crate::background_programs::is_stopped;
 use crate::command_line::session::PaneInput;
 use crate::command_line::session::search_path::SearchPath;
 use crate::contract::events::{Event, EventReceiver};
 use crate::contract::worktrees::{
-    RepositoryPlace, WantedRemoval, WantedWorktree, WorktreeEntry, WorktreeEvent, WorktreeFolder,
-    WorktreeListRound, WorktreeRequest,
+    CreatedWorktree, RepositoryPlace, WantedRemoval, WantedWorktree, WorktreeEntry, WorktreeEvent,
+    WorktreeFolder, WorktreeListRound, WorktreeProblem, WorktreeRequest,
 };
 use crate::worktrees::checking::WorktreeQuestion;
 use crate::worktrees::checking_round::read_lists;
 use crate::worktrees::creating::Creation;
 use crate::worktrees::overview::OverviewQuestion;
 use crate::worktrees::removing::{Removal, RemovalRule};
+
+const LONGEST_WAIT_FOR_FISH: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 pub(super) struct WorktreeDesk {
@@ -111,19 +115,30 @@ impl WorktreeSetup {
     }
 
     fn create(&self, wanted: WantedWorktree, needs: &CreationNeeds) {
+        let event = match self.created(&wanted, needs) {
+            Ok(worktree) => WorktreeEvent::Created { wanted, worktree },
+            Err(problem) => WorktreeEvent::NotCreated { wanted, problem },
+        };
+        self.send(event);
+    }
+
+    fn created(
+        &self,
+        wanted: &WantedWorktree,
+        needs: &CreationNeeds,
+    ) -> Result<CreatedWorktree, WorktreeProblem> {
         let search_path = needs.search_path();
+        if is_stopped(&needs.stop) {
+            return Err(WorktreeProblem::Stopped);
+        }
         let creation = Creation {
-            wanted: &wanted,
+            wanted,
             setting: &self.setting,
             home: &self.home,
             search_path: search_path.as_deref(),
             stop: &needs.stop,
         };
-        let event = match creation.run() {
-            Ok(worktree) => WorktreeEvent::Created { wanted, worktree },
-            Err(problem) => WorktreeEvent::NotCreated { wanted, problem },
-        };
-        self.send(event);
+        creation.run()
     }
 }
 
@@ -159,7 +174,9 @@ struct CreationNeeds {
 impl CreationNeeds {
     fn search_path(&self) -> Option<OsString> {
         let answer = self.search_path.recv_timeout(LONGEST_WAIT_FOR_FACTS);
-        answer.unwrap_or(SearchPath::SameAsThisApp).find()
+        answer
+            .unwrap_or(SearchPath::SameAsThisApp)
+            .find(LONGEST_WAIT_FOR_FISH, &self.stop)
     }
 }
 

@@ -1,9 +1,14 @@
 use std::ffi::OsString;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+use crossbeam_channel::Receiver;
 
 use super::PaneSession;
 use super::levels::ShellLevel;
+use crate::background_programs::BackgroundQuestion;
 use crate::contract::shells::ShellId;
 
 const QUESTION_FOR_FISH: [&str; 2] = ["-c", "string join : -- $PATH"];
@@ -11,15 +16,19 @@ const QUESTION_FOR_FISH: [&str; 2] = ["-c", "string join : -- $PATH"];
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SearchPath {
     Known(OsString),
-    AskFish(PathBuf),
+    AskFish { program: PathBuf, home: PathBuf },
     SameAsThisApp,
 }
 
 impl SearchPath {
-    pub fn find(self) -> Option<OsString> {
+    pub fn find(self, patience: Duration, stop: &Receiver<()>) -> Option<OsString> {
         match self {
             Self::Known(folders) => Some(folders),
-            Self::AskFish(program) => answer_of_fish(program),
+            Self::AskFish { program, home } => answer_of_fish(BackgroundQuestion {
+                program: question_for_fish(&program, &home),
+                patience,
+                stop,
+            }),
             Self::SameAsThisApp => None,
         }
     }
@@ -32,7 +41,10 @@ impl PaneSession {
             return SearchPath::Known(folders);
         }
         if self.setup.shell.id == ShellId::Fish {
-            return SearchPath::AskFish(self.setup.shell.program.clone());
+            return SearchPath::AskFish {
+                program: self.setup.shell.program.clone(),
+                home: self.setup.places.home.clone(),
+            };
         }
         SearchPath::SameAsThisApp
     }
@@ -53,14 +65,22 @@ impl ShellLevel {
     }
 }
 
-fn answer_of_fish(program: PathBuf) -> Option<OsString> {
-    let answer = Command::new(program)
-        .args(QUESTION_FOR_FISH)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    let folders = String::from_utf8(answer.stdout).ok()?;
-    let folders = folders.trim_end();
-    (!folders.is_empty()).then(|| folders.into())
+fn question_for_fish(program: &Path, home: &Path) -> Command {
+    let mut question = Command::new(program);
+    question.args(QUESTION_FOR_FISH).env("HOME", home);
+    question
+}
+
+fn answer_of_fish(question: BackgroundQuestion<'_>) -> Option<OsString> {
+    let answer = question.answer().inspect_err(warn_unless_stopped).ok()?;
+    let folders = answer.trim_end();
+    let is_readable = !folders.contains(char::REPLACEMENT_CHARACTER);
+    let is_told = !folders.is_empty() && is_readable;
+    is_told.then(|| folders.into())
+}
+
+fn warn_unless_stopped(error: &io::Error) {
+    if error.kind() != io::ErrorKind::Interrupted {
+        log::warn!("fish did not tell its search path: {error}");
+    }
 }
