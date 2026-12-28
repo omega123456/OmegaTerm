@@ -14,6 +14,7 @@ use alacritty_terminal::vte::ansi::{
 use crossbeam_channel::{Receiver, Sender, unbounded};
 
 use super::colour_marks::{marks_prompt_symbol, numbered_colour};
+use super::guarded_screen::GuardedScreen;
 use super::rows::{SharedRows, is_blank, snapshot_row};
 use crate::contract::colour_roles::ColourRole;
 use crate::contract::colours::{Colour, ColourPalette};
@@ -104,7 +105,7 @@ impl Emulator {
     }
 
     pub fn show(&mut self, bytes: &[u8]) -> Reaction {
-        self.change(|processor, term| processor.advance(term, bytes))
+        self.change(|processor, screen| processor.advance(screen, bytes))
     }
 
     pub fn unfinished_update_ends(&self) -> Option<Instant> {
@@ -112,17 +113,17 @@ impl Emulator {
     }
 
     pub fn finish_update(&mut self) -> Reaction {
-        self.change(Processor::stop_sync)
+        self.change(|processor, screen| processor.stop_sync(screen))
     }
 
     fn change(
         &mut self,
-        change: impl FnOnce(&mut Processor, &mut Term<EventCollector>),
+        change: impl FnOnce(&mut Processor, &mut GuardedScreen<'_, EventCollector>),
     ) -> Reaction {
         self.version += 1;
         self.term.grid_mut().scroll_display(ONE_LINE);
         let place_before = self.screen_place();
-        change(&mut self.processor, &mut self.term);
+        change(&mut self.processor, &mut GuardedScreen::new(&mut self.term));
         let reaction = self.movement_since(place_before);
         self.term.grid_mut().scroll_display(Scroll::Bottom);
         self.collect_events(reaction)

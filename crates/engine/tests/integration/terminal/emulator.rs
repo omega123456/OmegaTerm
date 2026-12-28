@@ -121,6 +121,68 @@ fn wide_and_combining_characters_keep_their_cells() {
     assert_eq!(cells[2].combining_characters.as_deref(), Some("\u{301}"));
 }
 
+fn combining_characters_after(text: &str, column: usize) -> usize {
+    let mut emulator = emulator();
+    emulator.show(text.as_bytes());
+    emulator.finish_update();
+    let row = emulator.rows(0..1).remove(0);
+    let characters = row.cells[column].combining_characters.as_deref();
+    characters.unwrap_or_default().chars().count()
+}
+
+#[test]
+fn a_cell_holds_a_limited_number_of_combining_characters() {
+    const MANY: usize = 100_000;
+    let marks = "\u{301}".repeat(MANY);
+    let marks_after_moving_back = "\x1b[1;2H\u{301}".repeat(MANY);
+    let last_column = usize::from(SIZE.columns) - 1;
+    let last_letter = "x".repeat(SIZE.columns.into());
+    let cases = [
+        ("a letter", format!("a{marks}"), 0),
+        ("a wide character", format!("日{marks}"), 0),
+        (
+            "the last column",
+            format!("{last_letter}{marks}"),
+            last_column,
+        ),
+        ("an empty line", marks.clone(), 0),
+        ("moving back", format!("a{marks_after_moving_back}"), 0),
+        ("a repetition", format!("a\u{301}\x1b[{}b", u16::MAX), 0),
+        ("an update", format!("\x1b[?2026ha{marks}\x1b[?2026l"), 0),
+        ("a late update", format!("\x1b[?2026ha{marks}"), 0),
+    ];
+    let counts =
+        cases.map(|(place, text, column)| (place, combining_characters_after(&text, column)));
+    assert!(counts.iter().all(|(_, count)| *count == 32), "{counts:?}");
+}
+
+#[test]
+fn text_after_a_full_cell_is_shown_as_usual() {
+    let marks = "\u{301}".repeat(40);
+    let cells = cells_after(&format!("a{marks}b\u{302}"));
+    assert_eq!(cells[1].character, 'b');
+    assert_eq!(cells[1].combining_characters.as_deref(), Some("\u{302}"));
+}
+
+#[test]
+fn text_of_every_script_stays_whole() {
+    let texts = [
+        "हिन्दी क्षत्रिय",
+        "ที่นี่ น้ำ",
+        "བསྒྲུབས་",
+        "مُحَمَّدٌ",
+        "בְּרֵאשִׁית",
+        "👨\u{200d}👩\u{200d}👧\u{200d}👦",
+        "🇭🇺🇯🇵",
+        "🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+    ];
+    for text in texts {
+        let mut emulator = emulator();
+        emulator.show(text.as_bytes());
+        assert_eq!(emulator.row_text(Line(0)), text);
+    }
+}
+
 #[test]
 fn unchanged_rows_are_shared_even_after_scrolling() {
     let mut emulator = emulator();

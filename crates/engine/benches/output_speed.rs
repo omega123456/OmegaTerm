@@ -76,6 +76,30 @@ const SCANNER_CASES: [ScannerCase; 3] = [
     },
 ];
 
+const EMULATOR_RUNS: usize = 11;
+const CHUNK_OF_EMULATOR: usize = 65_536;
+const SHOWN_LINES: usize = 50_000;
+
+struct EmulatorCase {
+    name: &'static str,
+    line: fn(usize) -> String,
+}
+
+const EMULATOR_CASES: [EmulatorCase; 3] = [
+    EmulatorCase {
+        name: "coloured text",
+        line: coloured_line,
+    },
+    EmulatorCase {
+        name: "text in Hindi",
+        line: |number| format!("{number} हिन्दी में लिखा हुआ एक साधारण वाक्य\r\n"),
+    },
+    EmulatorCase {
+        name: "many combining characters in one cell",
+        line: |_| "\u{301}".repeat(EQUAL_BEGINNING.len()),
+    },
+];
+
 struct RowsCase {
     name: &'static str,
     printed_between_snapshots: fn(usize) -> String,
@@ -255,12 +279,35 @@ fn measure_scanner() {
     }
 }
 
-fn time_of_snapshots(case: &RowsCase) -> Vec<Duration> {
-    let mut emulator = Emulator::new(EmulatorSetup {
+fn empty_emulator() -> Emulator {
+    Emulator::new(EmulatorSetup {
         size: SIZE,
         scrollback_lines: SCROLLBACK_LINES,
         palette: Arc::new(ColourPalette::default()),
-    });
+    })
+}
+
+fn time_to_show(output: &[u8]) -> Duration {
+    let mut emulator = empty_emulator();
+    let started = Instant::now();
+    for chunk in output.chunks(CHUNK_OF_EMULATOR) {
+        black_box(emulator.show(chunk));
+    }
+    started.elapsed()
+}
+
+fn measure_emulator() {
+    println!("Emulator alone");
+    for case in &EMULATOR_CASES {
+        let output: String = (0..SHOWN_LINES).map(case.line).collect();
+        let times = (0..EMULATOR_RUNS).map(|_| time_to_show(output.as_bytes()));
+        let speed = megabytes_per_second(output.len(), median(times.collect()));
+        println!("  {}: {speed} MB/s", case.name);
+    }
+}
+
+fn time_of_snapshots(case: &RowsCase) -> Vec<Duration> {
+    let mut emulator = empty_emulator();
     let full_screen: String = (0..SIZE.rows.into()).map(numbered_line).collect();
     emulator.show(full_screen.as_bytes());
     (0..SNAPSHOTS)
@@ -287,5 +334,6 @@ fn measure_rows() {
 fn main() -> Result<(), Box<dyn Error>> {
     measure_rows();
     measure_scanner();
+    measure_emulator();
     measure_output()
 }

@@ -2,6 +2,7 @@ mod colour_marks;
 mod drawing_clock;
 mod drawing_pace;
 mod emulator;
+mod guarded_screen;
 mod keys;
 mod links;
 mod live_text;

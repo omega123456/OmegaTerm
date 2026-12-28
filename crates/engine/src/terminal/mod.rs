@@ -2,6 +2,7 @@ pub mod colour_marks;
 pub mod drawing_clock;
 pub mod drawing_pace;
 pub mod emulator;
+pub mod guarded_screen;
 pub mod keys;
 pub mod links;
 pub mod live_text;
