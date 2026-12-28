@@ -11,7 +11,7 @@ https://github.com/user-attachments/assets/361e2cd8-798d-4a83-abff-3f981f97b65f
 - **AI agents at a glance.** See on each tab whether Claude Code, Codex, Gemini CLI, GitHub Copilot, Cursor or another supported agent is working, finished or waiting for you.
 - **Agents that come back.** After a restart, your agents start again and continue their conversations. Claude Code needs no setup, and omegaTerm asks once before it adds a small hook to any other agent. Agents that Claude Code starts in the background can open in panes of their own.
 - **Git worktrees.** Open a new tab or split in its own worktree, so that several agents can work on one repository without getting in each other's way.
-- **SSH, WSL and sudo.** The same command line follows you to servers, into Linux on Windows, and into the shell of another user. It installs nothing on the server.
+- **SSH, WSL and sudo.** The same command line follows you to servers, into Linux on Windows, and into the shell of another user. It installs nothing on the server. When you split a pane on a server, the new pane logs in to the same server and opens the same folder. The pane menu also has splits that stay on this computer.
 - **Layouts and snapshots.** Your tabs and splits return when you reopen the app. Save the arrangements you use often, or go back to an earlier one.
 - **Alerts.** Get a notification when an agent needs you or a long command ends in a pane you can't see.
 - **Make it yours.** Choose from seven themes, and change the prompt, fonts and keyboard shortcuts in Settings.
