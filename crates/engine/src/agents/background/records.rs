@@ -1,9 +1,9 @@
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde::Deserialize;
 
+use super::entries_in;
 use super::read_files::ReadFiles;
 use super::rules::BackgroundRules;
 use crate::agents::conversations::is_usable;
@@ -27,11 +27,21 @@ struct SessionRecord {
     cwd: PathBuf,
     #[serde(default)]
     name: Option<String>,
+    #[serde(default)]
+    unwatched: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 struct JobRecord {
     state: String,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct KeptSession {
+    pub session: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug)]
@@ -43,6 +53,7 @@ pub(super) struct RunningSession {
     pub folder: PathBuf,
     pub status: AgentStatus,
     pub started: SystemTime,
+    pub is_unwatched: bool,
 }
 
 #[derive(Default)]
@@ -71,6 +82,21 @@ impl SessionRecords {
             .collect()
     }
 
+    pub(super) fn kept_in(&mut self, login: &Path, rules: &BackgroundRules) -> Vec<KeptSession> {
+        let folder = rules.states_in(login);
+        let jobs = folder.map(|folder| entries_in(&folder)).unwrap_or_default();
+        jobs.iter()
+            .filter_map(|job| {
+                let session = job.file_name()?.to_str()?;
+                let record = self.jobs.content_of(&rules.state_of(session, login))?;
+                Some(KeptSession {
+                    session: session.into(),
+                    name: record.name?,
+                })
+            })
+            .collect()
+    }
+
     fn running_session(
         &mut self,
         record: SessionRecord,
@@ -91,6 +117,7 @@ impl SessionRecords {
             folder: record.cwd,
             status: status_named(state.as_deref()),
             started: SystemTime::UNIX_EPOCH + Duration::from_millis(record.started_at),
+            is_unwatched: record.unwatched,
         }
     }
 }
@@ -109,12 +136,8 @@ impl SessionRecord {
 }
 
 fn files_in(records: &Path) -> Vec<PathBuf> {
-    let Ok(files) = fs::read_dir(records) else {
-        return Vec::new();
-    };
-    files
-        .filter_map(Result::ok)
-        .map(|file| file.path())
+    entries_in(records)
+        .into_iter()
         .filter(|file| file.extension().is_some_and(|end| end == RECORD_EXTENSION))
         .collect()
 }

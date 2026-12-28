@@ -1,9 +1,10 @@
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
 use super::background::BackgroundAgents;
+use super::background::shown::Viewer;
 use super::catalogue::Catalogue;
 use super::command_words::{CommandSyntax, parts_of};
 use super::conversations::hook_reports::HookReports;
@@ -14,9 +15,12 @@ use super::launcher::{Launcher, TypedCommand};
 use super::login::Login;
 use super::program_family::ProgramFamily;
 use super::resume_rules::ResumeRules;
+use super::session_view::{SessionView, ViewSight, ViewedFolder};
 use super::tracked_pane::{FoundAgent, Search};
-use crate::contract::agents::{AgentId, PaneFacts};
+use super::tracker::TrackedWorktree;
+use crate::contract::agents::{AgentDescription, AgentId, PaneFacts};
 use crate::contract::background_agents::BackgroundAgentId;
+use crate::contract::events::AgentWorktree;
 use crate::contract::layout::PaneAgent;
 
 pub struct ConversationPlaces {
@@ -51,12 +55,22 @@ impl AgentLogin {
 
 #[derive(Debug)]
 struct AgentStart {
+    agent: Arc<AgentDescription>,
     program: u32,
+    program_started: u64,
     command_started: Option<Instant>,
     login: Option<Login>,
     launcher: Option<String>,
     named_conversation: Option<String>,
     place: StartPlace,
+    is_written_here: bool,
+    view: SessionView,
+}
+
+impl AgentStart {
+    const fn is_view(&self) -> bool {
+        self.place.background_session.is_some()
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -101,7 +115,9 @@ impl ResumableAgents {
             self.catalogue.launcher_in(&found.agent.id, typed)
         });
         Some(AgentStart {
+            agent: Arc::clone(&found.agent),
             program: program.id,
+            program_started: program.started,
             command_started: search.facts.command.running_since,
             launcher: match launcher {
                 Launcher::Command(command) => Some(command),
@@ -111,6 +127,8 @@ impl ResumableAgents {
             login,
             named_conversation: typed.and_then(|typed| conversation_named_in(typed, rules)),
             place: StartPlace::default(),
+            is_written_here: false,
+            view: SessionView::default(),
         })
     }
 
@@ -137,10 +155,14 @@ impl ResumableAgents {
                 .background_rules(&found.agent.id)
                 .and_then(|rules| rules.session_attached_with(&program.arguments)),
         };
+        let is_written_here = self.is_written_here(&agent, search.facts);
+        let has_own_login = agent.login_folder.is_some();
         let is_chosen_here =
-            agent.background_session.is_some() || self.is_written_here(&agent, search.facts);
+            agent.background_session.is_some() || (has_own_login && is_written_here);
         is_chosen_here.then(|| AgentStart {
+            agent: Arc::clone(&found.agent),
             program: program.id,
+            program_started: program.started,
             command_started: search.facts.command.running_since,
             login: Some(login.clone()),
             launcher: Some(agent.launcher),
@@ -149,14 +171,23 @@ impl ResumableAgents {
                 login_folder: agent.login_folder,
                 background_session: agent.background_session,
             },
+            is_written_here,
+            view: SessionView::default(),
         })
     }
 
+    fn has_left_first_session(&self, found: &FoundAgent, start: &AgentStart) -> bool {
+        let arguments = &found.program().arguments;
+        if !start.is_view() || arguments.is_empty() {
+            return false;
+        }
+        let rules = self.catalogue.background_rules(&found.agent.id);
+        let attached = rules.and_then(|rules| rules.session_attached_with(arguments));
+        attached != start.place.background_session
+    }
+
     fn is_written_here(&self, agent: &PaneAgent, facts: &PaneFacts) -> bool {
-        let shell = facts
-            .shell
-            .as_ref()
-            .filter(|_| agent.login_folder.is_some());
+        let shell = facts.shell.as_ref();
         let own_command = shell.and_then(|shell| self.catalogue.command_to_start(agent, shell));
         own_command.is_some() && own_command == facts.command.text
     }
@@ -232,10 +263,25 @@ fn conversation_named_in(typed: TypedCommand<'_>, rules: &ResumeRules) -> Option
         .filter(|conversation| is_usable(conversation))
 }
 
+#[derive(Debug)]
+struct SeenAgent {
+    started: PaneAgent,
+    shown: Option<PaneAgent>,
+}
+
+impl SeenAgent {
+    fn seen_through(view: &SessionView, started: PaneAgent) -> Self {
+        Self {
+            shown: view.agent_shown(&started),
+            started,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub(super) struct ResumableMemory {
     start: Option<AgentStart>,
-    agent: Option<PaneAgent>,
+    agent: Option<SeenAgent>,
     has_run_something: bool,
     last_report: Option<ResumableReport>,
     conversations: HashSet<String>,
@@ -278,8 +324,13 @@ impl ResumableMemory {
         if is_new {
             self.start = agents.start_of(found, &sight.search);
         }
-        let start = self.start.as_ref()?;
-        self.agent = agents.agent_now(found, start);
+        let start = self.start.as_mut()?;
+        if agents.has_left_first_session(found, start) {
+            start.view.leave_first_session();
+        }
+        self.agent = agents
+            .agent_now(found, start)
+            .map(|started| SeenAgent::seen_through(&start.view, started));
         let login = start.login.clone().filter(|_| is_new)?;
         Some(AgentLogin {
             agent: found.agent.id.clone(),
@@ -287,9 +338,59 @@ impl ResumableMemory {
         })
     }
 
+    pub(super) fn follow_view(&mut self, background: &mut BackgroundAgents, sight: ViewSight<'_>) {
+        let (Some(start), Some(agent)) = (&mut self.start, &mut self.agent) else {
+            return;
+        };
+        let Some(opened_for) = agent.started.background_agent() else {
+            return;
+        };
+        let viewer = Viewer {
+            opened_for: &opened_for,
+            title: sight.title,
+        };
+        start.view.follow(background, viewer);
+        if start.is_written_here {
+            start.view.compare_with_shell(sight.shell_folder);
+        }
+        agent.shown = start.view.agent_shown(&agent.started);
+    }
+
+    pub(super) fn is_view(&self) -> bool {
+        self.start.as_ref().is_some_and(AgentStart::is_view)
+    }
+
+    pub(super) fn viewed_folder(&self, shell_folder: &Path) -> ViewedFolder {
+        self.start
+            .as_ref()
+            .filter(|start| start.is_view())
+            .map_or(ViewedFolder::OfTheShell, |start| {
+                start.view.folder_beside(shell_folder)
+            })
+    }
+
+    pub(super) fn agent_without_place(&self) -> Option<AgentWorktree> {
+        let start = self.start.as_ref()?;
+        Some(AgentWorktree {
+            name: start.agent.name.clone(),
+            repository: None,
+        })
+    }
+
+    pub(super) fn tracked_at(&self, place: AgentWorktree) -> Option<TrackedWorktree> {
+        let start = self.start.as_ref()?;
+        Some(TrackedWorktree {
+            place,
+            program: start.program,
+            program_started: start.program_started,
+            command_started: start.command_started,
+        })
+    }
+
     pub(super) fn learn_conversation(&mut self, background: &BackgroundAgents) {
-        let session = self.agent.as_ref().and_then(PaneAgent::background_agent);
-        if let (Some(agent), Some(session)) = (&mut self.agent, session) {
+        let session = self.agent().and_then(PaneAgent::background_agent);
+        let agent = self.agent.as_mut().and_then(|agent| agent.shown.as_mut());
+        if let (Some(agent), Some(session)) = (agent, session) {
             let running = background.conversation_of(&session).map(str::to_owned);
             let earlier = self
                 .last_report
@@ -297,13 +398,12 @@ impl ResumableMemory {
                 .and_then(|report| report.conversation_with(&session));
             agent.conversation = running.or(earlier);
         }
-        let agent = self.agent.as_ref();
-        let conversation = agent.and_then(|agent| agent.conversation.clone());
+        let conversation = self.agent().and_then(|agent| agent.conversation.clone());
         self.conversations.extend(conversation);
     }
 
-    pub(super) const fn agent(&self) -> Option<&PaneAgent> {
-        self.agent.as_ref()
+    pub(super) fn agent(&self) -> Option<&PaneAgent> {
+        self.agent.as_ref()?.shown.as_ref()
     }
 
     pub(super) const fn conversations(&self) -> &HashSet<String> {
@@ -314,7 +414,7 @@ impl ResumableMemory {
         let has_ended = self.has_run_something && facts.command.running_since.is_none();
         let is_known = self.start.is_some() || has_ended;
         let report = ResumableReport {
-            agent: self.agent.clone(),
+            agent: self.agent().cloned(),
         };
         let is_news = is_known && self.last_report.as_ref() != Some(&report);
         if !is_news {

@@ -11,6 +11,7 @@ use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::folders::PersonalFolders;
 use tempfile::TempDir;
 
+use super::sample_checkout::SampleCheckout;
 use super::stage::{LOOK_TIME, LateReport, Stage, program};
 
 const PROGRAM: u32 = 315;
@@ -23,7 +24,7 @@ const REUSED: u64 = STARTED + 1;
 struct Worktrees {
     stage: Stage,
     reports: HookReports,
-    main: PathBuf,
+    checkout: SampleCheckout,
     home: TempDir,
 }
 
@@ -32,14 +33,13 @@ impl Worktrees {
         let home = TempDir::new().unwrap();
         let reports = PersonalFolders::in_home(home.path()).conversations();
         fs::create_dir_all(&reports).unwrap();
-        let main = home.path().join("shop");
-        let git = main.join(".git");
-        fs::create_dir_all(&git).unwrap();
-        fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        let checkout = SampleCheckout::named("shop", home.path());
         let mut stage = Stage::new();
         stage.facts.shell = Some(ShellId::Zsh);
         stage.set_variables(&[]);
-        stage.local_folders.insert(stage.facts.pane, main.clone());
+        stage
+            .local_folders
+            .insert(stage.facts.pane, checkout.main.clone());
         stage.tracker.remember_conversations(ConversationPlaces {
             home: home.path().into(),
             reports: reports.clone(),
@@ -47,20 +47,13 @@ impl Worktrees {
         Self {
             stage,
             reports: HookReports::in_folder(reports),
-            main,
+            checkout,
             home,
         }
     }
 
     fn worktree(&self, name: &str) -> PathBuf {
-        let folder = self.home.path().join(name);
-        let git = self.main.join(".git/worktrees").join(name);
-        fs::create_dir(&folder).unwrap();
-        fs::create_dir_all(&git).unwrap();
-        fs::write(git.join("HEAD"), format!("ref: refs/heads/{name}\n")).unwrap();
-        fs::write(git.join("commondir"), "../..\n").unwrap();
-        fs::write(folder.join(".git"), format!("gitdir: {}\n", git.display())).unwrap();
-        folder
+        self.checkout.worktree(name)
     }
 
     fn start(&mut self, started: u64) {
@@ -119,7 +112,7 @@ fn the_agent_folder_changes_without_a_screen_or_conversation_change() {
         .unwrap();
     worktrees.report_folder(&second);
     assert_eq!(worktrees.display().unwrap().name, "second");
-    let main = worktrees.main.clone();
+    let main = worktrees.checkout.main.clone();
     worktrees.report_folder(&main);
     let display = worktrees.display().unwrap();
     assert_eq!(display.name, "shop");
@@ -167,7 +160,7 @@ fn two_panes_in_one_repository_use_their_own_process_reports() {
     worktrees
         .stage
         .local_folders
-        .insert(other_pane, worktrees.main.clone());
+        .insert(other_pane, worktrees.checkout.main.clone());
     worktrees
         .stage
         .start_in_other_pane(facts, vec![pi(OTHER_PROGRAM, STARTED)]);

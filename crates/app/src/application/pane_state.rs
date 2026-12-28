@@ -320,7 +320,17 @@ impl PaneState {
         self.displayed_repository()?.worktree.as_ref()
     }
 
+    pub fn is_agent_without_place(&self) -> bool {
+        let names = self.agent_worktree.as_ref().zip(self.agent.as_ref());
+        names.is_some_and(|(place, report)| {
+            place.repository.is_none() && place.name == report.agent.name
+        })
+    }
+
     fn displayed_project(&self) -> Option<&String> {
+        if self.is_agent_without_place() {
+            return None;
+        }
         let Some(place) = &self.agent_worktree else {
             return self.project.as_ref();
         };

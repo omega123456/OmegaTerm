@@ -1,10 +1,11 @@
 pub mod rules;
+pub mod shown;
 
 mod read_files;
 mod records;
 mod starters;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,7 +18,7 @@ use super::tracker::Moment;
 use crate::contract::background_agents::{BackgroundAgent, BackgroundAgentId};
 use crate::contract::layout::PaneAgent;
 
-use records::{RecordSearch, RunningSession, SessionRecords};
+use records::{KeptSession, RecordSearch, RunningSession, SessionRecords};
 pub use starters::SeenConversations;
 use starters::{StarterSearch, Starters};
 
@@ -30,6 +31,7 @@ pub struct BackgroundAgents {
     records: SessionRecords,
     starters: Starters,
     running: Vec<RunningSession>,
+    kept: HashMap<PathBuf, Vec<KeptSession>>,
     first_look: Option<SystemTime>,
     last_look: Option<Instant>,
     next_look: Option<Instant>,
@@ -40,13 +42,15 @@ pub struct BackgroundSight<'pass> {
     pub programs: &'pass dyn ProgramSource,
     pub conversations: SeenConversations,
     pub attached: HashSet<BackgroundAgentId>,
+    pub has_open_view: bool,
     pub moment: Moment,
 }
 
 impl BackgroundSight<'_> {
     fn is_empty(&self) -> bool {
         let seen = &self.conversations;
-        seen.in_open_panes.is_empty() && seen.in_closed_panes.is_empty() && self.attached.is_empty()
+        let has_no_conversation = seen.in_open_panes.is_empty() && seen.in_closed_panes.is_empty();
+        has_no_conversation && !self.has_open_view
     }
 }
 
@@ -59,6 +63,7 @@ impl BackgroundAgents {
             records: SessionRecords::default(),
             starters: Starters::default(),
             running: Vec::new(),
+            kept: HashMap::new(),
             first_look: None,
             last_look: None,
             next_look: None,
@@ -104,7 +109,7 @@ impl BackgroundAgents {
         if parent == self.home {
             return Vec::new();
         }
-        folders_in(parent)
+        entries_in(parent)
             .into_iter()
             .filter(|folder| rules.records_in(folder).is_dir())
             .map(|folder| AgentLogin::in_folder(&login.agent, folder))
@@ -112,10 +117,12 @@ impl BackgroundAgents {
     }
 
     pub fn conversation_of(&self, session: &BackgroundAgentId) -> Option<&str> {
-        self.running
-            .iter()
-            .find(|running| running.id == *session)
+        self.running_session(session)
             .map(|running| running.conversation.as_str())
+    }
+
+    fn running_session(&self, session: &BackgroundAgentId) -> Option<&RunningSession> {
+        self.running.iter().find(|running| running.id == *session)
     }
 
     pub const fn next_look(&self) -> Option<Instant> {
@@ -138,6 +145,7 @@ impl BackgroundAgents {
         }
         self.last_look = Some(now);
         self.running = self.running_sessions(sight.programs);
+        self.kept.clear();
         self.look_up_starters(now);
         let list = self.waiting_agents(sight);
         let must_go_on = !list.is_empty() || self.may_still_find_a_starter(now);
@@ -265,7 +273,7 @@ impl<'engine> RunningAgents<'engine> {
     }
 }
 
-fn folders_in(parent: &Path) -> Vec<PathBuf> {
+fn entries_in(parent: &Path) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(parent) else {
         return Vec::new();
     };

@@ -13,6 +13,8 @@ pub struct BackgroundRules {
     records: String,
     transcripts: String,
     states: String,
+    title_of_list: String,
+    marks_before_title: String,
 }
 
 impl BackgroundRules {
@@ -41,6 +43,30 @@ impl BackgroundRules {
 
     pub(super) fn transcripts_in(&self, login_folder: &Path) -> PathBuf {
         login_folder.join(&self.transcripts)
+    }
+
+    pub(super) fn is_title_of_list(&self, title: &str) -> bool {
+        self.names_in_title(title)
+            .contains(&self.title_of_list.as_str())
+    }
+
+    pub(super) fn names_in_title<'title>(&self, title: &'title str) -> Vec<&'title str> {
+        let whole_title = title.trim();
+        [Some(whole_title), self.name_after_mark(whole_title)]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    fn name_after_mark<'title>(&self, title: &'title str) -> Option<&'title str> {
+        let name = title.strip_prefix(|start| self.marks_before_title.contains(start))?;
+        let is_apart = name.starts_with(char::is_whitespace);
+        is_apart.then(|| name.trim_start())
+    }
+
+    pub(super) fn states_in(&self, login_folder: &Path) -> Option<PathBuf> {
+        let (folder, _) = self.states.split_once(SESSION_PLACE)?;
+        Some(login_folder.join(folder))
     }
 
     pub(super) fn state_of(&self, session: &str, login_folder: &Path) -> PathBuf {

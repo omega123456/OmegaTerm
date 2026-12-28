@@ -11,6 +11,7 @@ use super::pane_watch::has_something_running;
 use super::programs::ProgramSource;
 use super::resumable::{AgentLogin, AgentSight, ConversationPlaces, ResumableAgents};
 use super::rules::RuleLibrary;
+use super::session_view::ViewSight;
 use super::tracked_pane::{FoundAgent, Scene, Search, TrackedPane};
 use super::worktree_display::{WorktreeReports, WorktreeSight};
 use crate::contract::activity::FinishedCommand;
@@ -171,6 +172,7 @@ impl AgentTracker {
         update.new_logins = self.look_for_agents_when_due(&panes, moment.instant);
         self.look_for_background_agents_in(&update.new_logins);
         update.background_agents = self.changed_background_agents(moment);
+        self.follow_views(&panes);
         self.learn_conversations();
         for facts in panes.facts {
             let change = self.update_pane(facts, moment);
@@ -181,7 +183,7 @@ impl AgentTracker {
         update.worktrees = self
             .panes
             .iter()
-            .filter_map(|(pane, tracked)| Some((*pane, tracked.worktree.display()?)))
+            .filter_map(|(pane, tracked)| Some((*pane, tracked.displayed_worktree()?)))
             .collect();
         self.must_read_all_screens = false;
         update.next_update = self.next_update(panes.facts);
@@ -191,7 +193,7 @@ impl AgentTracker {
     pub(crate) fn worktree_is_current(&self, pane: PaneId) -> bool {
         let sources = self.panes.get(&pane).zip(self.worktrees.as_ref());
         sources.is_some_and(|(tracked, reports)| {
-            tracked.worktree.is_current(reports, self.programs.as_ref())
+            tracked.worktree_is_current(reports, self.programs.as_ref())
         })
     }
 
@@ -208,9 +210,27 @@ impl AgentTracker {
                 .values()
                 .filter_map(|pane| pane.resumable.agent()?.background_agent())
                 .collect(),
+            has_open_view: self.panes.values().any(|pane| pane.resumable.is_view()),
             moment,
         };
         self.background.as_mut()?.look(&sight)
+    }
+
+    fn follow_views(&mut self, panes: &TrackingPanes<'_>) {
+        let sources = self.background.as_mut().zip(self.worktrees.as_ref());
+        let Some((background, reports)) = sources else {
+            return;
+        };
+        for facts in panes.facts {
+            let tracked = self.panes.entry(facts.pane).or_default();
+            let shell_folder = panes.local_folders.get(&facts.pane).map(PathBuf::as_path);
+            let sight = ViewSight {
+                title: &facts.screen.title,
+                shell_folder,
+            };
+            tracked.resumable.follow_view(background, sight);
+            tracked.show_viewed_place(shell_folder, reports);
+        }
     }
 
     fn learn_conversations(&mut self) {

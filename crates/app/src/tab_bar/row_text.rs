@@ -31,6 +31,9 @@ fn idle_text(pane: &PaneState, application: &Application) -> String {
     if let Some(worktree) = pane.shown_worktree() {
         return worktree.note();
     }
+    if pane.is_agent_without_place() {
+        return pane.status().label().into();
+    }
     if let Some(place) = &pane.agent_worktree {
         return place.name.clone();
     }

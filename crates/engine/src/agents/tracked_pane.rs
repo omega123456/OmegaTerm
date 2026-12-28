@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -6,9 +7,12 @@ use super::pane_watch::{PaneWatch, was_control_c_just_pressed};
 use super::programs::{ProgramSource, RunningProgram};
 use super::resumable::{AgentLogin, AgentSight, ResumableMemory};
 use super::rules::RuleLibrary;
-use super::worktree_display::WorktreeDisplay;
+use super::session_view::ViewedFolder;
+use super::tracker::TrackedWorktree;
+use super::worktree_display::{WorktreeDisplay, WorktreeReports};
 use crate::contract::activity::FinishedCommand;
 use crate::contract::agents::{AgentDescription, AgentReport, PaneFacts};
+use crate::contract::events::AgentWorktree;
 
 pub(super) struct Scene<'a> {
     pub(super) library: &'a RuleLibrary,
@@ -27,6 +31,7 @@ pub(super) struct TrackedPane {
     last_report: Option<AgentReport>,
     pub(super) resumable: ResumableMemory,
     pub(super) worktree: WorktreeDisplay,
+    viewed_place: Option<TrackedWorktree>,
     agent_last_seen: Option<Instant>,
     finished_command: Option<FinishedCommand>,
 }
@@ -43,6 +48,42 @@ impl TrackedPane {
     pub(super) fn look_at(&mut self, sight: &AgentSight<'_>) -> Option<AgentLogin> {
         self.check_agent(sight.found, &sight.search);
         self.resumable.check_agent(sight)
+    }
+
+    pub(super) fn show_viewed_place(&mut self, shell: Option<&Path>, reports: &WorktreeReports) {
+        self.viewed_place = shell
+            .and_then(|shell| self.place_of_viewed_session(shell, reports))
+            .and_then(|place| self.resumable.tracked_at(place));
+    }
+
+    fn place_of_viewed_session(
+        &self,
+        shell: &Path,
+        reports: &WorktreeReports,
+    ) -> Option<AgentWorktree> {
+        let place = match self.resumable.viewed_folder(shell) {
+            ViewedFolder::OfTheShell => return None,
+            ViewedFolder::OfTheSession(folder) => reports.place_of(&folder, shell),
+            ViewedFolder::Unknown => None,
+        };
+        place.or_else(|| self.resumable.agent_without_place())
+    }
+
+    pub(super) fn displayed_worktree(&self) -> Option<TrackedWorktree> {
+        self.viewed_place
+            .clone()
+            .or_else(|| self.worktree.display())
+    }
+
+    pub(super) fn worktree_is_current(
+        &self,
+        reports: &WorktreeReports,
+        programs: &dyn ProgramSource,
+    ) -> bool {
+        self.viewed_place.as_ref().map_or_else(
+            || self.worktree.is_current(reports, programs),
+            |viewed| programs.second_of_start(viewed.program) == Some(viewed.program_started),
+        )
     }
 
     fn check_agent(&mut self, found: Option<&FoundAgent>, search: &Search<'_>) {

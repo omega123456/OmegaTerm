@@ -208,6 +208,11 @@ impl Stage {
         self.update();
     }
 
+    pub fn replace_programs(&self, programs: Vec<RunningProgram>) {
+        let mut script = self.programs.script.lock().unwrap();
+        script.programs_by_shell.insert(SHELL, programs);
+    }
+
     pub fn set_variables(&self, variables: &[(&str, &str)]) {
         let mut script = self.programs.script.lock().unwrap();
         let owned = |(name, value): &(&str, &str)| ((*name).into(), (*value).into());

@@ -10,7 +10,8 @@ use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::{agent_event, branch_event, project_event};
 use crate::support::window_tester::WindowTester;
 use crate::support::worktrees::{
-    agent_place_event, main_checkout, place_in_worktree, worktree_event, worktree_folder,
+    agent_place_event, agent_without_place_event, main_checkout, place_in_worktree, worktree_event,
+    worktree_folder,
 };
 
 fn window_in_a_worktree(cx: &mut TestAppContext) -> WindowTester<'_> {
@@ -92,6 +93,33 @@ fn returning_to_main_hides_the_badge_and_exiting_restores_the_shell(cx: &mut Tes
     });
     assert_eq!(only_row(&window).name, "quiet-otter");
     assert!(window.is_on_screen(&mark));
+}
+
+#[gpui::test]
+fn an_agent_without_a_place_tells_only_its_own_name(cx: &mut TestAppContext) {
+    let mut window = window_in_a_worktree(cx);
+    let pane = window.focused_pane();
+    let mark = format!("tab-branch-{}", window.shown_tab().id);
+    window.receive(branch_event(pane, "shell-branch"));
+    window.receive(agent_event(pane, AgentStatus::Idle));
+
+    window.receive(agent_without_place_event(pane));
+
+    let row = only_row(&window);
+    assert_eq!(row.name, "Claude Code");
+    assert_eq!(row.subtitle, "Idle");
+    assert_eq!(row.accessible_name(), "Claude Code, zsh, Idle");
+    assert!(!window.is_on_screen(&mark));
+    window.application.read_with(window.cx, |application, _| {
+        let state = application.pane(pane).unwrap();
+        let name = PaneTitle::Name("Claude Code".into());
+        assert_eq!(state.text_in_a_row().title, name);
+        assert_eq!(state.text_in_a_header().title, name);
+        assert_eq!(state.text_in_a_header().quiet, None);
+        assert_eq!(state.text_in_a_header().branch, None);
+        assert_eq!(state.spoken_project(), None);
+        assert_eq!(state.shell_worktree_beside_agent(), Some("quiet-otter"));
+    });
 }
 
 #[gpui::test]

@@ -112,6 +112,8 @@ attach = "attach {session}"
 records = "sessions"
 transcripts = "projects"
 states = "jobs/{session}/state.json"
+title_of_list = "claude agents"
+marks_before_title = "◐◑◒◓✳"
 
 [[agents]]
 id = "cline"

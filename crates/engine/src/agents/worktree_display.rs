@@ -41,6 +41,10 @@ impl WorktreeReports {
         }
     }
 
+    pub(super) fn place_of(&self, folder: &Path, shell: &Path) -> Option<AgentWorktree> {
+        read_display(folder, shell, &self.home)
+    }
+
     fn is_current(&self, report: &ConversationReport, programs: &dyn ProgramSource) -> bool {
         let is_still_running =
             programs.second_of_start(report.program) == Some(report.program_started);
@@ -114,7 +118,7 @@ fn read_current(
     if let Some(reading) = earlier.filter(is_same_place) {
         return Some(reading);
     }
-    let display = read_display(folder, &shell.folder, &reports.home);
+    let display = reports.place_of(folder, &shell.folder);
     reports
         .is_current(&report, sight.search.programs)
         .then_some(Reading {

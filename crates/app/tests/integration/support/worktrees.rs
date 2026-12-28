@@ -42,6 +42,16 @@ pub fn worktree_event(pane: PaneId, name: &str) -> Event {
     repository_event(pane, place_in_worktree(name))
 }
 
+pub fn agent_without_place_event(pane: PaneId) -> Event {
+    Event::Pane {
+        pane,
+        event: PaneEvent::AgentWorktreeChanged(Some(AgentWorktree {
+            name: "Claude Code".into(),
+            repository: None,
+        })),
+    }
+}
+
 pub fn agent_place_event(pane: PaneId, repository: RepositoryPlace) -> Event {
     let name = repository
         .worktree

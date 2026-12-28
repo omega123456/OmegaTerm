@@ -21,6 +21,7 @@ mod pane_watch;
 mod program_family;
 mod screen_schedule;
 mod secrets;
+mod session_view;
 mod signature;
 mod status_history;
 mod tracked_pane;

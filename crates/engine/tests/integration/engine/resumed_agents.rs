@@ -7,11 +7,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crossbeam_channel::{Receiver, unbounded};
 use omegaterm_engine::contract::agents::AgentId;
-use omegaterm_engine::contract::events::{Event, PaneEvent};
+use omegaterm_engine::contract::events::{AgentWorktree, Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::PaneAgent;
 use omegaterm_engine::contract::problems::Problem;
-use omegaterm_engine::contract::requests::Request;
+use omegaterm_engine::contract::requests::{PaneRequest, Request};
 use omegaterm_engine::contract::settings::{SettingChange, Settings, SettingsRequest};
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSize;
@@ -34,7 +34,14 @@ two() { CLAUDE_CONFIG_DIR=$HOME/two claude \"$@\" }
 const PRETEND_CLAUDE: &str = r#"set -q CLAUDE_CONFIG_DIR; or set -x CLAUDE_CONFIG_DIR $HOME/.claude
 if test "$argv[1]" = attach
     echo $argv >> $CLAUDE_CONFIG_DIR/starts
-    read answer
+    head -n 1
+    exec $HOME/bin/claude agents
+end
+if test "$argv[1]" = agents
+    printf '\e]0;claude agents\a'
+    head -n 1
+    printf '\e]0;Brainstorm\a'
+    head -n 1
     exit
 end
 set conversation conversation-$fish_pid
@@ -153,6 +160,25 @@ impl RunningApp {
                 _ => None,
             })
             .expect("waited in vain for the agent")
+    }
+
+    fn press_enter(&self, pane: PaneId) {
+        self.engine.request(Request::Pane {
+            pane,
+            request: PaneRequest::TypeText("\r".into()),
+        });
+    }
+
+    fn next_agent_place(&self, pane: PaneId) -> AgentWorktree {
+        std::iter::from_fn(|| self.events.recv_timeout(LONGEST_WAIT).ok())
+            .find_map(|event| match event {
+                Event::Pane {
+                    pane: changed,
+                    event: PaneEvent::AgentWorktreeChanged(place),
+                } if changed == pane => place,
+                _ => None,
+            })
+            .expect("waited in vain for the place of the agent")
     }
 
     fn agent_with_conversation(&self, pane: PaneId) -> PaneAgent {
@@ -298,15 +324,38 @@ fn background_agent(login_folder: Option<PathBuf>) -> PaneAgent {
 }
 
 fn record_background_agent(login_folder: &Path) {
+    record_session(
+        login_folder,
+        &RecordedSession {
+            number: 1,
+            name: PRIVATE_NAME,
+            folder: Path::new("/"),
+        },
+    );
+}
+
+struct RecordedSession<'record> {
+    number: u32,
+    name: &'record str,
+    folder: &'record Path,
+}
+
+fn record_session(login_folder: &Path, session: &RecordedSession<'_>) {
+    let RecordedSession {
+        number,
+        name,
+        folder,
+    } = session;
+    let folder = serde_json::to_string(folder).unwrap();
     let sessions = login_folder.join("sessions");
     fs::create_dir_all(&sessions).unwrap();
     let this_program = std::process::id();
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     let started = now.as_millis();
     let text = format!(
-        r#"{{"pid":{this_program},"sessionId":"worker-1","startedAt":{started},"kind":"bg","jobId":"job-1","name":"{PRIVATE_NAME}","cwd":"/"}}"#
+        r#"{{"pid":{this_program},"sessionId":"worker-{number}","startedAt":{started},"kind":"bg","jobId":"job-{number}","name":"{name}","cwd":{folder}}}"#
     );
-    fs::write(sessions.join("worker.json"), text).unwrap();
+    fs::write(sessions.join(format!("worker-{number}.json")), text).unwrap();
 }
 
 #[test]
@@ -421,4 +470,55 @@ fn a_typed_attach_command_is_remembered_with_its_session() {
     let agent = change.agent.unwrap();
     assert_eq!(agent.background_session.as_deref(), Some("job-1"));
     assert_eq!(agent.login_folder, Some(home.join("one")));
+}
+
+fn second_background_agent(login_folder: PathBuf) -> PaneAgent {
+    PaneAgent {
+        conversation: Some("worker-2".into()),
+        background_session: Some("job-2".into()),
+        ..background_agent(Some(login_folder))
+    }
+}
+
+fn record_second_background_agent(home: &Path) {
+    record_session(
+        &home.join("one"),
+        &RecordedSession {
+            number: 2,
+            name: "Brainstorm",
+            folder: &home.join("two"),
+        },
+    );
+}
+
+#[test]
+fn a_session_opened_inside_a_view_is_remembered_instead_of_the_first_one() {
+    let home = prepared_home();
+    let home = home.path();
+    let login = home.join("one");
+    record_background_agent(&login);
+    record_second_background_agent(home);
+    let app = RunningApp::start(home);
+    let first = background_agent(Some(login.clone()));
+    let pane = app.resume(home, &first);
+    assert_eq!(app.agent_with_conversation(pane), first);
+
+    app.press_enter(pane);
+    assert_eq!(app.next_change().agent, None);
+    app.press_enter(pane);
+    let second = second_background_agent(login);
+    assert_eq!(app.next_change().agent, Some(second));
+}
+
+#[test]
+fn a_session_attached_after_a_restart_shows_its_own_folder_and_not_that_of_the_shell() {
+    let home = prepared_home();
+    let home = home.path();
+    record_second_background_agent(home);
+    let app = RunningApp::start(home);
+
+    let pane = app.resume(home, &second_background_agent(home.join("one")));
+
+    assert_eq!(app.next_agent_place(pane).name, "two");
+    assert_eq!(starts_of(home, "one"), ["attach job-2"]);
 }
