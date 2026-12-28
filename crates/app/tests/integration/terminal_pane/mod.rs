@@ -1,6 +1,7 @@
 mod box_drawing;
 mod cells;
 mod clickable;
+pub mod completion_samples;
 mod finding;
 mod first_start;
 mod input_methods;

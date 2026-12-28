@@ -1,9 +1,9 @@
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, Context, ElementId, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    Pixels, Rems, Role, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
-    UniformListScrollHandle, div, px, uniform_list,
+    AnyElement, Bounds, Context, ElementId, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, Pixels, Rems, Role, ScrollStrategy, SharedString,
+    StatefulInteractiveElement as _, Styled as _, UniformListScrollHandle, div, px, uniform_list,
 };
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::ColourPalette;
@@ -12,6 +12,7 @@ use omegaterm_engine::contract::snapshot::{Completion, CompletionList, PaneSnaps
 
 use crate::app_zoom::{AppZoom, sized};
 use crate::appearance::WindowColours;
+use crate::panes::divider::GRAB_MARGIN;
 use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 
 use super::cell_colours::role_colour;
@@ -33,6 +34,11 @@ const SOLID: f32 = 1.0;
 struct ListPlace {
     top: Pixels,
     height: Pixels,
+}
+
+struct RoomForList<'grid> {
+    grid: &'grid TextGrid,
+    clear_of_dividers: Bounds<Pixels>,
 }
 
 #[derive(Clone, Copy)]
@@ -74,13 +80,17 @@ pub fn show_chosen_entry(snapshot: &PaneSnapshot, scroll: &UniformListScrollHand
 }
 
 impl ListPlace {
-    fn new(grid: &TextGrid, entries: usize) -> Self {
+    fn new(room: &RoomForList<'_>, entries: usize) -> Self {
+        let RoomForList {
+            grid,
+            clear_of_dividers,
+        } = room;
         let gap = grid.zoom.enlarge(GAP_TO_LINE);
         let line_top = grid.row_origin(grid.output_rows).y - gap;
         let end_of_line = grid.output_rows + grid.command_line_rows;
         let line_bottom = grid.row_origin(end_of_line).y + gap;
-        let room_above = line_top - grid.bounds.top();
-        let room_below = grid.bounds.bottom() - line_bottom;
+        let room_above = line_top - clear_of_dividers.top();
+        let room_below = clear_of_dividers.bottom() - line_bottom;
         let height = |room| height_in(room, entries, grid);
 
         let fits_below = height(Pixels::MAX) <= room_below;
@@ -112,7 +122,12 @@ impl TerminalPane {
     pub(super) fn completion_list(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let list = completions(&self.snapshot)?;
         let grid = self.drawing.grid?.show(&self.snapshot);
-        let place = ListPlace::new(&grid, list.entries.len());
+        let edge_distance = self.distance_of_list_from_edges();
+        let room = RoomForList {
+            grid: &grid,
+            clear_of_dividers: self.drawing.pane_bounds.inset(edge_distance),
+        };
+        let place = ListPlace::new(&room, list.entries.len());
         let palette = &self.look.palette;
         let ink = role_colour(palette, ColourRole::Foreground);
         let draw_entries = cx.processor(|pane, visible: Range<usize>, _window, cx| {
@@ -142,13 +157,14 @@ impl TerminalPane {
             .child(count_text(list));
         let box_with_list = div()
             .id("completion-list")
+            .debug_selector(|| "completion-list".into())
             .role(Role::ListBox)
             .aria_label("Completions")
             .occlude()
             .absolute()
             .top(place.top - self.drawing.pane_bounds.top())
-            .left(self.padding())
-            .right(self.padding())
+            .left(edge_distance)
+            .right(edge_distance)
             .h(place.height)
             .flex()
             .flex_col()
@@ -160,6 +176,11 @@ impl TerminalPane {
             .child(entries)
             .child(count);
         Some(box_with_list.into_any_element())
+    }
+
+    fn distance_of_list_from_edges(&self) -> Pixels {
+        let reach_of_dividers = self.zoom().enlarge(px(GRAB_MARGIN));
+        self.padding().max(reach_of_dividers)
     }
 
     fn completion_entry(&self, position: usize, cx: &Context<Self>) -> Option<AnyElement> {

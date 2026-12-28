@@ -1,7 +1,7 @@
 use gpui::{
     App, AppContext as _, ClickEvent, Context, CursorStyle, Div, DragMoveEvent, ElementId,
-    InteractiveElement as _, KeyDownEvent, MouseButton, ParentElement as _, Role, Stateful,
-    StatefulInteractiveElement as _, Styled as _, accesskit::Orientation, deferred, div, px,
+    InteractiveElement as _, KeyDownEvent, MouseButton, ParentElement as _, Pixels, Role, Stateful,
+    StatefulInteractiveElement as _, Styled as _, accesskit::Orientation, div, px, relative,
 };
 use omegaterm_engine::contract::layout::SplitDirection;
 use omegaterm_engine::workspace::panes::Divider;
@@ -16,8 +16,7 @@ use super::shown_tab::Drawing;
 use super::split_view::SplitView;
 
 pub const DIVIDER_WIDTH: f32 = 1.0;
-const GRAB_MARGIN: f32 = 5.0;
-const DIVIDER_LAYER: usize = 1;
+pub const GRAB_MARGIN: f32 = 5.0;
 const EQUAL_SHARE: f64 = 0.5;
 const KEY_STEP: f64 = 0.04;
 const FULL_PERCENTAGE: f64 = 100.0;
@@ -116,16 +115,22 @@ impl SplitView {
 }
 
 impl Drawing<'_, '_> {
-    pub fn divider(&self, placed: &PlacedDivider) -> Div {
-        let grab_area = deferred(self.grab_area(placed)).with_priority(DIVIDER_LAYER);
-        let line = div()
-            .relative()
-            .flex_none()
-            .bg(self.colours().see_through.divider)
-            .child(grab_area);
-        match placed.direction {
+    pub fn divider_line(&self, direction: SplitDirection) -> Div {
+        let line = div().flex_none().bg(self.colours().see_through.divider);
+        match direction {
             SplitDirection::SideBySide => line.w(px(DIVIDER_WIDTH)).h_full(),
             SplitDirection::Stacked => line.h(px(DIVIDER_WIDTH)).w_full(),
+        }
+    }
+
+    pub fn divider_handle(&self, placed: &PlacedDivider) -> Div {
+        let after_first_side = relative(Pixels::from(placed.first_share).as_f32());
+        let handle = div().absolute().child(self.grab_area(placed));
+        match placed.direction {
+            SplitDirection::SideBySide => {
+                handle.left(after_first_side).w(px(DIVIDER_WIDTH)).h_full()
+            }
+            SplitDirection::Stacked => handle.top(after_first_side).h(px(DIVIDER_WIDTH)).w_full(),
         }
     }
 

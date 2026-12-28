@@ -1,28 +1,13 @@
 use gpui::{Modifiers, TestAppContext, point, px, size};
 use omegaterm_engine::contract::requests::PaneRequest;
-use omegaterm_engine::contract::snapshot::{Completion, CompletionList, PaneSnapshot};
 
+use super::completion_samples::{settings_without_pane_padding, with_completions};
 use super::pane_tester::PaneTester;
-use super::snapshots::output_and_command_line;
 
 const GAP_AND_BORDER: gpui::Pixels = px(5.0);
 const ROWS_OF_THE_WINDOW: usize = 24;
-
-fn with_completions(output_rows: usize, names: &[&str]) -> PaneSnapshot {
-    let rows = vec!["output"; output_rows];
-    let mut snapshot = output_and_command_line(&rows, "git ch");
-    let entries = names.iter().map(|name| Completion {
-        text: (*name).into(),
-        description: None,
-    });
-    let list = CompletionList {
-        entries: entries.collect(),
-        selected: Some(0),
-        shared_prefix: "ch".into(),
-    };
-    snapshot.command_line.as_mut().unwrap().completions = Some(list);
-    snapshot
-}
+const REACH_OF_A_DIVIDER: gpui::Pixels = px(5.0);
+const HEIGHTS_WITH_LITTLE_ROOM: std::ops::Range<u16> = 200..220;
 
 fn click_on_list(tester: &mut PaneTester, row: u16, moved_by: gpui::Pixels) {
     let cell = tester.cell(row, 2);
@@ -89,4 +74,21 @@ fn the_list_shows_fewer_rows_when_there_is_little_room(cx: &mut TestAppContext) 
 
     click_on_list(&mut tester, last_row - 1, GAP_AND_BORDER);
     assert_eq!(tester.take_requests(), [PaneRequest::ChooseCompletion(3)]);
+}
+
+#[gpui::test]
+fn the_list_stays_out_of_the_reach_of_dividers_in_a_pane_without_padding(cx: &mut TestAppContext) {
+    let mut tester = PaneTester::open_with(settings_without_pane_padding(), cx);
+
+    for height in HEIGHTS_WITH_LITTLE_ROOM {
+        let pane_size = size(px(500.0), px(height.into()));
+        tester.cx.simulate_resize(pane_size);
+        tester.show(with_completions(1, &["choice"; 30]));
+        let list = tester.cx.debug_bounds("completion-list").unwrap();
+        let from_right = pane_size.width - list.right();
+        let from_bottom = pane_size.height - list.bottom();
+        assert!(list.left() >= REACH_OF_A_DIVIDER, "{list:?}");
+        assert!(from_right >= REACH_OF_A_DIVIDER, "{list:?}");
+        assert!(from_bottom >= REACH_OF_A_DIVIDER, "{list:?} in {height}");
+    }
 }

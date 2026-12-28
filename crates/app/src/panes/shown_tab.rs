@@ -135,8 +135,10 @@ impl Drawing<'_, '_> {
         };
         let first = self.tree(&placed.side(Side::First));
         let second = self.tree(&placed.side(Side::Second));
-        let line = self.divider(&divider);
+        let line = self.divider_line(split.direction);
+        let handle_over_panes = self.divider_handle(&divider);
         div()
+            .relative()
             .flex()
             .size_full()
             .when(split.direction == SplitDirection::Stacked, |split| {
@@ -153,6 +155,7 @@ impl Drawing<'_, '_> {
             .child(first_side(split.first_share).child(first))
             .child(line)
             .child(div().flex_1().min_w_0().min_h_0().child(second))
+            .child(handle_over_panes)
             .into_any_element()
     }
 

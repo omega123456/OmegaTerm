@@ -4,5 +4,6 @@ mod dragging;
 mod header_room;
 mod headers;
 mod login_labels;
+mod popups_over_dividers;
 mod servers;
 mod typing;
