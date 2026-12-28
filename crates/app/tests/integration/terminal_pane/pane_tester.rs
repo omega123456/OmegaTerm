@@ -12,7 +12,7 @@ use gpui_component::Root;
 use omegaterm_app::app_zoom::AppZoom;
 use omegaterm_app::application;
 use omegaterm_app::terminal_pane::cell_metrics::CellMetrics;
-use omegaterm_app::terminal_pane::messages::{PaneLook, PaneMessage, PaneSetup};
+use omegaterm_app::terminal_pane::messages::{MatchKeys, PaneLook, PaneMessage, PaneSetup};
 use omegaterm_app::terminal_pane::pane::TerminalPane;
 use omegaterm_engine::contract::activity::{PaneActivity, RunningCommand};
 use omegaterm_engine::contract::colours::ColourPalette;
@@ -206,6 +206,7 @@ fn look_of(settings: &Settings) -> PaneLook {
     PaneLook {
         settings: Arc::new(settings.clone()),
         palette: Arc::new(ColourPalette::default()),
+        match_keys: MatchKeys::default(),
     }
 }
 

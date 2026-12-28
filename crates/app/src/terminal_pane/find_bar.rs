@@ -10,6 +10,7 @@ use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::requests::{PaneRequest, SearchRequest};
 
 use super::cell_colours::role_colour;
+use super::messages::MatchKeys;
 use super::pane::TerminalPane;
 use super::tool_button::{ButtonColours, ButtonText, ToolButton};
 use crate::app_zoom::sized;
@@ -60,7 +61,8 @@ impl TerminalPane {
     fn take_find_event(&mut self, event: &InputEvent, cx: &Context<Self>) {
         match event {
             InputEvent::Change => self.search_for_typed_text(cx),
-            InputEvent::PressEnter { shift, .. } => self.go_to_match(*shift),
+            InputEvent::PressEnter { shift: false, .. } => self.find_next(),
+            InputEvent::PressEnter { shift: true, .. } => self.find_previous(),
             InputEvent::Focus | InputEvent::Blur => {}
         }
     }
@@ -81,12 +83,12 @@ impl TerminalPane {
         self.send(PaneRequest::Search(request));
     }
 
-    fn go_to_match(&self, goes_back: bool) {
-        let request = match goes_back {
-            true => SearchRequest::GoToPrevious,
-            false => SearchRequest::GoToNext,
-        };
-        self.send(PaneRequest::Search(request));
+    pub fn find_next(&self) {
+        self.send(PaneRequest::Search(SearchRequest::GoToNext));
+    }
+
+    pub fn find_previous(&self) {
+        self.send(PaneRequest::Search(SearchRequest::GoToPrevious));
     }
 
     fn match_count(&self) -> SharedString {
@@ -149,12 +151,20 @@ impl TerminalPane {
             .child(self.find_field(&bar.input))
             .child(count)
             .child(
-                ToolButton::new(chevron(THREE_QUARTER_TURN), previous_text(), button_colours)
-                    .on_click(cx.listener(|pane, _, _window, _cx| pane.go_to_match(true))),
+                ToolButton::new(
+                    chevron(THREE_QUARTER_TURN),
+                    previous_text(&self.look.match_keys),
+                    button_colours,
+                )
+                .on_click(cx.listener(|pane, _, _window, _cx| pane.find_previous())),
             )
             .child(
-                ToolButton::new(chevron(QUARTER_TURN), next_text(), button_colours)
-                    .on_click(cx.listener(|pane, _, _window, _cx| pane.go_to_match(false))),
+                ToolButton::new(
+                    chevron(QUARTER_TURN),
+                    next_text(&self.look.match_keys),
+                    button_colours,
+                )
+                .on_click(cx.listener(|pane, _, _window, _cx| pane.find_next())),
             )
             .child(
                 ToolButton::new(
@@ -195,18 +205,27 @@ fn chevron(turn: f32) -> Svg {
     control_icon(ControlIcon::Chevron).with_transformation(Transformation::rotate(percentage(turn)))
 }
 
-fn previous_text() -> ButtonText {
+fn previous_text(match_keys: &MatchKeys) -> ButtonText {
+    let keys = keys_with_shortcut("Shift+Enter", match_keys.previous.as_deref());
     ButtonText {
         name: "Previous match".into(),
-        hint: "Previous match (Shift+Enter)".into(),
+        hint: format!("Previous match ({keys})").into(),
     }
 }
 
-fn next_text() -> ButtonText {
+fn next_text(match_keys: &MatchKeys) -> ButtonText {
+    let keys = keys_with_shortcut("Enter", match_keys.next.as_deref());
     ButtonText {
         name: "Next match".into(),
-        hint: "Next match (Enter)".into(),
+        hint: format!("Next match ({keys})").into(),
     }
+}
+
+fn keys_with_shortcut(fixed_keys: &str, shortcut: Option<&str>) -> String {
+    shortcut.map_or_else(
+        || fixed_keys.to_owned(),
+        |shortcut| format!("{fixed_keys} or {shortcut}"),
+    )
 }
 
 fn close_text() -> ButtonText {

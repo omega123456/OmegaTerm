@@ -162,6 +162,56 @@ fn the_newest_shortcuts_have_the_planned_keys() {
 }
 
 #[test]
+fn find_next_and_previous_are_listed_right_after_find() {
+    let text_actions = ShortcutGroup::Text.actions();
+
+    assert_eq!(
+        text_actions[2..5],
+        [
+            ShortcutAction::Find,
+            ShortcutAction::FindNext,
+            ShortcutAction::FindPrevious,
+        ]
+    );
+}
+
+#[test]
+fn find_next_and_previous_have_the_planned_keys() {
+    let next = ShortcutAction::FindNext;
+    let previous = ShortcutAction::FindPrevious;
+
+    assert_eq!(next.label(), "Find next");
+    assert_eq!(previous.label(), "Find previous");
+    assert_eq!(next.default_keys_text(Platform::Mac), "Cmd+G");
+    assert_eq!(previous.default_keys_text(Platform::Mac), "Cmd+Shift+G");
+    assert_eq!(next.default_keys_text(Platform::Windows), "F3");
+    assert_eq!(previous.default_keys_text(Platform::Windows), "Shift+F3");
+}
+
+#[test]
+fn a_persons_own_use_of_a_find_key_wins_over_the_new_default() {
+    let saved =
+        read("[shortcuts.mac]\nsplit_right = \"Cmd+G\"\n[shortcuts.windows]\nzoom = \"F3\"\n");
+    let choices = [
+        (Platform::Mac, "Cmd+G", ShortcutAction::SplitRight),
+        (Platform::Windows, "F3", ShortcutAction::Zoom),
+    ];
+
+    for (platform, keys_text, chosen) in choices {
+        let shortcuts = Shortcuts::on(platform, &saved.settings);
+        let shared = KeyCombination::read(keys_text, platform).unwrap();
+        assert_eq!(shortcuts.action_for(shared), Some(chosen));
+        assert_eq!(shortcuts.keys_that_act(chosen), Some(shared));
+        assert_eq!(shortcuts.keys_that_act(ShortcutAction::FindNext), None);
+        assert!(
+            shortcuts
+                .keys_that_act(ShortcutAction::FindPrevious)
+                .is_some()
+        );
+    }
+}
+
+#[test]
 fn the_agent_overview_can_take_a_key_then_be_cleared_and_restored() {
     let overview = ShortcutAction::AgentOverview;
     assert_eq!(overview.default_keys_text(Platform::Mac), "Cmd+Shift+J");
@@ -260,7 +310,7 @@ fn the_keys_page_groups_every_action_except_the_retired_ones() {
     let counts = groups.each_ref().map(Vec::len);
     let visible: BTreeSet<_> = groups.into_iter().flatten().collect();
 
-    assert_eq!(counts, [14, 8, 3, 5, 5]);
+    assert_eq!(counts, [14, 8, 3, 7, 5]);
     assert_eq!(
         visible.len(),
         ShortcutAction::ALL.len() - RETIRED_ACTIONS.len()

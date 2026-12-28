@@ -20,6 +20,8 @@ pub enum PaneCommand {
     Copy,
     Paste,
     Find,
+    FindNext,
+    FindPrevious,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

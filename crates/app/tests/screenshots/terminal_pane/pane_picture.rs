@@ -7,7 +7,7 @@ use gpui_component::Root;
 use image::{RgbaImage, imageops};
 use omegaterm_app::app_zoom::AppZoom;
 use omegaterm_app::terminal_pane::cell_metrics::CellMetrics;
-use omegaterm_app::terminal_pane::messages::{PaneLook, PaneSetup};
+use omegaterm_app::terminal_pane::messages::{MatchKeys, PaneLook, PaneSetup};
 use omegaterm_app::terminal_pane::pane::TerminalPane;
 use omegaterm_engine::contract::events::PaneEvent;
 use omegaterm_engine::contract::settings::{LookSettings, Settings};
@@ -128,6 +128,7 @@ impl PanePicture {
             look: PaneLook {
                 settings: Arc::new(settings),
                 palette: Arc::new(palette),
+                match_keys: MatchKeys::default(),
             },
             command_line: CommandLineKind::HiddenFish,
             send_request: Rc::new(|_| {}),

@@ -11,10 +11,17 @@ use omegaterm_engine::contract::snapshot::LinkTarget;
 
 pub type RequestSender = Rc<dyn Fn(PaneRequest)>;
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MatchKeys {
+    pub next: Option<String>,
+    pub previous: Option<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaneLook {
     pub settings: Arc<Settings>,
     pub palette: Arc<ColourPalette>,
+    pub match_keys: MatchKeys,
 }
 
 pub struct PaneSetup {

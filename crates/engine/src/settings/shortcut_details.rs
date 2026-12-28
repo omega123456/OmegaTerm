@@ -30,18 +30,27 @@ impl ShortcutGroup {
     }
 
     pub fn actions(self) -> Vec<ShortcutAction> {
-        ShortcutAction::ALL
+        let mut actions: Vec<ShortcutAction> = ShortcutAction::ALL
             .iter()
             .copied()
             .filter(|action| !action.is_retired())
             .filter(|action| action.group() == self)
-            .collect()
+            .collect();
+        actions.sort_by_key(|action| action.listed_with());
+        actions
     }
 }
 
 impl ShortcutAction {
     pub const fn is_retired(self) -> bool {
         matches!(self, Self::DuplicatePane | Self::NewAgent)
+    }
+
+    const fn listed_with(self) -> Self {
+        match self {
+            Self::FindNext | Self::FindPrevious => Self::Find,
+            _ => self,
+        }
     }
 
     pub fn default_keys(self, platform: Platform) -> Option<KeyCombination> {
@@ -83,9 +92,13 @@ impl ShortcutAction {
             Self::NewAgent | Self::NextWaiting | Self::Notifications | Self::AgentOverview => {
                 ShortcutGroup::Agents
             }
-            Self::Copy | Self::Paste | Self::Find | Self::BiggerText | Self::SmallerText => {
-                ShortcutGroup::Text
-            }
+            Self::Copy
+            | Self::Paste
+            | Self::Find
+            | Self::FindNext
+            | Self::FindPrevious
+            | Self::BiggerText
+            | Self::SmallerText => ShortcutGroup::Text,
             Self::Settings
             | Self::ShowLayouts
             | Self::SaveLayout
@@ -125,6 +138,8 @@ impl ShortcutAction {
             Self::Copy => "Copy",
             Self::Paste => "Paste",
             Self::Find => "Find in this pane",
+            Self::FindNext => "Find next",
+            Self::FindPrevious => "Find previous",
             Self::BiggerText => "Bigger text",
             Self::SmallerText => "Smaller text",
             Self::Settings => "Settings",
@@ -172,6 +187,8 @@ impl ShortcutAction {
             Self::Settings => "Cmd+,",
             Self::ShowLayouts | Self::SaveLayout | Self::ShowSnapshots | Self::TakeSnapshot => "",
             Self::ProjectCommands => "Cmd+Shift+P",
+            Self::FindNext => "Cmd+G",
+            Self::FindPrevious => "Cmd+Shift+G",
         }
     }
 
@@ -211,6 +228,8 @@ impl ShortcutAction {
             Self::Settings => "Ctrl+,",
             Self::ShowLayouts | Self::SaveLayout | Self::ShowSnapshots | Self::TakeSnapshot => "",
             Self::ProjectCommands => "Ctrl+Shift+P",
+            Self::FindNext => "F3",
+            Self::FindPrevious => "Shift+F3",
         }
     }
 }

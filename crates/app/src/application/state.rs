@@ -264,6 +264,12 @@ impl Application {
             .map(|keys| keys.text(self.platform))
     }
 
+    pub fn keys_text_that_acts(&self, action: ShortcutAction) -> Option<String> {
+        self.shortcuts
+            .keys_that_act(action)
+            .map(|keys| keys.text(self.platform))
+    }
+
     pub fn label_with_keys(&self, label: &str, action: ShortcutAction) -> SharedString {
         self.keys_text(action)
             .map_or_else(|| label.to_owned(), |keys| format!("{label} ({keys})"))

@@ -8,6 +8,7 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers};
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::shells::{CommandLineKind, Platform};
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::actions::{ControlPaste, read_control_paste};
 use crate::application::events::{
@@ -16,7 +17,7 @@ use crate::application::events::{
 use crate::application::pane_state::PaneState;
 use crate::application::questions::PastedLines;
 use crate::application::state::Application;
-use crate::terminal_pane::messages::{PaneLook, PaneMessage, PaneSetup};
+use crate::terminal_pane::messages::{MatchKeys, PaneLook, PaneMessage, PaneSetup};
 use crate::terminal_pane::pane::TerminalPane;
 use crate::window::in_window::InWindow;
 
@@ -107,11 +108,19 @@ impl PaneHost {
         }
     }
 
+    pub(crate) fn is_finding_in_focused_pane(&self, cx: &App) -> bool {
+        let focused_pane = self.application.read(cx).workspace().focused_pane();
+        focused_pane
+            .and_then(|pane| self.view(pane.id))
+            .is_some_and(|view| view.read(cx).is_finding())
+    }
+
     fn look_of(&self, pane: PaneId, cx: &App) -> PaneLook {
         let application = self.application.read(cx);
         PaneLook {
             settings: Arc::clone(application.settings()),
             palette: Arc::new(application.palette_of_pane(pane)),
+            match_keys: match_keys_of(application),
         }
     }
 
@@ -190,6 +199,8 @@ impl PaneHost {
             PaneCommand::Copy => view.copy(),
             PaneCommand::Paste => view.paste_from_clipboard(cx),
             PaneCommand::Find => view.find(window, cx),
+            PaneCommand::FindNext => view.find_next(),
+            PaneCommand::FindPrevious => view.find_previous(),
         });
     }
 
@@ -251,6 +262,13 @@ impl PaneHost {
                 PaneMessage::LinkChosen(target) => application.open_link(&target, cx),
                 PaneMessage::PersonTyped => application.note_typing(cx),
             });
+    }
+}
+
+fn match_keys_of(application: &Application) -> MatchKeys {
+    MatchKeys {
+        next: application.keys_text_that_acts(ShortcutAction::FindNext),
+        previous: application.keys_text_that_acts(ShortcutAction::FindPrevious),
     }
 }
 

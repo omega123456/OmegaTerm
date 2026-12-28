@@ -100,6 +100,20 @@ fn the_agent_overview_uses_the_primary_modifier_and_shift_on_both_platforms() {
 }
 
 #[test]
+fn the_default_find_keys_step_forward_and_back_on_both_platforms() {
+    let next = ShortcutAction::FindNext;
+    let previous = ShortcutAction::FindPrevious;
+    for (platform, keys, action) in [
+        (Platform::Mac, "cmd-g", next),
+        (Platform::Mac, "cmd-shift-g", previous),
+        (Platform::Windows, "f3", next),
+        (Platform::Windows, "shift-f3", previous),
+    ] {
+        assert_eq!(action_on(platform, &keystroke(keys, None)), Some(action));
+    }
+}
+
+#[test]
 fn a_bracket_with_shift_is_found_the_way_macos_reports_it() {
     let next_tab = action_on(Platform::Mac, &keystroke("cmd-}", None));
     let previous_tab = action_on(Platform::Mac, &keystroke("cmd-{", None));

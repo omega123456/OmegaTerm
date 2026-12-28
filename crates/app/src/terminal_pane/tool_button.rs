@@ -1,6 +1,6 @@
 use gpui::{
     App, ClickEvent, ElementId, Hsla, InteractiveElement, IntoElement, ParentElement, Rems,
-    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Svg, Window, div,
+    RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Svg, Window, div, text,
 };
 use gpui_component::tooltip::Tooltip;
 use omegaterm_engine::contract::colour_roles::ColourRole;
@@ -38,6 +38,10 @@ impl ButtonColours {
             window: WindowColours::new(palette, SOLID),
         }
     }
+}
+
+fn readable_tooltip(hint: SharedString) -> Tooltip {
+    Tooltip::element(move |_, _| text!(hint.clone()))
 }
 
 #[derive(IntoElement)]
@@ -86,7 +90,7 @@ impl RenderOnce for ToolButton {
             .rounded(CORNER)
             .reacts_to_clicks(ClickLook::button_without_border(&window))
             .focus_visible(|style| style.border(FOCUS_OUTLINE).border_color(window.accent))
-            .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+            .tooltip(move |window, cx| readable_tooltip(hint.clone()).build(window, cx))
             .child(self.icon.size(ICON_SIDE).text_color(icon));
         match self.listener {
             Some(listener) => button.on_click(listener),

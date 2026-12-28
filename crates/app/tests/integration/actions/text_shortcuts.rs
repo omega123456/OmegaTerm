@@ -1,13 +1,15 @@
 use std::sync::Arc;
+use std::time::Duration;
 
-use gpui::TestAppContext;
+use gpui::{TestAppContext, point, px};
 use omegaterm_app::actions::ClipboardInspection;
 use omegaterm_app::application::events::{ApplicationEvent, PaneCommand, WantedPaneCommand};
 use omegaterm_app::application::questions::PastedLines;
 use omegaterm_engine::contract::events::Event;
+use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::{Key, KeyAction};
 use omegaterm_engine::contract::remembered_state::SettingsPage;
-use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::requests::{PaneRequest, Request, SearchRequest};
 use omegaterm_engine::contract::settings::{
     LookSettings, SettingChange, Settings, SettingsRequest, ShortcutChange, ShortcutKeys,
 };
@@ -39,6 +41,8 @@ fn use_every_text_shortcut(platform: Platform, cx: &mut TestAppContext) {
         (ShortcutAction::Copy, PaneCommand::Copy),
         (ShortcutAction::Paste, PaneCommand::Paste),
         (ShortcutAction::Find, PaneCommand::Find),
+        (ShortcutAction::FindNext, PaneCommand::FindNext),
+        (ShortcutAction::FindPrevious, PaneCommand::FindPrevious),
     ] {
         window.press_shortcut(action);
         let pane = window.focused_pane();
@@ -239,4 +243,232 @@ fn control_v_is_recorded_without_looking_at_the_clipboard(cx: &mut TestAppContex
             |request| *request == Request::Settings(SettingsRequest::Change(change.clone()))
         )
     );
+}
+
+struct FindKeysOfPlatform {
+    platform: Platform,
+    next: &'static str,
+    previous: &'static str,
+    next_hint: &'static str,
+    previous_hint: &'static str,
+}
+
+const MAC_FIND_KEYS: FindKeysOfPlatform = FindKeysOfPlatform {
+    platform: Platform::Mac,
+    next: "cmd-g",
+    previous: "cmd-shift-g",
+    next_hint: "Next match (Enter or Cmd+G)",
+    previous_hint: "Previous match (Shift+Enter or Cmd+Shift+G)",
+};
+const WINDOWS_FIND_KEYS: FindKeysOfPlatform = FindKeysOfPlatform {
+    platform: Platform::Windows,
+    next: "f3",
+    previous: "shift-f3",
+    next_hint: "Next match (Enter or F3)",
+    previous_hint: "Previous match (Shift+Enter or Shift+F3)",
+};
+const LONGER_THAN_A_TOOLTIP_WAITS: Duration = Duration::from_secs(1);
+const BOTH_STEPS: [SearchRequest; 2] = [SearchRequest::GoToNext, SearchRequest::GoToPrevious];
+
+fn window_on(platform: Platform, cx: &mut TestAppContext) -> WindowTester<'_> {
+    let setup = SampleSetup {
+        platform,
+        ..SampleSetup::default()
+    };
+    WindowTester::open(setup, cx)
+}
+
+fn open_find_bar(window: &mut WindowTester<'_>) {
+    window.press_shortcut(ShortcutAction::Find);
+    assert!(window.has_keyboard_on("Find in this pane"));
+}
+
+fn use_find_keys(window: &mut WindowTester<'_>, platform: Platform, keys: Option<&str>) {
+    let keys = keys.map(|text| KeyCombination::read(text, platform).unwrap());
+    let mut settings = Settings::default();
+    settings.shortcuts[platform].insert(ShortcutAction::FindNext, keys);
+    settings.shortcuts[platform].insert(ShortcutAction::FindPrevious, None);
+    window.receive(Event::SettingsChanged(Arc::new(settings)));
+}
+
+fn searches(window: &WindowTester<'_>) -> Vec<SearchRequest> {
+    let requests = window.requests.all().into_iter();
+    requests
+        .filter_map(|request| match request {
+            Request::Pane {
+                request: PaneRequest::Search(search),
+                ..
+            } => Some(search),
+            _ => None,
+        })
+        .collect()
+}
+
+fn has_pressed_in(window: &WindowTester<'_>, pane: PaneId, key: Key) -> bool {
+    window.has_sent(|request| {
+        matches!(request,
+            Request::Pane { pane: pressed_in, request: PaneRequest::PressKey(press) }
+                if *pressed_in == pane && press.key == key && press.action == KeyAction::Press
+        )
+    })
+}
+
+fn step_from_the_find_field_and_the_terminal(keys: &FindKeysOfPlatform, cx: &mut TestAppContext) {
+    let mut window = window_on(keys.platform, cx);
+    open_find_bar(&mut window);
+
+    window.press(keys.next);
+    window.press(keys.previous);
+    assert_eq!(searches(&window), BOTH_STEPS);
+
+    window.change(|_, cx| cx.emit(ApplicationEvent::KeyboardWantedInPane));
+    assert!(window.has_keyboard_on("Terminal"));
+    window.press(keys.next);
+    window.press(keys.previous);
+    assert_eq!(searches(&window), [BOTH_STEPS, BOTH_STEPS].concat());
+}
+
+#[gpui::test]
+fn the_find_keys_step_through_matches_on_a_mac(cx: &mut TestAppContext) {
+    step_from_the_find_field_and_the_terminal(&MAC_FIND_KEYS, cx);
+}
+
+#[gpui::test]
+fn the_find_keys_step_through_matches_on_windows(cx: &mut TestAppContext) {
+    step_from_the_find_field_and_the_terminal(&WINDOWS_FIND_KEYS, cx);
+}
+
+#[gpui::test]
+fn without_a_find_bar_the_find_keys_reach_the_program(cx: &mut TestAppContext) {
+    let mut window = window_on(Platform::Windows, cx);
+    let pane = window.focused_pane();
+
+    window.press("f3");
+
+    assert!(has_pressed_in(&window, pane, Key::Function(3)));
+    assert_eq!(searches(&window), []);
+}
+
+#[gpui::test]
+fn a_find_bar_in_another_pane_leaves_the_find_keys_to_the_program(cx: &mut TestAppContext) {
+    let mut window = window_on(Platform::Windows, cx);
+    open_find_bar(&mut window);
+    window.split_to_the_right();
+    let pane = window.focused_pane();
+
+    window.press("shift-f3");
+
+    assert!(has_pressed_in(&window, pane, Key::Function(3)));
+    assert_eq!(searches(&window), []);
+}
+
+#[gpui::test]
+fn a_changed_find_key_steps_only_while_the_find_bar_is_open(cx: &mut TestAppContext) {
+    let mut window = window_on(Platform::Mac, cx);
+    let pane = window.focused_pane();
+    use_find_keys(&mut window, Platform::Mac, Some("F4"));
+
+    window.press("f4");
+    assert!(has_pressed_in(&window, pane, Key::Function(4)));
+    assert_eq!(searches(&window), []);
+
+    open_find_bar(&mut window);
+    window.press("cmd-g");
+    assert_eq!(searches(&window), []);
+    window.press("f4");
+    assert_eq!(searches(&window), [SearchRequest::GoToNext]);
+}
+
+#[gpui::test]
+fn enter_steps_through_matches_when_the_find_keys_are_switched_off(cx: &mut TestAppContext) {
+    let mut window = window_on(Platform::Mac, cx);
+    use_find_keys(&mut window, Platform::Mac, None);
+    open_find_bar(&mut window);
+
+    window.press("cmd-g cmd-shift-g");
+    assert_eq!(searches(&window), []);
+    window.press("enter shift-enter");
+
+    assert_eq!(searches(&window), BOTH_STEPS);
+}
+
+fn check_that_an_own_choice_wins(keys: &FindKeysOfPlatform, cx: &mut TestAppContext) {
+    let platform = keys.platform;
+    let mut window = window_on(platform, cx);
+    open_find_bar(&mut window);
+    let next_keys = ShortcutAction::FindNext.default_keys(platform);
+    let mut settings = Settings::default();
+    settings.shortcuts[platform].insert(ShortcutAction::SplitRight, next_keys);
+    window.receive(Event::SettingsChanged(Arc::new(settings)));
+
+    window.press(keys.next);
+
+    assert_eq!(window.shown_tab().splits.pane_ids().len(), 2);
+    assert_eq!(searches(&window), []);
+}
+
+#[gpui::test]
+fn an_own_choice_of_the_find_key_wins_on_a_mac(cx: &mut TestAppContext) {
+    check_that_an_own_choice_wins(&MAC_FIND_KEYS, cx);
+}
+
+#[gpui::test]
+fn an_own_choice_of_the_find_key_wins_on_windows(cx: &mut TestAppContext) {
+    check_that_an_own_choice_wins(&WINDOWS_FIND_KEYS, cx);
+}
+
+#[gpui::test]
+fn the_find_keys_do_nothing_behind_the_agent_overview(cx: &mut TestAppContext) {
+    let mut window = window_on(Platform::Windows, cx);
+    open_find_bar(&mut window);
+    window.press_shortcut(ShortcutAction::AgentOverview);
+
+    window.press("f3 shift-f3");
+
+    assert_eq!(searches(&window), []);
+}
+
+fn shows_tooltip(window: &mut WindowTester<'_>, button: &str, hint: &str) -> bool {
+    window.move_pointer_to(point(px(0.0), px(0.0)));
+    let place = window.place_of(button).center();
+    window.move_pointer_to(place);
+    window.let_time_pass(LONGER_THAN_A_TOOLTIP_WAITS);
+    let elements = window.accessible_elements();
+    elements
+        .iter()
+        .any(|element| element.state("value") == hint)
+}
+
+fn check_button_hints(keys: &FindKeysOfPlatform, cx: &mut TestAppContext) {
+    let mut window = window_on(keys.platform, cx);
+    open_find_bar(&mut window);
+    assert!(shows_tooltip(&mut window, "Next match", keys.next_hint));
+    assert!(shows_tooltip(
+        &mut window,
+        "Previous match",
+        keys.previous_hint
+    ));
+
+    use_find_keys(&mut window, keys.platform, None);
+
+    assert!(shows_tooltip(
+        &mut window,
+        "Next match",
+        "Next match (Enter)"
+    ));
+    assert!(shows_tooltip(
+        &mut window,
+        "Previous match",
+        "Previous match (Shift+Enter)"
+    ));
+}
+
+#[gpui::test]
+fn the_find_buttons_name_the_keys_that_are_set_on_a_mac(cx: &mut TestAppContext) {
+    check_button_hints(&MAC_FIND_KEYS, cx);
+}
+
+#[gpui::test]
+fn the_find_buttons_name_the_keys_that_are_set_on_windows(cx: &mut TestAppContext) {
+    check_button_hints(&WINDOWS_FIND_KEYS, cx);
 }

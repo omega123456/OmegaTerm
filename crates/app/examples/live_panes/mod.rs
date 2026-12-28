@@ -9,7 +9,7 @@ use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, IntoElement, ParentElement as _, Render,
     Styled as _, Window, div, relative,
 };
-use omegaterm_app::terminal_pane::messages::{PaneLook, PaneSetup};
+use omegaterm_app::terminal_pane::messages::{MatchKeys, PaneLook, PaneSetup};
 use omegaterm_app::terminal_pane::pane::TerminalPane;
 use omegaterm_engine::contract::events::Event;
 use omegaterm_engine::contract::identifiers::PaneId;
@@ -70,6 +70,7 @@ impl LivePanes {
                 look: PaneLook {
                     settings: Arc::new(setup.settings),
                     palette: Arc::new(palette),
+                    match_keys: MatchKeys::default(),
                 },
                 shell: setup.shell,
                 folder: setup.folder,

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::TestAppContext;
-use omegaterm_app::terminal_pane::messages::PaneLook;
+use omegaterm_app::terminal_pane::messages::{MatchKeys, PaneLook};
 use omegaterm_engine::contract::colours::ColourPalette;
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::settings::{Settings, ThemeName};
@@ -45,6 +45,7 @@ fn new_colours_reach_the_programs(cx: &mut TestAppContext) {
     let look = PaneLook {
         settings: Arc::default(),
         palette: Arc::clone(&paper),
+        match_keys: MatchKeys::default(),
     };
 
     tester.update(|pane, cx| pane.use_look(look, cx));

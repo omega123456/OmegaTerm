@@ -46,6 +46,8 @@ named_choices! {
         TakeSnapshot => "take_snapshot",
         AgentOverview => "agent_overview",
         ProjectCommands => "project_commands",
+        FindNext => "find_next",
+        FindPrevious => "find_previous",
     }
 }
 

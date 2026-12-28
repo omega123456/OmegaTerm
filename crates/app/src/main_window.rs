@@ -518,10 +518,21 @@ impl MainWindow {
             return Some(PressedCommand::LeaveThePane);
         }
         let shortcuts = application.shortcuts();
-        if let Some(action) = pressed_action(keystroke, shortcuts, platform) {
+        let action = pressed_action(keystroke, shortcuts, platform)
+            .filter(|action| !self.is_match_step_without_find_bar(*action, cx));
+        if let Some(action) = action {
             return Some(PressedCommand::Shortcut(action));
         }
         tries_control_paste(keystroke, shortcuts).then_some(PressedCommand::ControlPaste)
+    }
+
+    fn is_match_step_without_find_bar(&self, action: ShortcutAction, cx: &App) -> bool {
+        let is_match_step = matches!(
+            action,
+            ShortcutAction::FindNext | ShortcutAction::FindPrevious
+        );
+        let host = self.split_view.read(cx).host().read(cx);
+        is_match_step && !host.is_finding_in_focused_pane(cx)
     }
 
     fn drag_tab_bar_edge(&self, event: &DragMoveEvent<DraggedTabBarEdge>, cx: &mut Context<Self>) {
@@ -548,7 +559,11 @@ fn listen_to_keys(window: &Window, cx: &mut Context<MainWindow>) -> Subscription
 fn is_pane_input_behind_overview(action: ShortcutAction, overview_is_open: bool) -> bool {
     let uses_pane_input = matches!(
         action,
-        ShortcutAction::Copy | ShortcutAction::Paste | ShortcutAction::Find
+        ShortcutAction::Copy
+            | ShortcutAction::Paste
+            | ShortcutAction::Find
+            | ShortcutAction::FindNext
+            | ShortcutAction::FindPrevious
     );
     overview_is_open && uses_pane_input
 }

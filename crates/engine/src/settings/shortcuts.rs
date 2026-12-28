@@ -50,6 +50,11 @@ impl Shortcuts {
             .find(|action| self.keys[*action] == Some(keys))
     }
 
+    pub fn keys_that_act(&self, action: ShortcutAction) -> Option<KeyCombination> {
+        self.keys_for(action)
+            .filter(|keys| self.action_for(*keys) == Some(action))
+    }
+
     pub fn is_changed(&self, action: ShortcutAction) -> bool {
         self.keys[action] != action.default_keys(self.platform)
     }

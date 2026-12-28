@@ -1,6 +1,6 @@
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-const ACTION_COUNT: usize = 37;
+const ACTION_COUNT: usize = 39;
 
 #[test]
 fn all_shortcut_names_use_snake_case() {
@@ -21,4 +21,6 @@ fn all_shortcut_names_use_snake_case() {
     );
     assert_eq!(ShortcutAction::NextWaiting.to_string(), "next_waiting");
     assert_eq!(ShortcutAction::AgentOverview.to_string(), "agent_overview");
+    assert_eq!(ShortcutAction::FindNext.to_string(), "find_next");
+    assert_eq!(ShortcutAction::FindPrevious.to_string(), "find_previous");
 }

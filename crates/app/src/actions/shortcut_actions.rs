@@ -64,6 +64,10 @@ pub fn run_shortcut(
         ShortcutAction::Copy => application.send_pane_command(PaneCommand::Copy, cx),
         ShortcutAction::Paste => application.send_pane_command(PaneCommand::Paste, cx),
         ShortcutAction::Find => application.send_pane_command(PaneCommand::Find, cx),
+        ShortcutAction::FindNext => application.send_pane_command(PaneCommand::FindNext, cx),
+        ShortcutAction::FindPrevious => {
+            application.send_pane_command(PaneCommand::FindPrevious, cx);
+        }
         ShortcutAction::BiggerText => application.change_text_size(TextSizeChange::Bigger),
         ShortcutAction::SmallerText => application.change_text_size(TextSizeChange::Smaller),
         ShortcutAction::Settings => application.switch_settings(cx),
