@@ -118,8 +118,7 @@ impl PaneSession {
         let level = self.levels.shown();
         let is_the_panes_own_shell = level.identity.number == LevelNumber::FIRST;
         level
-            .stage
-            .submitted_text()
+            .typed_command()
             .filter(|_| is_the_panes_own_shell)
             .map(str::to_owned)
     }

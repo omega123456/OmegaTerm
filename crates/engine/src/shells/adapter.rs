@@ -7,6 +7,7 @@ use portable_pty::CommandBuilder;
 
 use super::bash::Bash;
 use super::cmd::Cmd;
+use super::fish::OwnFish;
 use super::module_commands::ModuleSearch;
 use super::plain::PlainShell;
 use super::power_shell::{LinkMessage, PowerShell};
@@ -34,6 +35,12 @@ pub struct ShellSetup {
 pub struct ShellCommand {
     pub text: String,
     pub painted: String,
+}
+
+impl ShellCommand {
+    pub fn typed_as_a_line(&self) -> Vec<u8> {
+        format!("{}\r", self.text).into_bytes()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -157,6 +164,7 @@ pub fn adapter_for(setup: ShellSetup) -> Box<dyn ShellAdapter> {
         ShellId::PowerShell | ShellId::PowerShell7 => Box::new(PowerShell::new(setup)),
         ShellId::Cmd => Box::new(Cmd::new(setup)),
         ShellId::Wsl(distribution) => Box::new(StartingDistribution::new(setup, distribution)),
-        ShellId::Fish | ShellId::GitBash => Box::new(PlainShell::new(setup)),
+        ShellId::Fish => Box::new(OwnFish::new(setup)),
+        ShellId::GitBash => Box::new(PlainShell::new(setup)),
     }
 }

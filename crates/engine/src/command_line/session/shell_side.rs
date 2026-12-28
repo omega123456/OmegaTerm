@@ -320,6 +320,10 @@ impl PaneSession {
             "unfinished" => self.shell_is_unfinished(),
             "names" => self.read_names(),
             "typed" => self.type_again(message),
+            "command" => {
+                self.levels.current_mut().reported_command = message.values().into_iter().next();
+            }
+            "command-ended" => self.levels.current_mut().reported_command = None,
             _ => {}
         }
     }

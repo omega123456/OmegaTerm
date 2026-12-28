@@ -33,7 +33,7 @@ impl ShellAdapter for PlainShell {
     }
 
     fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>> {
-        Ok(format!("{}\r", command.text).into_bytes())
+        Ok(command.typed_as_a_line())
     }
 
     fn change_folder(&self, folder: &Path) -> String {

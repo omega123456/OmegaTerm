@@ -3,6 +3,7 @@ pub mod bash;
 pub mod catalogue;
 pub mod cmd;
 pub mod environment;
+pub mod fish;
 #[cfg(windows)]
 mod linux_distributions;
 pub mod module_commands;

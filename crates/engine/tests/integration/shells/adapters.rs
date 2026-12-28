@@ -114,7 +114,6 @@ fn bash_gets_control_characters_as_text() {
 
 #[test]
 fn plain_terminals_start_without_hooks() {
-    assert_eq!(arguments_of(ShellId::Fish), ["--login", "-i"]);
     assert_eq!(arguments_of(ShellId::GitBash), ["--login", "-i"]);
     let mut plain = adapter_for(setup_for(ShellId::GitBash, &scripts()));
     let command = plain.launch().unwrap();
@@ -125,6 +124,40 @@ fn plain_terminals_start_without_hooks() {
     );
     assert_eq!(plain.submit(&command_of("ls")).unwrap(), b"ls\r");
     assert_eq!(plain.change_folder(Path::new("/a b")), "cd '/a b'");
+}
+
+#[test]
+fn fish_loads_the_script_after_the_persons_own_files_and_keeps_its_variables() {
+    let messages = TempDir::new().unwrap();
+    let folder = messages.path().join("a person's folder");
+    fs::create_dir(&folder).unwrap();
+    let mut setup = setup_for(ShellId::Fish, Path::new("/scripts"));
+    setup.messages.clone_from(&folder);
+    let mut fish = adapter_for(setup);
+
+    let command = fish.launch().unwrap();
+
+    let arguments: Vec<_> = command.get_argv().iter().skip(1).collect();
+    let quoted_folder = folder.to_string_lossy().replace('\'', r"\'");
+    let start =
+        format!("set --global omegaterm_folder '{quoted_folder}'; source '/scripts/hooks.fish'");
+    assert_eq!(arguments, ["--login", "-i", "--init-command", &start]);
+    assert_eq!(command.get_env("OMEGATERM_SECRET"), None);
+    assert_eq!(command.get_env("OMEGATERM_FOLDER"), None);
+    let secret = fs::read_to_string(folder.join("secret")).unwrap();
+    assert_eq!(secret, "s3cret\n");
+    assert_eq!(fish.submit(&command_of("ls")).unwrap(), b"ls\r");
+    assert_eq!(fish.change_folder(Path::new("/a'b")), r"cd '/a\'b'");
+}
+
+#[test]
+fn fish_may_send_only_the_messages_of_its_own_script() {
+    let fish = adapter_for(setup_for(ShellId::Fish, &scripts()));
+    assert!(fish.may_send("command"));
+    assert!(fish.may_send("command-ended"));
+    for kind in ["ready", "names", "typed", "connecting", "switching"] {
+        assert!(!fish.may_send(kind), "{kind}");
+    }
 }
 
 fn setup_for_ubuntu(folder: &str) -> ShellSetup {

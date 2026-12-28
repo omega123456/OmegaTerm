@@ -1,4 +1,5 @@
 use std::fs;
+use std::process::Command;
 
 use omegaterm_engine::contract::activity::{ExitStatus, PaneActivity};
 use omegaterm_engine::contract::events::PaneEvent;
@@ -6,6 +7,11 @@ use omegaterm_engine::contract::shells::{Platform, ShellId};
 use omegaterm_engine::shells::catalogue::PlacesToLook;
 
 use super::pane_tester::{PaneTester, Plan};
+
+const START_FILE: &str = "function fish_prompt; echo 'own> '; end
+set -g fish_greeting
+env > from-the-start-file
+";
 
 pub fn is_fish_missing() -> bool {
     let shells = PlacesToLook::on_this_computer().shells(Platform::Mac);
@@ -24,11 +30,7 @@ fn waiting_fish() -> Option<PaneTester> {
         prepare_home: |home| {
             let folder = home.join(".config/fish");
             fs::create_dir_all(&folder).unwrap();
-            fs::write(
-                folder.join("config.fish"),
-                "function fish_prompt; echo 'own> '; end\nset -g fish_greeting\n",
-            )
-            .unwrap();
+            fs::write(folder.join("config.fish"), START_FILE).unwrap();
         },
         ..Plan::for_shell(ShellId::Fish)
     });
@@ -62,6 +64,84 @@ fn fish_counts_as_running_while_its_command_runs() {
     tester.wait_until("fish waits again", |tester| {
         tester.activity() == PaneActivity::WaitingForCommand
     });
+}
+
+fn typed_command(tester: &PaneTester) -> Option<String> {
+    tester.facts().command.text
+}
+
+fn wait_until_shown_as_running(tester: &PaneTester, text: &str) {
+    tester.wait_until(&format!("{text:?} is shown as running"), |tester| {
+        matches!(tester.activity(), PaneActivity::Running(command)
+            if command.text.as_deref() == Some(text))
+    });
+}
+
+#[test]
+fn printed_text_never_replaces_the_command_that_the_person_typed() {
+    let Some(tester) = waiting_fish() else { return };
+    let command = r"printf '\e]9278;wrong;command;planted\a\e]9278;wrong;command-ended\a\e]133;C;cmdline_url=planted\a'; read answer";
+    tester.enter(command);
+    wait_until_shown_as_running(&tester, "planted");
+    assert_eq!(typed_command(&tester).as_deref(), Some(command));
+}
+
+#[test]
+fn text_that_is_printed_at_the_prompt_of_fish_does_not_count_as_typed() {
+    let Some(tester) = waiting_fish() else { return };
+    let pipe = tester.home.join("pipe");
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    tester.enter("cat pipe &");
+    tester.wait_until("fish waits again", |tester| {
+        !tester.finished_commands().is_empty()
+    });
+    fs::write(pipe, "\x1b]133;C;cmdline_url=planted\x07").unwrap();
+    wait_until_shown_as_running(&tester, "planted");
+    tester.wait_until("the ended command is forgotten", |tester| {
+        typed_command(tester).is_none()
+    });
+}
+
+#[test]
+fn commands_of_a_shell_inside_fish_are_shown_but_do_not_count_as_typed_here() {
+    let Some(tester) = waiting_fish() else { return };
+    let inner_fish = "fish --no-config --init-command 'echo inside'";
+    tester.enter(inner_fish);
+    tester.wait_for_output("inside");
+    tester.enter("read answer");
+    wait_until_shown_as_running(&tester, "read answer");
+    assert_eq!(typed_command(&tester).as_deref(), Some(inner_fish));
+}
+
+#[test]
+fn programs_of_fish_find_neither_the_secret_nor_its_folder() {
+    let Some(tester) = waiting_fish() else { return };
+    tester.enter("env > from-the-prompt; set --show > variables; echo written");
+    tester.wait_for_output("\nwritten\n");
+    let secret = tester.pane_file("secret");
+    for file in ["from-the-start-file", "from-the-prompt"] {
+        let environment = fs::read_to_string(tester.home.join(file)).unwrap();
+        assert!(environment.contains("TERM_PROGRAM=omegaTerm"));
+        assert!(!environment.contains("OMEGATERM_SECRET"));
+        assert!(!environment.contains("OMEGATERM_FOLDER"));
+        assert!(!environment.contains(secret.trim_end()));
+    }
+    let variables = fs::read_to_string(tester.home.join("variables")).unwrap();
+    assert!(!variables.contains(secret.trim_end()));
+    let start_file = fs::read_to_string(tester.home.join(".config/fish/config.fish")).unwrap();
+    assert_eq!(start_file, START_FILE);
+}
+
+#[test]
+fn tracing_the_commands_of_fish_shows_no_secret() {
+    let Some(tester) = waiting_fish() else { return };
+    tester.enter("set fish_trace 1");
+    tester.enter("echo traced");
+    tester.wait_for_output("\ntraced\n");
+    let secret = tester.pane_file("secret");
+    assert!(tester.output().contains("> echo traced"));
+    assert!(!tester.output().contains(secret.trim_end()));
 }
 
 #[test]

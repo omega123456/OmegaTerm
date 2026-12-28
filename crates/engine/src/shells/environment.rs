@@ -84,10 +84,14 @@ pub fn give_secret(command: &mut CommandBuilder, setup: &ShellSetup) {
 }
 
 pub fn give_secret_in_file(command: &mut CommandBuilder, setup: &ShellSetup) -> io::Result<()> {
-    let secret = format!("{}\n", setup.secret);
-    write_private(&setup.messages.join(SECRET_FILE), &secret)?;
+    write_secret(setup)?;
     command.env(FOLDER_VARIABLE, &setup.messages);
     Ok(())
+}
+
+pub fn write_secret(setup: &ShellSetup) -> io::Result<()> {
+    let secret = format!("{}\n", setup.secret);
+    write_private(&setup.messages.join(SECRET_FILE), &secret)
 }
 
 pub fn describe_terminal(command: &mut CommandBuilder) {

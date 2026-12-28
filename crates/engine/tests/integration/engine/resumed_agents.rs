@@ -322,16 +322,16 @@ fn a_mark_in_a_printed_file_never_becomes_the_command_that_starts_an_agent() {
     let home = home.path();
     fs::write(home.join("project/downloaded"), PLANTED_MARK).unwrap();
     let app = RunningApp::start_with(home, ShellId::Fish);
-    let pane = app.run(home, "cat downloaded; claude");
+    let pane = app.run(home, "cat downloaded; one --model opus");
     let agent = app.agent_with_conversation(pane);
-    assert_eq!(agent.launcher, "claude");
+    assert_eq!(agent.launcher, "one --model opus");
     let conversation = agent.conversation.clone().unwrap();
 
     let app = app.quit_and_start_again(home, agent);
     app.resume_saved(home);
 
-    let resumed = format!("--resume {conversation}");
-    assert_eq!(first_starts_of(home, ".claude", 2), ["", &resumed]);
+    let resumed = format!("--model opus --resume {conversation}");
+    assert_eq!(first_starts_of(home, "one", 2), ["--model opus", &resumed]);
     assert!(!home.join("planted").exists());
 }
 
@@ -341,9 +341,32 @@ fn a_mark_that_an_agent_prints_never_becomes_the_command_that_starts_it() {
     let home = home.path();
     fs::write(home.join("project/printed-by-claude"), PLANTED_MARK).unwrap();
     let app = RunningApp::start_with(home, ShellId::Fish);
-    let pane = app.run(home, "claude");
+    let pane = app.run(home, "one --model opus");
 
-    assert_eq!(app.agent_with_conversation(pane).launcher, "claude");
+    let agent = app.agent_with_conversation(pane);
+    assert_eq!(agent.launcher, "one --model opus");
+}
+
+#[test]
+fn an_agent_in_fish_is_remembered_with_the_wrapper_that_the_person_typed() {
+    let Some(home) = home_with_fish() else { return };
+    let home = home.path();
+    let app = RunningApp::start_with(home, ShellId::Fish);
+    let pane = app.run(home, "one --model opus");
+
+    let agent = app.agent_with_conversation(pane);
+    assert_eq!(agent.launcher, "one --model opus");
+}
+
+#[test]
+fn an_agent_in_fish_is_not_remembered_when_its_command_begins_with_a_space() {
+    let Some(home) = home_with_fish() else { return };
+    let home = home.path();
+    let app = RunningApp::start_with(home, ShellId::Fish);
+    app.run(home, " claude");
+
+    assert_eq!(app.next_change().agent, None);
+    assert_eq!(first_starts_of(home, ".claude", 1), [""]);
 }
 
 #[test]

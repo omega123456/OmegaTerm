@@ -143,6 +143,7 @@ pub struct ShellLevel {
     pub started: Instant,
     pub start_folder: PathBuf,
     pub stage: Stage,
+    pub reported_command: Option<String>,
     pub facts: ShellFacts,
     pub has_become_plain: bool,
     pub elsewhere: Option<ShellElsewhere>,
@@ -169,6 +170,7 @@ impl ShellLevel {
             started: Instant::now(),
             start_folder: setup.folder.clone(),
             stage: Stage::Starting,
+            reported_command: None,
             facts: ShellFacts {
                 folder: setup.folder,
                 ..ShellFacts::default()
@@ -194,6 +196,15 @@ impl ShellLevel {
         self.use_adapter(adapter);
         self.started = Instant::now();
         self.stage = self.first_stage();
+        self.reported_command = None;
+    }
+
+    pub fn typed_command(&self) -> Option<&str> {
+        let reported = self
+            .reported_command
+            .as_deref()
+            .filter(|_| self.stage.is_running());
+        self.stage.submitted_text().or(reported)
     }
 
     const fn first_stage(&self) -> Stage {
