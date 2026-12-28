@@ -123,14 +123,12 @@ fn a_longer_line_and_a_variable_lead_to_a_plain_call() {
 }
 
 #[test]
-fn an_alias_of_this_pane_for_ssh_itself_is_not_forgotten() {
+fn a_plain_call_is_repeated_as_typed_although_an_alias_adds_options() {
     let tester = waiting_in(ZSH);
     let home = server_home(&tester.home, "web1");
-    tester.run("alias ssh='ssh -p 2222'");
-    assert_eq!(
-        split_after(&tester, "ssh deploy@web1"),
-        split_to("ssh -l deploy -p 2222 web1", home)
-    );
+    tester.run("alias ssh='ssh -J jump -p 2222'");
+    let call = "ssh deploy@web1";
+    assert_eq!(split_after(&tester, call), split_to(call, home));
 }
 
 #[test]

@@ -15,15 +15,16 @@ pub struct TypedCommand<'session> {
 }
 
 impl TypedCommand<'_> {
-    fn plain_call(&self) -> Option<CommandPart> {
+    fn is_plain_call(&self) -> bool {
         if self.text.chars().any(may_change_its_meaning) {
-            return None;
+            return false;
         }
-        let mut parts = parts_of(self.text, self.syntax)?.into_iter();
-        let call = parts.next().filter(is_call_of_ssh)?;
-        let is_only_command = parts.next().is_none();
-        let has_list = self.syntax == CommandSyntax::PowerShell && has_list_of_arguments(&call);
-        (is_only_command && !has_list).then_some(call)
+        let parts = parts_of(self.text, self.syntax).unwrap_or_default();
+        let [call] = parts.as_slice() else {
+            return false;
+        };
+        let has_list = self.syntax == CommandSyntax::PowerShell && has_list_of_arguments(call);
+        is_call_of_ssh(call) && !has_list
     }
 }
 
@@ -66,21 +67,9 @@ impl AnnouncedLogin {
 
     pub fn command_to_repeat(&self, typed: Option<TypedCommand<'_>>) -> Option<String> {
         typed
-            .filter(|typed| self.comes_from(typed))
+            .filter(TypedCommand::is_plain_call)
             .map(|typed| typed.text.into())
             .or_else(|| self.built_command())
-    }
-
-    fn comes_from(&self, typed: &TypedCommand<'_>) -> bool {
-        let Some(call) = typed.plain_call() else {
-            return false;
-        };
-        let options = typed_options(&call);
-        let mut announced = self
-            .option_letters
-            .iter()
-            .flat_map(|letters| letters.chars());
-        announced.all(|letter| options.contains(letter))
     }
 
     fn built_command(&self) -> Option<String> {
@@ -90,14 +79,6 @@ impl AnnouncedLogin {
         (has_only_repeated_options && is_plain)
             .then(|| format!("{PROGRAM} -l {} -p {} {}", self.user, self.port, self.name))
     }
-}
-
-fn typed_options(call: &CommandPart) -> String {
-    call.words
-        .iter()
-        .map(|word| word.meaning.as_str())
-        .filter(|word| word.starts_with(OPTION_START))
-        .collect()
 }
 
 fn is_plain_name(name: &str) -> bool {

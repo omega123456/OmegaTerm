@@ -66,6 +66,18 @@ fn a_plain_call_is_repeated_exactly_as_typed() {
 }
 
 #[test]
+fn a_plain_call_is_repeated_as_typed_although_an_alias_adds_options() {
+    for typed in [
+        typed_in_posix("ssh web1", "p"),
+        typed_in_posix("ssh web1", "A"),
+        typed_in_posix("ssh -J jump web1", "AJ"),
+        typed_in_power_shell("ssh web1", "A"),
+    ] {
+        assert_eq!(typed.repeated().as_deref(), Some(typed.text));
+    }
+}
+
+#[test]
 fn a_call_that_can_change_its_meaning_is_built_again() {
     for typed in [
         typed_in_posix("s web1", "p"),
@@ -81,7 +93,6 @@ fn a_call_that_can_change_its_meaning_is_built_again() {
         typed_in_posix("ssh web1\r", ""),
         typed_in_posix("PORT=1 ssh web1", ""),
         typed_in_posix("ssh 'web1", ""),
-        typed_in_posix("ssh web1", "p"),
         typed_in_posix("", ""),
         typed_in_power_shell("ssh @words", ""),
         typed_in_power_shell("ssh $server", ""),
@@ -97,7 +108,6 @@ fn a_call_with_other_options_is_never_built() {
         typed_in_posix("s web1", "J"),
         typed_in_posix("s web1", "pvl"),
         typed_in_posix("ssh -i $key web1", "i"),
-        typed_in_posix("ssh web1", "A"),
         typed_in_power_shell("ssh -i $key web1", "i"),
     ] {
         assert_eq!(typed.repeated(), None, "{}", typed.text);
