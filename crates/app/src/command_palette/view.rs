@@ -75,7 +75,9 @@ pub(super) fn close_keycap(close: CloseAction, colours: &WindowColours) -> State
 
 pub(super) fn group_header(heading: &Heading, colours: &WindowColours) -> AnyElement {
     let detail = heading.detail.clone();
+    let selector = format!("palette-heading-{}", heading.title);
     div()
+        .debug_selector(move || selector)
         .flex()
         .flex_none()
         .items_center()

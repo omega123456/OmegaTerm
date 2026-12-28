@@ -6,11 +6,13 @@ use crate::application::command_palette::RecentChoice;
 use crate::application::state::Application;
 
 use super::action_rows::offered_actions;
+use super::agent_rows::AgentRow;
 use super::rows::{PaneRow, RowContent, RowIdentity};
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct OpeningOrder {
     source_pane: Option<PaneId>,
+    agents: Vec<AgentRow>,
     panes: Vec<PaneRow>,
     waiting_panes: Vec<PaneId>,
     recent_choices: Vec<RecentChoice>,
@@ -28,6 +30,7 @@ impl OpeningOrder {
             |pane: &PaneId| application.status_of(*pane) == Some(AgentStatus::NeedsYou);
         let order = Self {
             source_pane,
+            agents: Vec::new(),
             panes: Vec::new(),
             waiting_panes: application
                 .panes_by_last_visit()
@@ -50,6 +53,7 @@ impl OpeningOrder {
             .filter_map(|pane| PaneRow::of(pane, application));
         let known_rows = self.panes.iter().filter(is_open).cloned();
         Self {
+            agents: AgentRow::all_after(&self.agents, application),
             panes: known_rows.chain(new_rows).collect(),
             ..self.clone()
         }
@@ -57,6 +61,10 @@ impl OpeningOrder {
 
     pub const fn source_pane(&self) -> Option<PaneId> {
         self.source_pane
+    }
+
+    pub fn agents(&self) -> &[AgentRow] {
+        &self.agents
     }
 
     pub fn panes(&self) -> &[PaneRow] {
@@ -73,7 +81,7 @@ impl OpeningOrder {
 
     pub fn was_usable(&self, content: &RowContent) -> bool {
         match content {
-            RowContent::Pane(_) | RowContent::PaletteOnly(_) => true,
+            RowContent::Agent(_) | RowContent::Pane(_) | RowContent::PaletteOnly(_) => true,
             RowContent::Action(row) => !self.unusable_actions.contains(&row.action),
             RowContent::ProjectCommand(command) => command.is_safe_name,
         }

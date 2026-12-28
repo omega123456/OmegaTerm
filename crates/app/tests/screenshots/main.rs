@@ -1,6 +1,5 @@
 #![cfg(target_os = "macos")]
 
-mod agent_overview;
 mod alerts;
 mod background_agents;
 mod command_palette;

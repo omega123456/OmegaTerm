@@ -11,10 +11,11 @@ use crate::support::sample_events::{agent_event, branch_event};
 use crate::support::window_tester::WindowTester;
 use crate::support::worktrees::{main_checkout, place_in_worktree, repository_event};
 
-use super::{BUTTON, selected};
+use super::support::selected_row;
 
+const BUTTON: &str = "agent-overview";
 const BRANCH: &str = "review";
-const NO_COUNT: &str = "Done, Editing the tab bar, Claude Code, omegaTerm, review";
+const NO_COUNT: &str = "Editing the tab bar, Done, Claude Code, omegaTerm, review";
 
 #[gpui::test]
 fn only_a_current_check_of_this_worktree_contributes_a_count(cx: &mut TestAppContext) {
@@ -26,7 +27,7 @@ fn only_a_current_check_of_this_worktree_contributes_a_count(cx: &mut TestAppCon
     window.receive(agent_event(pane, AgentStatus::Done));
 
     window.click(BUTTON);
-    assert!(selected(&mut window, NO_COUNT));
+    assert_eq!(selected_row(&mut window).unwrap(), NO_COUNT);
     window.press("escape");
 
     let entry = WorktreeEntry {
@@ -58,11 +59,11 @@ fn only_a_current_check_of_this_worktree_contributes_a_count(cx: &mut TestAppCon
     window.press("escape");
     window.click(BUTTON);
 
-    assert!(selected(
-        &mut window,
-        "Done, Editing the tab bar, Claude Code, omegaTerm, review, 1 changed"
-    ));
+    assert_eq!(
+        selected_row(&mut window).unwrap(),
+        "Editing the tab bar, Done, Claude Code, omegaTerm, review, 1 changed"
+    );
     window.receive(branch_event(pane, "other"));
     window.receive(branch_event(pane, BRANCH));
-    assert!(selected(&mut window, NO_COUNT));
+    assert_eq!(selected_row(&mut window).unwrap(), NO_COUNT);
 }

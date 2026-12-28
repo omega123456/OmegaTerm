@@ -155,6 +155,7 @@ fn offered_actions() -> impl Iterator<Item = ShortcutAction> {
         let is_checked_elsewhere = matches!(
             action,
             ShortcutAction::ProjectCommands
+                | ShortcutAction::AgentOverview
                 | ShortcutAction::SplitRightHere
                 | ShortcutAction::SplitDownHere
         );

@@ -152,6 +152,15 @@ pub fn search_and_choose(name: &str, window: &mut WindowTester<'_>) {
     window.press("enter");
 }
 
+pub fn chosen_filter(window: &mut WindowTester<'_>) -> String {
+    let elements = window.accessible_elements();
+    let chosen = elements.iter().find(|element| {
+        element.id().contains("palette-filter-") && *element.state("selected") == true
+    });
+    let label = chosen.unwrap().label();
+    label.split(", ").next().unwrap().to_owned()
+}
+
 pub fn has_text(text: &str, window: &mut WindowTester<'_>) -> bool {
     let elements = window.accessible_elements();
     elements.iter().any(|element| element.label() == text)

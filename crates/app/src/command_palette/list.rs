@@ -69,7 +69,7 @@ impl PaletteList {
             return reason_in_the_project;
         }
         if self.query.is_empty() {
-            return Some(Vacancy::NoOtherPane);
+            return Some(Vacancy::of_an_empty_list(self.filter));
         }
         Some(Vacancy::NothingMatches {
             typed_text: typed_text.into(),
@@ -84,7 +84,12 @@ impl PaletteList {
         earlier
             .selected_row()
             .and_then(|selected| self.rows().position(|row| row.is_same_as(selected)))
-            .unwrap_or_default()
+            .unwrap_or_else(|| self.nearest_index_to(earlier.selected))
+    }
+
+    fn nearest_index_to(&self, index: usize) -> usize {
+        let last = self.rows().count().saturating_sub(1);
+        index.min(last)
     }
 
     pub fn shows_other_rows_than(&self, earlier: &Self) -> bool {

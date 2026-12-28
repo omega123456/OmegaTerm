@@ -151,7 +151,7 @@ fn a_row_of_a_pane_that_closes_goes_away(cx: &mut TestAppContext) {
     let notes = window.focused_pane();
     let work = open_named_tab("Work", &mut window);
     open_palette(&mut window);
-    window.press("tab tab");
+    window.press("tab tab tab");
 
     close(notes, &mut window);
 

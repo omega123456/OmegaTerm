@@ -70,7 +70,7 @@ fn each_filter_shows_only_its_own_recent_choices(cx: &mut TestAppContext) {
     open_project_filter(&mut window);
     deliver_commands(&mut window);
     assert_eq!(names(&mut window), ["test", "build", "dev", "test"]);
-    window.press("tab tab");
+    window.press("tab tab tab");
     assert_eq!(names(&mut window)[..2], ["New group", "Split right"]);
 }
 

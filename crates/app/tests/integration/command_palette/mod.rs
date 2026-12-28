@@ -1,3 +1,6 @@
+mod agent_rows;
+mod agent_samples;
+mod agents_button;
 mod browsing;
 mod choosing;
 mod filters;
@@ -8,3 +11,4 @@ mod recent_choices;
 mod searching;
 mod server_splits;
 pub mod support;
+mod worktree_counts;

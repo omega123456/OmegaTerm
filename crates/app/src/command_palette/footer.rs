@@ -46,7 +46,9 @@ pub(super) struct Footer {
 impl Footer {
     pub fn of(content: &RowContent, application: &Application) -> Self {
         match content {
-            RowContent::Pane(_) => Self::with_enter("Go to pane", application),
+            RowContent::Agent(_) | RowContent::Pane(_) => {
+                Self::with_enter("Go to pane", application)
+            }
             RowContent::Action(row) => Self::of_action(row.action, application),
             RowContent::PaletteOnly(_) => Self::with_enter(RUN_LABEL, application),
             RowContent::ProjectCommand(command) => Self::of_command(command, application),

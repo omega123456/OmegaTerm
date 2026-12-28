@@ -1,3 +1,4 @@
+use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::project_commands::{ProjectCommand, SourceNotice};
 
 use crate::application::command_palette::{ChosenProjectCommand, RecentChoice};
@@ -32,6 +33,7 @@ pub(super) struct Section {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct RowCounts {
+    pub agents: usize,
     pub panes: usize,
     pub actions: usize,
     pub project_commands: usize,
@@ -82,6 +84,7 @@ impl RowCounts {
         let mut counts = Self::default();
         for content in contents {
             match content.kind() {
+                RowKind::Agent => counts.agents += 1,
                 RowKind::Pane => counts.panes += 1,
                 RowKind::Action => counts.actions += 1,
                 RowKind::ProjectCommand => counts.project_commands += 1,
@@ -94,6 +97,7 @@ impl RowCounts {
         match filter {
             PaletteFilter::All => self.panes + self.actions + self.project_commands,
             PaletteFilter::Project => self.project_commands,
+            PaletteFilter::Agents => self.agents,
             PaletteFilter::Panes => self.panes,
             PaletteFilter::Actions => self.actions,
         }
@@ -103,13 +107,15 @@ impl RowCounts {
 impl RowSource<'_> {
     pub fn browsed(&self, filter: PaletteFilter) -> FoundRows {
         let listed: Vec<RowContent> = self
-            .panes()
+            .agents()
+            .chain(self.panes())
             .chain(self.listed_actions().map(RowContent::Action))
             .chain(self.commands.listed().map(RowContent::command))
             .collect();
         let sections = match filter {
             PaletteFilter::All => self.sections_of_everything(),
             PaletteFilter::Project => self.sections_of_the_project(),
+            PaletteFilter::Agents => self.sections_of_agents(),
             PaletteFilter::Panes => self.sections_of_panes().into(),
             PaletteFilter::Actions => vec![
                 self.recent_section(Some(RowKind::Action)),
@@ -149,7 +155,8 @@ impl RowSource<'_> {
 
     fn matches(&self, query: &str) -> Vec<RowContent> {
         let everything = self
-            .panes()
+            .agents()
+            .chain(self.panes())
             .chain(self.actions().map(RowContent::Action))
             .chain(self.palette_only_rows().map(RowContent::PaletteOnly))
             .chain(self.commands.all().map(RowContent::command));
@@ -166,6 +173,7 @@ impl RowSource<'_> {
 
     fn rank(&self, content: &RowContent, query: &str) -> Option<MatchRank> {
         let related = match content {
+            RowContent::Agent(row) => row.searched_texts(self.application),
             RowContent::Pane(row) => searched_texts(row.pane, self.application),
             RowContent::Action(row) => vec![words_related_to(row.action).into()],
             RowContent::PaletteOnly(row) => row.related_texts(),
@@ -176,6 +184,10 @@ impl RowSource<'_> {
             related,
         };
         MatchRank::of(&searched, query)
+    }
+
+    fn agents(&self) -> impl Iterator<Item = RowContent> {
+        self.order.agents().iter().cloned().map(RowContent::Agent)
     }
 
     fn panes(&self) -> impl Iterator<Item = RowContent> {
@@ -209,6 +221,26 @@ impl RowSource<'_> {
             self.section_of_first_commands(),
             self.section_of_actions(),
         ]
+    }
+
+    fn sections_of_agents(&self) -> Vec<Section> {
+        AgentStatus::ALL
+            .iter()
+            .map(|status| self.section_of_agents_with(*status))
+            .collect()
+    }
+
+    fn section_of_agents_with(&self, status: AgentStatus) -> Section {
+        let rows = self
+            .order
+            .agents()
+            .iter()
+            .filter(|row| row.status_of_its_heading() == status)
+            .cloned();
+        Section::headed(
+            Heading::new(status.label(), ""),
+            rows.map(RowContent::Agent),
+        )
     }
 
     fn sections_of_panes(&self) -> [Section; 2] {

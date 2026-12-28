@@ -12,20 +12,12 @@ use crate::support::sample_project::{package_command, package_source};
 use crate::support::window_tester::WindowTester;
 
 use super::support::{
-    PALETTE, ReadProject, SEARCH, deliver, folder_of, has_text, names, open_named_tab,
-    open_palette, open_project_filter, rename_shown_tab, run, search_and_choose, selected_row,
+    PALETTE, ReadProject, SEARCH, chosen_filter, deliver, folder_of, has_text, names,
+    open_named_tab, open_palette, open_project_filter, rename_shown_tab, run, search_and_choose,
+    selected_row,
 };
 
-const FILTERS: [&str; 4] = ["All", "Project", "Panes", "Actions"];
-
-fn chosen_filter(window: &mut WindowTester<'_>) -> String {
-    let elements = window.accessible_elements();
-    let chosen = elements.iter().find(|element| {
-        element.id().contains("palette-filter-") && *element.state("selected") == true
-    });
-    let label = chosen.unwrap().label();
-    label.split(", ").next().unwrap().to_owned()
-}
+const FILTERS: [&str; 5] = ["All", "Project", "Agents", "Panes", "Actions"];
 
 fn window_with_a_project(cx: &mut TestAppContext) -> WindowTester<'_> {
     let mut window = WindowTester::open(SampleSetup::default(), cx);
@@ -49,7 +41,7 @@ fn tab_steps_through_the_filters_while_the_search_keeps_the_keyboard(cx: &mut Te
     open_palette(&mut window);
     deliver_one_command(&mut window);
 
-    for filter in ["Project", "Panes", "Actions", "All"] {
+    for filter in ["Project", "Agents", "Panes", "Actions", "All"] {
         window.press("tab");
         assert_eq!(chosen_filter(&mut window), filter);
         assert!(window.has_keyboard_on(SEARCH));
@@ -63,7 +55,7 @@ fn tab_steps_through_the_filters_while_the_search_keeps_the_keyboard(cx: &mut Te
     assert_eq!(names(&mut window), ["Notes"]);
     window.press("tab");
     assert_eq!(names(&mut window)[0], "Split right");
-    window.press("shift-tab shift-tab");
+    window.press("shift-tab shift-tab shift-tab");
     assert_eq!(names(&mut window), ["dev"]);
     assert!(window.has_keyboard_on(SEARCH));
 }
@@ -123,7 +115,7 @@ fn on_a_server_only_the_project_filter_is_not_available(cx: &mut TestAppContext)
     assert_eq!(shown[..2], ["Notes", "Split right"]);
     window.press("tab");
     assert!(has_text("Not available in this pane", &mut window));
-    window.press("tab");
+    window.press("tab tab");
     assert_eq!(names(&mut window), ["Notes"]);
 }
 
@@ -191,7 +183,7 @@ fn escape_clears_the_search_before_it_closes_and_arrows_wrap(cx: &mut TestAppCon
 fn the_filter_the_selection_and_the_count_are_announced(cx: &mut TestAppContext) {
     let mut window = window_with_a_project(cx);
     open_palette(&mut window);
-    window.press("tab tab");
+    window.press("tab tab tab");
 
     let elements = window.accessible_elements();
     let announced = elements
@@ -209,7 +201,7 @@ fn new_tabs_are_in_the_filters_all_and_actions(cx: &mut TestAppContext) {
 
     let expected = ["New bash tab"];
     assert_eq!(names(&mut window), expected);
-    for filter in ["Project", "Panes"] {
+    for filter in ["Project", "Agents", "Panes"] {
         window.press("tab");
         assert_eq!(chosen_filter(&mut window), filter);
         assert!(names(&mut window).is_empty(), "{filter}");

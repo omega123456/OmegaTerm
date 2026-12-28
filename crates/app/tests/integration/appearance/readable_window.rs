@@ -82,14 +82,14 @@ fn tinted_surfaces(colours: &WindowColours) -> [Surface; 9] {
             texts(colours),
         ),
         surface(
-            "selected overview row",
+            "selected palette row",
             colours.tab_bar.blend(colours.accent.opacity(SELECTED_TINT)),
             [texts(colours), marks(colours)].concat(),
         ),
         surface(
-            "active overview filter",
+            "active palette filter",
             colours.tab_bar.blend(colours.ink.opacity(ACTIVE_CHIP_TINT)),
-            vec![typed_text, waiting_text],
+            vec![typed_text],
         ),
         surface(
             "label in a header",

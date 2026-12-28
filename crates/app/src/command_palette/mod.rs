@@ -1,4 +1,6 @@
 pub mod action_rows;
+mod agent_projects;
+mod agent_rows;
 mod choice;
 mod content;
 mod filter;
@@ -14,6 +16,7 @@ pub mod ranking;
 mod row_view;
 mod rows;
 mod sections;
+mod task_name;
 mod vacancy;
 mod view;
 
@@ -213,6 +216,7 @@ impl CommandPalette {
             ShortcutAction::SplitRight
                 | ShortcutAction::SplitDown
                 | ShortcutAction::ProjectCommands
+                | ShortcutAction::AgentOverview
                 | ShortcutAction::CommandPalette
         );
         is_for_the_palette.then_some(action)
@@ -225,6 +229,7 @@ impl CommandPalette {
         }
         self.application.update(cx, |application, cx| match action {
             ShortcutAction::ProjectCommands => application.switch_project_commands(cx),
+            ShortcutAction::AgentOverview => application.switch_agent_overview(cx),
             _ => application.switch_command_palette(cx),
         });
     }
@@ -299,11 +304,9 @@ impl CommandPalette {
         match content {
             RowContent::ProjectCommand(_) => self.choose_command(choice, place.cx),
             _ if is_for_a_new_pane => {}
+            RowContent::Agent(row) => self.go_to_pane(row.pane, place.cx),
             RowContent::Pane(row) => self.go_to_pane(row.pane, place.cx),
-            RowContent::Action(row) if row.action == ShortcutAction::ProjectCommands => {
-                self.browse_project_commands(place);
-            }
-            RowContent::Action(row) => self.run_action(row.action, place.cx),
+            RowContent::Action(row) => self.choose_action(row.action, place),
             RowContent::PaletteOnly(row) => self.run_palette_only_action(&row.action, place.cx),
         }
     }
@@ -312,6 +315,14 @@ impl CommandPalette {
         self.application.update(cx, |application, cx| {
             application.go_to_palette_pane(pane, cx);
         });
+    }
+
+    fn choose_action(&self, action: ShortcutAction, place: InWindow<'_, '_, Self>) {
+        if let Some(filter) = PaletteFilter::shown_by(action) {
+            self.browse(filter, place);
+            return;
+        }
+        self.run_action(action, place.cx);
     }
 
     fn run_action(&self, action: ShortcutAction, cx: &mut Context<Self>) {
@@ -326,10 +337,10 @@ impl CommandPalette {
         });
     }
 
-    fn browse_project_commands(&self, place: InWindow<'_, '_, Self>) {
+    fn browse(&self, filter: PaletteFilter, place: InWindow<'_, '_, Self>) {
         let InWindow { window, cx } = place;
         self.clear_search(InWindow { window, cx });
-        self.choose_filter(PaletteFilter::Project, cx);
+        self.choose_filter(filter, cx);
     }
 
     fn choose_command(&self, choice: Choice, cx: &mut Context<Self>) {

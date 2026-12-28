@@ -77,6 +77,11 @@ impl Application {
         self.command_palette.opened.filter(|_| is_open)
     }
 
+    pub fn shows_palette_filter(&self, filter: PaletteFilter) -> bool {
+        self.opened_palette()
+            .is_some_and(|palette| palette.filter == filter)
+    }
+
     pub fn pane_below_the_palette(&self) -> Option<PaneId> {
         self.opened_palette()?.pane
     }
@@ -120,11 +125,23 @@ impl Application {
     }
 
     pub(crate) fn switch_project_commands(&mut self, cx: &mut Context<Self>) {
-        match self.opened_palette().map(|palette| palette.filter) {
-            None => self.open_palette(PaletteFilter::Project, cx),
-            Some(PaletteFilter::Project) => self.close_list(cx),
-            Some(_) => self.choose_palette_filter(PaletteFilter::Project, cx),
+        self.switch_palette_filter(PaletteFilter::Project, cx);
+    }
+
+    pub(crate) fn switch_agent_overview(&mut self, cx: &mut Context<Self>) {
+        self.switch_palette_filter(PaletteFilter::Agents, cx);
+    }
+
+    fn switch_palette_filter(&mut self, filter: PaletteFilter, cx: &mut Context<Self>) {
+        if self.shows_palette_filter(filter) {
+            self.close_list(cx);
+            return;
         }
+        if self.opened_palette().is_some() {
+            self.choose_palette_filter(filter, cx);
+            return;
+        }
+        self.open_palette(filter, cx);
     }
 
     fn open_palette(&mut self, filter: PaletteFilter, cx: &mut Context<Self>) {

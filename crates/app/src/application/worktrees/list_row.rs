@@ -7,7 +7,7 @@ use omegaterm_engine::contract::worktrees::{
 
 use crate::application::counted::counted;
 
-const OVERVIEW_COUNT_LIFETIME: Duration = Duration::from_secs(15);
+const COUNT_LIFETIME: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum CountFreshness {
@@ -19,7 +19,7 @@ enum CountFreshness {
 impl CountFreshness {
     fn is_current(self) -> bool {
         match self {
-            Self::CheckedAt(when) => when.elapsed() < OVERVIEW_COUNT_LIFETIME,
+            Self::CheckedAt(when) => when.elapsed() < COUNT_LIFETIME,
             Self::AwaitingCheck | Self::Invalidated => false,
         }
     }

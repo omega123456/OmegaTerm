@@ -12,7 +12,6 @@ use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use crate::actions::{
     leaves_the_pane, pressed_action, recorded_keys, run_shortcut, tries_control_paste,
 };
-use crate::agent_overview::AgentOverview;
 use crate::alerts::alert_centre::AlertCentre;
 use crate::alerts::bell_list::BellList;
 use crate::app_zoom::sized;
@@ -61,7 +60,6 @@ enum PressedCommand {
 
 struct FloatingLists {
     notices: Entity<BellList>,
-    agents: Entity<AgentOverview>,
     command_palette: Entity<CommandPalette>,
     layouts: Entity<LayoutsList>,
     snapshots: Entity<SnapshotsList>,
@@ -71,7 +69,6 @@ impl FloatingLists {
     fn drawn(&self, list: OpenList) -> AnyElement {
         match list {
             OpenList::Notices => self.notices.clone().into_any_element(),
-            OpenList::Agents => self.agents.clone().into_any_element(),
             OpenList::CommandPalette => self.command_palette.clone().into_any_element(),
             OpenList::Layouts => self.layouts.clone().into_any_element(),
             OpenList::Snapshots => self.snapshots.clone().into_any_element(),
@@ -84,11 +81,6 @@ impl FloatingLists {
             OpenList::Notices => self.notices.focus_handle(cx),
             OpenList::Layouts => self.layouts.focus_handle(cx),
             OpenList::Snapshots => self.snapshots.focus_handle(cx),
-            OpenList::Agents => {
-                self.agents
-                    .update(cx, |agents, cx| agents.take_focus(window, cx));
-                return;
-            }
             OpenList::CommandPalette => {
                 self.command_palette
                     .update(cx, |palette, cx| palette.take_focus(window, cx));
@@ -171,7 +163,6 @@ impl MainWindow {
             alert_centre: cx.new(|cx| AlertCentre::new(application, window, cx)),
             lists: FloatingLists {
                 notices: cx.new(|cx| BellList::new(application, window, cx)),
-                agents: cx.new(|cx| AgentOverview::new(application, window, cx)),
                 command_palette: cx.new(|cx| CommandPalette::new(application, window, cx)),
                 layouts: cx.new(|cx| LayoutsList::new(application, window, cx)),
                 snapshots: cx.new(|cx| SnapshotsList::new(application, cx)),
@@ -445,10 +436,7 @@ impl MainWindow {
             return;
         }
         let application = self.application.read(cx);
-        let palette_is_open = matches!(
-            application.open_list(),
-            Some(OpenList::Agents | OpenList::CommandPalette)
-        );
+        let palette_is_open = application.opened_palette().is_some();
         let list_takes_keys = palette_is_open && !application.is_waiting_for_an_answer();
         if list_takes_keys && self.press_palette_key(keystroke, InWindow { window, cx }) {
             window.prevent_default();
@@ -463,7 +451,7 @@ impl MainWindow {
             }
             Some(PressedCommand::Shortcut(action))
                 if !belongs_to_text_field(action, window, cx)
-                    && !is_pane_input_behind_overview(action, palette_is_open) =>
+                    && !is_pane_input_behind_palette(action, palette_is_open) =>
             {
                 self.application
                     .update(cx, |application, cx| run_shortcut(application, action, cx));
@@ -487,24 +475,6 @@ impl MainWindow {
     }
 
     fn press_palette_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
-        let InWindow { window, cx } = place;
-        match self.application.read(cx).open_list() {
-            Some(OpenList::Agents) => self.press_overview_key(keys, InWindow { window, cx }),
-            Some(OpenList::CommandPalette) => {
-                self.press_command_palette_key(keys, InWindow { window, cx })
-            }
-            _ => false,
-        }
-    }
-
-    fn press_overview_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
-        let InWindow { window, cx } = place;
-        self.lists.agents.update(cx, |agents, cx| {
-            agents.press_key(keys, InWindow { window, cx })
-        })
-    }
-
-    fn press_command_palette_key(&self, keys: &Keystroke, place: InWindow<'_, '_, Self>) -> bool {
         let InWindow { window, cx } = place;
         self.lists.command_palette.update(cx, |palette, cx| {
             palette.press_key(keys, InWindow { window, cx })
@@ -575,7 +545,7 @@ fn listen_to_keys(window: &Window, cx: &mut Context<MainWindow>) -> Subscription
     })
 }
 
-fn is_pane_input_behind_overview(action: ShortcutAction, overview_is_open: bool) -> bool {
+fn is_pane_input_behind_palette(action: ShortcutAction, palette_is_open: bool) -> bool {
     let uses_pane_input = matches!(
         action,
         ShortcutAction::Copy
@@ -584,7 +554,7 @@ fn is_pane_input_behind_overview(action: ShortcutAction, overview_is_open: bool)
             | ShortcutAction::FindNext
             | ShortcutAction::FindPrevious
     );
-    overview_is_open && uses_pane_input
+    palette_is_open && uses_pane_input
 }
 
 fn belongs_to_text_field(action: ShortcutAction, window: &mut Window, cx: &mut App) -> bool {

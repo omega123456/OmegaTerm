@@ -26,6 +26,7 @@ use crate::alerts::notice_list::NoticeList;
 use crate::alerts::permission::NotificationPermission;
 use crate::app_zoom::AppZoom;
 use crate::appearance::{Appearance, SystemLook};
+use crate::command_palette::PaletteFilter;
 use crate::window::update_stage::UpdateStage;
 
 use super::agent_offers::BackgroundWork;
@@ -322,10 +323,10 @@ impl Application {
     }
 
     pub fn shows_passing_time(&self) -> bool {
-        let overview_is_open = self.open_list == Some(OpenList::Agents);
+        let shows_agents = self.shows_palette_filter(PaletteFilter::Agents);
         self.panes.values().any(|pane| {
-            let shows_overview_row = overview_is_open && pane.has_agent();
-            shows_overview_row || pane.status_since().is_some()
+            let has_agent_row = shows_agents && pane.has_agent();
+            has_agent_row || pane.status_since().is_some()
         })
     }
 

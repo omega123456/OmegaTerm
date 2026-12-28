@@ -89,7 +89,6 @@ impl CommandPalette {
                     label: filter.label(),
                     count: list.counts().shown_with(filter),
                     is_active: list.filter() == filter,
-                    is_urgent: false,
                 };
                 chip.drawn(colours)
                     .on_click(Self::chooses_filter(filter, cx))

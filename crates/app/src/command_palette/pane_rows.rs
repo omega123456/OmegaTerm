@@ -1,11 +1,11 @@
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::identifiers::PaneId;
 
-use crate::agent_overview::task_name;
 use crate::application::pane_state::{PART_SEPARATOR, PaneState};
 use crate::application::state::Application;
 
 use super::rows::PaneRow;
+use super::task_name::task_name;
 
 pub(super) const RUNNING_LABEL: &str = "Running";
 

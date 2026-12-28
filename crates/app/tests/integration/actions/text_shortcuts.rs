@@ -418,7 +418,7 @@ fn an_own_choice_of_the_find_key_wins_on_windows(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_find_keys_do_nothing_behind_the_agent_overview(cx: &mut TestAppContext) {
+fn the_find_keys_do_nothing_behind_the_agents_in_the_palette(cx: &mut TestAppContext) {
     let mut window = window_on(Platform::Windows, cx);
     open_find_bar(&mut window);
     window.press_shortcut(ShortcutAction::AgentOverview);

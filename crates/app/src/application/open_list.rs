@@ -1,8 +1,6 @@
 use gpui::Context;
-use omegaterm_engine::contract::identifiers::PaneId;
 
 use super::events::ApplicationEvent;
-use super::pane_state::PaneState;
 use super::state::Application;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -10,7 +8,6 @@ pub enum OpenList {
     Notices,
     Layouts,
     Snapshots,
-    Agents,
     CommandPalette,
 }
 
@@ -34,22 +31,6 @@ impl Application {
         self.open_list = Some(wanted);
         self.give_keyboard_back(cx);
         cx.notify();
-    }
-
-    pub(crate) fn switch_agent_overview(&mut self, cx: &mut Context<Self>) {
-        self.switch_list(OpenList::Agents, cx);
-    }
-
-    pub(crate) fn open_overview_pane(&mut self, pane: PaneId, cx: &mut Context<Self>) {
-        let is_list_open = self.open_list == Some(OpenList::Agents);
-        let is_agent_pane = self.workspace.pane(pane).is_some()
-            && self.pane(pane).is_some_and(PaneState::has_agent);
-        let is_wanted = is_list_open && is_agent_pane;
-        if !is_wanted {
-            return;
-        }
-        self.close_list(cx);
-        self.focus_pane(pane, cx);
     }
 
     pub fn close_list(&mut self, cx: &mut Context<Self>) {

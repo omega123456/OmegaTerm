@@ -1,6 +1,6 @@
 use gpui::{
-    AnyElement, Div, FontWeight, IntoElement as _, ParentElement as _, Stateful, Styled as _, Svg,
-    div, prelude::FluentBuilder as _, relative,
+    AnyElement, Div, FontWeight, IntoElement as _, ParentElement as _, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Svg, div, prelude::FluentBuilder as _, relative,
 };
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::TabIcon;
@@ -19,6 +19,7 @@ use crate::window::picture::{PICTURE_SLOT_WIDTH, Picture};
 use crate::window::search_popup::PopupRow;
 
 use super::action_rows::icon_of_action;
+use super::agent_rows::AgentRow;
 use super::key_labels::key_label;
 use super::pane_rows::status_label;
 use super::project_commands::{row_badge, source_tag};
@@ -26,6 +27,7 @@ use super::rows::{PaneRow, RowContent};
 use super::view::PaletteStyle;
 
 const ROW_HEIGHT: f32 = 34.0;
+const AGENT_ROW_HEIGHT: f32 = 48.0;
 const ROW_GAP: f32 = 10.0;
 const ROW_SIDE_PADDING: f32 = 10.0;
 const ROW_TOP_PADDING: f32 = 4.0;
@@ -55,6 +57,17 @@ struct RowParts {
     end: Vec<AnyElement>,
 }
 
+impl RowParts {
+    fn of_a_closed_pane() -> Self {
+        Self {
+            picture: picture_slot().into_any_element(),
+            is_usable: false,
+            detail: String::new(),
+            end: Vec::new(),
+        }
+    }
+}
+
 impl RowDrawing<'_> {
     pub fn drawn(&self, content: &RowContent, place: &RowPlace) -> Stateful<Div> {
         let parts = self.parts_of(content);
@@ -63,11 +76,24 @@ impl RowDrawing<'_> {
             accessible_name: self.accessible_name(content).into(),
             is_selected: place.is_selected,
         };
+        let texts = self.texts_of(content, &parts);
+        look.drawn(&self.style.colours)
+            .when_some(self.spoken_time_in_status(content), |row, time| {
+                row.aria_description(time)
+            })
+            .gap(sized(ROW_GAP))
+            .min_h(sized(height_of(content)))
+            .px(sized(ROW_SIDE_PADDING))
+            .py(sized(ROW_TOP_PADDING))
+            .child(parts.picture)
+            .children(texts)
+            .children(parts.end)
+    }
+
+    fn texts_of(&self, content: &RowContent, parts: &RowParts) -> Vec<Div> {
         let is_command = matches!(content, RowContent::ProjectCommand(_));
         let quiet = self.style.colours.quiet;
         let name = div()
-            .flex_none()
-            .max_w(relative(NAME_MAX_SHARE))
             .truncate()
             .when(is_command, |text| self.in_mono(text))
             .when(parts.is_usable, |text| {
@@ -76,21 +102,19 @@ impl RowDrawing<'_> {
             .when(!parts.is_usable, |text| text.text_color(quiet))
             .child(content.name().to_owned());
         let detail = div()
-            .flex_1()
-            .min_w_0()
             .truncate()
             .when(is_command, |text| self.in_mono(text))
             .text_color(quiet)
-            .child(parts.detail);
-        look.drawn(&self.style.colours)
-            .gap(sized(ROW_GAP))
-            .min_h(sized(ROW_HEIGHT))
-            .px(sized(ROW_SIDE_PADDING))
-            .py(sized(ROW_TOP_PADDING))
-            .child(parts.picture)
-            .child(name)
-            .child(detail)
-            .children(parts.end)
+            .child(parts.detail.clone());
+        if matches!(content, RowContent::Agent(_)) {
+            let place_line = detail.text_size(sized(SMALL_TEXT_SIZE));
+            let both_lines = div().flex_1().min_w_0().child(name).child(place_line);
+            return vec![both_lines];
+        }
+        vec![
+            name.flex_none().max_w(relative(NAME_MAX_SHARE)),
+            detail.flex_1().min_w_0(),
+        ]
     }
 
     fn in_mono(&self, text: Div) -> Div {
@@ -100,6 +124,7 @@ impl RowDrawing<'_> {
 
     fn parts_of(&self, content: &RowContent) -> RowParts {
         match content {
+            RowContent::Agent(row) => self.agent_parts(row),
             RowContent::Pane(row) => self.pane_parts(row),
             RowContent::Action(row) => self.action_parts(row.action),
             RowContent::PaletteOnly(row) => self.palette_only_parts(&row.action),
@@ -107,27 +132,46 @@ impl RowDrawing<'_> {
         }
     }
 
+    fn agent_parts(&self, row: &AgentRow) -> RowParts {
+        let Some(pane) = self.application.pane(row.pane) else {
+            return RowParts::of_a_closed_pane();
+        };
+        let places = [
+            Some(row.project_label.clone()),
+            pane.branch.clone(),
+            self.changed_files(row),
+        ];
+        RowParts {
+            picture: Picture::of_pane(pane)
+                .in_pane_slot(&self.style.colours)
+                .into_any_element(),
+            is_usable: true,
+            detail: joined(places, PART_SEPARATOR),
+            end: vec![self.status_with(pane.status().label(), pane)],
+        }
+    }
+
+    fn changed_files(&self, row: &AgentRow) -> Option<String> {
+        let count = self.application.known_worktree_change_count(row.pane)?;
+        Some(format!("{count} changed"))
+    }
+
     fn pane_parts(&self, row: &PaneRow) -> RowParts {
         let Some(pane) = self.application.pane(row.pane) else {
-            return RowParts {
-                picture: picture_slot().into_any_element(),
-                is_usable: false,
-                detail: String::new(),
-                end: Vec::new(),
-            };
+            return RowParts::of_a_closed_pane();
         };
+        let status = status_label(pane).map(|label| self.status_with(label, pane));
         RowParts {
             picture: Picture::of_pane(pane)
                 .in_pane_slot(&self.style.colours)
                 .into_any_element(),
             is_usable: true,
             detail: pane.place(self.application.home()),
-            end: self.status_of(pane).into_iter().collect(),
+            end: status.into_iter().collect(),
         }
     }
 
-    fn status_of(&self, pane: &PaneState) -> Option<AnyElement> {
-        let label = status_label(pane)?;
+    fn status_with(&self, label: &'static str, pane: &PaneState) -> AnyElement {
         let colours = &self.style.colours;
         let elapsed = time_in_status(pane);
         let mark = Mark::of(pane, self.application.arc_turn())
@@ -142,12 +186,10 @@ impl RowDrawing<'_> {
             .child(mark)
             .child(label);
         let time = (!elapsed.is_empty()).then(|| format!("{PART_SEPARATOR}{elapsed}"));
-        Some(
-            self.at_the_end()
-                .child(status)
-                .children(time)
-                .into_any_element(),
-        )
+        self.at_the_end()
+            .child(status)
+            .children(time)
+            .into_any_element()
     }
 
     fn action_parts(&self, action: ShortcutAction) -> RowParts {
@@ -226,6 +268,7 @@ impl RowDrawing<'_> {
 
     pub fn accessible_name(&self, content: &RowContent) -> String {
         let details = match content {
+            RowContent::Agent(row) => self.spoken_details_of_agent(row),
             RowContent::Pane(row) => self.spoken_details_of_pane(row),
             RowContent::Action(row) => self.spoken_details_of_action(row.action),
             RowContent::PaletteOnly(_) => Vec::new(),
@@ -233,12 +276,29 @@ impl RowDrawing<'_> {
                 vec![Some(command.source_label.clone()), row_badge(command)]
             }
         };
-        [Some(content.name().to_owned())]
-            .into_iter()
-            .chain(details)
-            .flatten()
-            .collect::<Vec<_>>()
-            .join(SPOKEN_SEPARATOR)
+        let name = Some(content.name().to_owned());
+        joined([name].into_iter().chain(details), SPOKEN_SEPARATOR)
+    }
+
+    fn spoken_time_in_status(&self, content: &RowContent) -> Option<String> {
+        let pane = content
+            .pane()
+            .and_then(|pane| self.application.pane(pane))?;
+        let elapsed = time_in_status(pane);
+        (!elapsed.is_empty()).then(|| format!("Time in status: {elapsed}"))
+    }
+
+    fn spoken_details_of_agent(&self, row: &AgentRow) -> Vec<Option<String>> {
+        let Some(pane) = self.application.pane(row.pane) else {
+            return Vec::new();
+        };
+        vec![
+            Some(pane.status().label().to_owned()),
+            Some(pane.title()),
+            Some(row.project_label.clone()),
+            pane.branch.clone(),
+            self.changed_files(row),
+        ]
     }
 
     fn spoken_details_of_pane(&self, row: &PaneRow) -> Vec<Option<String>> {
@@ -256,6 +316,18 @@ impl RowDrawing<'_> {
         let reason = availability.reason().map(str::to_owned);
         vec![reason, self.application.keys_text_that_acts(action)]
     }
+}
+
+const fn height_of(content: &RowContent) -> f32 {
+    match content {
+        RowContent::Agent(_) => AGENT_ROW_HEIGHT,
+        _ => ROW_HEIGHT,
+    }
+}
+
+fn joined(parts: impl IntoIterator<Item = Option<String>>, separator: &str) -> String {
+    let parts: Vec<String> = parts.into_iter().flatten().collect();
+    parts.join(separator)
 }
 
 fn picture_slot() -> Div {

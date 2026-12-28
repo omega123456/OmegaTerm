@@ -22,7 +22,6 @@ pub struct FilterChip {
     pub label: &'static str,
     pub count: usize,
     pub is_active: bool,
-    pub is_urgent: bool,
 }
 
 pub fn filter_chips(chips: Vec<Stateful<Div>>, colours: &WindowColours) -> Div {
@@ -41,13 +40,6 @@ pub fn filter_chips(chips: Vec<Stateful<Div>>, colours: &WindowColours) -> Div {
 impl FilterChip {
     pub fn drawn(self, colours: &WindowColours) -> Stateful<Div> {
         let id = self.id;
-        let count_text = div()
-            .when(self.is_urgent, |count| {
-                count
-                    .text_color(colours.statuses.needs_you)
-                    .font_weight(FontWeight::SEMIBOLD)
-            })
-            .child(self.count.to_string());
         let active_fill = colours.tab_bar.blend(colours.ink.opacity(ACTIVE_CHIP_TINT));
         div()
             .id(id)
@@ -74,6 +66,6 @@ impl FilterChip {
                     .reacts_to_clicks(ClickLook::button_without_border(colours))
             })
             .child(self.label)
-            .child(count_text)
+            .child(self.count.to_string())
     }
 }

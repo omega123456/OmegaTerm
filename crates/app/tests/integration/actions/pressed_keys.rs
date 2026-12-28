@@ -87,7 +87,7 @@ fn removing_or_changing_paste_releases_control_v() {
 }
 
 #[test]
-fn the_agent_overview_uses_the_primary_modifier_and_shift_on_both_platforms() {
+fn the_key_for_the_agents_uses_the_primary_modifier_and_shift_on_both_platforms() {
     for (platform, key) in [
         (Platform::Mac, "cmd-shift-j"),
         (Platform::Windows, "ctrl-shift-j"),

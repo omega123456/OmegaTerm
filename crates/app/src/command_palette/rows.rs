@@ -5,11 +5,13 @@ use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use crate::application::command_palette::{ChosenProjectCommand, PaletteOnlyAction};
 
 use super::action_rows::ActionRow;
+use super::agent_rows::AgentRow;
 use super::filter::PaletteFilter;
 use super::palette_only_rows::PaletteOnlyRow;
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) enum RowKind {
+    Agent,
     Pane,
     Action,
     ProjectCommand,
@@ -31,6 +33,7 @@ pub(super) struct PaneRow {
 
 #[derive(Clone, Debug)]
 pub(super) enum RowContent {
+    Agent(AgentRow),
     Pane(PaneRow),
     Action(ActionRow),
     PaletteOnly(PaletteOnlyRow),
@@ -46,8 +49,9 @@ pub(super) struct PaletteRow {
 impl RowKind {
     pub const fn is_in(self, filter: PaletteFilter) -> bool {
         match filter {
-            PaletteFilter::All => true,
+            PaletteFilter::All => !matches!(self, Self::Agent),
             PaletteFilter::Project => matches!(self, Self::ProjectCommand),
+            PaletteFilter::Agents => matches!(self, Self::Agent),
             PaletteFilter::Panes => matches!(self, Self::Pane),
             PaletteFilter::Actions => matches!(self, Self::Action),
         }
@@ -61,14 +65,24 @@ impl RowContent {
 
     pub const fn kind(&self) -> RowKind {
         match self {
+            Self::Agent(_) => RowKind::Agent,
             Self::Pane(_) => RowKind::Pane,
             Self::Action(_) | Self::PaletteOnly(_) => RowKind::Action,
             Self::ProjectCommand(_) => RowKind::ProjectCommand,
         }
     }
 
+    pub const fn pane(&self) -> Option<PaneId> {
+        match self {
+            Self::Agent(row) => Some(row.pane),
+            Self::Pane(row) => Some(row.pane),
+            Self::Action(_) | Self::PaletteOnly(_) | Self::ProjectCommand(_) => None,
+        }
+    }
+
     pub fn identity(&self) -> RowIdentity {
         match self {
+            Self::Agent(row) => RowIdentity::Pane(row.pane),
             Self::Pane(row) => RowIdentity::Pane(row.pane),
             Self::Action(row) => RowIdentity::Action(row.action),
             Self::PaletteOnly(row) => RowIdentity::PaletteOnly(row.action.clone()),
@@ -80,6 +94,7 @@ impl RowContent {
 
     pub fn name(&self) -> &str {
         match self {
+            Self::Agent(row) => &row.name,
             Self::Pane(row) => &row.name,
             Self::Action(row) => &row.name,
             Self::PaletteOnly(row) => &row.name,

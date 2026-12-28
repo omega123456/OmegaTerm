@@ -14,8 +14,8 @@ use crate::support::window_tester::WindowTester;
 use crate::support::worktrees::{main_checkout, repository_event};
 
 use super::support::{
-    PALETTE, ReadProject, deliver, folder_of, open_named_tab, open_palette, open_project_filter,
-    shells_of_panes, types_into_a_pane,
+    PALETTE, ReadProject, chosen_filter, deliver, folder_of, open_named_tab, open_palette,
+    open_project_filter, shells_of_panes, types_into_a_pane,
 };
 
 const REPEATS: usize = 5;
@@ -104,7 +104,7 @@ fn a_new_press_is_heard_although_the_release_was_never_told(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn a_held_enter_does_not_choose_in_the_list_that_opens(cx: &mut TestAppContext) {
+fn the_enter_that_showed_the_agents_does_not_choose_one(cx: &mut TestAppContext) {
     let mut window = open_beside_a_waiting_agent(cx);
     let work = window.focused_pane();
 
@@ -112,7 +112,8 @@ fn a_held_enter_does_not_choose_in_the_list_that_opens(cx: &mut TestAppContext) 
     send_enter("enter", false, &mut window);
     repeat_enter("enter", &mut window);
     let_go_of_enter(&mut window);
-    assert!(window.is_on_screen("agents-overview-list"));
+    assert!(window.is_on_screen(PALETTE));
+    assert_eq!(chosen_filter(&mut window), "Agents");
     assert_eq!(window.focused_pane(), work);
 
     window.press("enter");

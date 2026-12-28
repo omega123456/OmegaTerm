@@ -124,7 +124,7 @@ fn a_search_without_matches_says_where_there_are_some(cx: &mut TestAppContext) {
     assert!(has_text("Nothing matches “Zebra”", &mut window));
 
     window.type_instead("rename");
-    window.press("tab tab");
+    window.press("tab tab tab");
     assert!(has_text("Nothing matches “rename”", &mut window));
     assert!(has_text("All, 1", &mut window));
     window.press("tab");

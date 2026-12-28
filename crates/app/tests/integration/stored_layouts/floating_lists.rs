@@ -10,7 +10,7 @@ const LISTS: [&str; 4] = [
     "notice-list",
     "layouts-list",
     "snapshots-list",
-    "agents-overview-list",
+    "command-palette-list",
 ];
 
 #[gpui::test]
@@ -21,7 +21,7 @@ fn only_one_list_is_open_at_a_time(cx: &mut TestAppContext) {
         (OpenList::Notices, LISTS[0]),
         (OpenList::Layouts, LISTS[1]),
         (OpenList::Snapshots, LISTS[2]),
-        (OpenList::Agents, LISTS[3]),
+        (OpenList::CommandPalette, LISTS[3]),
         (OpenList::Notices, LISTS[0]),
     ] {
         window.change(|application, cx| application.switch_list(list, cx));
