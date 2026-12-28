@@ -13,6 +13,8 @@ const BELL: u8 = 0x07;
 const CANCEL: u8 = 0x18;
 const SUBSTITUTE: u8 = 0x1a;
 const STRING_TERMINATOR: &[u8] = b"\x1b\\";
+const LINK_START: &[u8] = b"\x1b]8;";
+const END_OF_LINK: &[u8] = b"\x1b]8;;\x1b\\";
 const FIRST_BYTES_AFTER_ESCAPE: RangeInclusive<u8> = b' '..=b'~';
 const LONGEST_MESSAGE: usize = 4_000_000;
 const LONGEST_SEQUENCE_ON_SCREEN: usize = 8_192;
@@ -115,7 +117,7 @@ impl PendingBytes {
     }
 
     fn cut(&mut self) {
-        let mut start_and_last_escape = START.to_vec();
+        let mut start_and_last_escape = self.recognisable_start().to_vec();
         if self.unused().ends_with(&[ESCAPE]) {
             start_and_last_escape.push(ESCAPE);
         }
@@ -124,6 +126,13 @@ impl PendingBytes {
             is_cut: true,
             ..Self::default()
         };
+    }
+
+    fn recognisable_start(&self) -> &'static [u8] {
+        if self.unused().starts_with(LINK_START) {
+            return LINK_START;
+        }
+        START
     }
 
     fn wait_for_end_of_sequence(&mut self) {
@@ -142,6 +151,12 @@ enum Recognised {
 struct Sequence {
     body_end: usize,
     end: usize,
+}
+
+impl Sequence {
+    const fn is_interrupted(&self) -> bool {
+        self.end == self.body_end
+    }
 }
 
 impl Scanner {
@@ -206,13 +221,14 @@ impl Scanner {
     fn read_sequence(&self, sequence: &Sequence, pieces: &mut Pieces) {
         let bytes = &self.pending.unused()[..sequence.end];
         if self.pending.is_too_long(bytes.len()) {
+            pieces.drop_sequence(bytes);
             return;
         }
         let body = String::from_utf8_lossy(&bytes[START.len()..sequence.body_end]);
         match self.recognise(&body) {
             Recognised::Own(message) => pieces.add(message.map(StreamPiece::Message)),
             Recognised::Standard(message) => {
-                pieces.add_sequence_for_screen(bytes);
+                pieces.add_sequence_for_screen(bytes, sequence.is_interrupted());
                 pieces.add(message.map(StreamPiece::Standard));
             }
         }
@@ -255,9 +271,20 @@ impl Pieces {
         self.screen.extend_from_slice(bytes);
     }
 
-    fn add_sequence_for_screen(&mut self, sequence: &[u8]) {
-        if sequence.len() <= LONGEST_SEQUENCE_ON_SCREEN {
-            self.add_screen(sequence);
+    fn add_sequence_for_screen(&mut self, sequence: &[u8], is_interrupted: bool) {
+        if sequence.len() > LONGEST_SEQUENCE_ON_SCREEN {
+            self.drop_sequence(sequence);
+            return;
+        }
+        self.add_screen(sequence);
+        if is_interrupted {
+            self.add_screen(STRING_TERMINATOR);
+        }
+    }
+
+    fn drop_sequence(&mut self, sequence: &[u8]) {
+        if sequence.starts_with(LINK_START) {
+            self.add_screen(END_OF_LINK);
         }
     }
 

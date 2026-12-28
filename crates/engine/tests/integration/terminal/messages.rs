@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use alacritty_terminal::index::Line;
 use omegaterm_engine::contract::activity::ExitStatus;
 use omegaterm_engine::contract::agents::{Percentage, Progress, ProgressKind};
 use omegaterm_engine::contract::colours::ColourPalette;
@@ -233,7 +234,10 @@ fn only_short_sequences_reach_the_screen() {
         screen_text(&split(&format!("{longest}link"))),
         format!("{longest}link")
     );
-    assert_eq!(screen_text(&split(&format!("{too_long}link"))), "link");
+    assert_eq!(
+        screen_text(&split(&format!("{too_long}link"))),
+        "\x1b]8;;\x1b\\link"
+    );
 }
 
 #[test]
@@ -251,27 +255,51 @@ fn long_messages_are_read_although_long_titles_are_dropped() {
     );
 }
 
-fn title_of_emulator_after(stream: &[u8]) -> Option<String> {
-    let mut emulator = Emulator::new(EmulatorSetup {
-        size: PaneSize {
-            columns: 40,
-            rows: 5,
-        },
-        scrollback_lines: 0,
-        palette: Arc::new(ColourPalette::default()),
-    });
-    let mut scanner = Scanner::new(SECRET.into());
-    let mut title = None;
-    for piece in scanner.split(stream) {
+struct ScreenAfterStream {
+    emulator: Emulator,
+    title: Option<String>,
+}
+
+impl ScreenAfterStream {
+    fn of(stream: &[u8]) -> Self {
+        let mut screen = Self {
+            emulator: Emulator::new(EmulatorSetup {
+                size: PaneSize {
+                    columns: 40,
+                    rows: 5,
+                },
+                scrollback_lines: 0,
+                palette: Arc::new(ColourPalette::default()),
+            }),
+            title: None,
+        };
+        for piece in Scanner::new(SECRET.into()).split(stream) {
+            screen.show_piece(&piece);
+        }
+        screen
+    }
+
+    fn show_piece(&mut self, piece: &StreamPiece) {
         if let StreamPiece::Screen(bytes) = piece {
-            title = emulator.show(&bytes).title.or(title);
+            self.show_unscanned(bytes);
         }
     }
-    title
+
+    fn show_unscanned(&mut self, bytes: &[u8]) {
+        let new_title = self.emulator.show(bytes).title;
+        self.title = new_title.or_else(|| self.title.take());
+    }
+
+    fn address_of_link_under(&self, character: char) -> Option<String> {
+        let mut cells = self.emulator.term().grid().display_iter();
+        let cell = cells.find(|cell| cell.c == character)?;
+        cell.hyperlink().map(|link| link.uri().to_owned())
+    }
 }
 
 #[test]
 fn no_sequence_starts_behind_the_back_of_the_scanner() {
+    let before: [(&[u8], Option<&str>); 2] = [(b"", None), (b"\x1b]2;open", Some("open"))];
     let between_escape_and_bracket: [&[u8]; 8] = [
         b"\0",
         b"\n",
@@ -282,18 +310,51 @@ fn no_sequence_starts_behind_the_back_of_the_scanner() {
         b"\0\x1b\0",
         b"\x1b\x1b]9278;wrong;ready\x07",
     ];
-    let unnoticed: Vec<_> = between_escape_and_bracket
-        .into_iter()
-        .filter(|between| {
-            let stream = [b"\x1b", *between, b"]2;hidden\x07"].concat();
-            title_of_emulator_after(&stream).is_some()
-        })
-        .collect();
-    assert!(unnoticed.is_empty(), "started after {unnoticed:?}");
+    for (start, expected_title) in before {
+        for between in between_escape_and_bracket {
+            let stream = [start, b"\x1b", between, b"]2;hidden\x07"].concat();
+            let title = ScreenAfterStream::of(&stream).title;
+            assert_eq!(title.as_deref(), expected_title, "after {between:?}");
+        }
+    }
     assert_eq!(
-        title_of_emulator_after(b"\x1b\x1b]2;shown\x07").as_deref(),
+        ScreenAfterStream::of(b"\x1b\x1b]2;shown\x07")
+            .title
+            .as_deref(),
         Some("shown")
     );
+}
+
+#[test]
+fn text_after_an_interrupted_sequence_is_shown() {
+    let interruptions: [&[u8]; 5] = [
+        b"\x1b\0",
+        "\x1bé".as_bytes(),
+        b"\x1b\x80",
+        b"\x1b]9278;s3cret;ready\x07",
+        b"\x1b]9278;wrong;ready\x07",
+    ];
+    let text = vec![b'x'; 3_000_000];
+    for interruption in interruptions {
+        let stream = [b"\x1b]2;a", interruption, &text, b"\x07"].concat();
+        let screen = ScreenAfterStream::of(&stream);
+        assert_eq!(screen.title.as_deref(), Some("a"), "{interruption:?}");
+        assert_eq!(screen.emulator.row_text(Line(3)), "x".repeat(40));
+    }
+}
+
+#[test]
+fn a_dropped_link_closes_the_link_before_it() {
+    for length in [10_000, 5_000_000] {
+        let long_address = "x".repeat(length);
+        let stream = format!(
+            "\x1b]8;;https://example.com\x1b\\A\x1b]8;;https://example.com/{long_address}\x1b\\B"
+        );
+        let screen = ScreenAfterStream::of(stream.as_bytes());
+        let first_address = screen.address_of_link_under('A');
+        assert_eq!(first_address.as_deref(), Some("https://example.com"));
+        assert_eq!(screen.address_of_link_under('B'), None, "{length} bytes");
+    }
 }
 
 #[test]
@@ -357,9 +418,11 @@ fn chunks_of_any_size_give_the_same_messages_in_the_same_order() {
     }
 }
 
-const UNUSUAL_PARTS: [&[u8]; 12] = [
+const UNUSUAL_PARTS: [&[u8]; 14] = [
     b"\x1b",
     b"]2;title",
+    b"\x1b]2;title",
+    b"\x1b]9278;wrong;ready",
     b"\x1b]9278;s3cret;ready",
     b"\\",
     b"\x07",
@@ -405,5 +468,15 @@ proptest! {
 
         let whole = Scanner::new(SECRET.into()).split(&stream);
         prop_assert_eq!(joined_screens(pieces), joined_screens(whole));
+    }
+
+    #[test]
+    fn no_unusual_stream_leaves_a_sequence_open_that_swallows_the_text_after_it(
+        parts in prop::collection::vec(prop::sample::select(UNUSUAL_PARTS.as_slice()), 1..12),
+    ) {
+        let mut screen = ScreenAfterStream::of(&parts.concat());
+        screen.show_unscanned(b"swallowed\x07");
+        let title = screen.title.unwrap_or_default();
+        prop_assert!(!title.contains("swallowed"), "{title:?}");
     }
 }
