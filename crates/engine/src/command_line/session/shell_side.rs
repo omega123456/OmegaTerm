@@ -320,6 +320,7 @@ impl PaneSession {
             "unfinished" => self.shell_is_unfinished(),
             "names" => self.read_names(),
             "typed" => self.type_again(message),
+            "first-prompt" => self.write_plain_first_command(),
             "command" => {
                 self.levels.current_mut().reported_command = message.values().into_iter().next();
             }

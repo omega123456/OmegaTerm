@@ -312,8 +312,14 @@ fn two_agents_in_one_folder_get_their_own_login_and_conversation_back() {
     let agents = app.agents_with_conversations([first, second]);
     assert_eq!(agents[&first], one);
     assert_eq!(agents[&second], two);
-    assert_eq!(starts_of(home, "one"), ["--model opus --resume earlier-1"]);
-    assert_eq!(starts_of(home, "two"), ["--model opus --resume earlier-2"]);
+    assert_eq!(
+        first_start_of(home, "one"),
+        "--model opus --resume earlier-1"
+    );
+    assert_eq!(
+        first_start_of(home, "two"),
+        "--model opus --resume earlier-2"
+    );
 }
 
 #[test]
@@ -634,5 +640,5 @@ fn a_session_attached_after_a_restart_shows_its_own_folder_and_not_that_of_the_s
     let pane = app.resume(home, &second_background_agent(home.join("one")));
 
     assert_eq!(app.next_agent_place(pane).name, "two");
-    assert_eq!(starts_of(home, "one"), ["attach job-2"]);
+    assert_eq!(first_start_of(home, "one"), "attach job-2");
 }

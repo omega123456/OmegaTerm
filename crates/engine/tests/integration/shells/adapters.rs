@@ -151,10 +151,19 @@ fn fish_loads_the_script_after_the_persons_own_files_and_keeps_its_variables() {
 }
 
 #[test]
+fn only_fish_tells_when_its_first_prompt_appears() {
+    for (shell, tells_it) in [(ShellId::Fish, true), (ShellId::GitBash, false)] {
+        let adapter = adapter_for(setup_for(shell, &scripts()));
+        assert_eq!(adapter.reports_first_prompt(), tells_it);
+    }
+}
+
+#[test]
 fn fish_may_send_only_the_messages_of_its_own_script() {
     let fish = adapter_for(setup_for(ShellId::Fish, &scripts()));
-    assert!(fish.may_send("command"));
-    assert!(fish.may_send("command-ended"));
+    for kind in ["first-prompt", "command", "command-ended"] {
+        assert!(fish.may_send(kind), "{kind}");
+    }
     for kind in ["ready", "names", "typed", "connecting", "switching"] {
         assert!(!fish.may_send(kind), "{kind}");
     }

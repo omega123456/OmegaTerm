@@ -112,6 +112,10 @@ pub trait ShellAdapter: Send {
         true
     }
 
+    fn reports_first_prompt(&self) -> bool {
+        false
+    }
+
     fn painter(&self) -> CommandPainter {
         CommandPainter::Nobody
     }

@@ -13,6 +13,13 @@ set -g fish_greeting
 env > from-the-start-file
 ";
 
+const SLOW_START_FILE_WITH_A_QUESTION: &str = "set -g fish_greeting
+echo starting
+sleep 0.4
+read --prompt-str 'Update now? ' answer
+echo $answer > answer
+";
+
 pub fn is_fish_missing() -> bool {
     let shells = PlacesToLook::on_this_computer().shells(Platform::Mac);
     let is_installed = shells.iter().any(|shell| shell.id == ShellId::Fish);
@@ -142,6 +149,34 @@ fn tracing_the_commands_of_fish_shows_no_secret() {
     let secret = tester.pane_file("secret");
     assert!(tester.output().contains("> echo traced"));
     assert!(!tester.output().contains(secret.trim_end()));
+}
+
+#[test]
+fn the_first_command_waits_for_the_first_prompt_and_never_answers_a_question() {
+    if is_fish_missing() {
+        return;
+    }
+    let tester = PaneTester::start(Plan {
+        prepare_home: |home| {
+            let folder = home.join(".config/fish");
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join("config.fish"), SLOW_START_FILE_WITH_A_QUESTION).unwrap();
+        },
+        first_command: Some("echo ran >> runs".into()),
+        ..Plan::for_shell(ShellId::Fish)
+    });
+    tester.wait_for_output("Update now?");
+    tester.enter("later");
+    tester.wait_until("the question is answered", |tester| {
+        tester.home.join("answer").exists()
+    });
+    tester.wait_until("the first command has finished", |tester| {
+        !tester.finished_commands().is_empty()
+    });
+    let answer = fs::read_to_string(tester.home.join("answer")).unwrap();
+    assert_eq!(answer, "later\n");
+    let runs = fs::read_to_string(tester.home.join("runs")).unwrap();
+    assert_eq!(runs, "ran\n");
 }
 
 #[test]

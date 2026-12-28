@@ -528,15 +528,20 @@ impl PaneSession {
 
     pub(super) fn plain_first_command_due(&self) -> Option<Instant> {
         let is_waiting = self.setup.launch.first_command.is_some() && !self.has_hidden_fish();
-        let last_output = self.facts.last_output.filter(|_| is_waiting)?;
+        let tells_when_ready = self.levels.current().adapter.reports_first_prompt();
+        let waits_for_silence = is_waiting && !tells_when_ready;
+        let last_output = self.facts.last_output.filter(|_| waits_for_silence)?;
         Some(last_output + TIME_FOR_A_PLAIN_PROMPT)
     }
 
-    pub(super) fn write_plain_first_command(&mut self, now: Instant) {
+    pub(super) fn write_plain_first_command_when_due(&mut self, now: Instant) {
         let is_due = self.plain_first_command_due().is_some_and(|due| due <= now);
-        if !is_due {
-            return;
+        if is_due {
+            self.write_plain_first_command();
         }
+    }
+
+    pub(super) fn write_plain_first_command(&mut self) {
         if let Some(command) = self.setup.launch.first_command.take() {
             self.shell.write(format!("{command}\r"));
         }

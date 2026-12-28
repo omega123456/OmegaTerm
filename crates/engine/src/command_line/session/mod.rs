@@ -383,7 +383,7 @@ impl PaneSession {
         self.cancel_again_when_ignored(now);
         self.send_early_interrupt(now);
         self.check_programs(now);
-        self.write_plain_first_command(now);
+        self.write_plain_first_command_when_due(now);
         self.search_again_when_due(now);
         self.draw_when_due(now);
     }

@@ -8,7 +8,7 @@ use super::environment::{shell_command, write_secret};
 use super::names::quoted_for_fish;
 
 const HOOKS_FILE: &str = "hooks.fish";
-const MESSAGES_OF_THE_HOOKS: [&str; 2] = ["command", "command-ended"];
+const MESSAGES_OF_THE_HOOKS: [&str; 3] = ["first-prompt", "command", "command-ended"];
 
 pub struct OwnFish {
     setup: ShellSetup,
@@ -42,6 +42,10 @@ impl ShellAdapter for OwnFish {
 
     fn change_folder(&self, folder: &Path) -> String {
         format!("cd {}", quoted_for_fish(&folder.to_string_lossy()))
+    }
+
+    fn reports_first_prompt(&self) -> bool {
+        true
     }
 
     fn may_send(&self, kind: &str) -> bool {
