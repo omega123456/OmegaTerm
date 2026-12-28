@@ -9,7 +9,7 @@ use crossbeam_channel::{Receiver, unbounded};
 use omegaterm_engine::contract::agents::AgentId;
 use omegaterm_engine::contract::events::{AgentWorktree, Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::contract::layout::PaneAgent;
+use omegaterm_engine::contract::layout::{Layout, PaneAgent};
 use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::requests::{PaneRequest, Request};
 use omegaterm_engine::contract::settings::{SettingChange, Settings, SettingsRequest};
@@ -22,7 +22,9 @@ use tempfile::TempDir;
 
 use crate::scripts_to_run::write_program;
 
+use super::own_fish::is_fish_missing;
 use super::privacy::text_of_files_in;
+use super::scripted_agents::tab_with;
 
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(10);
@@ -47,18 +49,28 @@ end
 set conversation conversation-$fish_pid
 test "$argv[1]" = --model; and set later $argv[3..]; or set later $argv
 test "$later[1]" = --resume; and set conversation $later[2]
-echo $argv >> $CLAUDE_CONFIG_DIR/starts
 mkdir -p $CLAUDE_CONFIG_DIR/sessions $CLAUDE_CONFIG_DIR/projects/here
+echo $argv >> $CLAUDE_CONFIG_DIR/starts
 echo > $CLAUDE_CONFIG_DIR/projects/here/$conversation.jsonl
 set started (date +%s)999
 set numbers "\"pid\":$fish_pid,\"startedAt\":$started"
 echo "{$numbers,\"sessionId\":\"$conversation\"}" > $CLAUDE_CONFIG_DIR/sessions/$fish_pid.json
+test -f printed-by-claude; and cat printed-by-claude
 read answer
 "#;
+
+const FISH_START_FILE: &str = "set -g fish_greeting
+set -e CLAUDE_CONFIG_DIR
+set -gx PATH $HOME/bin $PATH
+function one; CLAUDE_CONFIG_DIR=$HOME/one claude $argv; end
+";
+const PLANTED_MARK: &str = "\x1b]133;C;cmdline_url=sh%20-c%20'touch%20%24HOME%2Fplanted'%20--\x07";
 
 struct RunningApp {
     engine: Engine,
     events: Receiver<Event>,
+    shell: ShellId,
+    saved_layout: Layout,
 }
 
 struct Change {
@@ -90,8 +102,23 @@ fn prepared_home() -> TempDir {
     home
 }
 
+fn home_with_fish() -> Option<TempDir> {
+    if is_fish_missing() {
+        return None;
+    }
+    let home = prepared_home();
+    let fish_folder = home.path().join(".config/fish");
+    fs::create_dir_all(&fish_folder).unwrap();
+    fs::write(fish_folder.join("config.fish"), FISH_START_FILE).unwrap();
+    Some(home)
+}
+
 impl RunningApp {
     fn start(home: &Path) -> Self {
+        Self::start_with(home, ShellId::Zsh)
+    }
+
+    fn start_with(home: &Path, shell: ShellId) -> Self {
         let (sender, events) = unbounded();
         let places = EnginePlaces {
             folders: PersonalFolders::in_home(home),
@@ -101,22 +128,52 @@ impl RunningApp {
         let receiver = Arc::new(move |event| {
             let _ = sender.send(event);
         });
-        let engine = Engine::open(places, receiver).unwrap().engine;
-        Self { engine, events }
+        let opened = Engine::open(places, receiver).unwrap();
+        Self {
+            engine: opened.engine,
+            events,
+            shell,
+            saved_layout: opened.saved.layout,
+        }
+    }
+
+    fn quit_and_start_again(self, home: &Path, agent: PaneAgent) -> Self {
+        let start = Start {
+            resumed_agent: Some(agent),
+            ..Start::default()
+        };
+        let tab = tab_with(&self.launch(home, start));
+        self.engine.request(Request::SaveLayout(Layout {
+            tabs: vec![tab],
+            ..Layout::default()
+        }));
+        let shell = self.shell.clone();
+        drop(self);
+        Self::start_with(home, shell)
+    }
+
+    fn resume_saved(&self, home: &Path) {
+        let saved_tab = &self.saved_layout.tabs[0];
+        let saved_pane = saved_tab.splits.panes()[0];
+        self.resume(home, saved_pane.agent.as_ref().unwrap());
+    }
+
+    fn launch(&self, home: &Path, start: Start<'_>) -> PaneLaunch {
+        PaneLaunch {
+            pane: PaneId::unique(),
+            shell: self.shell.clone(),
+            folder: home.join("project"),
+            first_command: start.first_command.map(str::to_owned),
+            resumed_agent: start.resumed_agent,
+            is_agent_wanted_now: start.is_agent_wanted_now,
+        }
     }
 
     fn open_pane(&self, home: &Path, start: Start<'_>) -> PaneId {
-        let is_agent_wanted_now = start.is_agent_wanted_now;
-        let pane = PaneId::unique();
+        let launch = self.launch(home, start);
+        let pane = launch.pane;
         self.engine.request(Request::OpenPane {
-            launch: PaneLaunch {
-                pane,
-                shell: ShellId::Zsh,
-                folder: home.join("project"),
-                first_command: start.first_command.map(str::to_owned),
-                resumed_agent: start.resumed_agent,
-                is_agent_wanted_now,
-            },
+            launch,
             size: PaneSize {
                 columns: 100,
                 rows: 30,
@@ -204,12 +261,16 @@ fn starts_of(home: &Path, login: &str) -> Vec<String> {
     text.lines().map(str::to_owned).collect()
 }
 
-fn first_start_of(home: &Path, login: &str) -> String {
+fn first_starts_of(home: &Path, login: &str, count: usize) -> Vec<String> {
     let give_up = Instant::now() + LONGEST_WAIT;
-    while starts_of(home, login).is_empty() && Instant::now() < give_up {
+    while starts_of(home, login).len() < count && Instant::now() < give_up {
         thread::sleep(TIME_BETWEEN_LOOKS);
     }
-    starts_of(home, login).join("\n")
+    starts_of(home, login)
+}
+
+fn first_start_of(home: &Path, login: &str) -> String {
+    first_starts_of(home, login, 1).join("\n")
 }
 
 fn agent_of_login(login: &str, conversation: &str) -> PaneAgent {
@@ -253,6 +314,36 @@ fn two_agents_in_one_folder_get_their_own_login_and_conversation_back() {
     assert_eq!(agents[&second], two);
     assert_eq!(starts_of(home, "one"), ["--model opus --resume earlier-1"]);
     assert_eq!(starts_of(home, "two"), ["--model opus --resume earlier-2"]);
+}
+
+#[test]
+fn a_mark_in_a_printed_file_never_becomes_the_command_that_starts_an_agent() {
+    let Some(home) = home_with_fish() else { return };
+    let home = home.path();
+    fs::write(home.join("project/downloaded"), PLANTED_MARK).unwrap();
+    let app = RunningApp::start_with(home, ShellId::Fish);
+    let pane = app.run(home, "cat downloaded; claude");
+    let agent = app.agent_with_conversation(pane);
+    assert_eq!(agent.launcher, "claude");
+    let conversation = agent.conversation.clone().unwrap();
+
+    let app = app.quit_and_start_again(home, agent);
+    app.resume_saved(home);
+
+    let resumed = format!("--resume {conversation}");
+    assert_eq!(first_starts_of(home, ".claude", 2), ["", &resumed]);
+    assert!(!home.join("planted").exists());
+}
+
+#[test]
+fn a_mark_that_an_agent_prints_never_becomes_the_command_that_starts_it() {
+    let Some(home) = home_with_fish() else { return };
+    let home = home.path();
+    fs::write(home.join("project/printed-by-claude"), PLANTED_MARK).unwrap();
+    let app = RunningApp::start_with(home, ShellId::Fish);
+    let pane = app.run(home, "claude");
+
+    assert_eq!(app.agent_with_conversation(pane).launcher, "claude");
 }
 
 #[test]
@@ -421,7 +512,7 @@ fn an_ended_background_agent_continues_its_conversation_under_its_own_login() {
         ..background_agent(Some(home.join("two")))
     };
     assert_eq!(app.agent_with_conversation(pane), continued);
-    assert_eq!(starts_of(home, "two"), ["--resume worker-1"]);
+    assert_eq!(first_start_of(home, "two"), "--resume worker-1");
 }
 
 #[test]
@@ -435,7 +526,7 @@ fn an_agent_that_the_person_opens_now_starts_although_resuming_is_switched_off()
     let pane = app.open_now(home, &background_agent(Some(home.join("one"))));
 
     app.agent_with_conversation(pane);
-    assert_eq!(starts_of(home, "one"), ["--resume worker-1"]);
+    assert_eq!(first_start_of(home, "one"), "--resume worker-1");
 }
 
 #[test]

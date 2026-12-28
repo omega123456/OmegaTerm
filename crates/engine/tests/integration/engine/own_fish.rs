@@ -7,10 +7,17 @@ use omegaterm_engine::shells::catalogue::PlacesToLook;
 
 use super::pane_tester::{PaneTester, Plan};
 
-fn waiting_fish() -> Option<PaneTester> {
+pub fn is_fish_missing() -> bool {
     let shells = PlacesToLook::on_this_computer().shells(Platform::Mac);
-    if !shells.iter().any(|shell| shell.id == ShellId::Fish) {
+    let is_installed = shells.iter().any(|shell| shell.id == ShellId::Fish);
+    if !is_installed {
         println!("left out: fish is not installed");
+    }
+    !is_installed
+}
+
+fn waiting_fish() -> Option<PaneTester> {
+    if is_fish_missing() {
         return None;
     }
     let tester = PaneTester::start(Plan {

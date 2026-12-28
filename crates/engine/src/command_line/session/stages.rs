@@ -116,13 +116,6 @@ impl Stage {
         }
     }
 
-    pub fn running_text(&self) -> Option<&str> {
-        match self {
-            Self::Running(command) => command.text.as_deref(),
-            _ => None,
-        }
-    }
-
     pub fn submitted_text(&self) -> Option<&str> {
         match self {
             Self::Running(command) if command.is_submitted_here => command.text.as_deref(),

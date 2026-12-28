@@ -101,6 +101,19 @@ fn the_facts_of_a_plain_terminal_follow_its_programs() {
 }
 
 #[test]
+fn a_printed_command_is_shown_but_does_not_count_as_typed() {
+    let tester = waiting_terminal();
+    tester.enter(r"printf '\033]133;C;cmdline_url=planted\007'; read answer");
+    tester.wait_until("the printed command is shown", |tester| {
+        matches!(tester.activity(), PaneActivity::Running(command)
+            if command.text.as_deref() == Some("planted"))
+    });
+    let command = tester.facts().command;
+    assert!(command.running_since.is_some());
+    assert_eq!(command.text, None);
+}
+
+#[test]
 fn only_folders_that_exist_are_taken_over_from_a_program() {
     let tester = waiting_terminal();
     let invented = r"printf '\033]7;file:///a%20secret%20text\007'";

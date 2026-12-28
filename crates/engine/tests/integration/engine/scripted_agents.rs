@@ -178,12 +178,12 @@ fn notice_in(event: Event) -> Option<NoticeEvent> {
     Some(notice)
 }
 
-fn tab_with(launch: &PaneLaunch) -> Tab {
+pub fn tab_with(launch: &PaneLaunch) -> Tab {
     let pane = LayoutPane {
         id: launch.pane,
         shell: launch.shell.clone(),
         folder: launch.folder.clone(),
-        agent: None,
+        agent: launch.resumed_agent.clone(),
     };
     Tab {
         id: TabId::unique(),
