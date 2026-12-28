@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node scripts/run-cargo.mjs dev",
     "build": "node scripts/run-cargo.mjs release-app",
+    "clean:rust-target": "node scripts/run-cargo.mjs clean",
     "package": "node scripts/package-app.mjs",
     "release": "node scripts/release.mjs",
     "test": "tdeck",
