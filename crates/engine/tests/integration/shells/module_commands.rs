@@ -14,6 +14,10 @@ const PRETEND_POWER_SHELL: &str = "#!/bin/sh
 echo asked >> \"$USERPROFILE/asked\"
 printf 'Compress-Archive\\r\\n\\r\\n%s\\r\\n' \"$PSModulePath\"
 ";
+const NAMES_OF_LARGE_MODULES: usize = 100_000;
+const POWER_SHELL_WITH_LARGE_MODULES: &str = "#!/bin/sh
+yes Get-MgBetaUserAuthentication | head -n 100000
+";
 const NO_MODULES: &str = "No-Modules";
 const ENDLESS_POWER_SHELL: &str = "#!/bin/sh
 [ \"$PSModulePath\" = No-Modules ] && exit
@@ -60,6 +64,15 @@ fn the_commands_of_installed_modules_are_listed_once() {
     assert_eq!(search.commands(), expected);
     let asked = fs::read_to_string(home.path().join("asked")).unwrap();
     assert_eq!(asked.lines().count(), 1);
+}
+
+#[test]
+fn the_names_of_very_large_modules_are_listed_in_full() {
+    let home = TempDir::new().unwrap();
+    let search = search_with(home.path(), "large-power-shell");
+    write_program(&search.power_shell, POWER_SHELL_WITH_LARGE_MODULES);
+
+    assert_eq!(search.commands().len(), NAMES_OF_LARGE_MODULES);
 }
 
 #[test]

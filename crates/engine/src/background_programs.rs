@@ -9,7 +9,7 @@ use crate::terminal::programs::StartedPrograms;
 
 const READER_NAME: &str = "program output";
 const TIME_BETWEEN_LOOKS: Duration = Duration::from_millis(20);
-const LONGEST_ANSWER_BYTES: u64 = 1024 * 1024;
+const LONGEST_ANSWER_BYTES: u64 = 16 * 1024 * 1024;
 
 pub struct BackgroundQuestion<'question> {
     pub program: Command,

@@ -28,7 +28,7 @@ const FISH_WHOSE_CHILD_KEEPS_THE_OUTPUT_OPEN: &str = "[ -e \"$HOME/scanned\" ] |
 sleep 60 &
 echo $$ $! > \"$HOME/started\"
 echo /one:/two";
-const FISH_THAT_SAYS_TOO_MUCH: &str = "head -c 2000000 /dev/zero | tr '\\0' 'a'";
+const FISH_THAT_SAYS_TOO_MUCH: &str = "yes /a/folder | head -c 17000000";
 
 fn fish_in(home: &Path, script: &str) -> SearchPath {
     let program = home.join("fish");
