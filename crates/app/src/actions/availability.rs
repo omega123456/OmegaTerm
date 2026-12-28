@@ -8,6 +8,7 @@ use crate::application::state::Application;
 
 const NEEDS_A_REPOSITORY: &str = "Needs a local git repository";
 const NEEDS_A_PANE_IN_A_REPOSITORY: &str = "Needs an open pane in a local git repository";
+const NEEDS_A_SPLIT_TO_A_SERVER: &str = "Needs a pane whose usual split logs in to a server";
 const NEEDS_A_WORKTREE: &str = "Needs a pane in a worktree";
 const NEEDS_SEVERAL_PANES: &str = "Needs a tab with several panes";
 const NEEDS_A_PANE: &str = "Needs an open pane";
@@ -61,6 +62,8 @@ pub const fn explains_a_refused_shortcut(action: ShortcutAction) -> bool {
         ShortcutAction::NewWorktree
             | ShortcutAction::SplitRightInWorktree
             | ShortcutAction::SplitDownInWorktree
+            | ShortcutAction::SplitRightHere
+            | ShortcutAction::SplitDownHere
             | ShortcutAction::CleanUpWorktrees
             | ShortcutAction::ClosePaneAndRemoveWorktree
             | ShortcutAction::MovePaneToOwnTab
@@ -73,6 +76,8 @@ impl Application {
         match action {
             ShortcutAction::SplitRight => self.split(pane, Edge::Right),
             ShortcutAction::SplitDown => self.split(pane, Edge::Bottom),
+            ShortcutAction::SplitRightHere => self.split_on_this_computer(pane, Edge::Right),
+            ShortcutAction::SplitDownHere => self.split_on_this_computer(pane, Edge::Bottom),
             ShortcutAction::ClosePane
             | ShortcutAction::Copy
             | ShortcutAction::Paste
@@ -140,6 +145,13 @@ impl Application {
         };
         let has_room = self.has_room_beside(Neighbour { pane, edge });
         Availability::disabled_unless(has_room, NO_ROOM_NOTE)
+    }
+
+    fn split_on_this_computer(&self, pane: Option<PaneId>, edge: Edge) -> Availability {
+        if self.repeatable_login(pane).is_none() {
+            return Availability::Hidden(NEEDS_A_SPLIT_TO_A_SERVER);
+        }
+        self.split(pane, edge)
     }
 
     fn focus_move(&self, pane: Option<PaneId>, towards: Edge) -> Availability {

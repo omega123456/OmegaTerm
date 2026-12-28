@@ -18,7 +18,7 @@ use super::support::{
     position_of, rename_shown_tab, rows, search_and_choose, selected_row,
 };
 
-const COUNT_OF_LISTED_ACTIONS: usize = 29;
+const COUNT_OF_LISTED_ACTIONS: usize = 31;
 const COUNT_OF_SEARCHED_ACTIONS: usize = 12;
 const COUNT_OF_LEFT_OUT_ACTIONS: usize = 5;
 

@@ -1,9 +1,42 @@
-use gpui::Svg;
+use gpui::{SharedString, Svg};
+use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::TabIcon;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 use omegaterm_engine::settings::shortcut_details::ShortcutGroup;
 
+use crate::application::server_splits::ActionName;
+use crate::application::state::Application;
 use crate::icons::{ControlIcon, control_icon, tab_icon};
+
+#[derive(Clone, Debug)]
+pub(super) struct ActionRow {
+    pub action: ShortcutAction,
+    pub name: SharedString,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ActionSource<'source> {
+    pub application: &'source Application,
+    pub pane: Option<PaneId>,
+}
+
+impl ActionSource<'_> {
+    pub fn offers(&self, action: ShortcutAction) -> bool {
+        let availability = self.application.availability_of(action, self.pane);
+        !availability.is_hidden()
+    }
+
+    pub fn row_of(&self, action: ShortcutAction) -> ActionRow {
+        let name = ActionName {
+            usual: usual_name_of(action),
+            action,
+        };
+        ActionRow {
+            action,
+            name: self.application.shown_name(name, self.pane),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ActionPlace {
@@ -38,6 +71,8 @@ pub const fn place_of_action(action: ShortcutAction) -> ActionPlace {
         | ShortcutAction::NewWorktree
         | ShortcutAction::SplitRightInWorktree
         | ShortcutAction::SplitDownInWorktree
+        | ShortcutAction::SplitRightHere
+        | ShortcutAction::SplitDownHere
         | ShortcutAction::CleanUpWorktrees
         | ShortcutAction::ClosePaneAndRemoveWorktree
         | ShortcutAction::MovePaneToOwnTab
@@ -76,7 +111,7 @@ pub(super) fn is_listed(action: ShortcutAction) -> bool {
     place_of_action(action) == ActionPlace::Listed
 }
 
-pub(super) const fn name_of_action(action: ShortcutAction) -> &'static str {
+const fn usual_name_of(action: ShortcutAction) -> &'static str {
     match action {
         ShortcutAction::MovePaneToOwnTab => "Move pane to its own tab",
         ShortcutAction::MoveTabToNewGroup => "Move tab to a new group",
@@ -92,6 +127,7 @@ pub(super) const fn words_related_to(action: ShortcutAction) -> &'static str {
         ShortcutAction::CleanUpWorktrees | ShortcutAction::ClosePaneAndRemoveWorktree => {
             "git delete remove"
         }
+        ShortcutAction::SplitRightHere | ShortcutAction::SplitDownHere => "local",
         ShortcutAction::MovePaneToOwnTab => "break out",
         ShortcutAction::Zoom => "maximise full",
         ShortcutAction::EqualPanes => "resize balance",
@@ -132,8 +168,8 @@ pub(super) fn icon_of_action(action: ShortcutAction) -> Svg {
 
 const fn control_icon_of(action: ShortcutAction) -> ControlIcon {
     match action {
-        ShortcutAction::SplitRight => ControlIcon::SplitRight,
-        ShortcutAction::SplitDown => ControlIcon::SplitDown,
+        ShortcutAction::SplitRight | ShortcutAction::SplitRightHere => ControlIcon::SplitRight,
+        ShortcutAction::SplitDown | ShortcutAction::SplitDownHere => ControlIcon::SplitDown,
         ShortcutAction::NewWorktree
         | ShortcutAction::SplitRightInWorktree
         | ShortcutAction::SplitDownInWorktree

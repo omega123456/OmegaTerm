@@ -4,7 +4,7 @@ use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::application::command_palette::{ChosenProjectCommand, PaletteOnlyAction};
 
-use super::action_rows::name_of_action;
+use super::action_rows::ActionRow;
 use super::filter::PaletteFilter;
 use super::palette_only_rows::PaletteOnlyRow;
 
@@ -32,7 +32,7 @@ pub(super) struct PaneRow {
 #[derive(Clone, Debug)]
 pub(super) enum RowContent {
     Pane(PaneRow),
-    Action(ShortcutAction),
+    Action(ActionRow),
     PaletteOnly(PaletteOnlyRow),
     ProjectCommand(Box<ProjectCommand>),
 }
@@ -70,7 +70,7 @@ impl RowContent {
     pub fn identity(&self) -> RowIdentity {
         match self {
             Self::Pane(row) => RowIdentity::Pane(row.pane),
-            Self::Action(action) => RowIdentity::Action(*action),
+            Self::Action(row) => RowIdentity::Action(row.action),
             Self::PaletteOnly(row) => RowIdentity::PaletteOnly(row.action.clone()),
             Self::ProjectCommand(command) => {
                 RowIdentity::ProjectCommand(ChosenProjectCommand::of(command))
@@ -81,7 +81,7 @@ impl RowContent {
     pub fn name(&self) -> &str {
         match self {
             Self::Pane(row) => &row.name,
-            Self::Action(action) => name_of_action(*action),
+            Self::Action(row) => &row.name,
             Self::PaletteOnly(row) => &row.name,
             Self::ProjectCommand(command) => &command.name,
         }

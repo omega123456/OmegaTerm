@@ -300,10 +300,10 @@ impl CommandPalette {
             RowContent::ProjectCommand(_) => self.choose_command(choice, place.cx),
             _ if is_for_a_new_pane => {}
             RowContent::Pane(row) => self.go_to_pane(row.pane, place.cx),
-            RowContent::Action(ShortcutAction::ProjectCommands) => {
+            RowContent::Action(row) if row.action == ShortcutAction::ProjectCommands => {
                 self.browse_project_commands(place);
             }
-            RowContent::Action(action) => self.run_action(*action, place.cx),
+            RowContent::Action(row) => self.run_action(row.action, place.cx),
             RowContent::PaletteOnly(row) => self.run_palette_only_action(&row.action, place.cx),
         }
     }

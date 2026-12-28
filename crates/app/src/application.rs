@@ -20,6 +20,7 @@ pub mod project_commands;
 pub mod questions;
 mod quitting;
 mod receiving;
+pub mod server_splits;
 pub mod settings_view;
 pub mod shell_choice;
 mod shown_settings;

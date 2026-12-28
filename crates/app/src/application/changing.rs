@@ -3,7 +3,8 @@ use omegaterm_engine::contract::identifiers::{PaneId, TabId};
 use omegaterm_engine::contract::input::{Paste, PasteStyle};
 use omegaterm_engine::contract::layout::{TabBarMode, WindowPlacement};
 use omegaterm_engine::contract::notices::NoticeEvent;
-use omegaterm_engine::contract::requests::{PaneRequest, Request, VisiblePanes};
+use omegaterm_engine::contract::remote::RepeatableLogin;
+use omegaterm_engine::contract::requests::{PaneRequest, Request, ServerPaneLaunch, VisiblePanes};
 use omegaterm_engine::contract::settings::{NumberLimits, SettingChange, SettingsRequest};
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSize;
@@ -16,6 +17,7 @@ use super::events::{ApplicationEvent, PaneCommand, WantedPaneCommand};
 use super::feedback::Feedback;
 use super::pane_state::PaneState;
 use super::questions::{ClosingTarget, PastedLines};
+use super::server_splits::NOT_REPEATABLE_NOTE;
 use super::state::Application;
 
 pub(crate) const NO_ROOM_NOTE: &str = "There is no room for another pane";
@@ -32,6 +34,26 @@ pub enum TextSizeChange {
 pub struct PaneMove {
     pub moved: PaneId,
     pub target: Neighbour,
+}
+
+pub(super) struct OpeningStep<RequestToOpen> {
+    pub step: WorkspaceStep,
+    pub request_to_open: RequestToOpen,
+}
+
+pub(super) fn usual_request_to_open(launch: PaneLaunch) -> Request {
+    Request::OpenPane {
+        launch,
+        size: PaneSize::default(),
+    }
+}
+
+fn request_to_open_on_server(launch: PaneLaunch, login: RepeatableLogin) -> Request {
+    Request::OpenPaneOnServer(ServerPaneLaunch {
+        launch,
+        size: PaneSize::default(),
+        login,
+    })
 }
 
 impl Application {
@@ -57,6 +79,22 @@ impl Application {
     }
 
     pub fn take_step(&mut self, step: WorkspaceStep, cx: &mut Context<Self>) {
+        let opening = OpeningStep {
+            step,
+            request_to_open: usual_request_to_open,
+        };
+        self.take_opening_step(opening, cx);
+    }
+
+    pub(super) fn take_opening_step(
+        &mut self,
+        opening: OpeningStep<impl FnMut(PaneLaunch) -> Request>,
+        cx: &mut Context<Self>,
+    ) {
+        let OpeningStep {
+            step,
+            mut request_to_open,
+        } = opening;
         self.workspace = step.workspace;
         for pane in step.panes_to_stop {
             self.panes.remove(&pane);
@@ -64,7 +102,9 @@ impl Application {
             self.request(Request::ClosePane(pane));
         }
         for launch in step.panes_to_start {
-            self.start_pane(launch);
+            let state = PaneState::starting(&launch, &self.home);
+            self.panes.insert(launch.pane, state);
+            self.request(request_to_open(launch));
         }
         self.note_visited_pane();
         self.name_tabs_after_projects();
@@ -73,28 +113,9 @@ impl Application {
         cx.notify();
     }
 
-    pub(super) fn finish_workspace_step(&mut self, cx: &mut Context<Self>) {
-        self.note_visited_pane();
-        self.name_tabs_after_projects();
-        self.follow_open_agents(cx);
-        self.request(Request::SaveLayout(self.workspace.layout().clone()));
-        self.give_keyboard_to_pane(cx);
-        cx.notify();
-    }
-
     fn name_tabs_after_projects(&mut self) {
         let name_of = |pane: PaneId| self.panes.get(&pane).map(PaneState::name_for_a_tab);
         self.workspace = self.workspace.with_automatic_names(name_of);
-    }
-
-    fn start_pane(&mut self, launch: PaneLaunch) {
-        let pane = launch.pane;
-        let state = PaneState::starting(&launch, &self.home);
-        self.panes.insert(pane, state);
-        self.request(Request::OpenPane {
-            launch,
-            size: PaneSize::default(),
-        });
     }
 
     pub fn request_from_pane(&self, pane: PaneId, request: PaneRequest) {
@@ -139,10 +160,33 @@ impl Application {
     }
 
     pub fn split_pane(&mut self, neighbour: Neighbour, cx: &mut Context<Self>) {
-        let step = self
-            .placement_beside(neighbour)
-            .and_then(|placement| self.workspace.split_pane(placement));
-        self.take_step_if_allowed(step, cx);
+        let Some(step) = self.step_that_splits(neighbour) else {
+            self.show_note(NO_ROOM_NOTE, cx);
+            return;
+        };
+        if self.has_login_that_can_not_be_repeated(neighbour.pane) {
+            self.show_note(NOT_REPEATABLE_NOTE, cx);
+        }
+        let mut login = self.repeatable_login(Some(neighbour.pane)).cloned();
+        let request_to_open = |launch| match login.take() {
+            Some(login) => request_to_open_on_server(launch, login),
+            None => usual_request_to_open(launch),
+        };
+        let opening = OpeningStep {
+            step,
+            request_to_open,
+        };
+        self.take_opening_step(opening, cx);
+        self.give_keyboard_to_pane(cx);
+    }
+
+    pub fn split_pane_on_this_computer(&mut self, neighbour: Neighbour, cx: &mut Context<Self>) {
+        self.take_step_if_allowed(self.step_that_splits(neighbour), cx);
+    }
+
+    fn step_that_splits(&self, neighbour: Neighbour) -> Option<WorkspaceStep> {
+        self.placement_beside(neighbour)
+            .and_then(|placement| self.workspace.split_pane(placement))
     }
 
     pub fn move_pane(&mut self, wanted: PaneMove, cx: &mut Context<Self>) {
@@ -158,9 +202,7 @@ impl Application {
     }
 
     pub fn has_room_beside(&self, neighbour: Neighbour) -> bool {
-        self.placement_beside(neighbour)
-            .and_then(|placement| self.workspace.split_pane(placement))
-            .is_some()
+        self.step_that_splits(neighbour).is_some()
     }
 
     pub(super) fn placement_beside(&self, neighbour: Neighbour) -> Option<PanePlacement> {

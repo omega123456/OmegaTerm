@@ -10,6 +10,7 @@ use crate::actions::run_shortcut;
 use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::pane_state::PaneState;
+use crate::application::server_splits::ActionName;
 use crate::application::state::Application;
 use crate::application::whereabouts::Whereabouts;
 use crate::icons::ControlIcon;
@@ -27,39 +28,50 @@ const BACKGROUND_OPACITY: f32 = 0.6;
 
 struct TitleBarTool {
     icon: ControlIcon,
-    label: &'static str,
-    action: ShortcutAction,
+    name: ActionName,
 }
 
 const SIDEBAR: TitleBarTool = TitleBarTool {
     icon: ControlIcon::Sidebar,
-    label: "Shrink or open the tab bar",
-    action: ShortcutAction::Sidebar,
+    name: ActionName {
+        usual: "Shrink or open the tab bar",
+        action: ShortcutAction::Sidebar,
+    },
 };
 const LAYOUTS: TitleBarTool = TitleBarTool {
     icon: ControlIcon::Layouts,
-    label: "Layouts",
-    action: ShortcutAction::ShowLayouts,
+    name: ActionName {
+        usual: "Layouts",
+        action: ShortcutAction::ShowLayouts,
+    },
 };
 const SNAPSHOTS: TitleBarTool = TitleBarTool {
     icon: ControlIcon::Snapshots,
-    label: "Snapshots",
-    action: ShortcutAction::ShowSnapshots,
+    name: ActionName {
+        usual: "Snapshots",
+        action: ShortcutAction::ShowSnapshots,
+    },
 };
 const SPLIT_RIGHT: TitleBarTool = TitleBarTool {
     icon: ControlIcon::SplitRight,
-    label: "Split right",
-    action: ShortcutAction::SplitRight,
+    name: ActionName {
+        usual: "Split right",
+        action: ShortcutAction::SplitRight,
+    },
 };
 const SPLIT_DOWN: TitleBarTool = TitleBarTool {
     icon: ControlIcon::SplitDown,
-    label: "Split down",
-    action: ShortcutAction::SplitDown,
+    name: ActionName {
+        usual: "Split down",
+        action: ShortcutAction::SplitDown,
+    },
 };
 const SETTINGS: TitleBarTool = TitleBarTool {
     icon: ControlIcon::Sliders,
-    label: "Settings",
-    action: ShortcutAction::Settings,
+    name: ActionName {
+        usual: "Settings",
+        action: ShortcutAction::Settings,
+    },
 };
 
 pub fn title_bar<View: 'static>(
@@ -153,11 +165,13 @@ fn tool<View: 'static>(
     cx: &Context<View>,
 ) -> AnyElement {
     let state = application.read(cx);
-    let action = tool.action;
+    let action = tool.name.action;
+    let focused_pane = state.workspace().focused_pane().map(|pane| pane.id);
+    let name = state.shown_name(tool.name, focused_pane);
     let look = ToolLook {
         id: action.name().into(),
         icon: tool.icon,
-        label: state.label_with_keys(tool.label, action),
+        label: state.label_with_keys(&name, action),
     };
     let application = application.clone();
     tool_button(look, state.appearance().colours())

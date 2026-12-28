@@ -9,7 +9,7 @@ use gpui::{
 };
 use gpui_component::Root;
 use omegaterm_app::application;
-use omegaterm_app::application::events::ApplicationEvent;
+use omegaterm_app::application::events::{ApplicationEvent, MenuKind, WantedMenu};
 use omegaterm_app::application::state::Application;
 use omegaterm_app::main_window::MainWindow;
 use omegaterm_engine::contract::events::Event;
@@ -234,6 +234,13 @@ impl<'test> WindowTester<'test> {
         self.cx
             .simulate_mouse_move(position, None, Modifiers::default());
         self.cx.run_until_parked();
+    }
+
+    pub fn open_menu(&mut self, kind: MenuKind) {
+        let position = point(px(0.0), px(0.0));
+        self.change(|_, cx| {
+            cx.emit(ApplicationEvent::MenuWanted(WantedMenu { kind, position }));
+        });
     }
 
     pub fn is_menu_open(&mut self, name: &str) -> bool {

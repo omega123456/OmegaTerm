@@ -18,7 +18,7 @@ new_agent = "Cmd+Shift+K" # my old agent shortcut
 duplicate_pane = "Ctrl+Shift+M" # my old Windows shortcut
 new_agent = "Ctrl+Shift+K" # my old Windows agent shortcut
 "#;
-const ACTIONS_WITHOUT_DEFAULT_KEYS: [ShortcutAction; 13] = [
+const ACTIONS_WITHOUT_DEFAULT_KEYS: [ShortcutAction; 15] = [
     ShortcutAction::ShowLayouts,
     ShortcutAction::SaveLayout,
     ShortcutAction::ShowSnapshots,
@@ -32,6 +32,8 @@ const ACTIONS_WITHOUT_DEFAULT_KEYS: [ShortcutAction; 13] = [
     ShortcutAction::NewGroup,
     ShortcutAction::MoveTabToNewGroup,
     ShortcutAction::ProjectCommands,
+    ShortcutAction::SplitRightHere,
+    ShortcutAction::SplitDownHere,
 ];
 const PALETTE_KEYS: [PaletteKeys; 2] = [
     PaletteKeys {
@@ -205,6 +207,29 @@ fn find_next_and_previous_are_listed_right_after_find() {
             ShortcutAction::FindNext,
             ShortcutAction::FindPrevious,
         ]
+    );
+}
+
+#[test]
+fn splits_on_this_computer_are_listed_right_after_the_usual_splits() {
+    let pane_actions = ShortcutGroup::Panes.actions();
+
+    assert_eq!(
+        pane_actions[..4],
+        [
+            ShortcutAction::SplitRight,
+            ShortcutAction::SplitDown,
+            ShortcutAction::SplitRightHere,
+            ShortcutAction::SplitDownHere,
+        ]
+    );
+    assert_eq!(
+        ShortcutAction::SplitRightHere.label(),
+        "Split right on this computer"
+    );
+    assert_eq!(
+        ShortcutAction::SplitDownHere.label(),
+        "Split down on this computer"
     );
 }
 
@@ -467,7 +492,7 @@ fn the_keys_page_groups_every_action_except_the_retired_ones() {
     let counts = groups.each_ref().map(Vec::len);
     let visible: BTreeSet<_> = groups.into_iter().flatten().collect();
 
-    assert_eq!(counts, [18, 11, 3, 7, 7]);
+    assert_eq!(counts, [20, 11, 3, 7, 7]);
     assert_eq!(
         visible.len(),
         ShortcutAction::ALL.len() - RETIRED_ACTIONS.len()

@@ -101,6 +101,8 @@ fn run_available_action(
         ShortcutAction::SplitDownInWorktree => {
             application.want_worktree_at(WorktreeSpot::Beside(Edge::Bottom), cx);
         }
+        ShortcutAction::SplitRightHere => application.split_focused_pane_here(Edge::Right, cx),
+        ShortcutAction::SplitDownHere => application.split_focused_pane_here(Edge::Bottom, cx),
         ShortcutAction::CleanUpWorktrees => application.want_worktree_list(cx),
         ShortcutAction::ClosePaneAndRemoveWorktree => application.want_focused_worktree_removed(),
         ShortcutAction::MovePaneToOwnTab => application.move_focused_pane_to_own_tab(cx),
@@ -113,6 +115,12 @@ impl Application {
     fn split_focused_pane(&mut self, edge: Edge, cx: &mut Context<Self>) {
         if let Some(pane) = self.workspace().focused_pane().map(|pane| pane.id) {
             self.split_pane(Neighbour { pane, edge }, cx);
+        }
+    }
+
+    fn split_focused_pane_here(&mut self, edge: Edge, cx: &mut Context<Self>) {
+        if let Some(pane) = self.workspace().focused_pane().map(|pane| pane.id) {
+            self.split_pane_on_this_computer(Neighbour { pane, edge }, cx);
         }
     }
 

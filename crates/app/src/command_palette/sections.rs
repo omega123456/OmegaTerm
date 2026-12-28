@@ -1,10 +1,9 @@
 use omegaterm_engine::contract::project_commands::{ProjectCommand, SourceNotice};
-use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::application::command_palette::{ChosenProjectCommand, RecentChoice};
 use crate::application::state::Application;
 
-use super::action_rows::{is_listed, offered_actions, words_related_to};
+use super::action_rows::{ActionRow, ActionSource, is_listed, offered_actions, words_related_to};
 use super::filter::PaletteFilter;
 use super::opening_order::OpeningOrder;
 use super::palette_only_rows::PaletteOnlyRow;
@@ -105,11 +104,7 @@ impl RowSource<'_> {
     pub fn browsed(&self, filter: PaletteFilter) -> FoundRows {
         let listed: Vec<RowContent> = self
             .panes()
-            .chain(
-                self.actions()
-                    .filter(|action| is_listed(*action))
-                    .map(RowContent::Action),
-            )
+            .chain(self.listed_actions().map(RowContent::Action))
             .chain(self.commands.listed().map(RowContent::command))
             .collect();
         let sections = match filter {
@@ -172,7 +167,7 @@ impl RowSource<'_> {
     fn rank(&self, content: &RowContent, query: &str) -> Option<MatchRank> {
         let related = match content {
             RowContent::Pane(row) => searched_texts(row.pane, self.application),
-            RowContent::Action(action) => vec![words_related_to(*action).into()],
+            RowContent::Action(row) => vec![words_related_to(row.action).into()],
             RowContent::PaletteOnly(row) => row.related_texts(),
             RowContent::ProjectCommand(command) => related_texts(command),
         };
@@ -187,13 +182,18 @@ impl RowSource<'_> {
         self.order.panes().iter().cloned().map(RowContent::Pane)
     }
 
-    fn actions(&self) -> impl Iterator<Item = ShortcutAction> {
-        offered_actions().filter(|action| {
-            let availability = self
-                .application
-                .availability_of(*action, self.order.source_pane());
-            !availability.is_hidden()
-        })
+    fn actions(&self) -> impl Iterator<Item = ActionRow> {
+        let source = ActionSource {
+            application: self.application,
+            pane: self.order.source_pane(),
+        };
+        offered_actions()
+            .filter(move |action| source.offers(*action))
+            .map(move |action| source.row_of(action))
+    }
+
+    fn listed_actions(&self) -> impl Iterator<Item = ActionRow> {
+        self.actions().filter(|row| is_listed(row.action))
     }
 
     fn palette_only_rows(&self) -> impl Iterator<Item = PaletteOnlyRow> {
@@ -263,8 +263,8 @@ impl RowSource<'_> {
     }
 
     fn section_of_actions(&self) -> Section {
-        let listed = self.actions().filter(|action| is_listed(*action));
-        Section::headed(Heading::new("Actions", ""), listed.map(RowContent::Action))
+        let listed = self.listed_actions().map(RowContent::Action);
+        Section::headed(Heading::new("Actions", ""), listed)
     }
 
     fn recent_section(&self, only: Option<RowKind>) -> Section {
@@ -287,7 +287,7 @@ impl RowSource<'_> {
         match choice {
             RecentChoice::Action(action) => self
                 .actions()
-                .find(|offered| offered == action)
+                .find(|offered| offered.action == *action)
                 .map(RowContent::Action),
             RecentChoice::PaletteOnly(action) => self
                 .palette_only_rows()

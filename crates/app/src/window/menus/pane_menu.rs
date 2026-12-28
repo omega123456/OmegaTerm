@@ -3,6 +3,7 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::actions::{PaneShortcut, run_in_pane};
+use crate::application::server_splits::ActionName;
 
 use super::menu_parts::{ActionOfPane, MenuParts};
 use super::worktree_items::{close_pane_and_remove_item, worktree_split_items};
@@ -16,7 +17,7 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
         action: ShortcutAction::MovePaneToOwnTab,
         pane: Some(pane),
     };
-    let [worktree_right, worktree_below] = worktree_split_items(pane, parts);
+    let [other_split_right, other_split_down] = other_split_items(pane, parts);
     let items = [
         item("Copy", ShortcutAction::Copy),
         item("Paste", ShortcutAction::Paste),
@@ -26,8 +27,8 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
         PopupMenuItem::separator(),
         item("Split right", ShortcutAction::SplitRight),
         item("Split down", ShortcutAction::SplitDown),
-        worktree_right,
-        worktree_below,
+        other_split_right,
+        other_split_down,
         item("Zoom", ShortcutAction::Zoom),
         item("Make all panes equal", ShortcutAction::EqualPanes),
         PopupMenuItem::separator(),
@@ -40,17 +41,33 @@ pub fn items(pane: PaneId, parts: &MenuParts<'_>) -> Vec<PopupMenuItem> {
     items.into_iter().chain(removing).collect()
 }
 
+fn other_split_items(pane: PaneId, parts: &MenuParts<'_>) -> [PopupMenuItem; 2] {
+    let usual_splits_log_in = parts.state.repeatable_login(Some(pane)).is_some();
+    if !usual_splits_log_in {
+        return worktree_split_items(pane, parts);
+    }
+    [
+        ShortcutAction::SplitRightHere,
+        ShortcutAction::SplitDownHere,
+    ]
+    .map(|action| shortcut_item(action.label(), PaneShortcut { pane, action }, parts))
+}
+
 fn shortcut_item(
     label: &'static str,
     wanted: PaneShortcut,
     parts: &MenuParts<'_>,
 ) -> PopupMenuItem {
-    let availability = parts
-        .state
-        .availability_of(wanted.action, Some(wanted.pane));
+    let PaneShortcut { pane, action } = wanted;
+    let availability = parts.state.availability_of(action, Some(pane));
+    let name = ActionName {
+        usual: label,
+        action,
+    };
+    let shown_name = parts.state.shown_name(name, Some(pane));
     parts
         .item(
-            parts.with_keys(label, wanted.action),
+            parts.with_keys(shown_name, action),
             move |application, cx| run_in_pane(application, wanted, cx),
         )
         .disabled(!availability.is_available())

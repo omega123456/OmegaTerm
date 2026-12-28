@@ -74,7 +74,7 @@ impl OpeningOrder {
     pub fn was_usable(&self, content: &RowContent) -> bool {
         match content {
             RowContent::Pane(_) | RowContent::PaletteOnly(_) => true,
-            RowContent::Action(action) => !self.unusable_actions.contains(action),
+            RowContent::Action(row) => !self.unusable_actions.contains(&row.action),
             RowContent::ProjectCommand(command) => command.is_safe_name,
         }
     }

@@ -57,6 +57,8 @@ named_choices! {
         NewGroup => "new_group",
         MoveTabToNewGroup => "move_tab_to_new_group",
         CommandPalette => "command_palette",
+        SplitRightHere => "split_right_here",
+        SplitDownHere => "split_down_here",
     }
 }
 

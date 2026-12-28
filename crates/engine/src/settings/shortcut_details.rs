@@ -49,6 +49,7 @@ impl ShortcutAction {
     const fn listed_with(self) -> Self {
         match self {
             Self::FindNext | Self::FindPrevious => Self::Find,
+            Self::SplitRightHere | Self::SplitDownHere => Self::SplitDown,
             _ => self,
         }
     }
@@ -83,6 +84,8 @@ impl ShortcutAction {
             | Self::ProjectCommands
             | Self::SplitRightInWorktree
             | Self::SplitDownInWorktree
+            | Self::SplitRightHere
+            | Self::SplitDownHere
             | Self::ClosePaneAndRemoveWorktree
             | Self::MovePaneToOwnTab => ShortcutGroup::Panes,
             Self::NewTerminal
@@ -166,6 +169,8 @@ impl ShortcutAction {
             Self::NewGroup => "New group",
             Self::MoveTabToNewGroup => "Move to a new group",
             Self::CommandPalette => "Command palette",
+            Self::SplitRightHere => "Split right on this computer",
+            Self::SplitDownHere => "Split down on this computer",
         }
     }
 
@@ -215,7 +220,9 @@ impl ShortcutAction {
             | Self::MovePaneToOwnTab
             | Self::NewGroup
             | Self::MoveTabToNewGroup
-            | Self::ProjectCommands => "",
+            | Self::ProjectCommands
+            | Self::SplitRightHere
+            | Self::SplitDownHere => "",
             Self::CommandPalette => "Cmd+Shift+P",
             Self::FindNext => "Cmd+G",
             Self::FindPrevious => "Cmd+Shift+G",
@@ -268,7 +275,9 @@ impl ShortcutAction {
             | Self::MovePaneToOwnTab
             | Self::NewGroup
             | Self::MoveTabToNewGroup
-            | Self::ProjectCommands => "",
+            | Self::ProjectCommands
+            | Self::SplitRightHere
+            | Self::SplitDownHere => "",
             Self::CommandPalette => "Ctrl+Shift+P",
             Self::FindNext => "F3",
             Self::FindPrevious => "Shift+F3",

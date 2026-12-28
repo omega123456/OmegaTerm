@@ -101,7 +101,7 @@ impl RowDrawing<'_> {
     fn parts_of(&self, content: &RowContent) -> RowParts {
         match content {
             RowContent::Pane(row) => self.pane_parts(row),
-            RowContent::Action(action) => self.action_parts(*action),
+            RowContent::Action(row) => self.action_parts(row.action),
             RowContent::PaletteOnly(row) => self.palette_only_parts(&row.action),
             RowContent::ProjectCommand(command) => self.command_parts(command),
         }
@@ -227,7 +227,7 @@ impl RowDrawing<'_> {
     pub fn accessible_name(&self, content: &RowContent) -> String {
         let details = match content {
             RowContent::Pane(row) => self.spoken_details_of_pane(row),
-            RowContent::Action(action) => self.spoken_details_of_action(*action),
+            RowContent::Action(row) => self.spoken_details_of_action(row.action),
             RowContent::PaletteOnly(_) => Vec::new(),
             RowContent::ProjectCommand(command) => {
                 vec![Some(command.source_label.clone()), row_badge(command)]

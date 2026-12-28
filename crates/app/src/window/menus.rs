@@ -24,6 +24,7 @@ use menu_parts::MenuParts;
 pub use menu_parts::bind_choice_keys;
 
 const MENU_WIDTH: f32 = 288.0;
+const PADDING_AROUND_A_LINE: f32 = 24.0;
 const MENU_MARGIN: f32 = 8.0;
 const BOTH_SIDES: f32 = 2.0;
 const CORNER: f32 = 6.0;
@@ -43,14 +44,15 @@ impl OpenMenu {
         application: &Entity<Application>,
         place: &mut InWindow<'_, '_, View>,
     ) -> Self {
+        let widest = widest_menu(wanted.kind, place.window);
         let items = items_of(
             wanted.kind,
             &MenuParts {
                 application,
                 state: application.read(place.cx),
+                widest_line: widest - drawn_length(PADDING_AROUND_A_LINE, place.window),
             },
         );
-        let widest = widest_menu(wanted.kind, place.window);
         let narrowest = usual_menu_width(place.window);
         let room = room_for_menus(place.window);
         let menu = PopupMenu::build(place.window, place.cx, |menu, _, _| {

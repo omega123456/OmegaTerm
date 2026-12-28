@@ -152,7 +152,13 @@ fn offered_actions() -> impl Iterator<Item = ShortcutAction> {
         .flat_map(ShortcutGroup::actions);
     live.filter(|action| {
         let is_offered = place_of_action(*action) != ActionPlace::LeftOut;
-        is_offered && *action != ShortcutAction::ProjectCommands
+        let is_checked_elsewhere = matches!(
+            action,
+            ShortcutAction::ProjectCommands
+                | ShortcutAction::SplitRightHere
+                | ShortcutAction::SplitDownHere
+        );
+        is_offered && !is_checked_elsewhere
     })
 }
 

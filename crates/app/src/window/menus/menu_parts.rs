@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    KeyBinding, ParentElement as _, Rems, Role, SharedString, Stateful,
+    KeyBinding, ParentElement as _, Pixels, Rems, Role, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled as _, actions, div, rems,
 };
 use gpui_component::menu::PopupMenuItem;
@@ -14,6 +14,7 @@ use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::window::click_look::{ClickLook, ReactsToClicks as _};
 use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, layer_that_shows_clicks};
+use crate::window::whole_name::name_told_whole_when_cut;
 
 const SPACE_BESIDE_A_LINE: Rems = rems(0.5);
 const CHOICE_CONTEXT: &str = "MenuChoice";
@@ -37,6 +38,7 @@ pub fn bind_choice_keys(cx: &mut App) {
 pub struct MenuParts<'state> {
     pub application: &'state Entity<Application>,
     pub state: &'state Application,
+    pub widest_line: Pixels,
 }
 
 pub struct ChoiceParts {
@@ -73,7 +75,7 @@ impl MenuParts<'_> {
         *self.state.appearance().colours()
     }
 
-    pub fn with_keys(&self, label: &'static str, action: ShortcutAction) -> ItemText {
+    pub fn with_keys(&self, label: impl Into<SharedString>, action: ShortcutAction) -> ItemText {
         ItemText {
             label: label.into(),
             note: self.state.keys_text(action).map(SharedString::from),
@@ -103,8 +105,10 @@ impl MenuParts<'_> {
         let colours = self.colours();
         let application = self.application.clone();
         let label = text.label.clone();
+        let widest_line = self.widest_line;
         PopupMenuItem::element(move |_, _| {
-            clickable_line(&text.label, item_line(&text, &colours), &colours)
+            let line = item_line(&text, &colours);
+            clickable_line(&text.label, line, &colours).max_w(widest_line)
         })
         .accessibility_label(label)
         .on_click(move |_, _, cx| application.update(cx, &run))
@@ -194,7 +198,7 @@ pub fn clickable_line(
 }
 
 pub fn item_line(text: &ItemText, colours: &WindowColours) -> AnyElement {
-    let label = div().min_w_0().truncate().child(text.label.clone());
+    let label = name_told_whole_when_cut(text.label.clone()).min_w_0();
     let note = text.note.clone().map(|note| {
         let selector = format!("{}: {note}", text.label);
         quiet_note(note, colours).debug_selector(move || selector)

@@ -1,5 +1,5 @@
-use gpui::{TestAppContext, point, px};
-use omegaterm_app::application::events::{ApplicationEvent, MenuKind, WantedMenu};
+use gpui::TestAppContext;
+use omegaterm_app::application::events::MenuKind;
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::input::KeyAction;
 use omegaterm_engine::contract::layout::{SplitDirection, SplitTree, Tab};
@@ -139,10 +139,7 @@ fn open_menu(menu: MenuPlace, window: &mut WindowTester<'_>) {
         MenuPlace::Tab => MenuKind::Tab(tab.id),
         MenuPlace::Pane => MenuKind::Pane(tab.focused_pane),
     };
-    let position = point(px(0.0), px(0.0));
-    window.change(|_, cx| {
-        cx.emit(ApplicationEvent::MenuWanted(WantedMenu { kind, position }));
-    });
+    window.open_menu(kind);
 }
 
 fn press_keys(command: &MenuCommand, window: &mut WindowTester<'_>) {

@@ -6,4 +6,5 @@ mod project_commands;
 mod protected_panes;
 mod recent_choices;
 mod searching;
-mod support;
+mod server_splits;
+pub mod support;

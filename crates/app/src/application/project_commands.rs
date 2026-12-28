@@ -3,23 +3,21 @@ use std::sync::Arc;
 
 use gpui::Context;
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::contract::notices::NoticeEvent;
 use omegaterm_engine::contract::project_commands::{
     InsertProjectCommand, LaunchProjectCommand, ProjectCommand, ProjectCommandsEvent,
     ProjectCommandsQuery, ProjectCommandsRequest, ProjectCommandsRound, ProjectCommandsSnapshot,
 };
 use omegaterm_engine::contract::requests::Request;
-use omegaterm_engine::contract::shells::{PaneLaunch, ShellId};
+use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::contract::snapshot::PaneSize;
 use omegaterm_engine::project_commands::safety::folders_match;
 use omegaterm_engine::workspace::split_tree::{Edge, Neighbour};
 use omegaterm_engine::workspace::state::WorkspaceStep;
 use omegaterm_engine::workspace::tabs::TabStart;
 
-use super::changing::NO_ROOM_NOTE;
+use super::changing::{NO_ROOM_NOTE, OpeningStep, usual_request_to_open};
 use super::command_palette::{ChosenProjectCommand, RecentChoice};
 use super::open_list::OpenList;
-use super::pane_state::PaneState;
 use super::state::Application;
 
 #[derive(Clone, Debug)]
@@ -92,12 +90,6 @@ struct LaunchStep<'step> {
     step: WorkspaceStep,
     command: String,
     expected_folder: &'step Path,
-}
-
-struct StartedProjectPane<'start> {
-    launch: PaneLaunch,
-    command: Option<String>,
-    expected_folder: &'start Path,
 }
 
 struct ReadAnswer {
@@ -306,41 +298,30 @@ impl Application {
     }
 
     fn take_project_command_step(&mut self, launched: LaunchStep<'_>, cx: &mut Context<Self>) {
-        self.workspace = launched.step.workspace;
-        for pane in launched.step.panes_to_stop {
-            self.panes.remove(&pane);
-            self.receive_notice(NoticeEvent::Removed(pane), cx);
-            self.request(Request::ClosePane(pane));
-        }
-        let mut remaining_command = Some(launched.command);
-        for launch in launched.step.panes_to_start {
-            self.start_project_command_pane(StartedProjectPane {
+        let LaunchStep {
+            step,
+            command,
+            expected_folder,
+        } = launched;
+        let mut remaining_command = Some(command);
+        let request_to_open = |launch| match remaining_command.take() {
+            Some(command) => request_to_launch(LaunchProjectCommand {
                 launch,
-                command: remaining_command.take(),
-                expected_folder: launched.expected_folder,
-            });
-        }
-        self.finish_workspace_step(cx);
-    }
-
-    fn start_project_command_pane(&mut self, started: StartedProjectPane<'_>) {
-        let pane = started.launch.pane;
-        let state = PaneState::starting(&started.launch, &self.home);
-        self.panes.insert(pane, state);
-        let Some(command) = started.command else {
-            self.request(Request::OpenPane {
-                launch: started.launch,
-                size: PaneSize::default(),
-            });
-            return;
-        };
-        self.request(Request::ProjectCommands(ProjectCommandsRequest::OpenPane(
-            LaunchProjectCommand {
-                launch: started.launch,
                 size: PaneSize::default(),
                 command,
-                expected_folder: started.expected_folder.to_path_buf(),
-            },
-        )));
+                expected_folder: expected_folder.to_path_buf(),
+            }),
+            None => usual_request_to_open(launch),
+        };
+        let opening = OpeningStep {
+            step,
+            request_to_open,
+        };
+        self.take_opening_step(opening, cx);
+        self.give_keyboard_to_pane(cx);
     }
+}
+
+const fn request_to_launch(launched: LaunchProjectCommand) -> Request {
+    Request::ProjectCommands(ProjectCommandsRequest::OpenPane(launched))
 }

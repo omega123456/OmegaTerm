@@ -11,6 +11,7 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::{ApplicationEvent, MenuKind, WantedMenu};
 use crate::application::pane_state::PaneState;
+use crate::application::server_splits::ActionName;
 use crate::application::whereabouts::Whereabouts;
 use crate::icons::ControlIcon;
 use crate::tab_bar::dragging::{DraggedPane, preview_named};
@@ -34,26 +35,31 @@ pub(super) const MARK_SIZE: f32 = 14.0;
 const ZOOMED: &str = "Zoomed";
 
 pub(super) struct HeaderTool {
-    name: &'static str,
+    name: ActionName,
     icon: ControlIcon,
-    action: ShortcutAction,
 }
 
 pub(super) const HEADER_TOOLS: [HeaderTool; 3] = [
     HeaderTool {
-        name: "Split right",
+        name: ActionName {
+            usual: "Split right",
+            action: ShortcutAction::SplitRight,
+        },
         icon: ControlIcon::SplitRight,
-        action: ShortcutAction::SplitRight,
     },
     HeaderTool {
-        name: "Split down",
+        name: ActionName {
+            usual: "Split down",
+            action: ShortcutAction::SplitDown,
+        },
         icon: ControlIcon::SplitDown,
-        action: ShortcutAction::SplitDown,
     },
     HeaderTool {
-        name: "Zoom",
+        name: ActionName {
+            usual: "Zoom",
+            action: ShortcutAction::Zoom,
+        },
         icon: ControlIcon::Zoom,
-        action: ShortcutAction::Zoom,
     },
 ];
 
@@ -133,11 +139,13 @@ impl Drawing<'_, '_> {
 
     fn header_tool(&self, tool: &HeaderTool, pane: PaneId) -> Stateful<Div> {
         let application = &self.view.application;
-        let action = tool.action;
+        let state = application.read(self.cx);
+        let action = tool.name.action;
+        let name = state.shown_name(tool.name, Some(pane));
         let look = ToolLook {
             id: ElementId::NamedInteger(action.name().into(), pane.number()),
             icon: tool.icon,
-            label: application.read(self.cx).label_with_keys(tool.name, action),
+            label: state.label_with_keys(&name, action),
         };
         let application = application.clone();
         let wanted = PaneShortcut { pane, action };
