@@ -5,15 +5,17 @@ use omegaterm_app::application::state::Application;
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourChanges};
-use omegaterm_engine::contract::events::Event;
+use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::{ColourOwner, OwnColours, SplitTree};
+use omegaterm_engine::contract::remote::{LoginNotice, ServerName};
 use omegaterm_engine::contract::settings::{LookSettings, Settings, ThemeName};
 
 use crate::sample_events::{agent_event, branch_event, project_event};
 use crate::sample_window::{SampleWindow, six_panes, two_panes};
 use crate::support::{Screen, assert_matches_accepted, bring_to_the_front, device_pixels, part_of};
 
+const FOURTH: usize = 3;
 const FIFTH: usize = 4;
 const HALF: f64 = 0.5;
 const LOWER_HEADERS: Bounds<Pixels> = Bounds {
@@ -84,6 +86,14 @@ impl PanesPicture {
         self.focus(position);
     }
 
+    fn lose_the_connection_of(&mut self, position: usize) {
+        let lost = Event::Pane {
+            pane: self.panes[position],
+            event: PaneEvent::LoginNoticeChanged(Some(LoginNotice::Lost(ServerName::new("web1")))),
+        };
+        self.change(|application, cx| application.receive(lost, cx));
+    }
+
     fn focus(&mut self, position: usize) {
         let pane = self.panes[position];
         self.change(|application, cx| application.focus_pane(pane, cx));
@@ -145,6 +155,7 @@ fn the_header_of_the_active_pane_looks_as_accepted() {
     for (name, theme) in pictures {
         let mut picture = PanesPicture::with_theme(six_panes(), theme);
         picture.work_in(FIFTH);
+        picture.lose_the_connection_of(FOURTH);
 
         let screenshot = picture.take(bring_to_the_front);
 

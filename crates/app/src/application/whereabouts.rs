@@ -7,6 +7,7 @@ use super::pane_state::{PART_SEPARATOR, PaneState};
 
 const LINUX_BAND: &str = "WSL";
 const SERVER_BAND: &str = "SSH";
+const THIS_COMPUTER: &str = "this computer";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Whereabouts {
@@ -63,6 +64,14 @@ impl Whereabouts {
             Self::ThisComputer(shell) => shell.label(),
             Self::Linux(container) => ShellId::Wsl(container.clone()).label(),
             Self::Server(server) => format!("Server {server}"),
+        }
+    }
+
+    pub fn name_in_a_sentence(&self) -> String {
+        match self {
+            Self::ThisComputer(_) => THIS_COMPUTER.into(),
+            Self::Linux(_) => self.full_name(),
+            Self::Server(server) => server.to_string(),
         }
     }
 

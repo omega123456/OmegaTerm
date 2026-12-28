@@ -7,7 +7,9 @@ use omegaterm_engine::contract::agents::{AgentStatus, Percentage};
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::notices::NoticeKind;
+use omegaterm_engine::contract::remote::{LoginNotice, ServerName};
 
+use crate::support::events_elsewhere::login_notice_event;
 use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::{agent_event, notice_event};
 use crate::support::window_tester::WindowTester;
@@ -107,4 +109,37 @@ fn each_state_of_an_update_is_announced_once(cx: &mut TestAppContext) {
 
     assert_eq!(times_spoken(&mut window), 1);
     assert_eq!(spoken(&mut window), "Downloading 0.4.0");
+}
+
+#[gpui::test]
+fn each_label_of_a_login_is_announced_once(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+    let server = ServerName::new("web1");
+    let connecting = LoginNotice::Connecting(server.clone());
+    window.receive(login_notice_event(pane, Some(connecting)));
+    assert_eq!(spoken(&mut window), "Connecting to web1");
+
+    let failed = LoginNotice::Failed(server.clone());
+    window.receive(login_notice_event(pane, Some(failed)));
+    window.receive(finished_event(pane, 255));
+    assert_eq!(spoken(&mut window), "Login failed");
+    window.receive(login_notice_event(pane, None));
+    assert_eq!(times_spoken(&mut window), 2);
+
+    window.receive(login_notice_event(pane, Some(LoginNotice::Lost(server))));
+    assert_eq!(spoken(&mut window), "Connection lost");
+    assert_eq!(times_spoken(&mut window), 3);
+}
+
+#[gpui::test]
+fn another_result_after_a_failed_login_is_still_announced(cx: &mut TestAppContext) {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    let pane = window.focused_pane();
+    let failed = LoginNotice::Failed(ServerName::new("web1"));
+    window.receive(login_notice_event(pane, Some(failed)));
+
+    window.receive(finished_event(pane, 1));
+
+    assert_eq!(spoken(&mut window), "cargo build failed with exit code 1");
 }

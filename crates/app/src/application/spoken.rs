@@ -2,9 +2,10 @@ use gpui::{Context, SharedString};
 use omegaterm_engine::contract::activity::{ExitStatus, FinishedCommand};
 use omegaterm_engine::contract::identifiers::PaneId;
 
-use super::pane_state::first_line_with_text;
+use super::pane_state::{PaneState, first_line_with_text};
 use super::state::Application;
 
+const STATUS_OF_A_LOST_LOGIN: ExitStatus = ExitStatus(255);
 const UNNAMED_COMMAND: &str = "The command";
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -41,9 +42,26 @@ impl Application {
         let CommandResult { pane, finished } = *result;
         let is_announced_as_notice =
             self.has_agent(pane) && has_failed(finished) && !self.can_be_seen(pane);
-        if !is_announced_as_notice {
+        let is_told_already = is_announced_as_notice || self.is_told_as_login_problem(result);
+        if !is_told_already {
             self.say(result_of(finished), cx);
         }
+    }
+
+    fn is_told_as_login_problem(&self, result: &CommandResult<'_>) -> bool {
+        let has_login_problem = self
+            .pane(result.pane)
+            .is_some_and(|state| state.login_problem().is_some());
+        let exit_status = result.finished.known_exit_status();
+        has_login_problem && exit_status == Some(STATUS_OF_A_LOST_LOGIN)
+    }
+
+    pub(super) fn say_login_notice(&mut self, pane: PaneId, cx: &mut Context<Self>) {
+        let label = self.pane(pane).and_then(PaneState::login_label);
+        if let Some(label) = label {
+            self.say(label, cx);
+        }
+        cx.notify();
     }
 }
 

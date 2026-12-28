@@ -6,7 +6,7 @@ use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::agents::{AgentReport, AgentStatus, Percentage, Progress};
 use omegaterm_engine::contract::events::{AgentWorktree, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::contract::remote::{ServerName, ServerSplit, ShownFolder};
+use omegaterm_engine::contract::remote::{LoginNotice, ServerName, ServerSplit, ShownFolder};
 use omegaterm_engine::contract::shells::{CommandLineKind, PaneLaunch, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSnapshot;
 use omegaterm_engine::contract::worktrees::{RepositoryPlace, name_matches_branch};
@@ -29,6 +29,7 @@ pub struct PaneState {
     pub branch: Option<String>,
     pub server: Option<ServerName>,
     pub server_split: Option<ServerSplit>,
+    pub login_notice: Option<LoginNotice>,
     pub shown_folder: Option<ShownFolder>,
     pub command_line: CommandLineKind,
     pub activity: PaneActivity,
@@ -72,6 +73,7 @@ impl PaneState {
             branch: None,
             server: None,
             server_split: None,
+            login_notice: None,
             shown_folder: None,
             command_line: launch.shell.command_line(),
             activity: PaneActivity::default(),
@@ -98,6 +100,7 @@ impl PaneState {
                 self.agent_worktree = None;
             }
             PaneEvent::ServerSplitChanged(split) => self.server_split.clone_from(split),
+            PaneEvent::LoginNoticeChanged(notice) => self.login_notice.clone_from(notice),
             PaneEvent::ShownFolderChanged(folder) => self.shown_folder.clone_from(folder),
             PaneEvent::CommandLineChanged(command_line) => self.command_line = *command_line,
             PaneEvent::ActivityChanged(activity) => self.use_activity(activity),
@@ -111,7 +114,6 @@ impl PaneState {
             | PaneEvent::LinkFound(_)
             | PaneEvent::RepositoryRefused(_)
             | PaneEvent::ResumableAgentChanged(_)
-            | PaneEvent::LoginNoticeChanged(_)
             | PaneEvent::Closed => {}
         }
     }

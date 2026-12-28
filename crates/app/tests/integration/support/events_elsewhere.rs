@@ -1,7 +1,7 @@
 use gpui::TestAppContext;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::contract::remote::{RepeatableLogin, ServerName, ServerSplit};
+use omegaterm_engine::contract::remote::{LoginNotice, RepeatableLogin, ServerName, ServerSplit};
 use omegaterm_engine::contract::shells::CommandLineKind;
 
 use super::sample_application::SampleSetup;
@@ -54,4 +54,11 @@ pub fn window_on<'test>(server: &str, cx: &'test mut TestAppContext) -> WindowTe
     let mut window = WindowTester::open(SampleSetup::default(), cx);
     log_in(&mut window, server);
     window
+}
+
+pub const fn login_notice_event(pane: PaneId, notice: Option<LoginNotice>) -> Event {
+    Event::Pane {
+        pane,
+        event: PaneEvent::LoginNoticeChanged(notice),
+    }
 }

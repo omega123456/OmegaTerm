@@ -10,6 +10,7 @@ pub mod events;
 pub mod feedback;
 mod first_start;
 pub mod link_opening;
+pub mod login_texts;
 pub mod naming_layouts;
 mod notices;
 pub mod open_list;

@@ -139,8 +139,8 @@ impl Application {
             PaneEvent::ScreenChanged(_)
             | PaneEvent::LinkFound(_)
             | PaneEvent::BellRang
-            | PaneEvent::RepositoryRefused(None)
-            | PaneEvent::LoginNoticeChanged(_) => {}
+            | PaneEvent::RepositoryRefused(None) => {}
+            PaneEvent::LoginNoticeChanged(_) => self.say_login_notice(pane, cx),
             PaneEvent::TitleChanged(_)
             | PaneEvent::BranchChanged(_)
             | PaneEvent::ActivityChanged(_)
