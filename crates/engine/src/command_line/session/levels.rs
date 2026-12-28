@@ -26,7 +26,7 @@ use crate::shells::adapter::ShellAdapter;
 use crate::shells::power_shell::LinkMessage;
 use crate::shells::remote::connection::Server;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct LevelNumber(u64);
 
 impl LevelNumber {
@@ -292,6 +292,13 @@ impl ShellLevels {
             .into_iter()
             .find(|level| level.has_been_ready())
             .unwrap_or(&self.first)
+    }
+
+    pub fn is_shown_shell_reached_with_one_login(&self) -> bool {
+        let shown = self.shown().identity.number;
+        let mut above_the_login = self.above.iter().skip(1);
+        above_the_login
+            .all(|level| level.identity.is_switched_user || level.identity.number > shown)
     }
 
     pub fn number_below_current(&self) -> LevelNumber {

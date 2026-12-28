@@ -24,7 +24,7 @@ test-group = "shells-elsewhere"
 
 [[profile.default.overrides]]
 platform = "cfg(unix)"
-filter = "test(engine::ssh_sessions::) | test(engine::switched_users::)"
+filter = "test(engine::ssh_sessions::) | test(engine::server_splits::) | test(engine::switched_users::)"
 test-group = "shells-elsewhere"
 threads-required = 2
 

@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::PathBuf;
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ServerName(String);
@@ -28,6 +29,19 @@ impl fmt::Display for ShownFolder {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.0)
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RepeatableLogin {
+    pub server: ServerName,
+    pub command: String,
+    pub folder: Option<PathBuf>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ServerSplit {
+    Repeats(RepeatableLogin),
+    NotRepeatable,
 }
 
 fn without_control_characters(text: &str) -> String {

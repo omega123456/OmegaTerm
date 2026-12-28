@@ -27,6 +27,8 @@ mod resumed_agents;
 mod saved_files;
 #[cfg(unix)]
 mod scripted_agents;
+#[cfg(unix)]
+mod server_splits;
 mod shell_ending;
 #[cfg(unix)]
 mod shell_restart;

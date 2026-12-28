@@ -18,11 +18,16 @@ function Get-SshReport {
     if ($report -notmatch 'sessiontype-unknown') { 'sessiontype default', 'stdinnull no', 'forkafterauthentication no' }
     $report -split ','
 }
+function Send-Message([string]$content) { $script:told = $content }
 function Show-Decision {
     $words = Join-SshArguments $args
     $login = Find-SshLogin $words
-    if ($login) { return "follows $($login.name)" }
-    'runs untouched'
+    if (-not $login) { return 'runs untouched' }
+    $login.number = 'number'
+    Send-SshStart $login
+    $letters = ($script:told -split ';')[-1]
+    if (-not $letters) { return "follows $($login.name)" }
+    "follows $($login.name) with $letters"
 }
 function Test-HasFunction([string]$line) {
     Update-SshFunction $line
@@ -118,9 +123,10 @@ while IFS= read -r line; do
     given=$(eval "show $arguments")
     ran=$(tail -n 1 "$SSH_LOG")
     name=${told#connecting;*;}
+    letters=${told##*;}
     case $ran in
         "$given") echo 'runs untouched' ;;
-        "<-t>$given<exec sh -c '"*"'>") echo "follows ${name%%;*}" ;;
+        "<-t>$given<exec sh -c '"*"'>") echo "follows ${name%%;*}${letters:+ with $letters}" ;;
         *) echo "ran $ran" ;;
     esac
 done <"$1/cases"

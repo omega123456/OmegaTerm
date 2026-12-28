@@ -108,6 +108,7 @@ impl PaneState {
             | PaneEvent::LinkFound(_)
             | PaneEvent::RepositoryRefused(_)
             | PaneEvent::ResumableAgentChanged(_)
+            | PaneEvent::ServerSplitChanged(_)
             | PaneEvent::Closed => {}
         }
     }

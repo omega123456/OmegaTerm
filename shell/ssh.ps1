@@ -102,6 +102,7 @@ function Find-SshLogin([string[]]$words) {
         hostName = $settings['hostname']
         port = $settings['port']
         user = $settings['user']
+        letters = $arguments.letters
         destination = "$($settings['user'])@$($settings['hostname']):$($settings['port'])"
     }
 }
@@ -120,7 +121,7 @@ function Get-SshCommand([string]$number) {
 }
 
 function Send-SshStart($login) {
-    $values = @($login.name, $login.hostName, $login.port, $login.user)
+    $values = @($login.name, $login.hostName, $login.port, $login.user, $login.letters)
     $encoded = $values | ForEach-Object { [uri]::EscapeDataString([string]$_) }
     Send-Message (@('connecting', $login.number) + $encoded -join ';')
 }

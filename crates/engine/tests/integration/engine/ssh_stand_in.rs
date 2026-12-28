@@ -19,13 +19,13 @@ pub const ROUTER: &str = "router";
 const SSH: &str = r#"#!/bin/sh
 stand_in=${0%/*}
 port=22 user=$(id -un) asks= has_terminal=
-while getopts Gtp:l:o: option; do
+while getopts Gtp:l:o:J:i: option; do
     case $option in
         G) asks=yes ;;
         t) has_terminal=yes ;;
         p) port=$OPTARG ;;
         l) user=$OPTARG ;;
-        o) ;;
+        o | J | i) ;;
         *) exit 255 ;;
     esac
 done

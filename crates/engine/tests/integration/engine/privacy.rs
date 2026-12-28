@@ -338,7 +338,7 @@ fn check_what_travels_to_and_from_a_server(prepare_home: fn(&Path)) {
     folders.create().unwrap();
     let running_log = logging::start(&folders).unwrap();
     tester.wait_for_command_line();
-    tester.enter(&format!("ssh me-90210@{PRIVATE_SERVER}"));
+    tester.enter(&format!("ssh -i \"$PLANTED\" me-90210@{PRIVATE_SERVER}"));
     wait_for_server(&tester, Some(PRIVATE_SERVER));
     let expected_prompt = format!("user-90210@{PRIVATE_SERVER} ~\n");
     assert!(tester.command_line().starts_with(&expected_prompt));
@@ -358,6 +358,9 @@ fn check_what_travels_to_and_from_a_server(prepare_home: fn(&Path)) {
     let secret_here = secret_after(&stream, "\x1b]9278;");
     let secret_there = secret_after(&stream, ";there;");
     let number = secret_after(&stream, ";connecting;");
+    let announcement = stream.split(";connecting;").nth(1).unwrap();
+    let announcement = announcement.split('\x07').next().unwrap();
+    assert!(announcement.ends_with(";me-90210;i"), "{announcement}");
     let typed = ssh_stand_in::note_of(&tester, PRIVATE_SERVER, "typed");
     let start = ssh_stand_in::note_of(&tester, PRIVATE_SERVER, "started-with");
     let log_text = text_of_files_in(&folders.logs());

@@ -315,6 +315,7 @@ impl PaneSession {
             self.ask_for_changes();
         }
         self.go_on_asking();
+        self.report_place();
         self.redraw_prompt();
         self.note_change();
     }

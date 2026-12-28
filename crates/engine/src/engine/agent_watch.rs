@@ -149,7 +149,8 @@ fn message_about(event: &Event) -> Option<WatchMessage> {
         | PaneEvent::RepositoryRefused(_)
         | PaneEvent::CommandLineChanged(_)
         | PaneEvent::ResumableAgentChanged(_)
-        | PaneEvent::AgentWorktreeChanged(_) => None,
+        | PaneEvent::AgentWorktreeChanged(_)
+        | PaneEvent::ServerSplitChanged(_) => None,
     }
 }
 

@@ -776,7 +776,7 @@ fn the_saved_folder_stays_the_one_of_this_computer() {
     assert_eq!(folders, [shop]);
 }
 
-const LINUX: &str = r#"#!/bin/sh
+pub const LINUX: &str = r#"#!/bin/sh
 for start_script; do :; done
 export HOME="${0%/*}" SHELL=/bin/bash TMPDIR="${0%/*}"
 cd "$HOME"

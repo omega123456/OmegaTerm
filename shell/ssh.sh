@@ -114,7 +114,7 @@ omegaterm_remember_plain_destination() {
 omegaterm_announce_ssh() {
     omegaterm_read_shown_name "$omegaterm_destination"
     omegaterm_announce connecting \
-        "$REPLY" "$omegaterm_ssh_host" "$omegaterm_ssh_port" "$omegaterm_ssh_user"
+        "$REPLY" "$omegaterm_ssh_host" "$omegaterm_ssh_port" "$omegaterm_ssh_user" "$omegaterm_ssh_letters"
 }
 
 omegaterm_begin_ssh() {

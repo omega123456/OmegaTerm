@@ -33,6 +33,7 @@ pub struct Submission {
 #[derive(Clone, Debug)]
 pub struct StartedCommand {
     pub text: Option<String>,
+    pub is_submitted_here: bool,
     pub origin: CommandOrigin,
     pub started: Instant,
 }
@@ -71,6 +72,7 @@ impl Stage {
         }
         Self::Running(StartedCommand {
             text,
+            is_submitted_here: false,
             origin: CommandOrigin::Person,
             started: Instant::now(),
         })
@@ -82,6 +84,7 @@ impl Stage {
         }
         Self::Running(StartedCommand {
             text: None,
+            is_submitted_here: false,
             origin: CommandOrigin::CommandLine,
             started: Instant::now(),
         })
@@ -116,6 +119,13 @@ impl Stage {
     pub fn running_text(&self) -> Option<&str> {
         match self {
             Self::Running(command) => command.text.as_deref(),
+            _ => None,
+        }
+    }
+
+    pub fn submitted_text(&self) -> Option<&str> {
+        match self {
+            Self::Running(command) if command.is_submitted_here => command.text.as_deref(),
             _ => None,
         }
     }
@@ -231,6 +241,7 @@ impl PaneSession {
         level.command_beginning = CommandBeginning::now();
         level.stage = Stage::Running(StartedCommand {
             text: is_from_person.then(|| submission.command.text.clone()),
+            is_submitted_here: true,
             origin: submission.origin,
             started: submission.sent,
         });
@@ -401,6 +412,7 @@ impl PaneSession {
         }
         level.stage = Stage::Running(StartedCommand {
             text: None,
+            is_submitted_here: false,
             origin: CommandOrigin::Person,
             started: Instant::now(),
         });

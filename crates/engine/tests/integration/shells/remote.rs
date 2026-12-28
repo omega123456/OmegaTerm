@@ -419,6 +419,7 @@ fn another_user_is_announced_with_a_good_number_and_a_name() {
     let announced = AnnouncedShell::of_other_user(&message("switching", &body)).unwrap();
     assert_eq!(announced.number, NUMBER);
     assert_eq!(announced.shell, FurtherShell::OfOtherUser("bob".into()));
+    assert_eq!(announced.login, None);
     for bad in ["short;bob", ";bob", NUMBER] {
         let announced = AnnouncedShell::of_other_user(&message("switching", bad));
         assert_eq!(announced, None);

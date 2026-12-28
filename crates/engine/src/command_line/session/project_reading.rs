@@ -109,6 +109,7 @@ impl PaneSession {
         let level = self.levels.shown();
         self.events.place_changed(ShownPlace {
             server: level.identity.location.server_name(),
+            split: self.server_split(),
             folder: level.facts.shown_folder.clone(),
             repository: level.facts.place.place.clone(),
             refusal: level.facts.place.refusal.clone(),

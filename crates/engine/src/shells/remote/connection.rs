@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use crate::contract::activity::ExitStatus;
 use crate::contract::remote::ServerName;
 use crate::project::readable;
+use crate::shells::remote::repeating::AnnouncedLogin;
 use crate::shells::secret::is_secret;
 use crate::terminal::messages::Message;
 
@@ -94,6 +95,7 @@ impl FurtherShell {
 pub struct AnnouncedShell {
     pub number: String,
     pub shell: FurtherShell,
+    pub login: Option<AnnouncedLogin>,
 }
 
 impl AnnouncedShell {
@@ -102,6 +104,7 @@ impl AnnouncedShell {
         Some(Self {
             number: started.number,
             shell: FurtherShell::OnServer(started.server),
+            login: AnnouncedLogin::read(message),
         })
     }
 
@@ -110,6 +113,7 @@ impl AnnouncedShell {
         Some(Self {
             number: values.next().filter(|number| is_secret(number))?,
             shell: FurtherShell::OfOtherUser(values.next()?),
+            login: None,
         })
     }
 }

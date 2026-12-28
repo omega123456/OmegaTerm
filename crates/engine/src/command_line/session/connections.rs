@@ -34,6 +34,7 @@ const NOTE_OF_START_FOLDER: &str = "start-folder";
 #[derive(Clone, Debug)]
 pub struct Connection {
     announced: AnnouncedShell,
+    command_to_repeat: Option<String>,
     has_announced_itself: bool,
 }
 
@@ -41,8 +42,13 @@ impl Connection {
     const fn new(announced: AnnouncedShell) -> Self {
         Self {
             announced,
+            command_to_repeat: None,
             has_announced_itself: false,
         }
+    }
+
+    pub const fn command_to_repeat(&self) -> Option<&String> {
+        self.command_to_repeat.as_ref()
     }
 
     const fn number(&self) -> &String {
@@ -150,7 +156,11 @@ impl PaneSession {
         self.forget_connection();
         self.shell_is_running();
         self.shell.accept(announced.number.clone());
-        self.levels.current_mut().connection = Some(Connection::new(announced));
+        let connection = Connection {
+            command_to_repeat: self.command_to_repeat(&announced),
+            ..Connection::new(announced)
+        };
+        self.levels.current_mut().connection = Some(connection);
     }
 
     pub(super) fn enter_further_shell(&mut self, message: &Message) {

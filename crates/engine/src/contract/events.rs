@@ -11,7 +11,7 @@ use super::notices::NoticeEvent;
 use super::problems::{Problem, SettingsProblem};
 use super::project_commands::ProjectCommandsEvent;
 use super::remembered_state::RememberedState;
-use super::remote::{ServerName, ShownFolder};
+use super::remote::{ServerName, ServerSplit, ShownFolder};
 use super::settings::{Settings, UndoStep};
 use super::shells::{CommandLineKind, ShellDescription};
 use super::snapshot::{Link, PaneSnapshot};
@@ -72,6 +72,7 @@ pub enum PaneEvent {
     Closed,
     ResumableAgentChanged(Option<PaneAgent>),
     AgentWorktreeChanged(Option<AgentWorktree>),
+    ServerSplitChanged(Option<ServerSplit>),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
