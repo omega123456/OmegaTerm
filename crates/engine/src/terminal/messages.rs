@@ -1,3 +1,4 @@
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use url::Url;
@@ -12,7 +13,9 @@ const BELL: u8 = 0x07;
 const CANCEL: u8 = 0x18;
 const SUBSTITUTE: u8 = 0x1a;
 const STRING_TERMINATOR: &[u8] = b"\x1b\\";
+const FIRST_BYTES_AFTER_ESCAPE: RangeInclusive<u8> = b' '..=b'~';
 const LONGEST_MESSAGE: usize = 4_000_000;
+const LONGEST_SEQUENCE_ON_SCREEN: usize = 8_192;
 const SEPARATOR: char = ';';
 const HEX_BASE: u32 = 16;
 const ESCAPED_BYTE_LENGTH: usize = 3;
@@ -72,6 +75,7 @@ struct PendingBytes {
     bytes: Vec<u8>,
     used: usize,
     searched: usize,
+    is_cut: bool,
 }
 
 impl Default for PendingBytes {
@@ -80,6 +84,7 @@ impl Default for PendingBytes {
             bytes: Vec::new(),
             used: 0,
             searched: START.len(),
+            is_cut: false,
         }
     }
 }
@@ -98,10 +103,34 @@ impl PendingBytes {
     const fn mark_used(&mut self, count: usize) {
         self.used += count;
         self.searched = START.len();
+        self.is_cut = false;
     }
 
     fn mark_searched(&mut self) {
         self.searched = self.unused().len().saturating_sub(1).max(START.len());
+    }
+
+    const fn is_too_long(&self, sequence_length: usize) -> bool {
+        self.is_cut || sequence_length > LONGEST_MESSAGE
+    }
+
+    fn cut(&mut self) {
+        let mut start_and_last_escape = START.to_vec();
+        if self.unused().ends_with(&[ESCAPE]) {
+            start_and_last_escape.push(ESCAPE);
+        }
+        *self = Self {
+            bytes: start_and_last_escape,
+            is_cut: true,
+            ..Self::default()
+        };
+    }
+
+    fn wait_for_end_of_sequence(&mut self) {
+        self.mark_searched();
+        if self.is_too_long(self.unused().len()) {
+            self.cut();
+        }
     }
 }
 
@@ -149,41 +178,44 @@ impl Scanner {
     }
 
     fn take_next(&mut self, pieces: &mut Pieces) -> bool {
-        self.take_text_before_sequence(pieces);
+        self.take_text(pieces);
+        if starts_with_useless_escape(self.pending.unused()) {
+            self.pending.mark_used(1);
+            return true;
+        }
         if !self.pending.unused().starts_with(START) {
             return false;
         }
         let Some(sequence) = complete_sequence(&self.pending) else {
-            self.pending.mark_searched();
-            return self.give_up_on_endless_message(pieces);
+            self.pending.wait_for_end_of_sequence();
+            return false;
         };
-        let bytes = &self.pending.unused()[..sequence.end];
-        let body = String::from_utf8_lossy(&bytes[START.len()..sequence.body_end]);
-        match self.recognise(&body) {
-            Recognised::Own(message) => pieces.add(message.map(StreamPiece::Message)),
-            Recognised::Standard(message) => {
-                pieces.add_screen(bytes);
-                pieces.add(message.map(StreamPiece::Standard));
-            }
-        }
+        self.read_sequence(&sequence, pieces);
         self.pending.mark_used(sequence.end);
         true
     }
 
-    fn take_text_before_sequence(&mut self, pieces: &mut Pieces) {
-        let start = sequence_start(self.pending.unused());
-        if start > 0 {
-            pieces.add_screen(&self.pending.unused()[..start]);
-            self.pending.mark_used(start);
+    fn take_text(&mut self, pieces: &mut Pieces) {
+        let end = text_length(self.pending.unused());
+        if end > 0 {
+            pieces.add_screen(&self.pending.unused()[..end]);
+            self.pending.mark_used(end);
         }
     }
 
-    fn give_up_on_endless_message(&mut self, pieces: &mut Pieces) -> bool {
-        if self.pending.unused().len() > LONGEST_MESSAGE {
-            pieces.add_screen(self.pending.unused());
-            self.pending = PendingBytes::default();
+    fn read_sequence(&self, sequence: &Sequence, pieces: &mut Pieces) {
+        let bytes = &self.pending.unused()[..sequence.end];
+        if self.pending.is_too_long(bytes.len()) {
+            return;
         }
-        false
+        let body = String::from_utf8_lossy(&bytes[START.len()..sequence.body_end]);
+        match self.recognise(&body) {
+            Recognised::Own(message) => pieces.add(message.map(StreamPiece::Message)),
+            Recognised::Standard(message) => {
+                pieces.add_sequence_for_screen(bytes);
+                pieces.add(message.map(StreamPiece::Standard));
+            }
+        }
     }
 
     fn recognise(&self, body: &str) -> Recognised {
@@ -223,6 +255,12 @@ impl Pieces {
         self.screen.extend_from_slice(bytes);
     }
 
+    fn add_sequence_for_screen(&mut self, sequence: &[u8]) {
+        if sequence.len() <= LONGEST_SEQUENCE_ON_SCREEN {
+            self.add_screen(sequence);
+        }
+    }
+
     fn add(&mut self, piece: Option<StreamPiece>) {
         let Some(piece) = piece else { return };
         self.close_screen();
@@ -243,17 +281,29 @@ impl Pieces {
     }
 }
 
-fn sequence_start(bytes: &[u8]) -> usize {
+fn text_length(bytes: &[u8]) -> usize {
     let mut searched = 0;
     while let Some(offset) = bytes[searched..].iter().position(|byte| *byte == ESCAPE) {
         let start = searched + offset;
-        let rest = &bytes[start..];
-        if rest.starts_with(START) || START.starts_with(rest) {
+        if !belongs_to_text(&bytes[start..]) {
             return start;
         }
         searched = start + 1;
     }
     bytes.len()
+}
+
+fn belongs_to_text(escape_and_rest: &[u8]) -> bool {
+    let is_last_byte = escape_and_rest.len() == 1;
+    let is_message = escape_and_rest.starts_with(START);
+    !is_last_byte && !is_message && !starts_with_useless_escape(escape_and_rest)
+}
+
+fn starts_with_useless_escape(bytes: &[u8]) -> bool {
+    match bytes {
+        [ESCAPE, next, ..] => !FIRST_BYTES_AFTER_ESCAPE.contains(next),
+        _ => false,
+    }
 }
 
 fn complete_sequence(pending: &PendingBytes) -> Option<Sequence> {

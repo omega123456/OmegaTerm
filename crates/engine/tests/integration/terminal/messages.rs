@@ -1,6 +1,11 @@
+use std::sync::Arc;
+
 use omegaterm_engine::contract::activity::ExitStatus;
 use omegaterm_engine::contract::agents::{Percentage, Progress, ProgressKind};
+use omegaterm_engine::contract::colours::ColourPalette;
+use omegaterm_engine::contract::snapshot::PaneSize;
 use omegaterm_engine::shells::posix_paths::path_from_fish;
+use omegaterm_engine::terminal::emulator::{Emulator, EmulatorSetup};
 use omegaterm_engine::terminal::messages::{ProgressReport, Scanner, StandardMessage, StreamPiece};
 use proptest::prelude::*;
 
@@ -153,15 +158,142 @@ fn folders_and_prompt_marks_are_read() {
     );
 }
 
+fn endless_title() -> Vec<u8> {
+    let mut title = b"\x1b]2;".to_vec();
+    title.resize(5_000_000, b'x');
+    title
+}
+
 #[test]
-fn an_endless_message_is_shown_instead_of_being_kept() {
-    let mut scanner = Scanner::new(SECRET.into());
-    let mut shown = scanner.split(b"\x1b]2;").len();
-    let part = vec![b'x'; 1_000_000];
-    for _ in 0..5 {
-        shown += scanner.split(&part).len();
+fn an_endless_sequence_never_reaches_the_screen() {
+    let title = endless_title();
+    for chunk_size in [title.len(), 1_000_000, 65_536] {
+        let mut scanner = Scanner::new(SECRET.into());
+        let pieces: Vec<_> = title
+            .chunks(chunk_size)
+            .flat_map(|chunk| scanner.split(chunk))
+            .collect();
+        assert_eq!(pieces.len(), 0, "in chunks of {chunk_size} bytes");
     }
-    assert!(shown > 0);
+}
+
+#[test]
+fn output_after_an_endless_sequence_is_read_as_usual() {
+    let title = endless_title();
+    let ends: [&[&str]; 6] = [
+        &["\x07"],
+        &["\x1b\\"],
+        &["\x1b", "\\"],
+        &["x", "\x1b", "\\"],
+        &["\x18"],
+        &["\x1a"],
+    ];
+    for end in ends {
+        let mut scanner = Scanner::new(SECRET.into());
+        scanner.split(&title);
+        let mut pieces: Vec<_> = end
+            .iter()
+            .flat_map(|part| scanner.split(part.as_bytes()))
+            .collect();
+        pieces.extend(scanner.split(b"after\x1b]9278;s3cret;ready\x07"));
+        assert!(screen_text(&pieces) == "after", "after the end {end:?}");
+        assert_eq!(secrets_of_messages(&pieces), [SECRET]);
+    }
+}
+
+#[test]
+fn a_sequence_that_interrupts_an_endless_one_is_kept() {
+    let mut scanner = Scanner::new(SECRET.into());
+    scanner.split(&endless_title());
+    let mut pieces = scanner.split(b"\x1b");
+    pieces.extend(scanner.split(b"[31mred\x1b]9278;s3cret;ready\x07"));
+    assert_eq!(screen_text(&pieces), "\x1b[31mred");
+    assert_eq!(secrets_of_messages(&pieces), [SECRET]);
+}
+
+#[test]
+fn a_complete_sequence_is_as_limited_as_one_that_arrives_in_parts() {
+    let own_message = format!("\x1b]9278;s3cret;{}\x07after", "x".repeat(5_000_000));
+    assert!(split(&own_message) == [StreamPiece::Screen(b"after".to_vec())]);
+}
+
+#[test]
+fn only_short_sequences_reach_the_screen() {
+    let sequence_with_length = |length: usize| {
+        let start = "\x1b]8;;https://example.com/";
+        let end = "\x1b\\";
+        format!(
+            "{start}{}{end}",
+            "x".repeat(length - start.len() - end.len())
+        )
+    };
+    let longest = sequence_with_length(8_192);
+    let too_long = sequence_with_length(8_193);
+    assert_eq!(
+        screen_text(&split(&format!("{longest}link"))),
+        format!("{longest}link")
+    );
+    assert_eq!(screen_text(&split(&format!("{too_long}link"))), "link");
+}
+
+#[test]
+fn long_messages_are_read_although_long_titles_are_dropped() {
+    let long_text = "x".repeat(100_000);
+    let title = format!("\x1b]2;{long_text}\x07");
+    let own = format!("\x1b]9278;s3cret;running;{long_text}\x07");
+    let command = format!("\x1b]133;C;cmdline_url={long_text}\x07");
+    let pieces = split(&format!("a{title}b{own}c{command}d"));
+    assert_eq!(screen_text(&pieces), "abcd");
+    assert_eq!(secrets_of_messages(&pieces), [SECRET]);
+    assert_eq!(
+        standard_messages(&command),
+        [StandardMessage::CommandStarted(Some(long_text))]
+    );
+}
+
+fn title_of_emulator_after(stream: &[u8]) -> Option<String> {
+    let mut emulator = Emulator::new(EmulatorSetup {
+        size: PaneSize {
+            columns: 40,
+            rows: 5,
+        },
+        scrollback_lines: 0,
+        palette: Arc::new(ColourPalette::default()),
+    });
+    let mut scanner = Scanner::new(SECRET.into());
+    let mut title = None;
+    for piece in scanner.split(stream) {
+        if let StreamPiece::Screen(bytes) = piece {
+            title = emulator.show(&bytes).title.or(title);
+        }
+    }
+    title
+}
+
+#[test]
+fn no_sequence_starts_behind_the_back_of_the_scanner() {
+    let between_escape_and_bracket: [&[u8]; 8] = [
+        b"\0",
+        b"\n",
+        b"\x7f",
+        b"\x80",
+        "é".as_bytes(),
+        b"\x1b\0",
+        b"\0\x1b\0",
+        b"\x1b\x1b]9278;wrong;ready\x07",
+    ];
+    let unnoticed: Vec<_> = between_escape_and_bracket
+        .into_iter()
+        .filter(|between| {
+            let stream = [b"\x1b", *between, b"]2;hidden\x07"].concat();
+            title_of_emulator_after(&stream).is_some()
+        })
+        .collect();
+    assert!(unnoticed.is_empty(), "started after {unnoticed:?}");
+    assert_eq!(
+        title_of_emulator_after(b"\x1b\x1b]2;shown\x07").as_deref(),
+        Some("shown")
+    );
 }
 
 #[test]
@@ -225,6 +357,21 @@ fn chunks_of_any_size_give_the_same_messages_in_the_same_order() {
     }
 }
 
+const UNUSUAL_PARTS: [&[u8]; 12] = [
+    b"\x1b",
+    b"]2;title",
+    b"\x1b]9278;s3cret;ready",
+    b"\\",
+    b"\x07",
+    b"\x18",
+    b"\x1a",
+    b"\0",
+    b"\x9d",
+    "é".as_bytes(),
+    b"\x1b[1m",
+    b"\x1bP1$q",
+];
+
 proptest! {
     #[test]
     fn cutting_the_stream_anywhere_changes_nothing(cut in 0_usize..90) {
@@ -243,5 +390,20 @@ proptest! {
             .collect();
         prop_assert_eq!(kinds, ["entered", "running"]);
         prop_assert_eq!(screen_text(&pieces), "onetwothree\x1b[1m\x1b]2;t\x07");
+    }
+
+    #[test]
+    fn unusual_streams_mean_the_same_wherever_they_are_cut(
+        parts in prop::collection::vec(prop::sample::select(UNUSUAL_PARTS.as_slice()), 1..12),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        let stream = parts.concat();
+        let (begin, end) = stream.split_at(cut.index(stream.len() + 1));
+        let mut scanner = Scanner::new(SECRET.into());
+        let mut pieces = scanner.split(begin);
+        pieces.extend(scanner.split(end));
+
+        let whole = Scanner::new(SECRET.into()).split(&stream);
+        prop_assert_eq!(joined_screens(pieces), joined_screens(whole));
     }
 }
