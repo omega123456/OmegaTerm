@@ -1,13 +1,15 @@
 ### Features
 
-- The command palette searches panes, actions and commands together, and now also finds the new-tab entries for each shell and the settings pages.
-- New shortcuts for worktrees, groups and moving a pane, and for find next and find previous. All of them can be set on the Keys page.
-- A split of a server pane logs in to the same server again. The README explains how it works.
-- The pane header shows when a login is running, when it failed, when the connection was lost and when the folder was not found.
-- Background Claude Code sessions: the session you follow is shown in the tab, the pane row and the saved layout.
+- Agents have their own filter in the command palette, instead of a separate popup.
+- An agent is remembered only from a command you actually ran, so text a program merely printed can no longer make omegaTerm restart an agent.
 
 ### Fixes
 
-- A plain `ssh` command is repeated as you typed it, also when a shell alias adds options to it.
+- Pop-ups and menus now draw above the pane dividers, so the dividers no longer cover them.
+- Very long control sequences from programs are dropped, and interrupted ones no longer make text disappear from the screen.
+- Characters with more than 32 combining marks are cut short, so the screen stays readable.
+- Fish no longer shows its hook warnings on the screen, and its secret stays hidden.
+- The first command is typed into fish only once fish reports that its first prompt is ready.
+- The command list keeps the full commands of very large PowerShell modules.
 
 Install steps for macOS and Windows are in the [README](https://github.com/omega123456/OmegaTerm#installing-it).
