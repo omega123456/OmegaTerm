@@ -8,6 +8,7 @@ mod events;
 mod facts;
 mod fish_side;
 pub mod levels;
+mod login_notices;
 mod pointing;
 pub mod project_commands;
 mod project_reading;
@@ -47,6 +48,7 @@ use crate::contract::input::KeyboardLayout;
 use crate::contract::problems::Problem;
 use crate::contract::project_commands::InsertProjectCommand;
 use crate::contract::prompt::{PromptPart, PromptSettings};
+use crate::contract::remote::{LoginNotice, RepeatableLogin};
 use crate::contract::requests::PaneRequest;
 use crate::contract::settings::{OptionKey, Settings};
 use crate::contract::shells::{CommandLineKind, PaneLaunch, ShellDescription};
@@ -115,6 +117,7 @@ pub struct SessionSetup {
     pub places: SessionPlaces,
     pub links: SessionLinks,
     pub strict_first_command: Option<StrictFirstCommand>,
+    pub repeated_login: Option<RepeatableLogin>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -154,6 +157,8 @@ pub struct PaneSession {
     changes: ChangeReader,
     held_input: Vec<HeldInput>,
     strict_first_command: Option<StrictFirstCommand>,
+    repeated_login: Option<RepeatableLogin>,
+    login_notice: Option<LoginNotice>,
     expects_submission: bool,
     is_closed: bool,
 }
@@ -167,6 +172,7 @@ impl PaneSession {
         let events = PaneEvents::new(pane, Arc::clone(&setup.links.send_event));
         let projects = start_project_reader(setup.places.home.clone())?;
         let strict_first_command = setup.strict_first_command.clone();
+        let repeated_login = setup.repeated_login.clone();
         let mut session = Self {
             levels: ShellLevels::new(setup.first_level(&messages)?),
             shell: ShellSide::new(&setup),
@@ -179,6 +185,8 @@ impl PaneSession {
             changes: start_change_reader()?,
             held_input: Vec::new(),
             strict_first_command,
+            repeated_login,
+            login_notice: None,
             expects_submission: false,
             is_closed: false,
         };

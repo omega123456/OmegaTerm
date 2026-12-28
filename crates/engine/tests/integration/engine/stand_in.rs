@@ -11,6 +11,7 @@ use omegaterm_engine::command_line::session::{
 };
 use omegaterm_engine::contract::events::EventReceiver;
 use omegaterm_engine::contract::identifiers::PaneId;
+use omegaterm_engine::contract::remote::RepeatableLogin;
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{PaneLaunch, ShellDescription, ShellId};
 use omegaterm_engine::contract::snapshot::PaneSize;
@@ -34,6 +35,7 @@ pub struct StandIn<'script> {
     pub patience: Option<Duration>,
     pub patience_for_changes: Duration,
     pub prepare_home: fn(&Path),
+    pub repeated_login: Option<fn(&Path) -> RepeatableLogin>,
     pub record: RecordedOutput,
 }
 
@@ -47,6 +49,7 @@ impl<'script> StandIn<'script> {
             patience: None,
             patience_for_changes: LONG_PATIENCE_FOR_CHANGES,
             prepare_home: |_| {},
+            repeated_login: None,
             record: RecordedOutput::default(),
         }
     }
@@ -114,7 +117,11 @@ pub fn start_in(files: TempDir, stand_in: StandIn<'_>) -> PaneTester {
     let waiting_outputs = record_shell_output(waiting_outputs, Arc::clone(&stand_in.record));
     let options = options(&stand_in);
     let pane = PaneId::unique();
-    let launch = stand_in_launch(pane, &stand_in, &home);
+    let repeated_login = stand_in.repeated_login.map(|login| login(&home));
+    let launch = PaneLaunch {
+        first_command: repeated_login.as_ref().map(|login| login.command.clone()),
+        ..stand_in_launch(pane, &stand_in, &home)
+    };
     let setup = SessionSetup {
         launch,
         shell: ShellDescription {
@@ -135,6 +142,7 @@ pub fn start_in(files: TempDir, stand_in: StandIn<'_>) -> PaneTester {
             outputs,
         },
         strict_first_command: None,
+        repeated_login,
     };
     thread::spawn(move || {
         let session = PaneSession::start(setup).unwrap();

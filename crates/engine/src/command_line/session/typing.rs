@@ -124,6 +124,7 @@ impl PaneSession {
             Stage::Starting if self.starting_shell_asks(Instant::now()) => Destination::Shell,
             Stage::Starting | Stage::Submitted(_) => Destination::Held,
             Stage::Typing if self.waits_for_command_elsewhere() => Destination::Held,
+            Stage::Typing if self.waits_for_repeated_login() => Destination::Held,
             Stage::Typing => self.typing_destination(),
             Stage::Running(_) if level.command_beginning.is_holding_interrupt() => {
                 Destination::Held
@@ -136,6 +137,12 @@ impl PaneSession {
     fn waits_for_command_elsewhere(&self) -> bool {
         let is_submitting = self.view.waiting_submission.is_some() || self.expects_submission;
         is_submitting && self.levels.current().elsewhere.is_some()
+    }
+
+    fn waits_for_repeated_login(&self) -> bool {
+        let is_submitting = self.view.runs_when_drawn || self.expects_submission;
+        let has_command_line = self.levels.current().fish.is_some();
+        is_submitting && has_command_line && self.repeated_login.is_some()
     }
 
     fn typing_destination(&self) -> Destination {

@@ -150,7 +150,8 @@ fn message_about(event: &Event) -> Option<WatchMessage> {
         | PaneEvent::CommandLineChanged(_)
         | PaneEvent::ResumableAgentChanged(_)
         | PaneEvent::AgentWorktreeChanged(_)
-        | PaneEvent::ServerSplitChanged(_) => None,
+        | PaneEvent::ServerSplitChanged(_)
+        | PaneEvent::LoginNoticeChanged(_) => None,
     }
 }
 

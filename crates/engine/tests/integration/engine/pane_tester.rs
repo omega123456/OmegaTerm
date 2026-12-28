@@ -16,7 +16,8 @@ use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::input::{Key, KeyAction, KeyPress, Modifiers, NamedKey};
 use omegaterm_engine::contract::problems::Problem;
 use omegaterm_engine::contract::prompt::PromptPart;
-use omegaterm_engine::contract::requests::{PaneRequest, Request};
+use omegaterm_engine::contract::remote::RepeatableLogin;
+use omegaterm_engine::contract::requests::{PaneRequest, Request, ServerPaneLaunch};
 use omegaterm_engine::contract::settings::Settings;
 use omegaterm_engine::contract::shells::{PaneLaunch, Platform, ShellId};
 use omegaterm_engine::contract::snapshot::{
@@ -60,6 +61,7 @@ pub struct Plan {
     pub settings: Settings,
     pub size: PaneSize,
     pub first_command: Option<String>,
+    pub repeated_login: Option<fn(&Path) -> RepeatableLogin>,
     pub finds_agents: bool,
     pub prepare_home: fn(&Path),
 }
@@ -80,6 +82,7 @@ impl Plan {
                 rows: 30,
             },
             first_command: None,
+            repeated_login: None,
             finds_agents: false,
             prepare_home: |_| {},
         }
@@ -106,6 +109,17 @@ fn start_engine(plan: &Plan, home: &Path, send_event: EventReceiver) -> Engine {
     Engine::start(setup).unwrap()
 }
 
+fn request_to_open(launch: PaneLaunch, size: PaneSize, login: Option<RepeatableLogin>) -> Request {
+    match login {
+        Some(login) => Request::OpenPaneOnServer(ServerPaneLaunch {
+            launch,
+            size,
+            login,
+        }),
+        None => Request::OpenPane { launch, size },
+    }
+}
+
 impl PaneTester {
     pub fn start(plan: Plan) -> Self {
         let files = TempDir::new().unwrap();
@@ -119,17 +133,16 @@ impl PaneTester {
             Arc::new(move |event| receiver.lock().unwrap().take(event)),
         );
         let pane = PaneId::unique();
-        engine.request(Request::OpenPane {
-            launch: PaneLaunch {
-                pane,
-                shell: plan.shell,
-                folder: home.clone(),
-                first_command: plan.first_command,
-                resumed_agent: None,
-                is_agent_wanted_now: false,
-            },
-            size: plan.size,
-        });
+        let launch = PaneLaunch {
+            pane,
+            shell: plan.shell,
+            folder: home.clone(),
+            first_command: plan.first_command,
+            resumed_agent: None,
+            is_agent_wanted_now: false,
+        };
+        let login = plan.repeated_login.map(|login| login(&home));
+        engine.request(request_to_open(launch, plan.size, login));
         Self {
             home,
             pane,

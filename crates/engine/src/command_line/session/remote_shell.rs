@@ -296,6 +296,13 @@ impl ShellLevel {
         Vec::new()
     }
 
+    fn folder_to_open(&self) -> Option<PathBuf> {
+        if self.identity.location.server().is_some() {
+            return Some(self.start_folder.clone());
+        }
+        linux_folder(&self.start_folder)
+    }
+
     pub fn know_place_elsewhere(&mut self) {
         let folder = short_folder_elsewhere(&self.facts.folder, &self.facts.home);
         self.facts.shown_folder = Some(ShownFolder::new(&folder));
@@ -496,7 +503,7 @@ impl PaneSession {
         let typed = Hooks {
             scripts: &scripts,
             login_shell,
-            folder: linux_folder(&level.start_folder).as_deref(),
+            folder: level.folder_to_open().as_deref(),
             choices,
         }
         .typed()?;

@@ -265,6 +265,10 @@ impl PaneSession {
         if is_engine_painting {
             self.show_output(submission.command.painted.as_bytes());
         }
+        let is_empty = submission.command.text.trim().is_empty();
+        if !is_empty {
+            self.forget_login_notice();
+        }
         self.remember(&submission.command.text);
     }
 
@@ -370,6 +374,7 @@ impl PaneSession {
         if self.goes_on_after_prompt() {
             return;
         }
+        self.note_first_prompt(&ready.folder);
         self.finish_command(ready.status);
         let facts = &mut self.levels.current_mut().facts;
         facts.shell_prompt = ready.shell_prompt;
@@ -417,6 +422,7 @@ impl PaneSession {
             started: Instant::now(),
         });
         self.forget_program_details();
+        self.forget_login_notice();
         self.report_activity();
         self.note_change();
     }
@@ -446,6 +452,9 @@ impl PaneSession {
         };
         if command.origin == CommandOrigin::CommandLine {
             return;
+        }
+        if !level.lies_above_another_shell() {
+            self.repeated_login = None;
         }
         level.facts.last_status = status;
         let is_empty = command
@@ -541,6 +550,9 @@ impl PaneSession {
     }
 
     fn type_first_command(&mut self) {
+        if self.is_above_the_shell_that_logs_in() {
+            return;
+        }
         let Some(text) = self.setup.launch.first_command.take() else {
             return;
         };

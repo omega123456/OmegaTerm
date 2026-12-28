@@ -150,6 +150,7 @@ impl Engine {
             launch,
             size: request.size,
             strict_first_command: Some(strict),
+            repeated_login: None,
         });
     }
 }

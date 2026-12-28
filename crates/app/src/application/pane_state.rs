@@ -109,6 +109,7 @@ impl PaneState {
             | PaneEvent::RepositoryRefused(_)
             | PaneEvent::ResumableAgentChanged(_)
             | PaneEvent::ServerSplitChanged(_)
+            | PaneEvent::LoginNoticeChanged(_)
             | PaneEvent::Closed => {}
         }
     }

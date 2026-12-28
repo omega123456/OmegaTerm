@@ -35,14 +35,18 @@ const NOTE_OF_START_FOLDER: &str = "start-folder";
 pub struct Connection {
     announced: AnnouncedShell,
     command_to_repeat: Option<String>,
+    wanted_folder: Option<PathBuf>,
+    began: Instant,
     has_announced_itself: bool,
 }
 
 impl Connection {
-    const fn new(announced: AnnouncedShell) -> Self {
+    fn new(announced: AnnouncedShell) -> Self {
         Self {
             announced,
             command_to_repeat: None,
+            wanted_folder: None,
+            began: Instant::now(),
             has_announced_itself: false,
         }
     }
@@ -51,11 +55,15 @@ impl Connection {
         self.command_to_repeat.as_ref()
     }
 
+    pub const fn began(&self) -> Instant {
+        self.began
+    }
+
     const fn number(&self) -> &String {
         &self.announced.number
     }
 
-    const fn shell(&self) -> &FurtherShell {
+    pub const fn shell(&self) -> &FurtherShell {
         &self.announced.shell
     }
 
@@ -102,10 +110,16 @@ impl LevelsSetAside {
     }
 }
 
-struct EndOfShell {
-    connection: Connection,
-    ended: EndedConnection,
+pub struct EndOfShell {
+    pub connection: Connection,
+    pub ended: EndedConnection,
     levels: Vec<ShellLevel>,
+}
+
+impl EndOfShell {
+    pub fn was_shell_ready(&self) -> bool {
+        self.levels.first().is_some_and(ShellLevel::has_been_ready)
+    }
 }
 
 impl ShellLevel {
@@ -133,6 +147,13 @@ impl ShellLevel {
         connection.has_announced_itself = true;
         Some(connection.shell().clone())
     }
+
+    fn take_wanted_folder(&mut self) -> PathBuf {
+        let connection = self.connection.as_mut();
+        connection
+            .and_then(|connection| connection.wanted_folder.take())
+            .unwrap_or_default()
+    }
 }
 
 impl PaneSession {
@@ -158,8 +179,10 @@ impl PaneSession {
         self.shell.accept(announced.number.clone());
         let connection = Connection {
             command_to_repeat: self.command_to_repeat(&announced),
+            wanted_folder: self.take_folder_for(&announced),
             ..Connection::new(announced)
         };
+        self.note_beginning_login(connection.shell());
         self.levels.current_mut().connection = Some(connection);
     }
 
@@ -171,6 +194,7 @@ impl PaneSession {
         let Some(shell) = level.take_announced_connection(message) else {
             return;
         };
+        let wanted_folder = level.take_wanted_folder();
         self.shell
             .accept_instead(&message.secret, announcement.secret.clone());
         let login_shell = announcement.login_shell;
@@ -178,7 +202,8 @@ impl PaneSession {
             self.show_line(&coloured_line(UNSUPPORTED_SHELL));
         }
         let identity = self.identity_of(shell, &announcement);
-        let level = self.level_with(identity, announcement);
+        let mut level = self.level_with(identity, announcement);
+        level.start_folder = wanted_folder;
         let number = level.identity.number;
         self.levels.add(level);
         self.forget_program_details();
@@ -241,6 +266,7 @@ impl PaneSession {
     fn leave_current_level(&mut self) {
         let left = self.go_back_to(self.levels.number_below_current());
         self.forget_levels(left);
+        self.forget_login_notice();
     }
 
     pub(super) fn go_on_with_plain_shell(&mut self) {
@@ -261,12 +287,13 @@ impl PaneSession {
             self.forget_waiting_input();
         }
         let expects_answer = connection.shell().expects_an_answer_after(&ended);
-        let levels = self.go_back_to(sender);
-        let after = self.finish_connection(EndOfShell {
+        let end = EndOfShell {
             connection,
             ended,
-            levels,
-        });
+            levels: self.go_back_to(sender),
+        };
+        self.note_ended_login(&end);
+        let after = self.finish_connection(end);
         if expects_answer {
             self.go_on_after_connection(&after);
         }
@@ -280,6 +307,7 @@ impl PaneSession {
     }
 
     fn finish_connection(&mut self, end: EndOfShell) -> AfterConnection {
+        let was_ready = end.was_shell_ready();
         let EndOfShell {
             connection,
             ended,
@@ -293,7 +321,6 @@ impl PaneSession {
         if connection.must_be_repeated_after(&ended) {
             return after_a_refused_script(&connection, ended);
         }
-        let was_ready = levels.first().is_some_and(ShellLevel::has_been_ready);
         let is_back_unexpectedly = connection.shell().was_lost(&ended) && was_ready;
         self.forget_levels(levels);
         AfterConnection {
@@ -328,6 +355,7 @@ impl PaneSession {
             self.forget_levels(left);
             return;
         };
+        self.forget_login_notice();
         if connection.can_be_stopped_before_it_announces_itself() {
             self.keep_if_stopped(connection, message);
             return;
@@ -387,6 +415,8 @@ impl PaneSession {
         let left = self.go_back_to(LevelNumber::FIRST);
         self.forget_levels(left);
         self.forget_connection();
+        self.forget_login_notice();
+        self.repeated_login = None;
     }
 
     fn forget_connection(&mut self) {

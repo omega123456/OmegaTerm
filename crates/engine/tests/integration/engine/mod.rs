@@ -6,11 +6,15 @@ mod live_checks;
 #[cfg(unix)]
 mod live_prompt;
 #[cfg(unix)]
+mod login_notices;
+#[cfg(unix)]
 mod mac_command_line;
 #[cfg(unix)]
 mod own_fish;
 mod pane_tester;
 mod panes;
+#[cfg(unix)]
+mod panes_on_servers;
 #[cfg(unix)]
 mod plain_terminals;
 #[cfg(unix)]

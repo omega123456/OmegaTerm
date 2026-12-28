@@ -28,7 +28,8 @@ use crate::contract::events::{Event, EventReceiver, PaneEvent};
 use crate::contract::identifiers::PaneId;
 use crate::contract::input::KeyboardLayout;
 use crate::contract::problems::Problem;
-use crate::contract::requests::Request;
+use crate::contract::remote::RepeatableLogin;
+use crate::contract::requests::{Request, ServerPaneLaunch};
 use crate::contract::settings::Settings;
 use crate::contract::shells::{PaneLaunch, Platform};
 use crate::contract::snapshot::PaneSize;
@@ -268,6 +269,7 @@ impl Engine {
     pub fn request(&self, request: Request) {
         match request {
             Request::OpenPane { launch, size } => self.open_pane(launch, size),
+            Request::OpenPaneOnServer(launch) => self.open_pane_on_server(launch),
             Request::ClosePane(pane) => self.state().close(pane),
             Request::StopAllPanes => self.stop_all_panes(),
             Request::Pane { pane, request } => self.tell(pane, PaneInput::Request(request)),
@@ -338,6 +340,21 @@ impl Engine {
             launch,
             size,
             strict_first_command: None,
+            repeated_login: None,
+        });
+    }
+
+    fn open_pane_on_server(&self, wanted: ServerPaneLaunch) {
+        self.open_pane_with(PaneStart {
+            launch: PaneLaunch {
+                first_command: Some(wanted.login.command.clone()),
+                resumed_agent: None,
+                is_agent_wanted_now: false,
+                ..wanted.launch
+            },
+            size: wanted.size,
+            strict_first_command: None,
+            repeated_login: Some(wanted.login),
         });
     }
 
@@ -346,6 +363,7 @@ impl Engine {
             launch,
             size,
             strict_first_command,
+            repeated_login,
         } = start;
         let (inputs, waiting_inputs) = unbounded();
         let (outputs, waiting_outputs) = bounded(WAITING_OUTPUTS);
@@ -376,6 +394,7 @@ impl Engine {
                 outputs,
             },
             strict_first_command,
+            repeated_login,
         };
         let pane = plan.pane;
         let thread = thread::spawn(move || {
@@ -495,6 +514,7 @@ pub(super) struct PaneStart {
     pub launch: PaneLaunch,
     pub size: PaneSize,
     pub strict_first_command: Option<StrictFirstCommand>,
+    pub repeated_login: Option<RepeatableLogin>,
 }
 
 struct PanePlan {
@@ -506,6 +526,7 @@ struct PanePlan {
     places: SessionPlaces,
     links: SessionLinks,
     strict_first_command: Option<StrictFirstCommand>,
+    repeated_login: Option<RepeatableLogin>,
 }
 
 impl PanePlan {
@@ -557,6 +578,7 @@ impl PanePlan {
             places: self.places,
             links: self.links,
             strict_first_command: self.strict_first_command,
+            repeated_login: self.repeated_login,
         })
     }
 }

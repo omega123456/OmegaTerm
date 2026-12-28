@@ -71,7 +71,16 @@ def note_connection():
     note("started-with", repr([sys.argv, dict(os.environ)]).encode(), "wb")
 
 
+def leave_when_interrupted(*_):
+    os._exit(LOST)
+
+
 def log_in():
+    if read("refuses"):
+        print(f"ssh: connect to host {host}: Connection refused", flush=True)
+        os._exit(LOST)
+    if read("notices-an-interrupt"):
+        signal.signal(signal.SIGINT, leave_when_interrupted)
     wanted = read("password")
     while wanted and getpass.getpass(f"{user}@{host}'s password: ") != wanted:
         print("Permission denied, please try again.", flush=True)

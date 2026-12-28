@@ -44,7 +44,7 @@ mod from_newer_bash {
     checks_that_depend_on_the_shell!(super::newer_bash());
 }
 
-fn latest_split(tester: &PaneTester) -> Option<ServerSplit> {
+pub fn latest_split(tester: &PaneTester) -> Option<ServerSplit> {
     let events = tester.pane_events().into_iter().rev();
     let mut changes = events.filter_map(|event| match event {
         PaneEvent::ServerSplitChanged(split) => Some(split),

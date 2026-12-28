@@ -166,12 +166,12 @@ pub fn begin_ssh_to(tester: &PaneTester, server: &str) {
     tester.wait_until("ssh runs", |tester| tester.activity().is_running());
 }
 
-fn connected_to(tester: &PaneTester, server: &str) {
+pub fn connected_to(tester: &PaneTester, server: &str) {
     tester.enter(&format!("ssh {server}"));
     wait_for_server(tester, Some(server));
 }
 
-fn leave_server(tester: &PaneTester, back_on: Option<&str>) {
+pub fn leave_server(tester: &PaneTester, back_on: Option<&str>) {
     tester.enter("exit");
     wait_for_server(tester, back_on);
 }
@@ -611,7 +611,7 @@ fn a_server_can_not_speak_for_this_computer(shell: &str) {
     assert!(!output.contains(SUSPENDED), "{output}");
 }
 
-fn options(uses_ssh_command_line: bool) -> SessionOptions {
+pub fn options(uses_ssh_command_line: bool) -> SessionOptions {
     let mut settings = usual_settings();
     settings.general.ssh_command_line = uses_ssh_command_line;
     SessionOptions::new(&settings, None)

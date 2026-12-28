@@ -44,6 +44,17 @@ pub enum ServerSplit {
     NotRepeatable,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum LoginNotice {
+    Connecting(ServerName),
+    Failed(ServerName),
+    Lost(ServerName),
+    FolderNotFound {
+        server: ServerName,
+        folder: ShownFolder,
+    },
+}
+
 fn without_control_characters(text: &str) -> String {
     text.chars()
         .filter(|character| !character.is_control())

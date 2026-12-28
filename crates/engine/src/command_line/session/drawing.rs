@@ -96,6 +96,7 @@ impl PaneSession {
         };
         fish.press(RUN_TYPED_COMMAND.into());
         self.view.runs_when_drawn = false;
+        self.expects_submission |= self.repeated_login.is_some();
     }
 
     fn is_fish_showing_prompt(&self) -> bool {

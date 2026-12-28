@@ -8,6 +8,7 @@ use super::layout::Layout;
 use super::notices::NoticeRequest;
 use super::project_commands::ProjectCommandsRequest;
 use super::remembered_state::RememberRequest;
+use super::remote::RepeatableLogin;
 use super::settings::SettingsRequest;
 use super::shells::PaneLaunch;
 use super::snapshot::{GridPoint, PaneSize};
@@ -33,6 +34,14 @@ pub enum Request {
     Snapshots(SnapshotsRequest),
     Worktrees(WorktreeRequest),
     ProjectCommands(ProjectCommandsRequest),
+    OpenPaneOnServer(ServerPaneLaunch),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ServerPaneLaunch {
+    pub launch: PaneLaunch,
+    pub size: PaneSize,
+    pub login: RepeatableLogin,
 }
 
 #[derive(Clone, Debug, PartialEq)]

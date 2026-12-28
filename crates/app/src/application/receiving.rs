@@ -140,7 +140,8 @@ impl Application {
             | PaneEvent::LinkFound(_)
             | PaneEvent::BellRang
             | PaneEvent::RepositoryRefused(None)
-            | PaneEvent::ServerSplitChanged(_) => {}
+            | PaneEvent::ServerSplitChanged(_)
+            | PaneEvent::LoginNoticeChanged(_) => {}
             PaneEvent::TitleChanged(_)
             | PaneEvent::BranchChanged(_)
             | PaneEvent::ActivityChanged(_)
