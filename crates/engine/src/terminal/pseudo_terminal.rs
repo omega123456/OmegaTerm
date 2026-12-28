@@ -1,12 +1,13 @@
-use std::io::{Read, Write};
+use std::io::Read;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
+use crossbeam_channel::{Receiver, bounded};
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use thiserror::Error;
 
+use super::program_input::ProgramInput;
 use super::programs::StartedPrograms;
 use crate::contract::activity::ExitStatus;
 use crate::contract::snapshot::PaneSize;
@@ -48,7 +49,7 @@ pub struct NotStarted(String);
 
 pub struct PseudoTerminal {
     master: Box<dyn MasterPty + Send>,
-    typed: Sender<Vec<u8>>,
+    input: ProgramInput,
     program: Option<u32>,
     started_programs: Option<StartedPrograms>,
 }
@@ -72,14 +73,18 @@ impl PseudoTerminal {
         report_end_in_background(child, last_output, send_output);
         Ok(Self {
             master: pair.master,
-            typed: write_in_background(keyboard),
+            input: ProgramInput::written_to(keyboard),
             program,
             started_programs: program.and_then(programs_of),
         })
     }
 
-    pub fn write(&self, bytes: impl Into<Vec<u8>>) {
-        let _ = self.typed.send(bytes.into());
+    pub fn type_in(&self, bytes: impl Into<Vec<u8>>) {
+        self.input.type_in(bytes);
+    }
+
+    pub fn reply(&self, reply: impl Into<Vec<u8>>) {
+        self.input.reply(reply);
     }
 
     pub fn resize(&self, size: PaneSize) {
@@ -161,15 +166,6 @@ fn read_in_background(
         let _ = finished.send(());
     });
     last_output
-}
-
-fn write_in_background(mut keyboard: Box<dyn Write + Send>) -> Sender<Vec<u8>> {
-    let (typed, waiting) = unbounded::<Vec<u8>>();
-    thread::spawn(move || {
-        let mut write = |bytes: Vec<u8>| keyboard.write_all(&bytes).and_then(|()| keyboard.flush());
-        while waiting.recv().is_ok_and(|bytes| write(bytes).is_ok()) {}
-    });
-    typed
 }
 
 fn report_end_in_background(

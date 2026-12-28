@@ -174,9 +174,9 @@ impl Trial {
     }
 
     fn type_everything(&mut self, longest_silence: Duration) -> Result<(), Interruption> {
-        self.terminal.write(typed_lines());
+        self.terminal.type_in(typed_lines());
         self.wait_for(Step::ReadsKeys, Some(longest_silence))?;
-        self.terminal.write(question());
+        self.terminal.type_in(question());
         self.wait_for(Step::Finished, Some(longest_silence))
     }
 
@@ -198,7 +198,7 @@ impl Trial {
             return Err(Interruption::StoppedByThePerson);
         }
         if self.report.step == Step::NotBegun {
-            self.terminal.write(keys);
+            self.terminal.type_in(keys);
         }
         Ok(())
     }
@@ -226,7 +226,7 @@ impl Trial {
     }
 
     fn take_screen(&mut self, bytes: &[u8]) {
-        self.terminal.write(self.emulator.show(bytes).replies);
+        self.terminal.reply(self.emulator.show(bytes).replies);
         let mut text = ScreenText::default();
         self.parser.advance(&mut text, bytes);
         if self.report.step == Step::NotBegun {

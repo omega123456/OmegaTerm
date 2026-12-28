@@ -71,7 +71,13 @@ impl ShellSide {
     pub fn write(&self, bytes: impl Into<Vec<u8>>) {
         let bytes = bytes.into();
         if let Some(terminal) = self.terminal.as_ref().filter(|_| !bytes.is_empty()) {
-            terminal.write(bytes);
+            terminal.type_in(bytes);
+        }
+    }
+
+    fn reply(&self, replies: String) {
+        if let Some(terminal) = self.terminal.as_ref().filter(|_| !replies.is_empty()) {
+            terminal.reply(replies);
         }
     }
 
@@ -266,7 +272,7 @@ impl PaneSession {
     pub(super) fn react_to_output(&mut self, reaction: Reaction) {
         let history_lines = self.shell.emulator.history_lines();
         self.view.note_output(&reaction, history_lines);
-        self.shell.write(reaction.replies);
+        self.shell.reply(reaction.replies);
         if let Some(title) = reaction.title {
             self.use_title(title);
         }

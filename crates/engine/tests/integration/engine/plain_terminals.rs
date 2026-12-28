@@ -1,5 +1,6 @@
 use std::fs;
 
+use omegaterm_engine::command_line::session::PaneInput;
 use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::input::{
@@ -13,6 +14,7 @@ use omegaterm_engine::contract::snapshot::{FilePosition, GridPoint, Link, LinkTa
 
 use super::pane_tester::{PaneTester, named};
 use super::stand_in;
+use crate::running_programs::is_running;
 
 const PLAIN_SHELL: &str = "#!/bin/bash\nexec /bin/bash --norc --noprofile -i\n";
 const SHOW_KEYS: &str = "#!/usr/bin/python3
@@ -21,6 +23,23 @@ tty.setraw(0)
 os.write(1, b'\\x1b[?1049h\\x1b[?1007h\\x1b[?1004h\\x1b[?2004hready\\r\\n')
 while True:
     os.write(1, repr(os.read(0, 100)).encode() + b'\\r\\n')
+";
+const MOST_REPLY_BYTES: usize = 100_000;
+const ASK_WITHOUT_READING: &str = r"#!/usr/bin/python3
+import os, time, tty
+tty.setraw(0)
+for _ in range(200):
+    os.write(1, b'\x1b[6n' * 1000)
+os.write(1, b'asked by %d.' % os.getpid())
+while not os.path.exists(os.environ['HOME'] + '/read'):
+    time.sleep(0.001)
+received = b''
+while b'typed at the end' not in received:
+    received += os.read(0, 65536)
+replies = received.count(b'R') * len(b'\x1b[1;1R')
+typed = received.replace(b'\x1b[1;1R', b'')
+os.write(1, b'\r\nreplies: %d.\r\n%s' % (replies, typed))
+time.sleep(60)
 ";
 
 fn waiting_terminal() -> PaneTester {
@@ -183,6 +202,42 @@ fn programs_get_focus_wheel_and_marked_pastes() {
     }));
     tester.wait_until("three steps down have arrived", |tester| {
         tester.output().matches(r"\x1b[B").count() == 3
+    });
+}
+
+fn number_after(output: &str, label: &str) -> Option<usize> {
+    let (_, after_label) = output.split_once(label)?;
+    let (number, _) = after_label.split_once('.')?;
+    number.parse().ok()
+}
+
+#[test]
+fn a_program_that_asks_without_reading_gets_few_replies_and_all_typed_text() {
+    let tester = stand_in::start_program(ShellId::GitBash, ASK_WITHOUT_READING);
+    tester.wait_for_output("asked by");
+    tester.type_text("typed meanwhile, ");
+    tester.type_text("typed at the end");
+
+    fs::write(tester.home.join("read"), "").unwrap();
+
+    tester.wait_for_output("typed meanwhile, typed at the end");
+    let reply_bytes = number_after(&tester.output(), "replies: ").unwrap();
+    assert!(reply_bytes > 0);
+    assert!(reply_bytes < MOST_REPLY_BYTES, "{reply_bytes}");
+}
+
+#[test]
+fn a_program_that_asks_without_reading_ends_with_its_pane() {
+    let tester = stand_in::start_program(ShellId::GitBash, ASK_WITHOUT_READING);
+    tester.wait_until("the program has asked", |tester| {
+        number_after(&tester.output(), "asked by ").is_some()
+    });
+    let program = number_after(&tester.output(), "asked by ").unwrap();
+
+    tester.tell_session(PaneInput::Close);
+
+    tester.wait_until("the program has ended", |_| {
+        !is_running(&program.to_string())
     });
 }
 

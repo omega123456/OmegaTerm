@@ -182,7 +182,7 @@ impl PersonsTerminal {
 fn a_person_can_type_a_password_that_is_never_shown() {
     let mut person = PersonsTerminal::with_started_trial();
     person.wait_for_question();
-    person.terminal.write(format!("{PASSWORD}\r"));
+    person.terminal.type_in(format!("{PASSWORD}\r"));
     person.wait_for_end();
 
     let seen = &person.seen;
@@ -196,7 +196,7 @@ fn a_person_can_type_a_password_that_is_never_shown() {
 fn a_person_can_stop_the_trial_at_a_question() {
     let mut person = PersonsTerminal::with_started_trial();
     person.wait_for_question();
-    person.terminal.write("half a pass\x03");
+    person.terminal.type_in("half a pass\x03");
     person.wait_for_end();
 
     let seen = &person.seen;

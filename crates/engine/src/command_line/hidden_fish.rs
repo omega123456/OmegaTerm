@@ -271,7 +271,7 @@ impl HiddenFish {
 
     fn follow(&mut self, reaction: &Reaction) {
         if !reaction.replies.is_empty() {
-            self.terminal.write(reaction.replies.as_bytes());
+            self.terminal.reply(reaction.replies.as_bytes());
             self.resize_pause = self.resize_pause.after_reply();
         }
         let scrolled = i32::try_from(reaction.scrolled_lines).unwrap_or(i32::MAX);
@@ -362,9 +362,9 @@ impl HiddenFish {
 
     fn send_item(&mut self, item: OutgoingItem) {
         match item {
-            OutgoingItem::Keys(keys) => self.terminal.write(keys),
+            OutgoingItem::Keys(keys) => self.terminal.type_in(keys),
             OutgoingItem::MessageValues(values) => self.send_message(&values),
-            OutgoingItem::ReadMessageAgain => self.terminal.write(READ_MESSAGE_KEY),
+            OutgoingItem::ReadMessageAgain => self.terminal.type_in(READ_MESSAGE_KEY),
         }
     }
 
@@ -373,7 +373,7 @@ impl HiddenFish {
             self.follow_failed_write(&error);
             return;
         }
-        self.terminal.write(READ_MESSAGE_KEY);
+        self.terminal.type_in(READ_MESSAGE_KEY);
     }
 
     fn follow_failed_write(&mut self, error: &io::Error) {

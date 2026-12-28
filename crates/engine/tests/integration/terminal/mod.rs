@@ -9,6 +9,7 @@ mod live_text;
 mod messages;
 mod mouse;
 mod paste;
+mod program_input;
 mod rows;
 mod search;
 mod view;

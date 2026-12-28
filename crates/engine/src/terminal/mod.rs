@@ -9,6 +9,7 @@ pub mod live_text;
 pub mod messages;
 pub mod mouse;
 pub mod paste;
+pub mod program_input;
 pub mod programs;
 pub mod pseudo_terminal;
 pub mod rows;
