@@ -91,6 +91,11 @@ fn the_panes_of_a_tab_are_listed_and_a_click_goes_to_one(cx: &mut TestAppContext
     let tab = window.shown_tab().id;
 
     window.click(&format!("unfold-{tab}"));
+    assert!(window.is_on_screen(&format!("tab-picture-{tab}")));
+    for pane in window.shown_tab().splits.pane_ids() {
+        assert!(window.is_on_screen(&format!("pane-row-{pane}")));
+        assert!(!window.is_on_screen(&format!("row-picture-{pane}")));
+    }
     window.click(&format!("pane-row-{first_pane}"));
 
     assert_eq!(window.focused_pane(), first_pane);

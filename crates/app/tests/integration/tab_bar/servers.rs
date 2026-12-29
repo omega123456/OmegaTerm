@@ -264,6 +264,9 @@ fn the_rows_of_the_panes_say_which_server_they_are_on(cx: &mut TestAppContext) {
     let tab = window.shown_tab().id;
     window.click(&format!("unfold-{tab}"));
 
+    for pane in window.shown_tab().splits.pane_ids() {
+        assert!(window.is_on_screen(&format!("row-picture-{pane}")));
+    }
     for name in ["Server web1, api, Idle", "zsh, ~, Idle"] {
         assert!(window.accessible("Button", name).is_some(), "{name}");
     }

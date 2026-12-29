@@ -288,11 +288,13 @@ impl TabBar {
             place: TitleLinePlace::TabBar,
             text: row.text.clone(),
         };
-        let picture = row
-            .picture
-            .in_pane_slot(&colours)
-            .id(ElementId::NamedInteger("row-picture".into(), id.number()))
-            .debug_selector(move || format!("row-picture-{}", id.number()));
+        let picture = row.picture.as_ref().map(|picture| {
+            let slot = picture
+                .in_pane_slot(&colours)
+                .id(ElementId::NamedInteger("row-picture".into(), id.number()))
+                .debug_selector(move || format!("row-picture-{}", id.number()));
+            with_tooltip(slot, row.whereabouts.full_name())
+        });
         div()
             .id(ElementId::NamedInteger("pane-row".into(), id.number()))
             .track_focus(&focus)
@@ -322,7 +324,7 @@ impl TabBar {
                 tab_bar.update_application(cx, |application, cx| application.focus_pane(id, cx));
             }))
             .child(row.mark.drawn(&colours).size(sized(SMALL_MARK_SIZE)))
-            .child(with_tooltip(picture, row.whereabouts.full_name()))
+            .children(picture)
             .child(title.drawn(&colours))
             .child(
                 small_text(&row.time, &colours)

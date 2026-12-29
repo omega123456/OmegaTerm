@@ -10,7 +10,7 @@ use crate::application::state::Application;
 use crate::application::whereabouts::Whereabouts;
 use crate::application::worktrees::shown::ShownWorktree;
 use crate::window::marks::Mark;
-use crate::window::picture::Picture;
+use crate::window::picture::{Picture, PictureKind};
 
 use super::row_text::{tab_subtitle, time_in_status};
 
@@ -26,7 +26,7 @@ pub enum RowId {
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaneRow {
     pub id: PaneId,
-    pub picture: Picture,
+    pub picture: Option<Picture>,
     pub whereabouts: Whereabouts,
     pub text: PaneText,
     pub spoken_title: String,
@@ -247,7 +247,7 @@ impl RowSource<'_> {
         );
         let pane_rows = Some(tab)
             .filter(|tab| tab.lists_panes && tab.splits.has_several_panes())
-            .map(|tab| self.pane_rows(tab));
+            .map(|tab| self.pane_rows(tab, &picture));
         let focused = self.application.pane(tab.focused_pane);
         let agent_place = focused.and_then(|pane| pane.agent_worktree.as_ref());
         let worktree = focused.and_then(PaneState::shown_worktree);
@@ -284,15 +284,16 @@ impl RowSource<'_> {
         self.application.workspace().layout().active_tab == Some(tab.id)
     }
 
-    fn pane_rows(&self, tab: &Tab) -> Vec<PaneRow> {
-        tab.splits
+    fn pane_rows(&self, tab: &Tab, tab_picture: &Picture) -> Vec<PaneRow> {
+        let mut rows: Vec<PaneRow> = tab
+            .splits
             .pane_ids()
             .into_iter()
             .filter_map(|id| {
                 let pane = self.application.pane(id)?;
                 Some(PaneRow {
                     id,
-                    picture: Picture::of_pane(pane),
+                    picture: Some(Picture::of_pane(pane)),
                     whereabouts: Whereabouts::of(pane),
                     text: pane.text_in_a_row(),
                     spoken_title: pane.spoken_title(),
@@ -303,7 +304,15 @@ impl RowSource<'_> {
                     is_focused: self.is_shown(tab) && tab.focused_pane == id,
                 })
             })
-            .collect()
+            .collect();
+        let shared_shell = matches!(tab_picture.kind, PictureKind::Shell(_))
+            && rows
+                .iter()
+                .all(|row| row.picture.as_ref() == Some(tab_picture));
+        if shared_shell {
+            rows.iter_mut().for_each(|row| row.picture = None);
+        }
+        rows
     }
 
     fn pictured_pane<'pane>(
