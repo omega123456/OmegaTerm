@@ -212,4 +212,6 @@ fn the_status_of_a_folded_group_stays_beside_the_three_dots(cx: &mut TestAppCont
     assert_eq!(window.place_of(&header), before);
     let dots = window.place_of(&format!("group-more-{group}"));
     assert!(before.right() <= dots.left());
+    assert!(before.top() < dots.top());
+    assert!(dots.bottom() < before.bottom());
 }

@@ -8,7 +8,9 @@ use crate::app_zoom::sized;
 use crate::application::events::MenuKind;
 use crate::icons::ControlIcon;
 use crate::window::click_look::ClickLook;
-use crate::window::controls::{KeepsPressFromRow as _, TOOL_SIZE, ToolLook, tool_button};
+use crate::window::controls::{
+    KeepsPressFromRow as _, SMALL_TOOL_SIZE, TOOL_SIZE, ToolLook, tool_button,
+};
 
 use super::rows::RowId;
 use super::{CORNER, TabBar};
@@ -85,7 +87,9 @@ impl TabBar {
             icon: ControlIcon::More,
             label: format!("More for {}", line.name).into(),
         };
+        let is_group = matches!(line.row, RowId::Group(_));
         tool_button(look, &colours)
+            .when(is_group, |button| button.size(sized(SMALL_TOOL_SIZE)))
             .track_focus(&focus)
             .absolute()
             .right(sized(DOTS_EDGE))
