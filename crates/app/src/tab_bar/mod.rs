@@ -32,7 +32,7 @@ use crate::window::in_window::InWindow;
 use crate::window::marks::Mark;
 use crate::window::notice_strip::notice_strip;
 
-use dragging::{DraggedTabBarEdge, NothingToShow};
+use dragging::{DraggedTab, DraggedTabBarEdge, NothingToShow, marked_as_drop_place};
 use renaming::Renaming;
 use rows::{RowId, TabBarRows};
 
@@ -233,20 +233,39 @@ impl TabBar {
                     .role(Role::TabList)
                     .aria_label("Tabs")
                     .size_full()
+                    .flex()
+                    .flex_col()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
                     .px(sized(side_padding))
-                    .pb(sized(LIST_BOTTOM_PADDING))
                     .on_key_down(cx.listener(|tab_bar, event, window, cx| {
                         tab_bar.move_between_rows(event, InWindow { window, cx });
                     }))
-                    .children(waiting)
-                    .children(groups)
-                    .children(loose_tabs)
-                    .children(nothing_matches),
+                    .child(
+                        div()
+                            .flex_none()
+                            .children(waiting)
+                            .children(groups)
+                            .children(loose_tabs)
+                            .children(nothing_matches),
+                    )
+                    .child(self.ungroup_drop_area(cx)),
             )
             .vertical_scrollbar(&self.scroll)
             .into_any_element()
+    }
+
+    fn ungroup_drop_area(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let colours = self.colours(cx);
+        div()
+            .id("ungroup-drop-area")
+            .flex_1()
+            .min_h(sized(LIST_BOTTOM_PADDING))
+            .drag_over::<DraggedTab>(move |style, _, _, _| marked_as_drop_place(style, &colours))
+            .on_drop(cx.listener(|tab_bar, dragged: &DraggedTab, _, cx| {
+                tab_bar
+                    .change_workspace(cx, |workspace| workspace.with_tab_in_group(dragged.0, None));
+            }))
     }
 
     fn waiting_bar(&self, waiting_agents: usize, cx: &mut Context<Self>) -> Option<AnyElement> {

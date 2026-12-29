@@ -1,4 +1,4 @@
-use gpui::TestAppContext;
+use gpui::{TestAppContext, point, px};
 use omegaterm_engine::contract::agents::AgentStatus;
 use omegaterm_engine::contract::layout::{GROUP_COLOURS, Group};
 
@@ -28,6 +28,21 @@ fn a_tab_moves_into_a_new_group_and_out_again(cx: &mut TestAppContext) {
     window.right_click(&tab);
     window.choose_in_menu("Take out of the group");
 
+    assert_eq!(window.shown_tab().group, None);
+}
+
+#[gpui::test]
+fn dropping_below_the_rows_ungroups_the_only_tab(cx: &mut TestAppContext) {
+    const BLANK_AREA_Y: f32 = 400.0;
+    let mut window = window_with_a_group(cx);
+    let tab = window.shown_tab().id;
+    let selector = format!("tab-{tab}");
+    let center = window.place_of(&selector).center();
+    assert_eq!(window.shown_tab().group, Some(only_group(&window).id));
+
+    window.drag(&selector, point(center.x, px(BLANK_AREA_Y)));
+
+    assert_eq!(window.shown_tab().id, tab);
     assert_eq!(window.shown_tab().group, None);
 }
 
