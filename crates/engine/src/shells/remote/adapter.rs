@@ -66,6 +66,9 @@ impl ShellAdapter for StartingDistribution {
 }
 
 pub fn adapter_elsewhere(login_shell: LoginShell, home: PathBuf) -> Box<dyn ShellAdapter> {
+    if login_shell == LoginShell::BusyBox {
+        return Box::new(SimpleShell::busybox(home));
+    }
     if login_shell == LoginShell::Sh {
         return Box::new(SimpleShell::new(home));
     }

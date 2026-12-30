@@ -28,11 +28,14 @@ use crate::shells::remote::linux_folder::linux_folder;
 use crate::shells::remote::questions::{
     Marker, MarkerChange, Markers, Question, ShellAnswer, ShellChoices,
 };
+use crate::shells::remote::simple_shell::cancel_busybox_parts;
 use crate::shells::remote::start::{Announcement, Hooks, LoginShell};
+use crate::shells::secret::is_secret;
 use crate::terminal::messages::Message;
 
 const LINE_BREAK: char = '\n';
 const ENTER: &str = "\r";
+const LONGEST_WAIT_FOR_LOGIN: Duration = Duration::from_secs(120);
 const LONGEST_WAIT_FOR_ANSWERS: Duration = Duration::from_secs(3);
 const LONGEST_WAIT_FOR_CHANGES: Duration = Duration::from_millis(300);
 
@@ -123,8 +126,80 @@ impl Attention {
     }
 }
 
+#[derive(Debug, Default)]
+struct GuardedPrompt {
+    sequence: u64,
+    waiting: Option<PromptWait>,
+}
+
+#[derive(Debug)]
+struct PromptWait {
+    until: Instant,
+    phase: PromptPhase,
+    discard_parts: bool,
+}
+
+#[derive(Debug, PartialEq)]
+enum PromptPhase {
+    Report,
+    Receipt,
+}
+
+impl GuardedPrompt {
+    fn deadline(&self) -> Option<Instant> {
+        self.waiting.as_ref().map(|wait| wait.until)
+    }
+
+    fn wait_for_report(&mut self, patience: Duration) {
+        self.waiting = Some(PromptWait {
+            until: Instant::now() + patience,
+            phase: PromptPhase::Report,
+            discard_parts: false,
+        });
+    }
+
+    fn accepts(&self, number: &str, token: &str) -> bool {
+        let announced = self
+            .waiting
+            .as_ref()
+            .is_some_and(|wait| wait.phase == PromptPhase::Receipt);
+        !announced && number.parse::<u64>().ok() == Some(self.sequence) && is_secret(token)
+    }
+
+    fn expect(&mut self, report: &Message, patience: Duration) -> Option<Message> {
+        let (number, rest) = report.body.split_once(';')?;
+        let (token, result) = rest.split_once(';')?;
+        if !self.accepts(number, token) {
+            return None;
+        }
+        let discard_parts = self.waiting.as_ref().is_some_and(|wait| wait.discard_parts);
+        let until = Instant::now() + patience;
+        let phase = PromptPhase::Receipt;
+        self.waiting = Some(PromptWait {
+            until,
+            phase,
+            discard_parts,
+        });
+        Some(Message {
+            secret: report.secret.clone(),
+            kind: "confirmed".into(),
+            body: result.into(),
+        })
+    }
+
+    fn confirm(&mut self) -> Option<PromptWait> {
+        let wait = self.waiting.take()?;
+        if wait.phase != PromptPhase::Receipt {
+            return None;
+        }
+        self.sequence += 1;
+        Some(wait)
+    }
+}
+
 #[derive(Debug)]
 pub struct ShellElsewhere {
+    guarded: Option<GuardedPrompt>,
     patience: Patience,
     arrival: Arrival,
     attention: Attention,
@@ -141,6 +216,7 @@ pub struct ShellElsewhere {
 impl ShellElsewhere {
     pub fn starting(patience: Patience) -> Self {
         Self {
+            guarded: None,
             patience,
             arrival: Arrival::NotAnnounced,
             attention: Attention::Away,
@@ -157,6 +233,9 @@ impl ShellElsewhere {
 
     fn note_arrived_hooks(&mut self) {
         self.arrival = Arrival::HooksArrived(Instant::now());
+        if let Some(guard) = &mut self.guarded {
+            guard.wait_for_report(LONGEST_WAIT_FOR_LOGIN);
+        }
     }
 
     pub const fn take_early_text(&mut self) -> Option<EarlyText> {
@@ -183,6 +262,12 @@ impl ShellElsewhere {
         if !is_asked {
             let until = Instant::now() + self.patience.for_answers;
             self.attention = Attention::ReportingNames { until };
+        }
+    }
+
+    pub fn expect_guarded_prompt(&mut self) {
+        if let Some(guard) = &mut self.guarded {
+            guard.wait_for_report(self.patience.for_answers);
         }
     }
 
@@ -254,6 +339,49 @@ impl ShellElsewhere {
 }
 
 impl ShellLevel {
+    pub(super) fn waits_for_guarded_prompt(&self) -> bool {
+        self.elsewhere
+            .as_ref()
+            .and_then(|shell| shell.guarded.as_ref())
+            .is_some_and(|guard| guard.waiting.is_some())
+    }
+
+    pub(super) fn cancel_parts_after_receipt(&mut self) {
+        let guard = self
+            .elsewhere
+            .as_mut()
+            .and_then(|shell| shell.guarded.as_mut());
+        if let Some(wait) = guard.and_then(|guard| guard.waiting.as_mut()) {
+            wait.discard_parts = true;
+        }
+    }
+
+    fn expects_guarded_result(&self, report: &Message) -> bool {
+        let Some(shell) = &self.elsewhere else {
+            return false;
+        };
+        if shell.hooks_arrived().is_none() {
+            return false;
+        }
+        let kind = report.body.split(';').nth(2);
+        match self.stage {
+            Stage::Starting => kind == Some("ready"),
+            Stage::Typing => {
+                let answered =
+                    matches!(&shell.attention, Attention::Asked(question) if question.is_answered);
+                answered && kind == Some("answered")
+            }
+            Stage::Submitted(_) | Stage::Running(_) if self.adapter.has_waiting_lines() => {
+                kind == Some("part")
+            }
+            Stage::Submitted(_) | Stage::Running(_) if self.waits_for_guarded_prompt() => {
+                kind == Some("ready")
+            }
+            Stage::Submitted(_) | Stage::Running(_) => matches!(kind, Some("ready" | "unfinished")),
+            Stage::Ended(_) => false,
+        }
+    }
+
     fn is_empty_enter_waiting_for_echo(&self) -> bool {
         let Stage::Submitted(submission) = &self.stage else {
             return false;
@@ -271,7 +399,9 @@ impl ShellLevel {
     }
 
     pub fn attention_ends(&self) -> Option<Instant> {
-        self.elsewhere.as_ref()?.attention.until()
+        let shell = self.elsewhere.as_ref()?;
+        let deadline = shell.guarded.as_ref().and_then(GuardedPrompt::deadline);
+        deadline.or_else(|| shell.attention.until())
     }
 
     pub fn history_elsewhere(&self) -> Option<String> {
@@ -453,6 +583,17 @@ impl PaneSession {
             self.take_announcement(message);
             return;
         }
+        let guarded = shell.guarded.is_some();
+        let shared = matches!(
+            message.kind.as_str(),
+            "early" | "place" | "names" | "answer"
+        );
+        let needs_receipt = guarded && !shared;
+        if needs_receipt {
+            self.take_guarded_message(message);
+            self.note_change();
+            return;
+        }
         match message.kind.as_str() {
             "early" if shell.arrival == Arrival::ReceivingHooks => self.hooks_have_arrived(message),
             "place" => shell.working_copy = ReportedWorkingCopy::read(message),
@@ -473,9 +614,123 @@ impl PaneSession {
         self.note_change();
     }
 
+    fn take_guarded_message(&mut self, message: &Message) {
+        match message.kind.as_str() {
+            "plain" => self.abandon_guarded_input(),
+            "on-error" => self.expect_aborted_eval(message),
+            "confirmed" => self.confirm_guarded_request(message),
+            "expect" => self.expect_guarded_result(message),
+            _ => {}
+        }
+    }
+
+    fn confirm_guarded_request(&mut self, message: &Message) {
+        let level = self.levels.current_mut();
+        let guard = level
+            .elsewhere
+            .as_mut()
+            .and_then(|shell| shell.guarded.as_mut());
+        let Some(wait) = guard.and_then(GuardedPrompt::confirm) else {
+            return;
+        };
+        if wait.discard_parts {
+            self.discard_guarded_parts();
+            return;
+        }
+        self.finish_guarded_request(message);
+    }
+
+    fn expect_guarded_result(&mut self, message: &Message) {
+        let level = self.levels.current_mut();
+        if !level.expects_guarded_result(message) {
+            return;
+        }
+        let Some(shell) = &mut level.elsewhere else {
+            return;
+        };
+        let Some(guard) = &mut shell.guarded else {
+            return;
+        };
+        let Some(confirmed) = guard.expect(message, shell.patience.for_answers) else {
+            return;
+        };
+        if let Some(token) = message.body.split(';').nth(1) {
+            self.shell.expect_prompt(token, confirmed);
+        }
+    }
+
+    fn expect_aborted_eval(&mut self, message: &Message) {
+        let Some((number, token)) = message.body.split_once(';') else {
+            return;
+        };
+        let level = self.levels.current();
+        let running = matches!(level.stage, Stage::Submitted(_) | Stage::Running(_));
+        let evaluating = running && !level.waits_for_guarded_prompt();
+        let guard = level
+            .elsewhere
+            .as_ref()
+            .and_then(|shell| shell.guarded.as_ref());
+        let valid = evaluating && guard.is_some_and(|guard| guard.accepts(number, token));
+        if !valid {
+            return;
+        }
+        let fallback = Message {
+            secret: message.secret.clone(),
+            kind: "plain".into(),
+            body: String::new(),
+        };
+        self.shell.expect_prompt(token, fallback);
+    }
+
+    fn abandon_guarded_input(&mut self) {
+        self.forget_waiting_input();
+        self.go_on_with_plain_shell();
+    }
+
+    fn discard_guarded_parts(&mut self) {
+        let level = self.levels.current_mut();
+        level.adapter.forget_waiting_lines();
+        let discard = cancel_busybox_parts();
+        level.echo.line_sent(&discard);
+        if let Some(shell) = &mut level.elsewhere {
+            shell.expect_guarded_prompt();
+        }
+        self.shell.write(discard);
+    }
+
+    fn finish_guarded_request(&mut self, message: &Message) {
+        let level = self.levels.current_mut();
+        level.echo.stop_hiding(Instant::now());
+        let (kind, body) = message.body.split_once(';').unwrap_or((&message.body, ""));
+        match kind {
+            "part" => {
+                self.sends_next_lines();
+                return;
+            }
+            "unfinished" => {
+                let text = level.stage.command_text().unwrap_or_default();
+                let output = level.echo.release();
+                self.show_output(&output);
+                self.continue_typing(text);
+            }
+            "ready" => {
+                let result = Message {
+                    secret: message.secret.clone(),
+                    kind: kind.into(),
+                    body: body.into(),
+                };
+                self.shell_elsewhere_is_ready(&result);
+            }
+            "answered" => {}
+            _ => return,
+        }
+        self.shell_listens();
+    }
+
     fn take_announcement(&mut self, message: &Message) {
         let is_announcement = message.kind == "there";
         let announcement = Announcement::read(message).filter(|_| is_announcement);
+        let announcement = announcement.filter(|start| start.login_shell != LoginShell::BusyBox);
         let Some(announcement) = announcement else {
             return;
         };
@@ -508,6 +763,7 @@ impl PaneSession {
         }
         .typed()?;
         if let Some(shell) = &mut level.elsewhere {
+            shell.guarded = (login_shell == LoginShell::BusyBox).then(GuardedPrompt::default);
             shell.arrival = Arrival::ReceivingHooks;
             shell.markers = choices.markers();
         }
@@ -647,6 +903,17 @@ impl PaneSession {
         let Some(shell) = level.elsewhere.as_mut().filter(|_| is_over) else {
             return;
         };
+        let waiting_for_receipt = shell
+            .guarded
+            .as_ref()
+            .is_some_and(|guard| guard.deadline().is_some());
+        let question_timed_out =
+            shell.guarded.is_some() && matches!(shell.attention, Attention::Asked(_));
+        let lost_sync = waiting_for_receipt || question_timed_out;
+        if lost_sync {
+            self.abandon_guarded_input();
+            return;
+        }
         if matches!(shell.attention, Attention::Submitted { .. }) {
             level.echo.stop_hiding(now);
             self.begin_running();

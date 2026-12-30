@@ -123,7 +123,7 @@ impl Stage {
         }
     }
 
-    fn command_text(&self) -> Option<String> {
+    pub(super) fn command_text(&self) -> Option<String> {
         match self {
             Self::Submitted(submission) => Some(submission.command.text.clone()),
             Self::Running(command) => command.text.clone(),
@@ -208,6 +208,10 @@ impl PaneSession {
         }
         self.shell.write(typed);
         level.stage = Stage::Submitted(submission);
+        let has_parts = level.adapter.has_waiting_lines();
+        if let Some(shell) = level.elsewhere.as_mut().filter(|_| has_parts) {
+            shell.expect_guarded_prompt();
+        }
         if let Some(shell) = &mut level.elsewhere {
             shell.expect_confirmation();
         }
@@ -304,6 +308,9 @@ impl PaneSession {
             shell.expect_confirmation();
         }
         let is_last = !level.adapter.has_waiting_lines();
+        if let Some(shell) = level.elsewhere.as_mut().filter(|_| !is_last) {
+            shell.expect_guarded_prompt();
+        }
         self.shell.write(lines);
         if is_last {
             self.release_held_input();

@@ -12,6 +12,8 @@ use crate::terminal::messages::Message;
 
 const REMOTE_SCRIPTS: &str = "remote";
 const START_SCRIPT: &str = "start.sh";
+const BUSYBOX_START: &str = "busybox-start.sh";
+const NORMAL_TOOLS: &str = "normal_tools || give_up";
 const RECEIVING_SCRIPT: &str = "receive.sh";
 const ESCAPE_PLACE: &str = "ESCAPE";
 const BELL_PLACE: &str = "BELL";
@@ -37,6 +39,10 @@ const FILES_OF_BASH: &[TypedFile] = &[TypedFile {
 const FILES_OF_SH: &[TypedFile] = &[TypedFile {
     name: "shrc",
     scripts: &["remote/common.sh", "remote/hooks.sh"],
+}];
+const FILES_OF_BUSYBOX: &[TypedFile] = &[TypedFile {
+    name: "shrc",
+    scripts: &["remote/busybox.sh", "remote/common.sh", "remote/hooks.sh"],
 }];
 const FILES_OF_ZSH: &[TypedFile] = &[
     TypedFile {
@@ -68,6 +74,7 @@ pub enum LoginShell {
     Bash,
     Zsh,
     Sh,
+    BusyBox,
     UnusableSh,
     Other,
 }
@@ -79,6 +86,7 @@ impl LoginShell {
             "bash" => Self::Bash,
             "zsh" => Self::Zsh,
             "sh" => Self::Sh,
+            "busybox" => Self::BusyBox,
             "other sh" => Self::UnusableSh,
             _ => Self::Other,
         }
@@ -89,6 +97,7 @@ impl LoginShell {
             Self::OldBash | Self::Bash => FILES_OF_BASH,
             Self::Zsh => FILES_OF_ZSH,
             Self::Sh => FILES_OF_SH,
+            Self::BusyBox => FILES_OF_BUSYBOX,
             Self::UnusableSh | Self::Other => &[],
         }
     }
@@ -135,7 +144,11 @@ fn start_command_with_places(scripts: &Path) -> io::Result<String> {
 }
 
 pub fn start_of_ssh(scripts: &Path) -> io::Result<String> {
-    Ok(for_any_login_shell(&start_command_with_places(scripts)?))
+    let remote = scripts.join(REMOTE_SCRIPTS);
+    let start = fs::read_to_string(remote.join(START_SCRIPT))?;
+    let probe = fs::read_to_string(remote.join(BUSYBOX_START))?;
+    let ssh_start = start.replace(NORMAL_TOOLS, probe.trim_end());
+    Ok(for_any_login_shell(&in_one_line(&ssh_start)))
 }
 
 pub fn give_start_of_ssh(setup: &ShellSetup) -> io::Result<()> {

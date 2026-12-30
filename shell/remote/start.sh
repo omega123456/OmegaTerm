@@ -5,15 +5,23 @@ give_up() {
     stty echo 2>/dev/null
     exit $status_when_it_can_not_start
 }
-for program in cat id mktemp od rm rmdir sed stty tr; do
-    command -v $program >/dev/null || give_up
-done
+normal_tools() {
+    for program in cat id mktemp od rm rmdir sed stty tr; do
+        command -v $program >/dev/null || return 1
+    done
+}
+kind=other
+shell=$3
+normal_tools || give_up
 ( : </dev/tty ) 2>/dev/null || give_up
 stty -echo || give_up
 IFS=
 set -f
 encode() {
-    printf %s $1 | od -An -v -tx1 | tr -dc 0-9a-f | sed s/../%\&/g
+    case $kind in
+        busybox) printf %s $1 | busybox_hex | sed s/../%\&/g;;
+        *) printf %s $1 | od -An -v -tx1 | tr -dc 0-9a-f | sed s/../%\&/g;;
+    esac
 }
 receive() {
     received=
@@ -41,19 +49,21 @@ find_kind_by_version() {
 }
 newline=$(echo; echo x)
 newline=${newline%x}
-user=$(id -un)
 find_own_shell() {
     shell=${SHELL:-$(getent passwd $user || grep ^$user: /etc/passwd)}
     shell=${shell##*:}
 }
-shell=$3
-[ ${shell:-own} = own ] && find_own_shell
-kind=other
-case ${shell##*/} in
-    zsh) kind=zsh;;
-    bash) find_kind_by_version;;
-    sh | dash | ash) kind=other\ sh; find_kind_by_version;;
-esac
+identify_shell() {
+    [ $kind = busybox ] && return
+    user=$(id -un)
+    [ ${shell:-own} = own ] && find_own_shell
+    case ${shell##*/} in
+        zsh) kind=zsh;;
+        bash) find_kind_by_version;;
+        sh | dash | ash) kind=other\ sh; find_kind_by_version;;
+    esac
+}
+identify_shell
 can_make_folder_in() {
     rmdir $(mktemp -d $1/omegaterm.XXXXXX)
 }
@@ -65,10 +75,14 @@ find_temporary_folder() {
     can_make_folder_in $temporary_folder || give_up
 }
 case $kind in
-    other*) ;;
-    *) { find_temporary_folder; } 2>/dev/null;;
+    busybox) secret=$(busybox_random) || give_up;;
+    *)
+        case $kind in
+            other*) ;;
+            *) { find_temporary_folder; } 2>/dev/null;;
+        esac
+        secret=$(od -An -v -N16 -tx1 /dev/urandom | tr -dc 0-9a-f);;
 esac
-secret=$(od -An -v -N16 -tx1 /dev/urandom | tr -dc 0-9a-f)
 [ ${#secret} = $letters_in_a_secret ] || give_up
 printf %s ESCAPE]9278\;NUMBER\;there\;$secret\;$kind\;$(encode $user)\;$(encode $HOME)BELL
 receive omegaterm-begin

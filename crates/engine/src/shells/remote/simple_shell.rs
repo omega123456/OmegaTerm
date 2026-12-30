@@ -20,8 +20,14 @@ const END_QUESTION: &str = " && :; } 2>/dev/null";
 const RUN_COMMAND: &str = "; eval \"$omegaterm_command\"";
 const GOES_ON_IN_NEXT_LINE: &str = "\\";
 
+const GUARDED_BEGIN: &str = "omegaterm_try_command '";
+const GUARDED_END: &str = "' 2>/dev/null && { omegaterm_before_eval; \
+    eval \"$omegaterm_command\"; omegaterm_after_eval 2>/dev/null; }";
+const GUARDED_PAYLOAD: usize = LONGEST_LINE - GUARDED_BEGIN.len() - GUARDED_END.len();
+
 pub struct SimpleShell {
     home: PathBuf,
+    needs_receipt: bool,
     waiting_lines: VecDeque<String>,
 }
 
@@ -29,8 +35,15 @@ impl SimpleShell {
     pub const fn new(home: PathBuf) -> Self {
         Self {
             home,
+            needs_receipt: false,
             waiting_lines: VecDeque::new(),
         }
+    }
+
+    pub const fn busybox(home: PathBuf) -> Self {
+        let mut shell = Self::new(home);
+        shell.needs_receipt = true;
+        shell
     }
 }
 
@@ -40,7 +53,10 @@ impl ShellAdapter for SimpleShell {
     }
 
     fn submit(&mut self, command: &ShellCommand) -> io::Result<Vec<u8>> {
-        self.waiting_lines = lines_of(&command.text);
+        self.waiting_lines = match self.needs_receipt {
+            true => guarded_lines(&command.text),
+            false => lines_of(&command.text),
+        };
         Ok(self.next_lines().unwrap_or_default())
     }
 
@@ -81,13 +97,38 @@ impl ShellAdapter for SimpleShell {
     }
 
     fn ask(&self, question: &Question) -> Option<Vec<u8>> {
-        let line = format!("{BEGIN_QUESTION}'{}'{END_QUESTION}", question.in_octal());
+        let unsupported = self.needs_receipt && matches!(question, Question::ReadChanges { .. });
+        if unsupported {
+            return None;
+        }
+        let encoded = question.in_octal();
+        let line = match self.needs_receipt {
+            true => format!("omegaterm_query '{encoded}' 2>/dev/null"),
+            false => format!("{BEGIN_QUESTION}'{encoded}'{END_QUESTION}"),
+        };
         can_be_typed(&line).then(|| typed(&line))
     }
 }
 
+pub(crate) fn cancel_busybox_parts() -> Vec<u8> {
+    typed("omegaterm_cancel 2>/dev/null")
+}
+
 fn typed(line: &str) -> Vec<u8> {
     format!("{CLEAR_LINE}{line}{ENTER}").into_bytes()
+}
+
+fn guarded_lines(command: &str) -> VecDeque<String> {
+    let encoded = Question::RunCommand(command.into()).in_octal();
+    let mut rest = encoded.as_str();
+    let mut lines = VecDeque::new();
+    while rest.len() > GUARDED_PAYLOAD {
+        let (part, remaining) = rest.split_at(GUARDED_PAYLOAD);
+        lines.push_back(format!("omegaterm_part '{part}' 2>/dev/null"));
+        rest = remaining;
+    }
+    lines.push_back(format!("{GUARDED_BEGIN}{rest}{GUARDED_END}"));
+    lines
 }
 
 fn lines_of(command: &str) -> VecDeque<String> {

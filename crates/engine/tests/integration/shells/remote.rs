@@ -198,6 +198,17 @@ fn the_start_command_passes_through_every_shell_and_holds_only_a_number() {
 }
 
 #[test]
+fn only_ssh_includes_the_busybox_probe() {
+    let scripts = scripts();
+    let ssh = start_of_ssh(&scripts).unwrap();
+    assert!(ssh.contains("busybox_login"));
+    assert!(!ssh.contains(['\n', '"']));
+    assert_eq!(ssh.matches('\'').count(), 2);
+    let regular = start_command(&scripts, NUMBER).unwrap();
+    assert!(!regular.contains("busybox_login"));
+}
+
+#[test]
 fn hooks_are_typed_in_short_printable_lines_between_two_marks() {
     let scripts = scripts();
     let long_folder = PathBuf::from(format!("/home/é's/{}", "long-name/".repeat(200)));
@@ -206,6 +217,7 @@ fn hooks_are_typed_in_short_printable_lines_between_two_marks() {
         LoginShell::Bash,
         LoginShell::Zsh,
         LoginShell::Sh,
+        LoginShell::BusyBox,
     ] {
         let hooks = Hooks {
             folder: Some(&long_folder),

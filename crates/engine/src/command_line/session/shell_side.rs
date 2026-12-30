@@ -56,6 +56,10 @@ impl ShellSide {
         }
     }
 
+    pub fn expect_prompt(&mut self, token: &str, confirmed: Message) {
+        self.scanner.expect_prompt(token, confirmed);
+    }
+
     pub fn accept(&mut self, secret: String) {
         self.scanner.accept(secret);
     }

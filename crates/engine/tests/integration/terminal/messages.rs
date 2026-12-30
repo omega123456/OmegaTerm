@@ -7,7 +7,9 @@ use omegaterm_engine::contract::colours::ColourPalette;
 use omegaterm_engine::contract::snapshot::PaneSize;
 use omegaterm_engine::shells::posix_paths::path_from_fish;
 use omegaterm_engine::terminal::emulator::{Emulator, EmulatorSetup};
-use omegaterm_engine::terminal::messages::{ProgressReport, Scanner, StandardMessage, StreamPiece};
+use omegaterm_engine::terminal::messages::{
+    Message, ProgressReport, Scanner, StandardMessage, StreamPiece,
+};
 use proptest::prelude::*;
 
 const SECRET: &str = "s3cret";
@@ -57,6 +59,43 @@ fn own_messages_are_taken_out_in_order() {
 fn messages_without_the_secret_disappear() {
     let pieces = split("a\x1b]9278;ready;0;/fake\x07b\x1b]9278;wrong;ready\x1b\\c");
     assert_eq!(pieces, [StreamPiece::Screen(b"abc".to_vec())]);
+}
+
+#[test]
+fn a_receipt_confirms_only_one_prompt_of_the_shell_that_announced_it() {
+    let mut scanner = Scanner::new(SECRET.into());
+    let confirmed = Message {
+        secret: SECRET.into(),
+        kind: "confirmed".into(),
+        body: "ready;0;/;".into(),
+    };
+    let receipt = b"\x1b]9278;receipt-token;receipt\x07";
+    assert!(scanner.split(receipt).is_empty());
+    scanner.expect_prompt("receipt-token", confirmed.clone());
+    for forged in [
+        "\x1b]9278;other;receipt\x07",
+        "\x1b]9278;receipt-token;ready\x07",
+        "\x1b]9278;receipt-token;receipt\x18",
+        "\x1b]9278;s3cret;confirmed;ready;0;/;\x07",
+    ] {
+        assert!(scanner.split(forged.as_bytes()).is_empty());
+    }
+    let (beginning, end) = receipt.split_at(receipt.len() - 1);
+    assert!(scanner.split(beginning).is_empty());
+    assert_eq!(
+        scanner.split(end),
+        [StreamPiece::Message(confirmed.clone())]
+    );
+    assert!(scanner.split(b"$").is_empty());
+    assert_eq!(
+        scanner.split(b" output"),
+        [StreamPiece::Screen(b"output".to_vec())]
+    );
+    assert!(scanner.split(receipt).is_empty());
+    scanner.expect_prompt("receipt-token", confirmed);
+    scanner.stop_accepting(SECRET);
+    assert!(scanner.split(receipt).is_empty());
+    assert_eq!(scanner.split(b"$ "), [StreamPiece::Screen(b"$ ".to_vec())]);
 }
 
 fn secrets_of_messages(pieces: &[StreamPiece]) -> Vec<&str> {

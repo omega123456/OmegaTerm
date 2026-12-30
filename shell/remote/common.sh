@@ -20,6 +20,10 @@ omegaterm_find_env_file() {
 
 omegaterm_remove_folder() {
     [ -n "${omegaterm_folder-}" ] || return 0
+    if [ -n "${omegaterm_busybox-}" ]; then
+        omegaterm_tool rm -rf "$omegaterm_folder"
+        return
+    fi
     command rm -rf "$omegaterm_folder"
 }
 
@@ -263,6 +267,7 @@ omegaterm_read_status() {
 }
 
 omegaterm_describe_changes() {
+    [ -z "${omegaterm_busybox-}" ] || { printf unknown && return; }
     omegaterm_find_repository || { printf unknown && return; }
     omegaterm_names_a_program && { printf refused && return; }
     omegaterm_find_ceiling || { printf unknown && return; }

@@ -43,6 +43,31 @@ fn command_of(text: &str) -> ShellCommand {
     }
 }
 
+#[test]
+fn busybox_wraps_every_line_and_asks_before_sending_another_part() {
+    const MAX_TYPED_BYTES: usize = 902;
+    let mut shell = adapter_elsewhere(LoginShell::BusyBox, PathBuf::from("/home"));
+    let long = "echo 'abc'\n".repeat(LONGEST_LINE);
+    for command in ["", "echo ok", long.as_str()] {
+        let mut line = shell.submit(&command_of(command)).unwrap();
+        while shell.has_waiting_lines() {
+            assert!(line.starts_with(b"\x15omegaterm_part '"));
+            assert!(line.len() <= MAX_TYPED_BYTES);
+            line = shell.next_lines().unwrap();
+        }
+        assert!(line.starts_with(b"\x15omegaterm_try_command '"));
+        assert!(line.len() <= MAX_TYPED_BYTES);
+        assert!(line.ends_with(b"}\r"));
+    }
+    assert!(shell.ask(&Question::ReadChanges { number: 1 }).is_none());
+    let files = Question::ListFiles {
+        number: 1,
+        start_of_path: String::new(),
+    };
+    let query = shell.ask(&files).unwrap();
+    assert!(query.starts_with(b"\x15omegaterm_query '"));
+}
+
 fn scripts() -> PathBuf {
     BundledFolders::of_current_program()
         .unwrap()

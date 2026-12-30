@@ -54,7 +54,10 @@ omegaterm_leave() {
 omegaterm_make_folder() {
     usual_mask=$(umask)
     umask 077
-    folder=$(mktemp -d "$temporary_folder/omegaterm.XXXXXX") || exit 1
+    case $kind in
+        busybox) busybox_folder || exit 1 ;;
+        *) folder=$(mktemp -d "$temporary_folder/omegaterm.XXXXXX") || exit 1 ;;
+    esac
     trap omegaterm_clean_up EXIT
     trap 'omegaterm_leave $status_after_hang_up' HUP
     trap 'omegaterm_leave $status_after_termination' TERM
@@ -127,6 +130,10 @@ omegaterm_silence_bash() {
 omegaterm_run_sh() {
     [ -z "${ENV+set}" ] || export OMEGATERM_USER_ENV="$ENV"
     export ENV="$folder/$1"
+    if [ "$kind" = busybox ] && [ "$start_kind" = login ]; then
+        omegaterm_run_shell "$shell" -il
+        return
+    fi
     omegaterm_run_shell "$shell" -i
 }
 
@@ -140,6 +147,9 @@ omegaterm_run_bash() {
 }
 
 omegaterm_run_simple_sh() {
+    if [ "$kind" = busybox ]; then
+        export OMEGATERM_TOOL_PATH="$PATH" HISTFILE="$folder/history"
+    fi
     export OMEGATERM_SHELL="$shell" OMEGATERM_START_KIND="$start_kind"
     omegaterm_run_sh shrc
 }
@@ -171,6 +181,6 @@ omegaterm_make_folder
 omegaterm_begin_session
 case $kind in
     zsh) omegaterm_run_zsh ;;
-    sh) omegaterm_run_simple_sh ;;
+    sh | busybox) omegaterm_run_simple_sh ;;
     *) omegaterm_run_bash ;;
 esac

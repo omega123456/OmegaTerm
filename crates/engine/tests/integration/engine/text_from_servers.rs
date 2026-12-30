@@ -1,5 +1,8 @@
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
+
+use omegaterm_engine::command_line::session::PaneInput;
 
 use omegaterm_engine::contract::activity::PaneActivity;
 use omegaterm_engine::contract::input::NamedKey;
@@ -7,8 +10,8 @@ use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::folders::PersonalFolders;
 
 use super::pane_tester::{PaneTester, Plan};
-use super::ssh_sessions::{SUSPENDED, ZSH, begin_ssh_to, prepare, waiting_in};
-use super::ssh_stand_in::{server_home, wait_for_server};
+use super::ssh_sessions::{SUSPENDED, ZSH, begin_ssh_to, options, prepare, waiting_in};
+use super::ssh_stand_in::{latest_server, server_home, wait_for_server};
 use super::stand_in::{self, StandIn};
 use super::user_stand_ins::{
     TidyTester, User, add_user, home_of, install as install_users, write_start_files,
@@ -83,6 +86,12 @@ impl FakedShell<'_> {
 
     fn reached(&self) -> PaneTester {
         let tester = waiting_in(ZSH);
+        if self.kind == "busybox" {
+            const ANSWER_TIMEOUT: Duration = Duration::from_millis(400);
+            let mut session = options(true);
+            session.patience.for_answers = ANSWER_TIMEOUT;
+            tester.tell_session(PaneInput::UseOptions(session));
+        }
         self.write_in(&tester.home);
         begin_ssh_to(&tester, SERVER);
         let notes = server_home(&tester.home, SERVER);
@@ -126,6 +135,149 @@ fn expect_only_the_text_of_the_person(tester: &PaneTester, text: &str) {
     });
     expect_ssh_was_not_suspended(tester);
     assert_eq!(lines_read_by_server(tester), format!("{text}\n"));
+}
+
+fn busybox_waiting_for_input(after_command: &str) -> PaneTester {
+    let startup = r#"
+first=11111111111111111111111111111111
+second=22222222222222222222222222222222
+receipt() { printf '\033]9278;%s;receipt\007$ ' "$1"; }
+tell 'early;ignored%0A'
+stty echo
+tell "expect;0;$first;ready;0;/home/me;"
+receipt "$first"
+IFS= read -r command
+"#;
+    let tester = FakedShell {
+        kind: "busybox",
+        says_at_once: "",
+        goes_on: &format!("{startup}{after_command}"),
+    }
+    .reached();
+    let_server_go_on(&tester.home);
+    wait_for_server(&tester, Some(SERVER));
+    tester.wait_for_command_line();
+    assert!(!tester.command_line().contains("ignored"));
+    tester
+}
+
+#[test]
+fn a_busybox_command_needs_the_matching_prompt_receipt() {
+    let tester = busybox_waiting_for_input(
+        r#"
+case $command in *omegaterm_try_command*) echo guarded ;; esac
+tell 'ready;0;/wrong;'
+tell listening
+tell "expect;0;$first;ready;0;/wrong;"
+tell "expect;1;$first;answered"
+tell "expect;1;$second;ready;1;/home/me;"
+tell "expect;1;$first;ready;0;/wrong;"
+receipt "$first"
+receipt "$second"
+answer_every_line
+"#,
+    );
+    let finished = tester.run("false");
+    assert_eq!(finished.exit_status.0, 1);
+    assert!(tester.output().contains("guarded"));
+}
+
+#[test]
+fn an_aborted_busybox_eval_leaves_a_visible_manual_prompt() {
+    let tester = busybox_waiting_for_input(
+        r#"
+tell "on-error;1;$second"
+receipt "$second"
+printf '\033]9278;%s;aborted\007$ ' "$second"
+answer_every_line
+"#,
+    );
+    tester.enter(". ./missing");
+    tester.wait_until("the manual prompt appears", |tester| {
+        latest_server(tester).is_none() && tester.output().contains("$ ")
+    });
+    tester.enter("manual input");
+    expect_only_the_text_of_the_person(&tester, "manual input");
+}
+
+#[test]
+fn unfinished_busybox_input_releases_background_output() {
+    let tester = busybox_waiting_for_input(
+        r#"
+echo before-continuation
+stty -echo
+tell "expect;1;$second;unfinished"
+receipt "$second"
+echo after-continuation
+IFS= read -r continuation
+echo background-output
+third=33333333333333333333333333333333
+tell "expect;2;$third;ready;0;/home/me;"
+receipt "$third"
+answer_every_line
+"#,
+    );
+    tester.enter("echo unfinished");
+    tester.wait_for_output("after-continuation");
+    tester.wait_until("the line can be edited again", |tester| {
+        tester.command_line().contains("echo unfinished")
+    });
+    assert!(tester.output().contains("before-continuation"));
+    let finished = tester.run("echo continued");
+    assert!(finished.exit_status.is_success());
+    assert!(tester.output().contains("background-output"));
+}
+
+const LONG_COMMAND: usize = 1200;
+
+#[test]
+fn cancelling_busybox_parts_waits_for_the_receipt_and_discards_the_paste() {
+    let tester = busybox_waiting_for_input(
+        r#"
+tell "expect;1;$second;part"
+until [ -e "$HOME/cancel" ]; do sleep 0.01; done
+receipt "$second"
+IFS= read -r discard
+case $discard in *omegaterm_cancel*) echo discarded ;; esac
+third=33333333333333333333333333333333
+tell "expect;2;$first;unfinished"
+tell "expect;2;$third;ready;130;/home/me;"
+receipt "$third"
+answer_every_line
+"#,
+    );
+    tester.enter(&"x".repeat(LONG_COMMAND));
+    tester.wait_until("the first part is in flight", |tester| {
+        tester.activity().is_running()
+    });
+    tester.press_control('c');
+    tester.ask_text("held text");
+    fs::write(server_home(&tester.home, SERVER).join("cancel"), "").unwrap();
+    tester.wait_for_output("discarded");
+    tester.wait_until("typing continues in fish", |tester| {
+        tester.command_line().contains("held text")
+    });
+    assert!(lines_read_by_server(&tester).is_empty());
+}
+
+#[test]
+fn losing_a_busybox_receipt_drops_the_remaining_paste_and_keeps_ssh_open() {
+    let tester = busybox_waiting_for_input(
+        r#"
+case $command in *omegaterm_part*) echo partial ;; esac
+tell "expect;1;$second;part"
+receipt "$first"
+tell listening
+answer_every_line
+"#,
+    );
+    tester.enter(&"x".repeat(LONG_COMMAND));
+    tester.wait_for_output("partial");
+    tester.wait_until("the pane returns to plain SSH", |tester| {
+        latest_server(tester).is_none() && tester.snapshot().command_line.is_none()
+    });
+    tester.enter("manual input");
+    expect_only_the_text_of_the_person(&tester, "manual input");
 }
 
 #[test]

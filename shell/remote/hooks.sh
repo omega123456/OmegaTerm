@@ -11,10 +11,17 @@ omegaterm_remove_folder_at_end() {
 }
 
 [ -z "$omegaterm_removes_folder" ] || omegaterm_remove_folder_at_end
-[ "$omegaterm_start_kind" = login ] && [ -f /etc/profile ] && command . /etc/profile
-[ "$omegaterm_start_kind" = login ] && [ -f ~/.profile ] && command . ~/.profile
-omegaterm_find_env_file
-command . "$REPLY"
+if [ -z "${omegaterm_busybox-}" ]; then
+    omegaterm_tool() { command "$@"; }
+    [ "$omegaterm_start_kind" = login ] && [ -f /etc/profile ] && command . /etc/profile
+    [ "$omegaterm_start_kind" = login ] && [ -f ~/.profile ] && command . ~/.profile
+fi
+omegaterm_env_file=$(omegaterm_find_env_file; printf '%s' "$REPLY")
+case ${omegaterm_busybox-} in
+    yes) . "$omegaterm_env_file" ;;
+    *) command . "$omegaterm_env_file" ;;
+esac
+unset omegaterm_env_file
 
 omegaterm_line_break='
 '
@@ -45,7 +52,7 @@ omegaterm_decode() {
 }
 
 omegaterm_read_file() {
-    REPLY=$(command cat "$1")
+    REPLY=$(omegaterm_tool cat "$1")
 }
 
 omegaterm_list_builtins() {
@@ -53,7 +60,7 @@ omegaterm_list_builtins() {
     for name in . : '[' alias bg break cd chdir command continue echo eval exec exit export \
         false fc fg getopts hash help history jobs kill let local printf pwd read readonly \
         return set shift source test times trap true type ulimit umask unalias unset wait; do
-        command -v "$name" >/dev/null && printf '%s\n' "$name"
+        type "$name" >/dev/null && printf '%s\n' "$name"
     done
 }
 
@@ -67,7 +74,7 @@ omegaterm_list_aliases() {
 }
 
 omegaterm_restore_typing_mode() {
-    command stty echo icanon icrnl isig opost
+    omegaterm_tool stty echo icanon icrnl isig opost
 }
 
 omegaterm_report_at_prompt() {
@@ -75,8 +82,10 @@ omegaterm_report_at_prompt() {
     set +f
     omegaterm_restore_typing_mode
     omegaterm_report_place
-    omegaterm_encode_word "$PWD"
-    omegaterm_tell "ready;$omegaterm_exit_code;$REPLY;"
+    if [ -z "${omegaterm_busybox-}" ]; then
+        omegaterm_encode_word "$PWD"
+        omegaterm_tell "ready;$omegaterm_exit_code;$REPLY;"
+    fi
     omegaterm_report_commands "$(omegaterm_list_aliases)$omegaterm_line_break$omegaterm_builtins"
     omegaterm_report_programs
 }
@@ -100,7 +109,7 @@ omegaterm_is_unfinished() {
         *[!\\]\\) return 0 ;;
     esac
     case $(omegaterm_check_syntax "$1") in
-        *'nd of file'* | *nterminated* | *'EOF in'* | *"Missing '}'"*) return 0 ;;
+        *'nd of file'* | *nterminated* | *'EOF in'* | *"issing '}'"*) return 0 ;;
     esac
     omegaterm_ends_inside_here_document "$1"
 }
@@ -133,6 +142,13 @@ omegaterm_answer() {
 omegaterm_install() {
     omegaterm_builtins=$(omegaterm_list_builtins 2>/dev/null)
     unset PS1 PS2
+    if [ -n "${omegaterm_busybox-}" ]; then
+        unset HISTFILE
+        HISTFILE=$omegaterm_folder/history
+        omegaterm_plain_prompt
+        omegaterm_result 0 2>/dev/null
+        return
+    fi
     PS1='$({ omegaterm_exit_code=$?; omegaterm_report_at_prompt >/dev/tty || :; omegaterm_tell listening; exit $omegaterm_exit_code; } 2>/dev/null)'
     PS2='$({ omegaterm_exit_code=$?; omegaterm_tell unfinished; exit $omegaterm_exit_code; } 2>/dev/null)'
 }

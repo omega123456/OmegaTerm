@@ -23,6 +23,7 @@ const HEX_BASE: u32 = 16;
 const ESCAPED_BYTE_LENGTH: usize = 3;
 
 const OWN_START: &str = "9278;";
+const MANUAL_PROMPT: &[u8] = b"$ ";
 const FOLDER_CODE: &str = "7";
 const PROGRESS_CODE: &str = "9";
 const PROMPT_MARK_CODE: &str = "133";
@@ -70,7 +71,14 @@ pub enum StreamPiece {
     Standard(StandardMessage),
 }
 
+struct PromptReceipt {
+    sequence: String,
+    confirmed: Message,
+}
+
 pub struct Scanner {
+    prompt_receipt: Option<PromptReceipt>,
+    hides_manual_prompt: bool,
     accepted_secrets: Vec<String>,
     pending: PendingBytes,
 }
@@ -164,6 +172,8 @@ impl Sequence {
 impl Scanner {
     pub fn new(secret: String) -> Self {
         Self {
+            prompt_receipt: None,
+            hides_manual_prompt: false,
             accepted_secrets: vec![secret],
             pending: PendingBytes::default(),
         }
@@ -173,7 +183,26 @@ impl Scanner {
         self.accepted_secrets.push(secret);
     }
 
+    pub fn expect_prompt(&mut self, token: &str, confirmed: Message) {
+        let marker = match confirmed.kind.as_str() {
+            "plain" => "aborted",
+            _ => "receipt",
+        };
+        let sequence = format!("{OWN_START}{token};{marker}");
+        self.prompt_receipt = Some(PromptReceipt {
+            sequence,
+            confirmed,
+        });
+    }
+
     pub fn stop_accepting(&mut self, secret: &str) {
+        let belongs_to_shell = self
+            .prompt_receipt
+            .as_ref()
+            .is_some_and(|receipt| receipt.confirmed.secret == secret);
+        if belongs_to_shell {
+            self.prompt_receipt = None;
+        }
         self.accepted_secrets.retain(|accepted| accepted != secret);
     }
 
@@ -195,6 +224,9 @@ impl Scanner {
     }
 
     fn take_next(&mut self, pieces: &mut Pieces) -> bool {
+        if self.hides_manual_prompt && !self.skip_manual_prompt() {
+            return false;
+        }
         self.take_text(pieces);
         if starts_with_useless_escape(self.pending.unused()) {
             self.pending.mark_used(1);
@@ -212,6 +244,19 @@ impl Scanner {
         true
     }
 
+    fn skip_manual_prompt(&mut self) -> bool {
+        let bytes = self.pending.unused();
+        let incomplete = bytes.len() < MANUAL_PROMPT.len() && MANUAL_PROMPT.starts_with(bytes);
+        if incomplete {
+            return false;
+        }
+        self.hides_manual_prompt = false;
+        if bytes.starts_with(MANUAL_PROMPT) {
+            self.pending.mark_used(MANUAL_PROMPT.len());
+        }
+        true
+    }
+
     fn take_text(&mut self, pieces: &mut Pieces) {
         let end = text_length(self.pending.unused());
         if end > 0 {
@@ -220,13 +265,25 @@ impl Scanner {
         }
     }
 
-    fn read_sequence(&self, sequence: &Sequence, pieces: &mut Pieces) {
+    fn read_sequence(&mut self, sequence: &Sequence, pieces: &mut Pieces) {
         let bytes = &self.pending.unused()[..sequence.end];
         if self.pending.is_too_long(bytes.len()) {
             pieces.drop_sequence(bytes);
             return;
         }
         let body = String::from_utf8_lossy(&bytes[START.len()..sequence.body_end]);
+        let is_receipt = self
+            .prompt_receipt
+            .as_ref()
+            .is_some_and(|receipt| receipt.sequence == body && bytes.last() == Some(&BELL));
+        if is_receipt {
+            let confirmed = self.prompt_receipt.take().map(|receipt| receipt.confirmed);
+            self.hides_manual_prompt = confirmed
+                .as_ref()
+                .is_some_and(|message| message.kind == "confirmed");
+            pieces.add(confirmed.map(StreamPiece::Message));
+            return;
+        }
         match self.recognise(&body) {
             Recognised::Own(message) => pieces.add(message.map(StreamPiece::Message)),
             Recognised::Standard(message) => {
@@ -250,6 +307,9 @@ impl Scanner {
             return None;
         }
         let (kind, body) = message.split_once(SEPARATOR).unwrap_or((message, ""));
+        if kind == "confirmed" {
+            return None;
+        }
         Some(Message {
             secret: secret.into(),
             kind: kind.into(),

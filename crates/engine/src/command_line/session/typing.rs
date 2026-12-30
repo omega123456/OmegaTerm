@@ -126,6 +126,7 @@ impl PaneSession {
             Stage::Typing if self.waits_for_command_elsewhere() => Destination::Held,
             Stage::Typing if self.waits_for_repeated_login() => Destination::Held,
             Stage::Typing => self.typing_destination(),
+            Stage::Running(_) if level.waits_for_guarded_prompt() => Destination::Held,
             Stage::Running(_) if level.command_beginning.is_holding_interrupt() => {
                 Destination::Held
             }
@@ -216,6 +217,14 @@ impl PaneSession {
     }
 
     fn deliver(&mut self, input: HeldInput) {
+        let level = self.levels.current();
+        let cancel_parts = input.is_control_c()
+            && level.adapter.has_waiting_lines()
+            && level.waits_for_guarded_prompt();
+        if cancel_parts {
+            self.levels.current_mut().cancel_parts_after_receipt();
+            return;
+        }
         match self.destination() {
             Destination::Fish => self.give_to_fish(input),
             Destination::Shell if self.interrupts_too_early(&input) => self.hold_interrupt(input),

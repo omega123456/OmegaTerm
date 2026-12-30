@@ -187,13 +187,18 @@ impl PaneSession {
     }
 
     pub(super) fn enter_further_shell(&mut self, message: &Message) {
-        let Some(announcement) = Announcement::read(message) else {
+        let Some(mut announcement) = Announcement::read(message) else {
             return;
         };
         let level = self.levels.current_mut();
         let Some(shell) = level.take_announced_connection(message) else {
             return;
         };
+        let busybox_user_switch =
+            shell.is_of_other_user() && announcement.login_shell == LoginShell::BusyBox;
+        if busybox_user_switch {
+            announcement.login_shell = LoginShell::UnusableSh;
+        }
         let wanted_folder = level.take_wanted_folder();
         self.shell
             .accept_instead(&message.secret, announcement.secret.clone());
