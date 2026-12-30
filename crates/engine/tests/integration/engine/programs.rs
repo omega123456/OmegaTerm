@@ -3,7 +3,9 @@ use std::sync::Arc;
 use omegaterm_engine::contract::colour_roles::ColourRole;
 use omegaterm_engine::contract::colours::{Colour, ColourChanges, ColourPalette};
 use omegaterm_engine::contract::events::PaneEvent;
-use omegaterm_engine::contract::input::{Modifiers, MouseAction, MouseButton, MouseInput};
+use omegaterm_engine::contract::input::{
+    Modifiers, MouseAction, MouseButton, MouseInput, Paste, PasteStyle,
+};
 use omegaterm_engine::contract::requests::PaneRequest;
 use omegaterm_engine::contract::shells::ShellId;
 use omegaterm_engine::contract::snapshot::{GridPoint, MouseReporting, TextArea};
@@ -37,6 +39,22 @@ fn titles_progress_and_bells_are_reported_and_cleared() {
     assert_eq!(screen.progress, None);
     assert!(screen.last_output.is_some());
     assert!(screen.live_bottom.lines.iter().any(|line| line == "true"));
+}
+
+#[test]
+fn a_program_does_not_inherit_the_shells_paste_markers() {
+    let tester = waiting_zsh();
+    tester.enter(
+        "printf 'ready%s\\n' now; IFS= read -r line; \
+         [[ $line == 'ip -br addr' ]] && printf 'exact%s\\n' match",
+    );
+    tester.wait_for_output("readynow");
+    assert!(!tester.snapshot().modes.has_bracketed_paste);
+    tester.ask(PaneRequest::Paste(Paste {
+        text: "ip -br addr\n".into(),
+        style: PasteStyle::KeepLines,
+    }));
+    tester.wait_for_output("exactmatch");
 }
 
 #[test]

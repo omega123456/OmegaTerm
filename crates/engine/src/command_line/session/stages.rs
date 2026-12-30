@@ -203,6 +203,9 @@ impl PaneSession {
             }
         };
         level.echo.line_sent(&typed);
+        if level.echo.is_hiding() {
+            self.shell.emulator.clear_bracketed_paste();
+        }
         self.shell.write(typed);
         level.stage = Stage::Submitted(submission);
         if let Some(shell) = &mut level.elsewhere {

@@ -9,7 +9,8 @@ use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::{Cell as TerminalCell, Flags};
 use alacritty_terminal::term::{Config, Osc52, TermMode};
 use alacritty_terminal::vte::ansi::{
-    Color, CursorShape as RequestedShape, CursorStyle, Processor, Rgb,
+    Color, CursorShape as RequestedShape, CursorStyle, Handler, NamedPrivateMode, PrivateMode,
+    Processor, Rgb,
 };
 use crossbeam_channel::{Receiver, Sender, unbounded};
 
@@ -229,6 +230,11 @@ impl Emulator {
 
     pub fn modes(&self) -> TermMode {
         *self.term.mode()
+    }
+
+    pub(crate) fn clear_bracketed_paste(&mut self) {
+        self.term
+            .unset_private_mode(PrivateMode::Named(NamedPrivateMode::BracketedPaste));
     }
 
     pub fn program_modes(&self) -> ProgramModes {
