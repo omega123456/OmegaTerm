@@ -1,5 +1,5 @@
-### Fixes
+### Features
 
-- After a program turns on a special paste mode and exits without turning it off, the commands you type next are no longer sent wrapped in hidden paste codes.
+- Remote shells over SSH now also work on BusyBox systems, such as many routers and small servers. omegaTerm detects them automatically. Commands are sent one part at a time, and each part waits for confirmation. If input is lost or not confirmed, it is discarded and the session returns to a plain prompt.
 
 Install steps for macOS and Windows are in the [README](https://github.com/omega123456/OmegaTerm#installing-it).
