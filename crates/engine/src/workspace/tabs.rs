@@ -197,7 +197,7 @@ impl Tab {
             name_origin: Some(NameOrigin::Automatic),
             icon: None,
             group,
-            lists_panes: false,
+            lists_panes: true,
             focused_pane: pane.id,
             zoomed_pane: None,
             colors: ColourChanges::new(),

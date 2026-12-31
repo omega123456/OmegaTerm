@@ -159,6 +159,8 @@ fn a_login_that_is_not_finished_keeps_the_typed_command(cx: &mut TestAppContext)
 #[gpui::test]
 fn the_project_goes_before_the_name_of_the_server_is_cut(cx: &mut TestAppContext) {
     let mut tester = ServerPane::beside_another_pane(LONG_SERVER, cx);
+    let tab = tester.window.shown_tab().id;
+    tester.window.click(&format!("tab-{tab}"));
     tester.use_window_width(WIDE_WINDOW);
     let whole_title = tester.title_width();
     assert!(tester.shows_project());

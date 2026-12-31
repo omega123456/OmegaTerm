@@ -103,10 +103,14 @@ fn the_automatic_name_shows_wherever_the_tab_is_named(cx: &mut TestAppContext) {
     let pane = window.focused_pane();
     window.receive(agent_event(pane, AgentStatus::Working));
 
-    assert!(window.accessible("Tab", "AxoPane, zsh, Working").is_some());
+    let tab = window.accessible("Tab", "AxoPane, zsh, Working").unwrap();
+    assert_eq!(tab.state("expanded"), true);
     assert!(window.accessible("Button", "More for AxoPane").is_some());
-    let unfold = "Show panes of AxoPane";
-    assert!(window.accessible("Button", unfold).is_some());
+    assert!(
+        window
+            .accessible("Button", "Show panes of AxoPane")
+            .is_none()
+    );
     window.press_shortcut(ShortcutAction::CloseTab);
     let question = "Close \"AxoPane\" and stop 1 agent?";
     assert!(window.accessible("AlertDialog", question).is_some());
@@ -193,9 +197,6 @@ fn a_shell_that_never_tells_its_folder_gives_its_own_name(cx: &mut TestAppContex
 #[gpui::test]
 fn the_rows_of_the_panes_name_their_projects(cx: &mut TestAppContext) {
     let mut window = window_with_two_projects(cx);
-    let tab = window.shown_tab().id;
-
-    window.click(&format!("unfold-{tab}"));
 
     for name in ["zsh, omegaTerm, Idle", "zsh, AxoPane, Idle"] {
         assert!(window.accessible("Button", name).is_some(), "{name}");

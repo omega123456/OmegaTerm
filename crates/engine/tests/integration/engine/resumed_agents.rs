@@ -213,13 +213,7 @@ impl RunningApp {
 
     fn next_change(&self) -> Change {
         std::iter::from_fn(|| self.events.recv_timeout(LONGEST_WAIT).ok())
-            .find_map(|event| match event {
-                Event::Pane {
-                    pane,
-                    event: PaneEvent::ResumableAgentChanged(agent),
-                } => Some(Change { pane, agent }),
-                _ => None,
-            })
+            .find_map(agent_change)
             .expect("waited in vain for the agent")
     }
 
@@ -274,6 +268,16 @@ impl RunningApp {
             found.extend(agent.map(|agent| (change.pane, agent)));
         }
         found
+    }
+}
+
+fn agent_change(event: Event) -> Option<Change> {
+    match event {
+        Event::Pane {
+            pane,
+            event: PaneEvent::ResumableAgentChanged(agent),
+        } => Some(Change { pane, agent }),
+        _ => None,
     }
 }
 
@@ -452,27 +456,54 @@ const fn is_screen_of_another_pane(event: &Event, closed: PaneId) -> bool {
     pane.number() != closed.number()
 }
 
+fn resuming_is_off(event: &Event) -> bool {
+    matches!(event, Event::SettingsChanged(settings) if !settings.general.resume_agents)
+}
+
+fn shows_command_line(event: &Event, expected: PaneId) -> bool {
+    let Event::Pane {
+        pane,
+        event: PaneEvent::ScreenChanged(snapshot),
+    } = event
+    else {
+        return false;
+    };
+    let has_cursor = snapshot
+        .command_line
+        .as_ref()
+        .is_some_and(|line| line.cursor.is_some());
+    *pane == expected && has_cursor
+}
+
 #[test]
 fn a_plain_shell_opens_when_resuming_is_switched_off() {
+    const SHELL_START_LIMIT: Duration = Duration::from_secs(2);
     let home = prepared_home();
     let home = home.path();
     let app = RunningApp::start(home);
-    let pane = app.run(home, "one");
-    let agent = app.agent_with_conversation(pane);
+    let agent = agent_of_login("one", "earlier-1");
     let change = SettingChange::ResumeAgents(false);
     app.engine
         .request(Request::Settings(SettingsRequest::Change(change)));
-    app.events
-        .iter()
-        .find(|event| matches!(event, Event::SettingsChanged(_)))
-        .unwrap();
+    let deadline = Instant::now() + SHELL_START_LIMIT;
+    let mut events = std::iter::from_fn(|| app.events.recv_deadline(deadline).ok());
+    events
+        .by_ref()
+        .find(resuming_is_off)
+        .expect("agent resuming did not switch off");
 
     let resumed = app.resume(home, &agent);
 
-    let change = app.next_change();
+    let change = events
+        .by_ref()
+        .find_map(agent_change)
+        .expect("the pane did not report its agent");
     assert_eq!(change.pane, resumed);
     assert_eq!(change.agent, None);
-    assert_eq!(starts_of(home, "one").len(), 1);
+    events
+        .find(|event| shows_command_line(event, resumed))
+        .expect("the plain shell did not show its command line");
+    assert!(starts_of(home, "one").is_empty());
 }
 
 const PRIVATE_NAME: &str = "a-private-task";

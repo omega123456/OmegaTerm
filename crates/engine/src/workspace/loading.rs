@@ -38,6 +38,7 @@ impl FreshCopy {
             .map(|tab| Tab {
                 id: TabId::unique(),
                 name_origin: Some(tab.name_origin()),
+                lists_panes: tab.lists_panes || !tab.splits.has_several_panes(),
                 group: tab.group.and_then(new_group),
                 ..tab.with_new_panes(&|pane| order.resumed_copy_of(pane, new_panes))
             })

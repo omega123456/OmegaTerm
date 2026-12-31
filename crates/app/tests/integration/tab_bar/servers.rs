@@ -261,8 +261,6 @@ fn the_rows_of_the_panes_say_which_server_they_are_on(cx: &mut TestAppContext) {
     let mut window = window_on("web1", cx);
     let pane_on_server = window.focused_pane();
     window.split_to_the_right();
-    let tab = window.shown_tab().id;
-    window.click(&format!("unfold-{tab}"));
 
     for pane in window.shown_tab().splits.pane_ids() {
         assert!(window.is_on_screen(&format!("row-picture-{pane}")));

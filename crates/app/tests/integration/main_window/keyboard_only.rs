@@ -28,7 +28,6 @@ fn every_button_can_be_reached_and_pressed_without_a_mouse(cx: &mut TestAppConte
     window.press("cmd-f6");
     for label in [
         "More for ~",
-        "Show panes of ~",
         "Resize the tab bar",
         "Resize panes",
         "Zoom (Cmd+Shift+Enter)",

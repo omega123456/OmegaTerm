@@ -1,12 +1,11 @@
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, ElementId, FontWeight, InteractiveElement as _,
-    IntoElement as _, MouseButton, MouseDownEvent, ParentElement as _, Role, Stateful,
+    AnyElement, Context, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement as _,
+    MouseButton, MouseDownEvent, ParentElement as _, Role, Stateful,
     StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _,
 };
 use omegaterm_engine::contract::agents::AgentDescription;
-use omegaterm_engine::contract::identifiers::TabId;
 use omegaterm_engine::contract::settings::TabRows;
 use omegaterm_engine::workspace::state::Workspace;
 
@@ -14,10 +13,7 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::events::{MenuKind, RenamedItem};
 use crate::window::click_look::{ClickLook, ReactsToClicks as _};
-use crate::window::controls::{
-    FocusOutline as _, KeepsPressFromRow as _, SMALL_TEXT_SIZE, ToolName, chevron, tool_frame,
-};
-use crate::window::in_window::InWindow;
+use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, chevron};
 use crate::window::marks::{Mark, agent_mark, branch_mark};
 use crate::window::picture::{Picture, PicturePlace};
 use crate::window::shown_line::shown_line;
@@ -27,7 +23,7 @@ use crate::window::whole_name::{name_told_whole_when_cut, with_tooltip};
 use super::dragging::{DraggedTab, marked_as_drop_place, preview_named};
 use super::row_line::RowLine;
 use super::rows::{PaneRow, RowId, TabRow};
-use super::{CORNER, DOUBLE_CLICK, TabBar};
+use super::{CORNER, TabBar};
 
 const TWO_LINE_HEIGHT: f32 = 44.0;
 const ONE_LINE_HEIGHT: f32 = 32.0;
@@ -42,7 +38,7 @@ const AGENT_BESIDE_GAP: f32 = 6.0;
 const MARK_GAP: f32 = 6.0;
 const SMALL_MARK_SIZE: f32 = 12.0;
 const MARK_SIZE: f32 = 14.0;
-const UNFOLD_WIDTH: f32 = 36.0;
+const PANE_COUNT_WIDTH: f32 = 36.0;
 const NARROWEST_WITH_AGENTS_BESIDE: f64 = 220.0;
 const BADGE_PADDING: f32 = 2.0;
 const USUAL_BADGE: BadgeLook = BadgeLook {
@@ -78,13 +74,12 @@ impl TabBar {
             .collect();
         let shows_pane_rows = !is_icon_only && !pane_rows.is_empty();
         let has_status = self.status_at_the_end(row, cx).is_some();
-        let unfold = self.unfold_button(row, cx);
         let shows_buttons = self.shows_row_buttons(RenamedItem::Tab(id), cx);
         let frame = RowLine {
             row: RowId::Tab(id),
             name: row.name.clone(),
             shows_buttons,
-            has_something_at_the_end: has_status || unfold.is_some(),
+            has_something_at_the_end: has_status || row.has_several_panes(),
         };
         let line = self
             .row_line(&frame, cx)
@@ -98,9 +93,7 @@ impl TabBar {
                 tab_bar.change_workspace(cx, |workspace| workspace.with_tab_before(moved, id));
             }))
             .child(self.tab_main(row, cx))
-            .when(shows_buttons, |line| {
-                line.children(unfold).child(self.three_dots(frame, cx))
-            });
+            .when(shows_buttons, |line| line.child(self.three_dots(frame, cx)));
         div()
             .child(line)
             .when(shows_pane_rows, |tab| {
@@ -124,13 +117,22 @@ impl TabBar {
             .status_at_the_end(row, cx)
             .map(|mark| mark.drawn(&colours).size(sized(MARK_SIZE)));
         let shows_buttons = self.shows_row_buttons(RenamedItem::Tab(id), cx);
-        let has_unfold_button = shows_buttons && row.has_several_panes();
+        let shows_pane_count = shows_buttons && row.has_several_panes();
+        let list_panes = shows_pane_count.then_some(!row.lists_panes);
+        let select = move |workspace: &Workspace| {
+            let selected = workspace.with_shown_tab(id);
+            match list_panes {
+                Some(listed) => selected.with_panes_listed(id, listed),
+                None => selected,
+            }
+        };
         div()
             .id(ElementId::NamedInteger("tab".into(), id.number()))
             .track_focus(&focus)
             .role(Role::Tab)
             .aria_label(row.accessible_name())
             .aria_selected(row.is_shown)
+            .when(shows_pane_count, |tab| tab.aria_expanded(row.lists_panes))
             .debug_selector(move || format!("tab-{}", id.number()))
             .flex()
             .flex_1()
@@ -139,19 +141,17 @@ impl TabBar {
             .gap(sized(ICON_GAP))
             .h(sized(height))
             .px(sized(ROW_PADDING))
-            .when(has_unfold_button, |main| main.pr_0())
+            .when(shows_pane_count, |main| main.pr_0())
             .rounded(sized(CORNER))
             .when(is_icon_only, |main| main.justify_center().px_0())
             .focus_outline(&colours)
             .shows_pressing(ClickLook::row(&colours))
-            .on_click(cx.listener(move |tab_bar, event: &ClickEvent, window, cx| {
-                match event.click_count() {
-                    DOUBLE_CLICK => tab_bar.rename_tab(id, InWindow { window, cx }),
-                    _ => tab_bar.show_tab(id, cx),
-                }
-            }))
+            .on_click(cx.listener(move |tab_bar, _, _, cx| tab_bar.show_tab(select, cx)))
             .child(self.tab_picture(row, cx))
             .when(!is_icon_only, |main| main.child(text).children(status))
+            .when(shows_pane_count, |main| {
+                main.child(pane_count(row, &colours))
+            })
     }
 
     fn has_one_line(&self, cx: &Context<Self>) -> bool {
@@ -243,39 +243,11 @@ impl TabBar {
             .into_any_element()
     }
 
-    fn unfold_button(&self, row: &TabRow, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !row.has_several_panes() {
-            return None;
-        }
-        let colours = self.colours(cx);
-        let id = row.id;
-        let lists_panes = row.lists_panes;
-        let unfold = move |workspace: &Workspace| workspace.with_panes_listed(id, !lists_panes);
-        let name = ToolName {
-            id: ElementId::NamedInteger("unfold".into(), id.number()),
-            label: format!("Show panes of {}", row.name).into(),
-        };
-        Some(
-            tool_frame(name, &colours)
-                .w(sized(UNFOLD_WIDTH))
-                .text_size(sized(SMALL_TEXT_SIZE))
-                .aria_expanded(lists_panes)
-                .keeps_press_from_row()
-                .on_click(
-                    cx.listener(move |tab_bar, _, _, cx| tab_bar.change_workspace(cx, unfold)),
-                )
-                .child(row.pane_count.to_string())
-                .child(chevron(lists_panes))
-                .into_any_element(),
-        )
-    }
-
-    fn rename_tab(&mut self, tab: TabId, place: InWindow<'_, '_, Self>) {
-        self.start_renaming(RenamedItem::Tab(tab), place);
-    }
-
-    fn show_tab(&self, tab: TabId, cx: &mut Context<Self>) {
-        self.update_application(cx, |application, cx| application.show_tab(tab, cx));
+    fn show_tab(&self, select: impl FnOnce(&Workspace) -> Workspace, cx: &mut Context<Self>) {
+        self.update_application(cx, |application, cx| {
+            let next = select(application.workspace());
+            application.change_workspace_and_type(next, cx);
+        });
     }
 
     fn pane_row(&mut self, row: &PaneRow, cx: &mut Context<Self>) -> AnyElement {
@@ -332,6 +304,22 @@ impl TabBar {
             )
             .into_any_element()
     }
+}
+
+fn pane_count(row: &TabRow, colours: &WindowColours) -> Div {
+    let id = row.id;
+    div()
+        .debug_selector(move || format!("pane-count-{}", id.number()))
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .ml(-sized(ICON_GAP))
+        .w(sized(PANE_COUNT_WIDTH))
+        .text_size(sized(SMALL_TEXT_SIZE))
+        .text_color(colours.quiet)
+        .child(row.pane_count.to_string())
+        .child(chevron(row.lists_panes))
 }
 
 fn small_text(text: &str, colours: &WindowColours) -> Div {

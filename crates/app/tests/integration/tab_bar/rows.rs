@@ -9,6 +9,7 @@ use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::TabIcon;
 use omegaterm_engine::contract::shells::ShellId;
+use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::support::sample_application::SampleSetup;
 use crate::support::sample_events::{
@@ -83,6 +84,39 @@ fn a_tab_with_several_panes_shows_the_most_urgent_one(cx: &mut TestAppContext) {
     assert!(matches!(row.picture.kind, PictureKind::Agent(_)));
 }
 
+fn window_with_a_collapsed_pane_list(cx: &mut TestAppContext) -> WindowTester<'_> {
+    let mut window = WindowTester::open(SampleSetup::default(), cx);
+    window.split_to_the_right();
+    let tab = window.shown_tab().id;
+    window.click(&format!("tab-{tab}"));
+    assert!(!window.shown_tab().lists_panes);
+    window
+}
+
+#[gpui::test]
+fn adding_a_third_pane_keeps_the_list_collapsed(cx: &mut TestAppContext) {
+    const THREE_PANES: usize = 3;
+    let mut window = window_with_a_collapsed_pane_list(cx);
+
+    window.split_to_the_right();
+
+    assert_eq!(window.shown_tab().splits.pane_ids().len(), THREE_PANES);
+    let added = window.focused_pane();
+    assert!(!window.is_on_screen(&format!("pane-row-{added}")));
+}
+
+#[gpui::test]
+fn splitting_again_after_closing_a_pane_expands_the_collapsed_list(cx: &mut TestAppContext) {
+    let mut window = window_with_a_collapsed_pane_list(cx);
+
+    window.press_shortcut(ShortcutAction::ClosePane);
+    assert_eq!(window.shown_tab().splits.pane_ids().len(), 1);
+    window.split_to_the_right();
+
+    let added = window.focused_pane();
+    assert!(window.is_on_screen(&format!("pane-row-{added}")));
+}
+
 #[gpui::test]
 fn the_panes_of_a_tab_are_listed_and_a_click_goes_to_one(cx: &mut TestAppContext) {
     let mut window = WindowTester::open(SampleSetup::default(), cx);
@@ -90,7 +124,6 @@ fn the_panes_of_a_tab_are_listed_and_a_click_goes_to_one(cx: &mut TestAppContext
     window.split_to_the_right();
     let tab = window.shown_tab().id;
 
-    window.click(&format!("unfold-{tab}"));
     assert!(window.is_on_screen(&format!("tab-picture-{tab}")));
     for pane in window.shown_tab().splits.pane_ids() {
         assert!(window.is_on_screen(&format!("pane-row-{pane}")));
@@ -216,11 +249,8 @@ fn the_rows_of_busy_panes_say_their_shell_too(cx: &mut TestAppContext) {
     let with_agent = window.focused_pane();
     window.split_to_the_right();
     let with_command = window.focused_pane();
-    let tab = window.shown_tab().id;
     window.receive(agent_event(with_agent, AgentStatus::Working));
     window.receive(running_event(with_command, "make"));
-
-    window.click(&format!("unfold-{tab}"));
 
     for name in ["Claude Code, ~, zsh, Working", "make, ~, zsh, Working"] {
         assert!(window.accessible("Button", name).is_some(), "{name}");

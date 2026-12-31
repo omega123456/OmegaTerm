@@ -56,45 +56,63 @@ fn the_three_dots_of_a_group_open_its_menu_without_folding_it(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn the_unfold_button_lists_the_panes_without_showing_the_tab(cx: &mut TestAppContext) {
+fn clicking_a_tab_selects_it_and_toggles_its_pane_list(cx: &mut TestAppContext) {
     let mut window = window_with_a_hidden_tab_of_two_panes(cx);
-    let shown_tab = window.shown_tab().id;
-    let hidden_tab = first_tab(&window);
-    let first_pane_row = format!("pane-row-{}", hidden_tab.focused_pane);
+    let tab = first_tab(&window);
+    let row = format!("tab-{}", tab.id);
+    let pane = format!("pane-row-{}", tab.focused_pane);
 
-    for hand in Hand::ALL {
-        let was_listed = window.is_on_screen(&first_pane_row);
-        window.click_with(hand, &format!("unfold-{}", hidden_tab.id));
+    assert!(window.is_on_screen(&pane));
+    window.click(&row);
+    assert_eq!(window.shown_tab().id, tab.id);
+    assert!(!window.is_on_screen(&pane));
 
-        assert_ne!(window.is_on_screen(&first_pane_row), was_listed);
-        assert_eq!(window.shown_tab().id, shown_tab);
-    }
+    window.click(&row);
+    assert!(window.is_on_screen(&pane));
+    window.double_click(&row);
+    assert!(window.is_on_screen(&pane));
+    assert!(!window.is_on_screen("name-field"));
+    assert!(window.has_keyboard_on("Terminal"));
+}
+
+#[gpui::test]
+fn clicking_the_pane_count_acts_like_clicking_the_tab(cx: &mut TestAppContext) {
+    let mut window = window_with_a_hidden_tab_of_two_panes(cx);
+    let tab = first_tab(&window);
+    let pane = format!("pane-row-{}", tab.focused_pane);
+
+    window.click(&format!("pane-count-{}", tab.id));
+    assert_eq!(window.shown_tab().id, tab.id);
+    assert!(!window.is_on_screen(&pane));
+
+    window.press("cmd-f6 enter");
+    assert!(window.is_on_screen(&pane));
 }
 
 struct RowPlaces {
     text: Bounds<Pixels>,
-    unfold: Bounds<Pixels>,
+    count: Bounds<Pixels>,
     dots: Bounds<Pixels>,
 }
 
 impl RowPlaces {
     fn of(tab: &Tab, window: &mut WindowTester<'_>) -> Self {
         Self {
-            text: window.place_of(&format!("tab-{}", tab.id)),
-            unfold: window.place_of(&format!("unfold-{}", tab.id)),
+            text: window.place_of(&format!("tab-name-{}", tab.id)),
+            count: window.place_of(&format!("pane-count-{}", tab.id)),
             dots: window.place_of(&format!("tab-more-{}", tab.id)),
         }
     }
 
     fn assert_side_by_side(&self) {
-        assert!(self.text.right() <= self.unfold.left());
-        assert!(self.unfold.right() <= self.dots.left());
-        assert!(self.unfold.size.width > px(0.0));
+        assert!(self.text.right() <= self.count.left());
+        assert!(self.count.right() <= self.dots.left());
+        assert!(self.count.size.width > px(0.0));
     }
 
     fn assert_same_as(&self, other: &Self) {
         assert_eq!(self.text, other.text);
-        assert_eq!(self.unfold, other.unfold);
+        assert_eq!(self.count, other.count);
         assert_eq!(self.dots, other.dots);
     }
 }
@@ -137,30 +155,28 @@ fn window_corner() -> gpui::Point<Pixels> {
 }
 
 #[gpui::test]
-fn the_buttons_of_a_row_stand_side_by_side_and_never_move(cx: &mut TestAppContext) {
+fn the_pane_count_and_menu_stay_in_place_on_hover(cx: &mut TestAppContext) {
     for tab_rows in [TabRows::TwoLines, TabRows::OneLine] {
         let mut window = window_with_a_working_agent(setup_with_rows(tab_rows), cx);
-        let unfold = format!("unfold-{}", first_tab(&window).id);
+        let tab = format!("tab-{}", first_tab(&window).id);
 
         assert_nothing_moves_when_pointed_at(&mut window);
-        window.click(&unfold);
+        window.click(&tab);
         assert_nothing_moves_when_pointed_at(&mut window);
     }
 }
 
 #[gpui::test]
-fn the_buttons_stand_side_by_side_when_one_has_the_keyboard(cx: &mut TestAppContext) {
+fn the_pane_count_stays_beside_the_menu_when_it_has_focus(cx: &mut TestAppContext) {
     let mut window = window_with_a_working_agent(SampleSetup::default(), cx);
     let tab = first_tab(&window);
 
-    window.go_to_with_tab_key_from_tab_bar(&format!("Show panes of {}", tab.name));
-    RowPlaces::of(&tab, &mut window).assert_side_by_side();
-    window.go_to_with_tab_key(&format!("More for {}", tab.name));
+    window.go_to_with_tab_key_from_tab_bar(&format!("More for {}", tab.name));
     RowPlaces::of(&tab, &mut window).assert_side_by_side();
 }
 
 #[gpui::test]
-fn a_name_stays_readable_beside_both_buttons_of_the_narrowest_tab_bar(cx: &mut TestAppContext) {
+fn a_name_stays_readable_beside_the_pane_count_in_the_narrowest_tab_bar(cx: &mut TestAppContext) {
     let mut window = window_with_a_working_agent(setup_with_rows(TabRows::OneLine), cx);
     let tab = first_tab(&window);
     window.change(|application, cx| {

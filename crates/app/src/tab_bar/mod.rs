@@ -47,7 +47,6 @@ const WAITING_BAR_GAP: f32 = 8.0;
 const WAITING_BAR_PADDING: f32 = 6.0;
 const CORNER: f32 = 6.0;
 const MARK_SIZE: f32 = 14.0;
-const DOUBLE_CLICK: usize = 2;
 
 pub struct TabBar {
     application: Entity<Application>,

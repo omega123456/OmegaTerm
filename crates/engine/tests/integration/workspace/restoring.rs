@@ -61,6 +61,15 @@ fn saved_layout() -> Layout {
 }
 
 #[test]
+fn only_single_pane_tabs_reset_to_the_expanded_default_on_restore() {
+    let restored = Workspace::restore(&saved_layout(), new_panes());
+    let tabs = &restored.workspace.layout().tabs;
+
+    assert!(tabs[0].lists_panes);
+    assert!(!tabs[1].lists_panes);
+}
+
+#[test]
 fn a_restored_layout_starts_every_pane_again() {
     let step = Workspace::restore(&saved_layout(), new_panes());
 

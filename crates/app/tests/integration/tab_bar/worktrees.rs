@@ -202,8 +202,6 @@ fn an_unfocused_agent_pane_shows_and_finds_its_own_worktree(cx: &mut TestAppCont
     window.split_to_the_right();
     let right = window.focused_pane();
     window.receive(worktree_event(right, "other-shell"));
-    let tab = window.shown_tab().id;
-    window.click(&format!("unfold-{tab}"));
     window.receive(branch_event(left, "shell-branch"));
     window.receive(agent_event(left, AgentStatus::Idle));
     window.receive(agent_place_event(left, place_in_worktree("agent-left")));
@@ -242,8 +240,6 @@ fn each_pane_row_tells_its_own_worktree(cx: &mut TestAppContext) {
     window.split_to_the_right();
     let right = window.focused_pane();
     window.receive(worktree_event(right, "amber-finch"));
-    let tab = window.shown_tab().id;
-    window.click(&format!("unfold-{tab}"));
 
     for pane in [left, right] {
         assert!(window.is_on_screen(&format!("row-mark-{pane}")));

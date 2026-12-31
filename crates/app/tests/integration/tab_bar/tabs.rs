@@ -15,13 +15,14 @@ fn window_with_two_tabs(cx: &mut TestAppContext) -> WindowTester<'_> {
 
 fn rename_shown_tab(window: &mut WindowTester<'_>, name: &str) {
     let tab = window.shown_tab().id;
-    window.double_click(&format!("tab-{tab}"));
+    window.right_click(&format!("tab-{tab}"));
+    window.choose_in_menu("Rename");
     window.cx.simulate_input(name);
     window.press("enter");
 }
 
 #[gpui::test]
-fn a_double_click_renames_a_tab_and_the_keyboard_returns_to_the_pane(cx: &mut TestAppContext) {
+fn renaming_from_the_context_menu_returns_the_keyboard_to_the_pane(cx: &mut TestAppContext) {
     let mut window = window_with_two_tabs(cx);
 
     assert_eq!(window.tab_names(), ["first", "second"]);
@@ -33,7 +34,9 @@ fn escape_keeps_the_old_name(cx: &mut TestAppContext) {
     let mut window = window_with_two_tabs(cx);
     let tab = window.shown_tab().id;
 
-    window.double_click(&format!("tab-{tab}"));
+    window.click(&format!("tab-more-{tab}"));
+    window.choose_in_menu("Rename");
+    assert!(window.is_on_screen("name-field"));
     window.cx.simulate_input("unwanted");
     window.press("escape");
 
@@ -49,6 +52,8 @@ fn a_click_shows_a_tab(cx: &mut TestAppContext) {
     window.click(&format!("tab-{first_tab}"));
 
     assert_eq!(window.shown_tab().name, "first");
+    window.double_click(&format!("tab-{first_tab}"));
+    assert!(!window.is_on_screen("name-field"));
     assert!(window.has_keyboard_on("Terminal"));
 }
 

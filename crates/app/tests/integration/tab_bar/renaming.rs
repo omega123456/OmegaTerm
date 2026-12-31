@@ -38,7 +38,7 @@ fn no_button_covers_the_name_field_of_a_tab(cx: &mut TestAppContext) {
     let field = start_renaming(RenamedItem::Tab(tab), &mut window);
 
     assert!(!window.is_on_screen(&format!("tab-more-{tab}")));
-    assert!(!window.is_on_screen(&format!("unfold-{tab}")));
+    assert!(!window.is_on_screen(&format!("pane-count-{tab}")));
     assert!(field.right() >= row_end - EDGE_OF_A_ROW, "{field:?}");
 }
 

@@ -61,7 +61,16 @@ impl Workspace {
     fn with_pane_placed(&self, added: &LayoutPane, placement: PanePlacement) -> Option<Self> {
         let rearranged = self.rearranged_tab(added, placement)?;
         let is_allowed = self.accepts(&rearranged, [added.id, placement.neighbour.pane]);
-        is_allowed.then(|| self.with_rearranged_tab(rearranged, added.id))
+        if !is_allowed {
+            return None;
+        }
+        let original = self.tab(rearranged.tab)?;
+        let split = self.with_rearranged_tab(rearranged, added.id);
+        let needs_expansion = !original.lists_panes && !original.splits.has_several_panes();
+        if needs_expansion {
+            return Some(split.with_panes_listed(original.id, true));
+        }
+        Some(split)
     }
 
     fn rearranged_tab(
