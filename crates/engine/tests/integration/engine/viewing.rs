@@ -187,6 +187,22 @@ fn scrolls_that_arrive_together_all_count() {
 }
 
 #[test]
+fn overshooting_the_top_does_not_consume_the_reverse_movement() {
+    let tester = pane_with_numbers();
+    let screen = tester.snapshot();
+    let top = screen.scroll.total_lines - usize::from(screen.size.rows);
+    let reverse = 3;
+
+    tester.ask(PaneRequest::Scroll(ScrollMove::LinesUp(usize::MAX)));
+    tester.ask(PaneRequest::Scroll(ScrollMove::LinesUp(1)));
+    tester.ask(PaneRequest::Scroll(ScrollMove::LinesDown(reverse)));
+
+    tester.wait_until("the view is three lines from the top", |tester| {
+        tester.snapshot().scroll.lines_below == top - reverse
+    });
+}
+
+#[test]
 fn searching_counts_matches_and_moves_between_them() {
     let tester = pane_with_numbers();
     tester.ask(PaneRequest::Search(SearchRequest::Start("9".into())));

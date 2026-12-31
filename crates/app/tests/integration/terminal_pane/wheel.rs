@@ -19,7 +19,10 @@ impl WheelTester {
         Self {
             wheel: Wheel::default(),
             platform,
-            target: WheelTarget::Lines,
+            target: WheelTarget::History {
+                at_top: false,
+                at_bottom: false,
+            },
         }
     }
 

@@ -142,17 +142,12 @@ fn a_program_gets_every_line_of_a_swipe_at_once(cx: &mut TestAppContext) {
         program_that_fills_the_screen(),
     ] {
         tester.show(program);
-        tester.swipe_by_lines(5.0, Modifiers::none());
-        tester.swipe_by_lines(-0.5, Modifiers::none());
+        tester.swipe_by_lines(5.5, Modifiers::none());
+        tester.swipe_by_lines(-1.0, Modifiers::none());
+        assert_eq!(tester.take_requests(), [turned(WheelDirection::Up, 5)]);
         tester.swipe_by_lines(-0.5, Modifiers::none());
 
-        assert_eq!(
-            tester.take_requests(),
-            [
-                turned(WheelDirection::Up, 5),
-                turned(WheelDirection::Down, 1),
-            ]
-        );
+        assert_eq!(tester.take_requests(), [turned(WheelDirection::Down, 1)]);
     }
 }
 

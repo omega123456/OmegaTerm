@@ -130,8 +130,9 @@ async fn measure_in_window(cx: &AsyncApp) -> anyhow::Result<String> {
     write!(report, "{typed}")?;
     let scrolled = scrolling::measure(&mut measurement).await?;
     write!(report, "{scrolled}")?;
-    let burst = scrolling::measure_burst(&mut measurement).await?;
+    let burst = scrolling::measure_burst(&mut measurement, &scrolled).await?;
     write!(report, "{burst}")?;
+    report.push_str(&scrolling::measure_reversals(&mut measurement).await?);
     if let Ok(pictures) = pictures::measure(&mut measurement) {
         writeln!(report, "\n{PICTURES_HEADING}\n{pictures}")?;
     }

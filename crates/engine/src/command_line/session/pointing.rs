@@ -33,19 +33,20 @@ impl PaneSession {
 
     pub(super) fn scroll(&mut self, scroll: ScrollMove) {
         self.refresh_window();
-        let page = usize::from(self.setup.size.rows).saturating_sub(1).max(1);
+        let rows = self.setup.size.rows;
+        let page = usize::from(rows).saturating_sub(1).max(1);
+        let top = self.view.window.scroll.lines_out_of_sight(rows);
         let lines_below = self.view.window.scroll.lines_below;
         let target = match scroll {
             ScrollMove::LinesUp(lines) => lines_below.saturating_add(lines),
             ScrollMove::LinesDown(lines) => lines_below.saturating_sub(lines),
             ScrollMove::PageUp => lines_below + page,
             ScrollMove::PageDown => lines_below.saturating_sub(page),
-            ScrollMove::ToTop => usize::MAX,
+            ScrollMove::ToTop => top,
             ScrollMove::ToBottom => 0,
             ScrollMove::ToLinesBelow(lines) => lines,
         };
-        self.view.reading_from = self.view.window.line_with_lines_below(target);
-        self.note_change();
+        self.view.scroll_to(target.min(top));
     }
 
     pub(super) fn use_mouse(&mut self, input: MouseInput) {

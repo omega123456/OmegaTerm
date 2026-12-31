@@ -144,6 +144,12 @@ pub struct ScrollPosition {
     pub lines_below: usize,
 }
 
+impl ScrollPosition {
+    pub fn lines_out_of_sight(self, visible_rows: u16) -> usize {
+        self.total_lines.saturating_sub(usize::from(visible_rows))
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MouseReporting {
     #[default]

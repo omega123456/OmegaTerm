@@ -52,7 +52,7 @@ impl Scrollbar {
     pub fn new(pane: Bounds<Pixels>, snapshot: &PaneSnapshot, zoom: AppZoom) -> Option<Self> {
         let scroll = snapshot.scroll;
         let visible_rows = usize::from(snapshot.size.rows);
-        let lines_out_of_sight = scroll.total_lines.checked_sub(visible_rows)?;
+        let lines_out_of_sight = scroll.lines_out_of_sight(snapshot.size.rows);
         if lines_out_of_sight == 0 {
             return None;
         }
@@ -114,11 +114,23 @@ fn share(part: usize, whole: usize) -> f32 {
 }
 
 impl TerminalPane {
-    pub(super) fn shown_scrollbar(&self) -> Option<Scrollbar> {
+    fn scrollbar_is_visible(&self) -> bool {
+        let has_history = self
+            .snapshot
+            .scroll
+            .lines_out_of_sight(self.snapshot.size.rows)
+            > 0;
         let is_scrolling = self.scrollbar.shown_after_scrolling.is_some();
-        let is_shown =
+        let show =
             is_scrolling || self.scrollbar.is_pointed_at || self.pointer.is_moving_scrollbar();
-        self.scrollbar().filter(|_| is_shown)
+        has_history && show
+    }
+
+    pub(super) fn shown_scrollbar(&self) -> Option<Scrollbar> {
+        if !self.scrollbar_is_visible() {
+            return None;
+        }
+        self.scrollbar()
     }
 
     pub(super) fn drawn_scrollbar(&self) -> Option<Scrollbar> {
@@ -157,18 +169,29 @@ impl TerminalPane {
     }
 
     pub(super) fn show_scrollbar_for_a_moment(&mut self, cx: &mut Context<Self>) {
-        self.scrollbar.shown_after_scrolling = Some(hide_scrollbar_later(cx));
-        cx.notify();
+        let timer = hide_scrollbar_later(cx);
+        self.update_scrollbar(|state| state.shown_after_scrolling = Some(timer), cx);
     }
 
     fn hide_scrollbar(&mut self, cx: &mut Context<Self>) {
-        self.scrollbar.shown_after_scrolling = None;
-        cx.notify();
+        self.update_scrollbar(|state| state.shown_after_scrolling = None, cx);
     }
 
     pub(super) fn note_pointer(&mut self, is_over_pane: bool, cx: &mut Context<Self>) {
         if self.scrollbar.is_pointed_at != is_over_pane {
-            self.scrollbar.is_pointed_at = is_over_pane;
+            self.update_scrollbar(|state| state.is_pointed_at = is_over_pane, cx);
+        }
+    }
+
+    fn update_scrollbar(
+        &mut self,
+        change: impl FnOnce(&mut ScrollbarState),
+        cx: &mut Context<Self>,
+    ) {
+        let was_visible = self.scrollbar_is_visible();
+        change(&mut self.scrollbar);
+        let changed = was_visible != self.scrollbar_is_visible();
+        if changed {
             cx.notify();
         }
     }

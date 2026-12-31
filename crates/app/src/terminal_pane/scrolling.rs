@@ -14,10 +14,10 @@ impl TerminalPane {
             return;
         };
         cx.stop_propagation();
-        let point = grid.place_at(event.position);
-        let modifiers = keys::modifiers(event.modifiers);
+        let place = grid.place_at(event.position);
+        let held = keys::modifiers(event.modifiers);
         let surroundings = WheelSurroundings {
-            target: self.wheel_target(point, modifiers),
+            target: self.wheel_target(place, held),
             platform: Platform::current(),
             line_height: grid.metrics.height,
             visible_rows: grid.size.rows,
@@ -25,29 +25,36 @@ impl TerminalPane {
         let Some(steps) = self.wheel.turn(event, surroundings) else {
             return;
         };
-        if self.program_takes_wheel(point, modifiers) {
-            self.send(PaneRequest::TurnWheel(WheelTurn {
-                direction: steps.direction,
-                steps: steps.count,
-                point,
-                modifiers,
-            }));
-            return;
+        match surroundings.target {
+            WheelTarget::History { .. } => {
+                self.send(PaneRequest::Scroll(scroll_move(steps)));
+                self.show_scrollbar_for_a_moment(cx);
+            }
+            WheelTarget::FullScreenProgram | WheelTarget::ProgramWithMouse => {
+                self.send(PaneRequest::TurnWheel(WheelTurn {
+                    direction: steps.direction,
+                    steps: steps.count,
+                    point: place,
+                    modifiers: held,
+                }));
+            }
         }
-        self.send(PaneRequest::Scroll(scroll_move(steps)));
-        self.show_scrollbar_for_a_moment(cx);
     }
 
     fn wheel_target(&self, place: GridPoint, modifiers: Modifiers) -> WheelTarget {
         if self.goes_to_program(place, modifiers) {
             return WheelTarget::ProgramWithMouse;
         }
-        WheelTarget::Lines
-    }
-
-    fn program_takes_wheel(&self, place: GridPoint, modifiers: Modifiers) -> bool {
         let fills_the_screen = self.snapshot.modes.has_alternate_screen && !modifiers.shift;
-        fills_the_screen || self.goes_to_program(place, modifiers)
+        if fills_the_screen {
+            return WheelTarget::FullScreenProgram;
+        }
+        let scroll = self.snapshot.scroll;
+        let top = scroll.lines_out_of_sight(self.snapshot.size.rows);
+        WheelTarget::History {
+            at_top: scroll.lines_below == top,
+            at_bottom: scroll.lines_below == 0,
+        }
     }
 }
 

@@ -9,9 +9,13 @@ use crate::report::{Durations, verdict};
 use crate::{Measurement, wanted_saved_lines};
 
 const LINES: usize = 9_900;
-const DISTANCE_PER_FRAME: Pixels = px(180.0);
+const DISTANCE_PER_FRAME: ScrollDelta = ScrollDelta::Pixels(point(px(0.0), px(180.0)));
 const EVENTS_IN_A_BURST: usize = 60;
-const DISTANCE_PER_BURST_EVENT: Pixels = px(-40.0);
+const DISTANCE_PER_BURST_EVENT: ScrollDelta = ScrollDelta::Pixels(point(px(0.0), px(-40.0)));
+const SUSTAINED_EVENTS: usize = 400;
+const EVENT_INTERVAL: Duration = Duration::from_millis(1);
+const PIXEL_MOVEMENT: ScrollDelta = ScrollDelta::Pixels(point(px(0.0), px(-100.0)));
+const LINE_MOVEMENT: ScrollDelta = ScrollDelta::Lines(point(0.0, -6.0));
 const QUIET_TIME: Duration = Duration::from_millis(200);
 const POINTER_IN_THE_FIRST_PANE: Point<Pixels> = point(px(400.0), px(200.0));
 const LONGEST_WAIT: Duration = Duration::from_secs(2);
@@ -33,38 +37,109 @@ pub async fn measure(measurement: &mut Measurement) -> anyhow::Result<ScrollingR
     let mut lines_below = 0;
     while lines_below < LINES {
         scroll(DISTANCE_PER_FRAME, measurement)?;
-        let frame = frame_beyond(lines_below, measurement).await?;
+        let frame = wait_for_frame(measurement, |frame| frame.lines_below > lines_below).await?;
         lines_below = frame.lines_below;
         report.frames.push(frame);
     }
     Ok(report)
 }
 
-pub async fn measure_burst(measurement: &mut Measurement) -> anyhow::Result<BurstReport> {
-    let mut frames: Vec<DrawnFrame> = Vec::new();
+pub async fn measure_burst(
+    measurement: &mut Measurement,
+    scrolled: &ScrollingReport,
+) -> anyhow::Result<BurstReport> {
+    let before = scrolled
+        .frames
+        .last()
+        .context("no frame before the burst")?;
+    measurement.forget_earlier_frames();
     let began = Instant::now();
     for _ in 0..EVENTS_IN_A_BURST {
         scroll(DISTANCE_PER_BURST_EVENT, measurement)?;
     }
-    while let Some(frame) = measurement.next_frame_within(QUIET_TIME).await {
-        frames.push(frame);
-    }
-    let first = frames.first().context("the burst drew nothing")?;
-    let last = frames.last().context("the burst drew nothing")?;
-    let new_screens = frames
-        .windows(2)
-        .filter(|pair| pair[0].lines_below != pair[1].lines_below);
+    let frames = changed_frames(measurement, before.lines_below).await;
+    let last = frames.last().context("the burst did not move the text")?;
     Ok(BurstReport {
-        screens: new_screens.count(),
-        lines: first.lines_below - last.lines_below,
+        screens: frames.len(),
+        lines: before.lines_below - last.lines_below,
         time_until_still: last.finished - began,
     })
 }
 
-fn scroll(distance: Pixels, measurement: &mut Measurement) -> anyhow::Result<()> {
+async fn changed_frames(measurement: &mut Measurement, mut lines_below: usize) -> Vec<DrawnFrame> {
+    let mut frames = Vec::new();
+    while let Some(frame) = measurement.next_frame_within(QUIET_TIME).await {
+        if frame.lines_below == lines_below {
+            continue;
+        }
+        lines_below = frame.lines_below;
+        frames.push(frame);
+    }
+    frames
+}
+
+pub async fn measure_reversals(measurement: &mut Measurement) -> anyhow::Result<String> {
+    use std::fmt::Write as _;
+
+    let mut report = String::new();
+    for movement in [PIXEL_MOVEMENT, LINE_MOVEMENT] {
+        let top = overshoot_top(measurement).await?;
+        let reversed = Instant::now();
+        keep_scrolling(measurement, movement).await?;
+        let frames = changed_frames(measurement, top).await;
+        let first = frames
+            .first()
+            .context("the reversal did not move the text")?;
+        let delay = first.finished - reversed;
+        let count = frames.len();
+        anyhow::ensure!(count > 1, "the reversal drew only one new screen");
+        writeln!(
+            report,
+            "\n{SUSTAINED_EVENTS} movements of {movement:?} after reaching the top"
+        )?;
+        writeln!(
+            report,
+            "  first movement after {delay:.2?}, {count} changed frames"
+        )?;
+        writeln!(report, "{}", frame_gaps(&frames))?;
+    }
+    Ok(report)
+}
+
+async fn keep_scrolling(
+    measurement: &mut Measurement,
+    movement: ScrollDelta,
+) -> anyhow::Result<()> {
+    for _ in 0..SUSTAINED_EVENTS {
+        scroll(movement, measurement)?;
+        measurement.pause(EVENT_INTERVAL).await;
+    }
+    Ok(())
+}
+
+async fn overshoot_top(measurement: &mut Measurement) -> anyhow::Result<usize> {
+    measurement.forget_earlier_frames();
+    let history = Pixels::from(wanted_saved_lines()).as_f32();
+    scroll(ScrollDelta::Lines(point(0.0, history)), measurement)?;
+    let top = wait_for_frame(measurement, |frame| frame.is_at_top).await?;
+    for _ in 0..EVENTS_IN_A_BURST {
+        scroll(DISTANCE_PER_FRAME, measurement)?;
+    }
+    measurement.forget_earlier_frames();
+    Ok(top.lines_below)
+}
+
+fn frame_gaps(frames: &[DrawnFrame]) -> Durations {
+    let gaps = frames
+        .windows(2)
+        .map(|pair| pair[1].finished - pair[0].finished);
+    Durations::new("time between frames", gaps)
+}
+
+fn scroll(delta: ScrollDelta, measurement: &mut Measurement) -> anyhow::Result<()> {
     let event = ScrollEvent {
         position: POINTER_IN_THE_FIRST_PANE,
-        delta: ScrollDelta::Pixels(point(px(0.0), distance)),
+        delta,
         ..ScrollEvent::default()
     };
     measurement
@@ -74,16 +149,18 @@ fn scroll(distance: Pixels, measurement: &mut Measurement) -> anyhow::Result<()>
         })
 }
 
-async fn frame_beyond(
-    lines_below: usize,
+async fn wait_for_frame(
     measurement: &mut Measurement,
+    reached: impl Fn(&DrawnFrame) -> bool,
 ) -> anyhow::Result<DrawnFrame> {
+    let deadline = Instant::now() + LONGEST_WAIT;
     loop {
+        let remaining = deadline.saturating_duration_since(Instant::now());
         let frame = measurement
-            .next_frame_within(LONGEST_WAIT)
+            .next_frame_within(remaining)
             .await
             .context("scrolling stopped before the end")?;
-        if frame.lines_below > lines_below {
+        if reached(&frame) {
             return Ok(frame);
         }
     }
@@ -93,11 +170,7 @@ impl Display for ScrollingReport {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let work = self.frames.iter().map(|frame| frame.finished - frame.began);
         let work = Durations::new("work for one frame", work);
-        let times_between = self
-            .frames
-            .windows(2)
-            .map(|pair| pair[1].finished - pair[0].finished);
-        let between = Durations::new("time between frames", times_between);
+        let between = frame_gaps(&self.frames);
         let count = self.frames.len();
         writeln!(
             formatter,

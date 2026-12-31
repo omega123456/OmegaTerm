@@ -44,6 +44,14 @@ impl PaneView {
         self.pace.note_change(Instant::now());
     }
 
+    pub fn scroll_to(&mut self, lines_below: usize) {
+        if self.window.scroll.lines_below == lines_below {
+            return;
+        }
+        self.reading_from = self.window.line_with_lines_below(lines_below);
+        self.pace.note_scroll(Instant::now());
+    }
+
     pub fn note_output(&mut self, reaction: &Reaction, history_lines: usize) {
         let scrolled = i32::try_from(reaction.scrolled_lines).unwrap_or(i32::MAX);
         self.reading_from = self.reading_from.map(|line| line.saturating_sub(scrolled));

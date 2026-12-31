@@ -72,6 +72,7 @@ pub struct DrawnFrame {
     pub finished: Instant,
     pub cursor: Option<CommandLineCursor>,
     pub lines_below: usize,
+    pub is_at_top: bool,
     pub are_all_panes_full: bool,
 }
 
@@ -239,6 +240,10 @@ impl MeasuredWindow {
             finished: Instant::now(),
             cursor: first.and_then(|screen| command_line_cursor(screen)),
             lines_below: first.map_or(0, |screen| screen.scroll.lines_below),
+            is_at_top: first.is_some_and(|screen| {
+                let visible = usize::from(screen.size.rows);
+                screen.scroll.lines_below + visible == screen.scroll.total_lines
+            }),
             are_all_panes_full,
         }
     }

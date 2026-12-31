@@ -10,8 +10,20 @@ const MORE_LINES_THAN_WINDOWS_OFFERS: f32 = 1_000_000.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WheelTarget {
-    Lines,
+    History { at_top: bool, at_bottom: bool },
+    FullScreenProgram,
     ProgramWithMouse,
+}
+
+impl WheelTarget {
+    fn reverses_at_edge(self, waiting: f32, movement: f32) -> bool {
+        let Self::History { at_top, at_bottom } = self else {
+            return false;
+        };
+        let leaves_top = at_top && waiting > 0.0 && movement < 0.0;
+        let leaves_bottom = at_bottom && waiting < 0.0 && movement > 0.0;
+        leaves_top || leaves_bottom
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -39,10 +51,15 @@ impl Wheel {
         event: &ScrollEvent,
         surroundings: WheelSurroundings,
     ) -> Option<WheelSteps> {
-        if event.touch_phase == TouchPhase::Started {
+        let movement = surroundings.steps_of(event);
+        let reverses = surroundings
+            .target
+            .reverses_at_edge(self.waiting_steps, movement);
+        let starts_fresh = event.touch_phase == TouchPhase::Started || reverses;
+        if starts_fresh {
             self.waiting_steps = 0.0;
         }
-        self.waiting_steps += surroundings.steps_of(event);
+        self.waiting_steps += movement;
         self.take_whole_steps()
     }
 
@@ -74,7 +91,7 @@ impl WheelSurroundings {
     fn steps_for_windows_notches(&self, turned: f32) -> f32 {
         let lines = self.lines_for_windows_notches(turned);
         match self.target {
-            WheelTarget::Lines => lines,
+            WheelTarget::History { .. } | WheelTarget::FullScreenProgram => lines,
             WheelTarget::ProgramWithMouse => lines / WINDOWS_LINES_PER_REPORT,
         }
     }
