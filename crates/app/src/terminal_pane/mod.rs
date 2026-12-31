@@ -22,6 +22,7 @@ pub mod placed_row;
 pub mod pointing;
 pub mod prepared_pane;
 pub mod row_cache;
+pub mod scroll_to_bottom;
 pub mod scrollbar;
 pub mod scrolling;
 pub mod text_input;

@@ -71,6 +71,7 @@ impl LivePanes {
                     settings: Arc::new(setup.settings),
                     palette: Arc::new(palette),
                     match_keys: MatchKeys::default(),
+                    scroll_to_bottom_keys: None,
                 },
                 shell: setup.shell,
                 folder: setup.folder,

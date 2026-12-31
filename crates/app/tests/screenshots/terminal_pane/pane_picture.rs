@@ -129,6 +129,7 @@ impl PanePicture {
                 settings: Arc::new(settings),
                 palette: Arc::new(palette),
                 match_keys: MatchKeys::default(),
+                scroll_to_bottom_keys: None,
             },
             command_line: CommandLineKind::HiddenFish,
             send_request: Rc::new(|_| {}),

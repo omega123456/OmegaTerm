@@ -121,6 +121,7 @@ impl PaneHost {
             settings: Arc::clone(application.settings()),
             palette: Arc::new(application.palette_of_pane(pane)),
             match_keys: match_keys_of(application),
+            scroll_to_bottom_keys: application.keys_text_that_acts(ShortcutAction::ScrollToBottom),
         }
     }
 
@@ -201,6 +202,7 @@ impl PaneHost {
             PaneCommand::Find => view.find(window, cx),
             PaneCommand::FindNext => view.find_next(),
             PaneCommand::FindPrevious => view.find_previous(),
+            PaneCommand::ScrollToBottom => view.scroll_to_bottom(),
         });
     }
 

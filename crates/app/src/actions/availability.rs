@@ -83,7 +83,8 @@ impl Application {
             | ShortcutAction::Paste
             | ShortcutAction::Find
             | ShortcutAction::FindNext
-            | ShortcutAction::FindPrevious => {
+            | ShortcutAction::FindPrevious
+            | ShortcutAction::ScrollToBottom => {
                 Availability::disabled_unless(pane.is_some(), NEEDS_A_PANE)
             }
             ShortcutAction::Zoom

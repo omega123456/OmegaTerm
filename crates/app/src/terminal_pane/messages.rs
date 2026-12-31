@@ -22,6 +22,7 @@ pub struct PaneLook {
     pub settings: Arc<Settings>,
     pub palette: Arc<ColourPalette>,
     pub match_keys: MatchKeys,
+    pub scroll_to_bottom_keys: Option<String>,
 }
 
 pub struct PaneSetup {

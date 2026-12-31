@@ -1,4 +1,4 @@
-use gpui::{SharedString, Svg};
+use gpui::{SharedString, Svg, Transformation, percentage};
 use omegaterm_engine::contract::identifiers::PaneId;
 use omegaterm_engine::contract::layout::TabIcon;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
@@ -7,6 +7,8 @@ use omegaterm_engine::settings::shortcut_details::ShortcutGroup;
 use crate::application::server_splits::ActionName;
 use crate::application::state::Application;
 use crate::icons::{ControlIcon, control_icon, tab_icon};
+
+const QUARTER_TURN: f32 = 0.25;
 
 #[derive(Clone, Debug)]
 pub(super) struct ActionRow {
@@ -89,7 +91,8 @@ pub const fn place_of_action(action: ShortcutAction) -> ActionPlace {
         | ShortcutAction::NextTab
         | ShortcutAction::PreviousTab
         | ShortcutAction::NextWaiting
-        | ShortcutAction::ProjectCommands => ActionPlace::OnlyInASearch,
+        | ShortcutAction::ProjectCommands
+        | ShortcutAction::ScrollToBottom => ActionPlace::OnlyInASearch,
         ShortcutAction::Copy
         | ShortcutAction::Paste
         | ShortcutAction::FindNext
@@ -138,6 +141,7 @@ pub(super) const fn words_related_to(action: ShortcutAction) -> &'static str {
         ShortcutAction::NewGroup | ShortcutAction::MoveTabToNewGroup => "tabs",
         ShortcutAction::Sidebar => "sidebar hide",
         ShortcutAction::Find => "search text",
+        ShortcutAction::ScrollToBottom => "jump latest end",
         ShortcutAction::BiggerText | ShortcutAction::SmallerText => "font size zoom",
         ShortcutAction::AgentOverview => "claude codex",
         ShortcutAction::Notifications => "alerts",
@@ -162,6 +166,10 @@ pub(super) const fn words_related_to(action: ShortcutAction) -> &'static str {
 pub(super) fn icon_of_action(action: ShortcutAction) -> Svg {
     if action == ShortcutAction::ProjectCommands {
         return tab_icon(TabIcon::Prompt);
+    }
+    if action == ShortcutAction::ScrollToBottom {
+        return control_icon(ControlIcon::Chevron)
+            .with_transformation(Transformation::rotate(percentage(QUARTER_TURN)));
     }
     control_icon(control_icon_of(action))
 }

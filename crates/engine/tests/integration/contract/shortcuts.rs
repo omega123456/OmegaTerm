@@ -1,6 +1,6 @@
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
-const ACTION_COUNT: usize = 50;
+const ACTION_COUNT: usize = 51;
 const COUNT_BEFORE_MENU_COMMANDS: usize = 39;
 
 #[test]
@@ -48,6 +48,7 @@ fn commands_from_the_menus_and_the_palette_are_added_at_the_end() {
             "command_palette",
             "split_right_here",
             "split_down_here",
+            "scroll_to_bottom",
         ]
     );
 }

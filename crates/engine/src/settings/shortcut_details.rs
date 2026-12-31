@@ -107,6 +107,7 @@ impl ShortcutAction {
             | Self::Find
             | Self::FindNext
             | Self::FindPrevious
+            | Self::ScrollToBottom
             | Self::BiggerText
             | Self::SmallerText => ShortcutGroup::Text,
             Self::Settings
@@ -152,6 +153,7 @@ impl ShortcutAction {
             Self::Find => "Find in this pane",
             Self::FindNext => "Find next",
             Self::FindPrevious => "Find previous",
+            Self::ScrollToBottom => "Scroll to bottom",
             Self::BiggerText => "Bigger text",
             Self::SmallerText => "Smaller text",
             Self::Settings => "Settings",
@@ -226,6 +228,7 @@ impl ShortcutAction {
             Self::CommandPalette => "Cmd+Shift+P",
             Self::FindNext => "Cmd+G",
             Self::FindPrevious => "Cmd+Shift+G",
+            Self::ScrollToBottom => "Cmd+End",
         }
     }
 
@@ -281,6 +284,7 @@ impl ShortcutAction {
             Self::CommandPalette => "Ctrl+Shift+P",
             Self::FindNext => "F3",
             Self::FindPrevious => "Shift+F3",
+            Self::ScrollToBottom => "Ctrl+Shift+End",
         }
     }
 }

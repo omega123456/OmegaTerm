@@ -1,9 +1,11 @@
-use gpui::px;
+use gpui::{App, Entity, InputEvent as _, MouseMoveEvent, Window, point, px};
 use image::{GenericImage as _, RgbaImage};
 use omegaterm_app::terminal_pane::first_start_tips::FirstStartFacts;
-use omegaterm_engine::contract::settings::CursorShape;
+use omegaterm_app::terminal_pane::pane::TerminalPane;
+use omegaterm_engine::contract::settings::{CursorShape, LookSettings, ThemeName};
 use omegaterm_engine::contract::snapshot::{
-    CellRange, Completion, CompletionList, Cursor, GridPoint, PaneSnapshot, SearchResults, TextArea,
+    CellRange, Completion, CompletionList, Cursor, GridPoint, PaneSnapshot, ScrollPosition,
+    SearchResults, TextArea,
 };
 
 use super::pane_picture::PanePicture;
@@ -124,4 +126,49 @@ fn the_tips_of_the_first_start() {
         .take();
 
     assert_matches_accepted("pane_first_start_tips", &picture);
+}
+
+const SCROLLED_OUTPUT: [&str; 7] = [
+    "test layout::split ... ok",
+    "test layout::close ... ok",
+    "test shell::fish  ... ok",
+    "test shell::zsh   ... ok",
+    "test shell::bash  ... ok",
+    "test wheel::turn  ... ok",
+    "test wheel::stop  ... ok",
+];
+
+fn show_scrollbar(_: &Entity<TerminalPane>, window: &mut Window, cx: &mut App) {
+    window.defer(cx, |window, cx| {
+        window.draw(cx).clear(cx);
+        let over_text = MouseMoveEvent {
+            position: point(px(20.0), px(20.0)),
+            ..MouseMoveEvent::default()
+        };
+        window.dispatch_event(over_text.to_platform_input(), cx);
+    });
+}
+
+#[test]
+fn the_scroll_to_bottom_button() {
+    let mut snapshot = output(&SCROLLED_OUTPUT);
+    snapshot.scroll = ScrollPosition {
+        total_lines: 120,
+        lines_below: 30,
+    };
+
+    let dark = PanePicture::new(px(168.0), snapshot.clone())
+        .after(show_scrollbar)
+        .take();
+    assert_matches_accepted("pane_scroll_to_bottom", &dark);
+
+    let light_look = LookSettings {
+        theme: ThemeName::Paper,
+        ..LookSettings::default()
+    };
+    let light = PanePicture::new(px(168.0), snapshot)
+        .with_look(light_look)
+        .after(show_scrollbar)
+        .take();
+    assert_matches_accepted("pane_scroll_to_bottom_light", &light);
 }

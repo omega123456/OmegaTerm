@@ -22,6 +22,7 @@ pub enum PaneCommand {
     Find,
     FindNext,
     FindPrevious,
+    ScrollToBottom,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

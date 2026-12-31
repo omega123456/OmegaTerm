@@ -553,6 +553,7 @@ fn is_pane_input_behind_palette(action: ShortcutAction, palette_is_open: bool) -
             | ShortcutAction::Find
             | ShortcutAction::FindNext
             | ShortcutAction::FindPrevious
+            | ShortcutAction::ScrollToBottom
     );
     palette_is_open && uses_pane_input
 }

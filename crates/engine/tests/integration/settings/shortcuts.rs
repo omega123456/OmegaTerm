@@ -247,6 +247,19 @@ fn find_next_and_previous_have_the_planned_keys() {
 }
 
 #[test]
+fn scroll_to_bottom_has_the_planned_keys() {
+    let scroll = ShortcutAction::ScrollToBottom;
+
+    assert_eq!(scroll.label(), "Scroll to bottom");
+    assert_eq!(scroll.group(), ShortcutGroup::Text);
+    assert_eq!(scroll.default_keys_text(Platform::Mac), "Cmd+End");
+    assert_eq!(
+        scroll.default_keys_text(Platform::Windows),
+        "Ctrl+Shift+End"
+    );
+}
+
+#[test]
 fn commands_from_the_menus_are_listed_with_what_they_change() {
     let last_of = |group: ShortcutGroup, count| {
         let actions = group.actions();
@@ -492,7 +505,7 @@ fn the_keys_page_groups_every_action_except_the_retired_ones() {
     let counts = groups.each_ref().map(Vec::len);
     let visible: BTreeSet<_> = groups.into_iter().flatten().collect();
 
-    assert_eq!(counts, [20, 11, 3, 7, 7]);
+    assert_eq!(counts, [20, 11, 3, 8, 7]);
     assert_eq!(
         visible.len(),
         ShortcutAction::ALL.len() - RETIRED_ACTIONS.len()

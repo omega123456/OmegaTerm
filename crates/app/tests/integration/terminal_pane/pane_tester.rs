@@ -207,6 +207,7 @@ fn look_of(settings: &Settings) -> PaneLook {
         settings: Arc::new(settings.clone()),
         palette: Arc::new(ColourPalette::default()),
         match_keys: MatchKeys::default(),
+        scroll_to_bottom_keys: None,
     }
 }
 

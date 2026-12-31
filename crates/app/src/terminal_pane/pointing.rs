@@ -54,6 +54,10 @@ impl PointerState {
     pub fn is_selecting_text(&self) -> bool {
         matches!(self.pressed, Some(PressedPointer::Selecting(drag)) if drag.selects_text())
     }
+
+    pub fn is_dragging(&self) -> bool {
+        self.is_moving_scrollbar() || self.is_selecting_text()
+    }
 }
 
 impl TerminalPane {
@@ -158,11 +162,14 @@ impl TerminalPane {
     pub(super) fn move_pointer(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
         let style_before = self.pointer_style();
         let was_on_scrollbar = self.is_on_scrollbar();
+        let was_dragging = self.pointer.is_dragging();
         self.pointer.position = Some(event.position);
         self.follow_pointer(event, cx);
         let looks_different = self.pointer_style() != style_before;
         let entered_or_left_scrollbar = self.is_on_scrollbar() != was_on_scrollbar;
-        if looks_different || entered_or_left_scrollbar {
+        let drag_changed = self.pointer.is_dragging() != was_dragging;
+        let needs_redraw = looks_different || entered_or_left_scrollbar || drag_changed;
+        if needs_redraw {
             cx.notify();
         }
     }
@@ -245,6 +252,7 @@ impl TerminalPane {
     }
 
     pub(super) fn release_pointer(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
+        let was_dragging = self.pointer.is_dragging();
         self.pointer.edge_scrolling = None;
         match self.pointer.pressed.take() {
             Some(PressedPointer::Selecting(drag)) => self.finish_selection(drag, cx),
@@ -252,8 +260,10 @@ impl TerminalPane {
                 self.give_release_to_program(button, event);
             }
             Some(PressedPointer::OpeningLink) => self.open_link_at(event.position, cx),
-            Some(PressedPointer::MovingScrollbar { .. }) => cx.notify(),
-            None => {}
+            Some(PressedPointer::MovingScrollbar { .. }) | None => {}
+        }
+        if was_dragging {
+            cx.notify();
         }
     }
 

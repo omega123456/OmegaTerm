@@ -27,6 +27,7 @@ use super::links::LinkSearch;
 use super::messages::{PaneLook, PaneMessage, PaneSetup, RequestSender};
 use super::pointing::PointerState;
 use super::row_cache::RowCache;
+use super::scroll_to_bottom::ScrollToBottomState;
 use super::scrollbar::ScrollbarState;
 use super::typing::TypingState;
 use super::wheel::Wheel;
@@ -51,6 +52,7 @@ pub struct TerminalPane {
     pub(super) pointer: PointerState,
     pub(super) wheel: Wheel,
     pub(super) scrollbar: ScrollbarState,
+    pub(super) scroll_to_bottom: ScrollToBottomState,
     pub(super) links: LinkSearch,
     pub(super) find_bar: Option<FindBar>,
     pub(super) completion_scroll: UniformListScrollHandle,
@@ -89,6 +91,7 @@ impl TerminalPane {
             pointer: PointerState::default(),
             wheel: Wheel::default(),
             scrollbar: ScrollbarState::default(),
+            scroll_to_bottom: ScrollToBottomState::default(),
             links: LinkSearch::default(),
             find_bar: None,
             completion_scroll: UniformListScrollHandle::new(),
@@ -233,16 +236,13 @@ impl TerminalPane {
 
 impl Render for TerminalPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let text = div()
+        let terminal = div()
             .id("terminal")
             .debug_selector(|| "terminal".into())
             .role(Role::Terminal)
             .aria_label("Terminal")
             .relative()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .overflow_hidden()
+            .size_full()
             .track_focus(&self.focus)
             .key_context(keys::KEY_CONTEXT)
             .on_key_down(cx.listener(|pane, event, _window, cx| pane.press_key(event, cx)))
@@ -254,6 +254,14 @@ impl Render for TerminalPane {
             ))
             .child(TerminalElement { pane: cx.entity() })
             .children(self.completion_list(cx));
+        let text = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .overflow_hidden()
+            .child(terminal)
+            .children(self.scroll_to_bottom_button(cx));
         div()
             .size_full()
             .flex()

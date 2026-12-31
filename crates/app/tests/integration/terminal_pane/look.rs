@@ -46,6 +46,7 @@ fn new_colours_reach_the_programs(cx: &mut TestAppContext) {
         settings: Arc::default(),
         palette: Arc::clone(&paper),
         match_keys: MatchKeys::default(),
+        scroll_to_bottom_keys: None,
     };
 
     tester.update(|pane, cx| pane.use_look(look, cx));

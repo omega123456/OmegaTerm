@@ -40,7 +40,7 @@ impl ButtonColours {
     }
 }
 
-fn readable_tooltip(hint: SharedString) -> Tooltip {
+pub(super) fn readable_tooltip(hint: SharedString) -> Tooltip {
     Tooltip::element(move |_, _| text!(hint.clone()))
 }
 

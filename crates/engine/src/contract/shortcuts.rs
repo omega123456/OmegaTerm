@@ -59,6 +59,7 @@ named_choices! {
         CommandPalette => "command_palette",
         SplitRightHere => "split_right_here",
         SplitDownHere => "split_down_here",
+        ScrollToBottom => "scroll_to_bottom",
     }
 }
 

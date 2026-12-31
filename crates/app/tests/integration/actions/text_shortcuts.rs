@@ -5,16 +5,17 @@ use gpui::{TestAppContext, point, px};
 use omegaterm_app::actions::ClipboardInspection;
 use omegaterm_app::application::events::{ApplicationEvent, PaneCommand, WantedPaneCommand};
 use omegaterm_app::application::questions::PastedLines;
-use omegaterm_engine::contract::events::Event;
+use omegaterm_engine::contract::events::{Event, PaneEvent};
 use omegaterm_engine::contract::identifiers::PaneId;
-use omegaterm_engine::contract::input::{Key, KeyAction};
+use omegaterm_engine::contract::input::{Key, KeyAction, NamedKey};
 use omegaterm_engine::contract::remembered_state::SettingsPage;
-use omegaterm_engine::contract::requests::{PaneRequest, Request, SearchRequest};
+use omegaterm_engine::contract::requests::{PaneRequest, Request, ScrollMove, SearchRequest};
 use omegaterm_engine::contract::settings::{
     LookSettings, SettingChange, Settings, SettingsRequest, ShortcutChange, ShortcutKeys,
 };
 use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::{KeyCombination, ShortcutAction};
+use omegaterm_engine::contract::snapshot::{PaneSnapshot, ScrollPosition};
 use omegaterm_engine::settings::shortcuts::with_shortcut;
 
 use crate::support::sample_application::SampleSetup;
@@ -43,6 +44,7 @@ fn use_every_text_shortcut(platform: Platform, cx: &mut TestAppContext) {
         (ShortcutAction::Find, PaneCommand::Find),
         (ShortcutAction::FindNext, PaneCommand::FindNext),
         (ShortcutAction::FindPrevious, PaneCommand::FindPrevious),
+        (ShortcutAction::ScrollToBottom, PaneCommand::ScrollToBottom),
     ] {
         window.press_shortcut(action);
         let pane = window.focused_pane();
@@ -471,4 +473,126 @@ fn the_find_buttons_name_the_keys_that_are_set_on_a_mac(cx: &mut TestAppContext)
 #[gpui::test]
 fn the_find_buttons_name_the_keys_that_are_set_on_windows(cx: &mut TestAppContext) {
     check_button_hints(&WINDOWS_FIND_KEYS, cx);
+}
+
+fn scrolled_pane_event(pane: PaneId, lines_below: usize) -> Event {
+    let snapshot = PaneSnapshot {
+        scroll: ScrollPosition {
+            total_lines: 200,
+            lines_below,
+        },
+        ..PaneSnapshot::default()
+    };
+    Event::Pane {
+        pane,
+        event: PaneEvent::ScreenChanged(Arc::new(snapshot)),
+    }
+}
+
+fn scroll_moves(window: &WindowTester<'_>) -> Vec<ScrollMove> {
+    window
+        .requests
+        .all()
+        .into_iter()
+        .filter_map(|request| match request {
+            Request::Pane {
+                request: PaneRequest::Scroll(scroll),
+                ..
+            } => Some(scroll),
+            _ => None,
+        })
+        .collect()
+}
+
+struct ScrollKeysOfPlatform {
+    platform: Platform,
+    keys: &'static str,
+    hint: &'static str,
+}
+
+fn check_scroll_to_bottom_shortcut(keys: &ScrollKeysOfPlatform, cx: &mut TestAppContext) {
+    let mut window = window_on(keys.platform, cx);
+    window.cx.update(|_, cx| cx.set_reduce_motion(true));
+    let pane = window.focused_pane();
+    window.receive(scrolled_pane_event(pane, 15));
+    assert!(shows_tooltip(&mut window, "scroll-to-bottom", keys.hint));
+
+    window.press(keys.keys);
+    assert_eq!(scroll_moves(&window), [ScrollMove::ToBottom]);
+
+    let mut settings = Settings::default();
+    settings.shortcuts[keys.platform].insert(ShortcutAction::ScrollToBottom, None);
+    window.receive(Event::SettingsChanged(Arc::new(settings)));
+    assert!(shows_tooltip(
+        &mut window,
+        "scroll-to-bottom",
+        "Scroll to bottom"
+    ));
+}
+
+#[gpui::test]
+fn the_scroll_to_bottom_shortcut_and_tooltip_work_on_a_mac(cx: &mut TestAppContext) {
+    check_scroll_to_bottom_shortcut(
+        &ScrollKeysOfPlatform {
+            platform: Platform::Mac,
+            keys: "cmd-end",
+            hint: "Scroll to bottom (Cmd+End)",
+        },
+        cx,
+    );
+}
+
+#[gpui::test]
+fn the_scroll_to_bottom_shortcut_and_tooltip_work_on_windows(cx: &mut TestAppContext) {
+    check_scroll_to_bottom_shortcut(
+        &ScrollKeysOfPlatform {
+            platform: Platform::Windows,
+            keys: "ctrl-shift-end",
+            hint: "Scroll to bottom (Ctrl+Shift+End)",
+        },
+        cx,
+    );
+}
+
+#[gpui::test]
+fn the_scroll_to_bottom_shortcut_does_nothing_behind_the_palette(cx: &mut TestAppContext) {
+    let mut window = window_on(Platform::Mac, cx);
+    window.press_shortcut(ShortcutAction::CommandPalette);
+
+    window.press("cmd-end");
+
+    assert_eq!(scroll_moves(&window), []);
+}
+
+#[gpui::test]
+fn the_scroll_to_bottom_button_appears_in_every_scrolled_pane_and_is_reached_by_tab(
+    cx: &mut TestAppContext,
+) {
+    let mut window = window_on(Platform::Mac, cx);
+    window.cx.update(|_, cx| cx.set_reduce_motion(true));
+    let first_pane = window.focused_pane();
+    window.split_to_the_right();
+    let second_pane = window.focused_pane();
+    window.receive(scrolled_pane_event(first_pane, 10));
+    window.receive(scrolled_pane_event(second_pane, 5));
+
+    let buttons: Vec<_> = window
+        .accessible_elements()
+        .into_iter()
+        .filter(|element| element.role() == "Button" && element.label() == "Scroll to bottom")
+        .collect();
+    assert_eq!(buttons.len(), 2);
+
+    window.press("tab");
+    assert!(has_pressed_in(
+        &window,
+        second_pane,
+        Key::Named(NamedKey::Tab)
+    ));
+
+    window.press("cmd-f6");
+    window.go_to_with_tab_key("Scroll to bottom");
+    window.press("enter");
+    assert_eq!(scroll_moves(&window), [ScrollMove::ToBottom]);
+    assert!(window.has_keyboard_on("Terminal"));
 }

@@ -11,6 +11,7 @@ mod pane_tester;
 mod pasting;
 mod picking_colours;
 mod programs_with_mouse;
+mod scroll_to_bottom;
 mod scrollbar_look;
 mod scrolling;
 mod selecting;

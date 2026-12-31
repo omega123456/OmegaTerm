@@ -87,6 +87,9 @@ fn run_available_action(
         ShortcutAction::FindPrevious => {
             application.send_pane_command(PaneCommand::FindPrevious, cx);
         }
+        ShortcutAction::ScrollToBottom => {
+            application.send_pane_command(PaneCommand::ScrollToBottom, cx);
+        }
         ShortcutAction::BiggerText => application.change_text_size(TextSizeChange::Bigger),
         ShortcutAction::SmallerText => application.change_text_size(TextSizeChange::Smaller),
         ShortcutAction::Settings => application.switch_settings(cx),

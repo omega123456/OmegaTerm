@@ -19,7 +19,7 @@ use super::support::{
 };
 
 const COUNT_OF_LISTED_ACTIONS: usize = 31;
-const COUNT_OF_SEARCHED_ACTIONS: usize = 12;
+const COUNT_OF_SEARCHED_ACTIONS: usize = 13;
 const COUNT_OF_LEFT_OUT_ACTIONS: usize = 5;
 
 struct VisitedTabs {
