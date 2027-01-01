@@ -62,7 +62,7 @@ const fn settings_on(page: SettingsPage) -> &'static [SettingName] {
             SettingName::PromptFolder,
             SettingName::PromptTimeFrom,
         ],
-        SettingsPage::Keys => &[],
+        SettingsPage::Keys => &[SettingName::FullScreenFunctionKeys],
         SettingsPage::Mouse => &[
             SettingName::CopyOnSelect,
             SettingName::RightClick,
@@ -159,9 +159,11 @@ impl WayBack {
         let changed = shortcuts_on(platform, application.settings())
             .into_iter()
             .filter(|shortcut| shortcut.keys != ShortcutKeys::Default);
+        let settings = SettingReset::all_on(SettingsPage::Keys, application).into_iter();
+        let setting_texts = settings.map(|reset| reset.text);
         let other_system = name_of_system(other_than(platform));
         Self {
-            texts: changed.map(text_of_shortcut).collect(),
+            texts: setting_texts.chain(changed.map(text_of_shortcut)).collect(),
             what_stays: Some(format!(
                 "The shortcuts for {other_system} stay as they are."
             )),

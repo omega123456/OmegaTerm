@@ -83,6 +83,7 @@ fn everything_changed() -> Settings {
         },
         terminal: TerminalSettings {
             scrollback_lines: 5000,
+            full_screen_function_keys: false,
             ..TerminalSettings::default()
         },
         mouse: MouseSettings {
@@ -382,6 +383,17 @@ fn every_changed_setting_of_the_general_page_names_and_uses_its_default(cx: &mut
 #[gpui::test]
 fn every_changed_setting_of_the_other_pages_names_and_uses_its_default(cx: &mut TestAppContext) {
     assert_goes_back_with_the_keyboard(mouse_and_alert_resets(), cx);
+}
+
+#[gpui::test]
+fn the_function_keys_of_full_screen_programs_go_back_to_on(cx: &mut TestAppContext) {
+    let reset = reset(
+        SettingsPage::Keys,
+        "Reset function keys for full-screen programs to on",
+        SettingChange::FullScreenFunctionKeys(true),
+    );
+    let reset = reset.going_on_to("Full-screen programs get function keys");
+    assert_goes_back_with_the_keyboard([reset], cx);
 }
 
 #[gpui::test]

@@ -50,7 +50,7 @@ impl TerminalPane {
         warns && !has_bracketed_paste && !self.is_at_command_line() && has_several_lines(text)
     }
 
-    fn is_at_command_line(&self) -> bool {
+    pub(super) fn is_at_command_line(&self) -> bool {
         self.command_line == CommandLineKind::HiddenFish && !self.activity.is_running()
     }
 }

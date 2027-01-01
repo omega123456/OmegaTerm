@@ -39,6 +39,7 @@ new_agents = "ask"
 const DEFAULT_TERMINAL: &str = r#"scrollback_lines = 10000
 option_key = "auto"
 daily_agent_rules = true
+full_screen_function_keys = true
 "#;
 
 const DEFAULT_MOUSE: &str = r#"copy_on_select = true

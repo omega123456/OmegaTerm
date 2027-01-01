@@ -244,6 +244,15 @@ fn commands_that_were_only_in_menus_take_keys(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn function_keys_can_be_kept_from_full_screen_programs(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Keys, cx);
+
+    window.use_control("Full-screen programs get function keys", "space");
+
+    window.assert_changed(&SettingChange::FullScreenFunctionKeys(false));
+}
+
+#[gpui::test]
 fn the_search_finds_actions_and_keys(cx: &mut TestAppContext) {
     let mut window = PanelTester::open(SettingsPage::Keys, cx);
     window.go_to_with_tab_key("Find an action or keys");

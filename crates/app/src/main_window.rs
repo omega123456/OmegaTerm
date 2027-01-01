@@ -10,7 +10,8 @@ use omegaterm_engine::contract::requests::VisiblePanes;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
 
 use crate::actions::{
-    leaves_the_pane, pressed_action, recorded_keys, run_shortcut, tries_control_paste,
+    is_plain_function_key, leaves_the_pane, pressed_action, recorded_keys, run_shortcut,
+    tries_control_paste,
 };
 use crate::alerts::alert_centre::AlertCentre;
 use crate::alerts::bell_list::BellList;
@@ -443,7 +444,7 @@ impl MainWindow {
             cx.stop_propagation();
             return;
         }
-        match self.command_for(keystroke, cx) {
+        match self.command_for(keystroke, &InWindow { window, cx }) {
             Some(PressedCommand::LeaveThePane) if !palette_is_open => {
                 self.tab_bar
                     .update(cx, |tab_bar, cx| tab_bar.focus_shown_tab(window, cx));
@@ -496,7 +497,12 @@ impl MainWindow {
             .filter(|panel| panel.read(cx).is_recording_keys(cx))
     }
 
-    fn command_for(&self, keystroke: &Keystroke, cx: &App) -> Option<PressedCommand> {
+    fn command_for(
+        &self,
+        keystroke: &Keystroke,
+        place: &InWindow<'_, '_, Self>,
+    ) -> Option<PressedCommand> {
+        let cx = &*place.cx;
         let application = self.application.read(cx);
         let platform = application.platform();
         if application.is_waiting_for_an_answer() {
@@ -507,8 +513,12 @@ impl MainWindow {
             return Some(PressedCommand::LeaveThePane);
         }
         let shortcuts = application.shortcuts();
+        let program_takes_keys = self.program_takes(keystroke, place);
+        let is_left_to_program =
+            |action: &ShortcutAction| program_takes_keys && !is_match_step(*action);
         let action = pressed_action(keystroke, shortcuts, platform)
-            .filter(|action| !self.is_match_step_without_find_bar(*action, cx));
+            .filter(|action| !self.is_match_step_without_find_bar(*action, cx))
+            .filter(|action| !is_left_to_program(action));
         if let Some(action) = action {
             return Some(PressedCommand::Shortcut(action));
         }
@@ -516,12 +526,18 @@ impl MainWindow {
     }
 
     fn is_match_step_without_find_bar(&self, action: ShortcutAction, cx: &App) -> bool {
-        let is_match_step = matches!(
-            action,
-            ShortcutAction::FindNext | ShortcutAction::FindPrevious
-        );
         let host = self.split_view.read(cx).host().read(cx);
-        is_match_step && !host.is_finding_in_focused_pane(cx)
+        is_match_step(action) && !host.is_finding_in_focused_pane(cx)
+    }
+
+    fn program_takes(&self, keystroke: &Keystroke, place: &InWindow<'_, '_, Self>) -> bool {
+        let InWindow { window, cx } = place;
+        let settings = self.application.read(cx).settings();
+        let gives_keys_away = settings.terminal.full_screen_function_keys;
+        let host = self.split_view.read(cx).host().read(cx);
+        gives_keys_away
+            && is_plain_function_key(keystroke)
+            && host.full_screen_program_has_keyboard(window, cx)
     }
 
     fn drag_tab_bar_edge(&self, event: &DragMoveEvent<DraggedTabBarEdge>, cx: &mut Context<Self>) {
@@ -543,6 +559,13 @@ fn listen_to_keys(window: &Window, cx: &mut Context<MainWindow>) -> Subscription
             main_window.press_shortcut(&event.keystroke, InWindow { window, cx });
         });
     })
+}
+
+const fn is_match_step(action: ShortcutAction) -> bool {
+    matches!(
+        action,
+        ShortcutAction::FindNext | ShortcutAction::FindPrevious
+    )
 }
 
 fn is_pane_input_behind_palette(action: ShortcutAction, palette_is_open: bool) -> bool {

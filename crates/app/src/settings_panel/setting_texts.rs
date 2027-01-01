@@ -38,6 +38,7 @@ pub(super) const fn name_of(setting: SettingName) -> &'static str {
         SettingName::ScrollbackLines => "saved lines",
         SettingName::OptionKey => "Option key",
         SettingName::DailyAgentRules => "daily agent rules",
+        SettingName::FullScreenFunctionKeys => "function keys for full-screen programs",
         SettingName::CopyOnSelect => "copying selected text",
         SettingName::RightClick => "right-click",
         SettingName::CtrlCCopies => "copying with Ctrl+C",
@@ -65,6 +66,7 @@ pub(super) fn value_text(change: &SettingChange) -> String {
         | SettingChange::ResumeAgents(is_on)
         | SettingChange::AskBeforeStopping(is_on)
         | SettingChange::DailyAgentRules(is_on)
+        | SettingChange::FullScreenFunctionKeys(is_on)
         | SettingChange::CopyOnSelect(is_on)
         | SettingChange::CtrlCCopies(is_on)
         | SettingChange::WarnBeforePasting(is_on)

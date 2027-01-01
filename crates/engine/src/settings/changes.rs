@@ -2,7 +2,7 @@ use crate::contract::colours::ColourChanges;
 use crate::contract::prompt::{PromptColours, PromptPartColour, PromptPartShown, PromptSettings};
 use crate::contract::settings::{
     AlertSettings, ColourChange, LookSettings, NumberLimits, SettingChange, Settings,
-    ShortcutChange, ShortcutKeys, ThemeName,
+    ShortcutChange, ShortcutKeys, TerminalSettings, ThemeName,
 };
 use crate::contract::shells::{Platform, ShellId};
 
@@ -48,6 +48,9 @@ impl Settings {
             SettingChange::ScrollbackLines(lines) => self.terminal.scrollback_lines = lines,
             SettingChange::OptionKey(option_key) => self.terminal.option_key = option_key,
             SettingChange::DailyAgentRules(are_on) => self.terminal.daily_agent_rules = are_on,
+            SettingChange::FullScreenFunctionKeys(are_on) => {
+                self.terminal.full_screen_function_keys = are_on;
+            }
             SettingChange::CopyOnSelect(copies) => self.mouse.copy_on_select = copies,
             SettingChange::RightClick(action) => self.mouse.right_click = action,
             SettingChange::CtrlCCopies(copies) => self.mouse.ctrl_c_copies = copies,
@@ -77,6 +80,8 @@ impl Settings {
     }
 
     pub fn with_default_shortcuts(mut self, platform: Platform) -> Self {
+        let default = TerminalSettings::default();
+        self.terminal.full_screen_function_keys = default.full_screen_function_keys;
         self.shortcuts[platform].retain(|action, _| action.is_retired());
         self
     }

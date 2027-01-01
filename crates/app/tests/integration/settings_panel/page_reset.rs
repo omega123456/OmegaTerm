@@ -8,7 +8,7 @@ use omegaterm_engine::contract::remembered_state::SettingsPage;
 use omegaterm_engine::contract::requests::Request;
 use omegaterm_engine::contract::settings::{
     ColourChange, LookSettings, MouseSettings, SettingChange, Settings, SettingsRequest,
-    ShortcutChange, ShortcutKeys,
+    ShortcutChange, ShortcutKeys, TerminalSettings,
 };
 use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::ShortcutAction;
@@ -163,4 +163,28 @@ fn the_keys_page_names_the_shortcuts_of_this_system(cx: &mut TestAppContext) {
     window.click("accept-page-reset");
 
     assert!(window.has_requested(&SettingsRequest::RestoreShortcuts(Platform::Mac)));
+}
+
+#[gpui::test]
+fn the_keys_page_names_its_switch_before_the_shortcuts(cx: &mut TestAppContext) {
+    let mut window = PanelTester::open(SettingsPage::Keys, cx);
+    let removed = ShortcutChange {
+        platform: Platform::Mac,
+        action: ShortcutAction::Zoom,
+        keys: ShortcutKeys::Removed,
+    };
+    let default = Settings::default();
+    window.use_settings(Settings {
+        shortcuts: with_shortcut(default.shortcuts.clone(), removed),
+        terminal: TerminalSettings {
+            full_screen_function_keys: false,
+            ..TerminalSettings::default()
+        },
+        ..default
+    });
+
+    window.use_control("Reset this page", "enter");
+
+    let question = "Reset this page? function keys for full-screen programs to on, Zoom pane, and back to Cmd+Shift+Enter. The shortcuts for Windows stay as they are. Undo brings everything back.";
+    assert!(window.accessible("Alert", question).is_some());
 }

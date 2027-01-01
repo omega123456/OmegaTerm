@@ -112,6 +112,7 @@ fn a_change_of_every_plain_setting() -> Vec<SettingChange> {
         SettingChange::ScrollbackLines(5000),
         SettingChange::OptionKey(OptionKey::Characters),
         SettingChange::DailyAgentRules(false),
+        SettingChange::FullScreenFunctionKeys(false),
         SettingChange::CopyOnSelect(true),
         SettingChange::RightClick(RightClick::Paste),
         SettingChange::CtrlCCopies(false),
@@ -398,6 +399,15 @@ fn restoring_shortcuts_leaves_the_other_system_alone() {
     let shortcuts = read(&text).settings.shortcuts;
     assert!(shortcuts[Platform::Windows].is_empty());
     assert_eq!(shortcuts[Platform::Mac].len(), 1);
+}
+
+#[test]
+fn restoring_shortcuts_gives_function_keys_back_to_full_screen_programs() {
+    let home = Home::with_settings("[terminal]\nfull_screen_function_keys = false\n");
+
+    let text = home.text_after_request(SettingsRequest::RestoreShortcuts(Platform::Mac));
+
+    assert_eq!(read(&text).settings, Settings::default());
 }
 
 #[test]

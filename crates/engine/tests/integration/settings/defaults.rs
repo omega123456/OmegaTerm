@@ -40,6 +40,7 @@ new_agents = "new_tab"
 scrollback_lines = 5000
 option_key = "alt"
 daily_agent_rules = false
+full_screen_function_keys = false
 
 [mouse]
 copy_on_select = false

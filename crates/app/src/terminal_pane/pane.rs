@@ -181,6 +181,12 @@ impl TerminalPane {
         self.focus.is_focused(window) && window.is_window_active()
     }
 
+    pub(crate) fn shows_full_screen_program(&self) -> bool {
+        let fills_the_screen = self.snapshot.modes.has_alternate_screen;
+        let has_ended = matches!(self.activity, PaneActivity::Ended(_));
+        fills_the_screen && !has_ended && !self.is_at_command_line()
+    }
+
     pub(super) fn padding(&self) -> Pixels {
         self.zoom()
             .enlarge(px(f32::from(self.look.settings.look.pane_padding)))

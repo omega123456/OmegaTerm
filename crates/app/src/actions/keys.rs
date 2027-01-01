@@ -60,6 +60,13 @@ pub fn recorded_keys(keystroke: &Keystroke, platform: Platform) -> Option<Record
     })
 }
 
+pub fn is_plain_function_key(keystroke: &Keystroke) -> bool {
+    let held = keystroke.modifiers;
+    let has_strong_modifier = held.control || held.alt || held.platform;
+    let is_function_key = matches!(key_called(&keystroke.key), Some(Key::Function(_)));
+    is_function_key && !has_strong_modifier
+}
+
 fn pressed_keys(keystroke: &Keystroke) -> Option<PressedKeys> {
     let held = modifiers(keystroke.modifiers);
     let key = key_called(&keystroke.key)?;

@@ -1,13 +1,13 @@
 use gpui::{
-    AnyElement, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, Keystroke,
-    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Subscription, Window, div, prelude::FluentBuilder as _,
+    AnyElement, App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    Keystroke, ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Subscription, Window, div, prelude::FluentBuilder as _,
 };
 use gpui_component::Sizable as _;
 use gpui_component::input::{Input, InputEvent, InputState};
 use omegaterm_engine::contract::input::{Key, Modifiers, NamedKey};
 use omegaterm_engine::contract::settings::{
-    SettingChange, SettingsRequest, ShortcutChange, ShortcutKeys,
+    SettingChange, SettingName, SettingsRequest, ShortcutChange, ShortcutKeys,
 };
 use omegaterm_engine::contract::shells::Platform;
 use omegaterm_engine::contract::shortcuts::{KeyCombination, ShortcutAction};
@@ -19,17 +19,21 @@ use crate::app_zoom::sized;
 use crate::appearance::WindowColours;
 use crate::application::state::Application;
 use crate::window::click_look::{ClickLook, ReactsToClicks as _};
-use crate::window::controls::{FocusOutline as _, SMALL_TEXT_SIZE, text_button};
+use crate::window::controls::{
+    CheckboxName, FocusOutline as _, SMALL_TEXT_SIZE, checkbox, text_button,
+};
 
 use crate::window::revealing::ScrollsIntoView as _;
 
 use super::controls::{heading, hint, question_frame};
-use super::resetting::{ResetLook, go_to_control_before, reset_button, space_for_reset};
+use super::resetting::{ResetLook, Resetting, go_to_control_before, reset_button, space_for_reset};
 use super::setting_texts::{NO_KEYS, default_keys_text};
 
 const SEARCH_LABEL: &str = "Find an action or keys";
 const RECORDING_HINT: &str = "Esc cancels. Backspace removes the shortcut.";
 const UNKNOWN_KEY: &str = "This key can't be part of a shortcut. Choose another one.";
+const FULL_SCREEN_LABEL: &str = "Full-screen programs get function keys";
+const FULL_SCREEN_HINT: &str = "For programs such as htop and vim, also with Shift, but not for agents. Other shortcuts stay with omegaTerm.";
 const ROW_HEIGHT: f32 = 32.0;
 const KEYS_HEIGHT: f32 = 28.0;
 const SEARCH_HEIGHT: f32 = 32.0;
@@ -209,7 +213,13 @@ impl KeysPage {
             action,
             keys,
         });
-        application.change_settings(SettingsRequest::Change(change));
+        self.change(change, cx);
+    }
+
+    fn change(&self, change: SettingChange, cx: &App) {
+        self.application
+            .read(cx)
+            .change_settings(SettingsRequest::Change(change));
     }
 
     fn finish_with(&mut self, new_keys: NewKeys, cx: &mut Context<Self>) {
@@ -249,6 +259,30 @@ impl KeysPage {
 }
 
 impl Drawing<'_, '_> {
+    fn full_screen_choice(&self) -> Div {
+        let application = &self.page.application;
+        let settings = application.read(self.cx).settings();
+        let name = CheckboxName {
+            id: "full-screen-function-keys",
+            label: FULL_SCREEN_LABEL,
+        };
+        let is_on = settings.terminal.full_screen_function_keys;
+        let choice = checkbox(name, is_on, &self.colours).on_click(self.cx.listener(
+            |page, is_on: &bool, _, cx| {
+                let change = SettingChange::FullScreenFunctionKeys(*is_on);
+                page.change(change, cx);
+            },
+        ));
+        let resetting = Resetting {
+            application,
+            is_usable: true,
+            cx: self.cx,
+        };
+        div()
+            .child(resetting.beside(SettingName::FullScreenFunctionKeys, choice))
+            .child(hint(FULL_SCREEN_HINT, &self.colours).mb(sized(PADDING)))
+    }
+
     fn groups(&self) -> Vec<AnyElement> {
         let groups: Vec<AnyElement> = ShortcutGroup::ALL
             .into_iter()
@@ -447,9 +481,11 @@ impl Render for KeysPage {
             colours,
             cx,
         };
+        let full_screen_choice = drawing.full_screen_choice();
         let groups = drawing.groups();
         div()
             .child(hint(introduction, &colours).mt(sized(PADDING)))
+            .child(full_screen_choice)
             .child(search)
             .children(groups)
     }

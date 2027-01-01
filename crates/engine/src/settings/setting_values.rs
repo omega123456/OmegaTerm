@@ -4,22 +4,21 @@ use crate::contract::shells::Platform;
 
 impl Settings {
     pub fn change_to_value_of(&self, name: SettingName, platform: Platform) -> SettingChange {
-        let look = &self.look;
         let general = &self.general;
         let prompt = &self.prompt;
         match name {
-            SettingName::Theme => SettingChange::Theme(look.theme),
-            SettingName::FollowSystem => SettingChange::FollowSystem(look.follow_system),
-            SettingName::FontFamily => SettingChange::FontFamily(look.font_family.clone()),
-            SettingName::FontSize => SettingChange::FontSize(look.font_size),
-            SettingName::LineHeight => SettingChange::LineHeight(look.line_height),
-            SettingName::Ligatures => SettingChange::Ligatures(look.ligatures),
-            SettingName::Blur => SettingChange::Blur(look.blur),
-            SettingName::Cursor => SettingChange::Cursor(look.cursor),
-            SettingName::Opacity => SettingChange::Opacity(look.opacity),
-            SettingName::PanePadding => SettingChange::PanePadding(look.pane_padding),
-            SettingName::TabRows => SettingChange::TabRows(look.tab_rows),
-            SettingName::AppZoom => SettingChange::AppZoom(look.app_zoom),
+            SettingName::Theme => SettingChange::Theme(self.look.theme),
+            SettingName::FollowSystem => SettingChange::FollowSystem(self.look.follow_system),
+            SettingName::FontFamily => SettingChange::FontFamily(self.look.font_family.clone()),
+            SettingName::FontSize => SettingChange::FontSize(self.look.font_size),
+            SettingName::LineHeight => SettingChange::LineHeight(self.look.line_height),
+            SettingName::Ligatures => SettingChange::Ligatures(self.look.ligatures),
+            SettingName::Blur => SettingChange::Blur(self.look.blur),
+            SettingName::Cursor => SettingChange::Cursor(self.look.cursor),
+            SettingName::Opacity => SettingChange::Opacity(self.look.opacity),
+            SettingName::PanePadding => SettingChange::PanePadding(self.look.pane_padding),
+            SettingName::TabRows => SettingChange::TabRows(self.look.tab_rows),
+            SettingName::AppZoom => SettingChange::AppZoom(self.look.app_zoom),
             SettingName::DefaultShell => {
                 SettingChange::DefaultShell(general.default_shell(platform).clone())
             }
@@ -43,6 +42,9 @@ impl Settings {
             SettingName::OptionKey => SettingChange::OptionKey(self.terminal.option_key),
             SettingName::DailyAgentRules => {
                 SettingChange::DailyAgentRules(self.terminal.daily_agent_rules)
+            }
+            SettingName::FullScreenFunctionKeys => {
+                SettingChange::FullScreenFunctionKeys(self.terminal.full_screen_function_keys)
             }
             SettingName::CopyOnSelect => SettingChange::CopyOnSelect(self.mouse.copy_on_select),
             SettingName::RightClick => SettingChange::RightClick(self.mouse.right_click),

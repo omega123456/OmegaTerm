@@ -267,6 +267,7 @@ pub struct TerminalSettings {
     pub scrollback_lines: usize,
     pub option_key: OptionKey,
     pub daily_agent_rules: bool,
+    pub full_screen_function_keys: bool,
 }
 
 impl TerminalSettings {
@@ -279,6 +280,7 @@ impl Default for TerminalSettings {
             scrollback_lines: DEFAULT_SCROLLBACK_LINES,
             option_key: OptionKey::default(),
             daily_agent_rules: true,
+            full_screen_function_keys: true,
         }
     }
 }
@@ -366,6 +368,7 @@ named_choices! {
         ScrollbackLines => "scrollback_lines",
         OptionKey => "option_key",
         DailyAgentRules => "daily_agent_rules",
+        FullScreenFunctionKeys => "full_screen_function_keys",
         CopyOnSelect => "copy_on_select",
         RightClick => "right_click",
         CtrlCCopies => "ctrl_c_copies",
@@ -408,6 +411,7 @@ pub enum SettingChange {
     ScrollbackLines(usize),
     OptionKey(OptionKey),
     DailyAgentRules(bool),
+    FullScreenFunctionKeys(bool),
     CopyOnSelect(bool),
     RightClick(RightClick),
     CtrlCCopies(bool),

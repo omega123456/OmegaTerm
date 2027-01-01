@@ -115,6 +115,22 @@ impl PaneHost {
             .is_some_and(|view| view.read(cx).is_finding())
     }
 
+    pub(crate) fn full_screen_program_has_keyboard(&self, window: &Window, cx: &App) -> bool {
+        let fills_the_screen = self
+            .focused_terminal(window, cx)
+            .is_some_and(|view| view.read(cx).shows_full_screen_program());
+        fills_the_screen && !self.focused_pane_has_agent(cx)
+    }
+
+    fn focused_pane_has_agent(&self, cx: &App) -> bool {
+        let application = self.application.read(cx);
+        application
+            .workspace()
+            .focused_pane()
+            .and_then(|pane| application.pane(pane.id))
+            .is_some_and(PaneState::has_agent)
+    }
+
     fn look_of(&self, pane: PaneId, cx: &App) -> PaneLook {
         let application = self.application.read(cx);
         PaneLook {
