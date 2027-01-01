@@ -143,9 +143,16 @@ fn shared_prefix<'text>(mut texts: impl Iterator<Item = &'text str>) -> String {
             .chars()
             .zip(text.chars())
             .take_while(|(expected, found)| is_same_letter(*expected, *found))
-            .map(|(expected, _)| expected)
+            .map(|(expected, found)| shared_letter(expected, found))
             .collect()
     })
+}
+
+fn shared_letter(first: char, second: char) -> String {
+    if first == second {
+        return first.into();
+    }
+    first.to_lowercase().collect()
 }
 
 fn is_same_letter(first: char, second: char) -> bool {

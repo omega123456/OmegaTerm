@@ -113,6 +113,7 @@ mod in_bash {
         names_of_the_other_side_are_commands,
         an_unfinished_command_goes_on_in_the_command_line,
         tab_completes_files_and_folders,
+        tab_completes_files_programs_and_git_in_any_letter_case,
         tab_completes_programs_and_git,
         tab_offers_nothing_of_this_computer,
         folder_project_and_branch_follow_the_shell,
@@ -145,6 +146,11 @@ mod in_zsh {
     use crate::shell_checks::shell_checks;
 
     checks_that_depend_on_the_shell!([super::ZSH]);
+
+    shell_checks! {
+        [super::ZSH] =>
+        tab_completes_files_programs_and_git_in_any_letter_case,
+    }
 }
 
 mod in_dash {
@@ -412,6 +418,18 @@ fn tab_completes_programs_and_git(login_shell: &str) {
     tester.wait_until("git's commands are offered", |tester| {
         offered(tester) == ["stage", "stash", "status"]
     });
+}
+
+fn tab_completes_files_programs_and_git_in_any_letter_case(login_shell: &str) {
+    let tester = waiting_in(login_shell);
+    type_and_press_tab(&tester, "cat PLAI");
+    tester.wait_for_typed("cat plain");
+    type_and_press_tab(&tester, "cat ~/some\\ folder/IN");
+    tester.wait_for_typed(r"cat ~/some\ folder/inner/");
+    type_and_press_tab(&tester, "FAR-AL");
+    tester.wait_for_typed("far-alias");
+    type_and_press_tab(&tester, "git CHECKO");
+    tester.wait_for_typed("git checkout");
 }
 
 fn tab_offers_nothing_of_this_computer(login_shell: &str) {

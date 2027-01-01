@@ -33,6 +33,7 @@ omegaterm_hide_prompt() {
 omegaterm_list_files() {
     emulate -L zsh
     setopt null_glob
+    setopt case_paths 2>/dev/null && setopt no_case_glob
     local LC_ALL=C
     omegaterm_tell_files "${1%% *}" "${1#* }"
 }

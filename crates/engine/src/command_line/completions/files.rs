@@ -3,6 +3,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR, Path, PathBuf};
 
+use super::typed_start::TypedStart;
 use super::{FoundCompletions, MOST_COMPLETIONS, plain_completion};
 use crate::contract::snapshot::Completion;
 use crate::shells::cmd::BUILT_IN_COMMANDS;
@@ -43,7 +44,7 @@ pub fn programs(folders: &[PathBuf], start: &str) -> Vec<String> {
     let installed = folders.iter().flat_map(|folder| programs_in(folder));
     built_in
         .chain(installed)
-        .filter(|name| starts_with(name, start))
+        .filter(|name| TypedStart::new(start).begins_in_any_case(name))
         .collect()
 }
 
@@ -119,7 +120,7 @@ impl LastWord {
         files
             .flatten()
             .filter_map(|file| named_file(&file.path()))
-            .filter(|name| starts_with(name, typed_name))
+            .filter(|name| TypedStart::new(typed_name).begins_in_any_case(name))
             .map(|name| format!("{typed_folder}{name}"))
             .collect()
     }
@@ -148,10 +149,6 @@ fn named_file(file: &Path) -> Option<String> {
         return Some(format!("{name}{MAIN_SEPARATOR}"));
     }
     Some(name.into())
-}
-
-fn starts_with(name: &str, start: &str) -> bool {
-    name.to_lowercase().starts_with(&start.to_lowercase())
 }
 
 fn completion(item: &str) -> Completion {

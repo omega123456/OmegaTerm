@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use super::typed_start::TypedStart;
 use super::{FoundCompletions, MOST_COMPLETIONS, plain_completion};
 use crate::contract::snapshot::Completion;
 use crate::git::GitCall;
@@ -82,11 +83,9 @@ impl<'file> GitCompletions<'file> {
             Some(subcommand) if typed.starts_with(OPTION_START) => self.options_of(subcommand),
             Some(subcommand) => branches(subcommand),
         };
-        let items: Vec<_> = candidates
-            .into_iter()
-            .filter(|candidate| candidate.text.starts_with(typed))
-            .take(MOST_COMPLETIONS)
-            .collect();
+        let mut items =
+            TypedStart::new(typed).best_matches(candidates, |candidate| &candidate.text);
+        items.truncate(MOST_COMPLETIONS);
         if items.is_empty() {
             return None;
         }

@@ -105,6 +105,23 @@ fn files_keep_the_folder_that_was_typed() {
 }
 
 #[test]
+fn files_and_names_are_found_in_any_letter_case() {
+    let files = ["DOCK/", "Documents/", "docs/"].map(Into::into);
+    let found = from_files("cd do", files.into());
+    assert_eq!(texts(&found), ["DOCK/", "Documents/", "docs/"]);
+    let names: BTreeSet<String> = ["GET", "getconf"].map(Into::into).into();
+    let found = from_names("get", &names).unwrap();
+    assert_eq!(texts(&found), ["GET", "getconf"]);
+}
+
+#[test]
+fn typed_capital_letters_prefer_the_same_letter_case() {
+    let found_for = |line: &str| from_files(line, ["Documents/", "docs/"].map(Into::into).into());
+    assert_eq!(texts(&found_for("cd Doc")), ["Documents/"]);
+    assert_eq!(texts(&found_for("cd DOC")), ["Documents/", "docs/"]);
+}
+
+#[test]
 fn names_are_offered_only_where_a_command_begins() {
     let names: BTreeSet<String> = ["grep", "greet", "ls"].map(Into::into).into();
     let found = from_names("ls | gre", &names).unwrap();

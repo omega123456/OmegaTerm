@@ -58,6 +58,12 @@ mod git {
     }
 
     #[test]
+    fn commands_are_found_in_any_letter_case() {
+        let found = complete_git("git CHECK").unwrap();
+        assert_eq!(texts(&found), ["checkout"]);
+    }
+
+    #[test]
     fn options_belong_to_their_command() {
         let found = complete_git("git commit --am").unwrap();
         assert_eq!(texts(&found), ["--amend"]);
@@ -222,6 +228,12 @@ mod menu {
         let list = menu.list();
         assert_eq!(list.shared_prefix, "che");
         assert_eq!(list.selected, None);
+    }
+
+    #[test]
+    fn the_shared_part_is_lower_case_where_the_choices_differ() {
+        let menu = opened("cd d", found(3, 1, &["Documents/", "docs/"]));
+        assert_eq!(menu.shown_text(), typed("cd doc"));
     }
 
     #[test]

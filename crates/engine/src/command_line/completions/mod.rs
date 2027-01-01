@@ -3,6 +3,7 @@ pub mod git;
 pub mod menu;
 pub mod posix_words;
 pub mod remote_files;
+pub mod typed_start;
 
 use crate::contract::snapshot::Completion;
 

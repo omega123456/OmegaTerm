@@ -25,7 +25,7 @@ omegaterm_report_at_prompt() {
 omegaterm_list_files() (
     LC_ALL=C
     set +f
-    shopt -s nullglob
+    shopt -s nullglob nocaseglob
     shopt -u dotglob failglob
     omegaterm_tell_files "${1%% *}" "${1#* }"
 )

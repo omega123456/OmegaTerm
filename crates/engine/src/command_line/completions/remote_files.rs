@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::posix_words::PosixWord;
+use super::typed_start::TypedStart;
 use super::{FoundCompletions, MOST_COMPLETIONS, plain_completion};
 
 const HOME_MARK: &str = "~";
@@ -25,17 +26,21 @@ pub fn from_names(before_cursor: &str, names: &BTreeSet<String>) -> Option<Found
     if !is_name {
         return None;
     }
-    let matching = names.iter().filter(|name| name.starts_with(&word.text));
-    let found = found(before_cursor, &word, matching.cloned());
+    let matching = TypedStart::new(&word.text).best_matches(names, |name| name);
+    let found = found(before_cursor, &word, matching.into_iter().cloned());
     (!found.items.is_empty()).then_some(found)
 }
 
 pub fn from_files(before_cursor: &str, files: Vec<String>) -> FoundCompletions {
     let word = PosixWord::before_cursor(before_cursor);
-    let folder = word.folder().to_owned();
-    let paths = files
+    let folder = word.folder();
+    let typed_name = &word.text[folder.len()..];
+    let writable_files = files
         .into_iter()
-        .filter(|name| !name.contains(char::is_control))
+        .filter(|name| !name.contains(char::is_control));
+    let paths = TypedStart::new(typed_name)
+        .best_matches(writable_files, |name| name)
+        .into_iter()
         .map(|name| format!("{folder}{name}"));
     found(before_cursor, &word, paths)
 }
